@@ -46,6 +46,9 @@ const page = (keys: string[], more?: MoreHint[]): NexusResponse =>
   answer({ post_keys: keys, last_post_score: keys.length > 0 ? 1 : null }, more);
 const olderOf = (author: string): MoreHint => ({ kind: 'backfill', author });
 const keysOf = (from: number, count: number) => Array.from({ length: count }, (_, i) => `alice:${from + i}`);
+/** Each step asked of the index, as its author and the priority it was asked at. */
+const stepsOf = (indexer: ReturnType<typeof fakeIndexer>) =>
+  indexer.backfill.mock.calls.map(([author, , , options]) => `${author} ${options?.priority ?? 'foreground'}`);
 
 /** A step that read a page of older history short of the start. */
 const STEP: BackfillOutcome = { status: 'ran', complete: false, events: 100, files: 0, posts: 1, sinceMs: 50 };
@@ -313,13 +316,29 @@ describe('queryNexus routing by indexer sources', () => {
 
         await expect(queryNexus({ url: uniqueUrl(AUTHOR_PAGE) })).resolves.toMatchObject({ post_keys: keysOf(0, 3) });
 
-        expect(indexer.backfill).toHaveBeenCalledTimes(2);
-        expect(indexer.backfill).toHaveBeenLastCalledWith('alice', 'activity', 1, { force: true });
+        // The full page still names history, for the page after it: that step goes in the background.
+        expect(stepsOf(indexer)).toEqual(['alice foreground', 'alice foreground', 'alice background']);
+        expect(indexer.backfill).toHaveBeenNthCalledWith(1, 'alice', 'activity', 1, {
+          force: true,
+          priority: 'foreground',
+        });
         expect(indexer.request).toHaveBeenCalledTimes(3);
       });
 
-      it('serves a full page as it came, whatever history it names', async () => {
-        const indexer = fakeIndexer(page(keysOf(0, 3), [olderOf('alice')]));
+      it('serves a full page at once, reading ahead in the background the history it names', async () => {
+        const indexer = fakeIndexer(page(keysOf(0, 3), [olderOf('alice'), olderOf('bob')]));
+        // Steps that never settle: the page must not wait for them.
+        indexer.backfill.mockReturnValue(new Promise<BackfillOutcome>(() => undefined));
+
+        await expect(queryNexus({ url: uniqueUrl(AUTHOR_PAGE) })).resolves.toMatchObject({ post_keys: keysOf(0, 3) });
+
+        expect(indexer.backfill).toHaveBeenCalledWith('alice', 'activity', 1, { force: true, priority: 'background' });
+        expect(stepsOf(indexer)).toEqual(['alice background', 'bob background']);
+        expect(indexer.request).toHaveBeenCalledOnce();
+      });
+
+      it('serves a full page that names no history without a step', async () => {
+        const indexer = fakeIndexer(page(keysOf(0, 3)));
 
         await expect(queryNexus({ url: uniqueUrl(AUTHOR_PAGE) })).resolves.toMatchObject({ post_keys: keysOf(0, 3) });
 
@@ -348,7 +367,7 @@ describe('queryNexus routing by indexer sources', () => {
 
       it('keeps stepping through rounds that add no post while the history moves back', async () => {
         const short = page(keysOf(0, 1), [olderOf('alice')]);
-        const indexer = fakeIndexer(short, short, short, short, page(keysOf(0, 3), [olderOf('alice')]));
+        const indexer = fakeIndexer(short, short, short, short, page(keysOf(0, 3)));
 
         await expect(queryNexus({ url: uniqueUrl(AUTHOR_PAGE) })).resolves.toMatchObject({ post_keys: keysOf(0, 3) });
 
@@ -358,7 +377,7 @@ describe('queryNexus routing by indexer sources', () => {
 
       it('keeps stepping while steps fetch the files of older posts already known, reading no events', async () => {
         const short = page(keysOf(0, 1), [olderOf('alice')]);
-        const indexer = fakeIndexer(short, short, page(keysOf(0, 3), [olderOf('alice')]));
+        const indexer = fakeIndexer(short, short, page(keysOf(0, 3)));
         indexer.backfill.mockResolvedValue({ ...STEP, events: 0, files: 10 });
 
         await expect(queryNexus({ url: uniqueUrl(AUTHOR_PAGE) })).resolves.toMatchObject({ post_keys: keysOf(0, 3) });
@@ -388,7 +407,8 @@ describe('queryNexus routing by indexer sources', () => {
 
         await queryNexus({ url: uniqueUrl('stream/posts/keys?source=following&observer_id=me&limit=3&start=900') });
 
-        expect(indexer.backfill.mock.calls.map(([author]) => author)).toEqual(['ann', 'ben', 'ben']);
+        // The full page reads ahead for ben alone: ann's failed step ended her part in this read.
+        expect(stepsOf(indexer)).toEqual(['ann foreground', 'ben foreground', 'ben foreground', 'ben background']);
         expect(indexer.request).toHaveBeenCalledTimes(3);
       });
 
