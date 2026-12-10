@@ -91,8 +91,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   never cut; what they put over is `overBytes`.
 - **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once:
   foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither waits,
-  and while either runs only in the slots past the two kept for them. A store's saved index work runs one at a time
-  (`inLane`).
+  and while either runs only in the slots past the two kept for them. On the page, idle work also waits for the host:
+  the fill starts each file and commits each batch in an idle period (`whenIdle`), so the page's own work, a navigation
+  or a first render, goes first. A store's saved index work runs one at a time (`inLane`).
 
 ## Glossary
 
@@ -129,7 +130,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
 - `concurrency.ts`: the gate, and the one scheduler of main-thread work (`yieldIfSpent`): every loop over many items
   yields once 8 ms of the task are spent or input waits (`isInputPending` where there is one), through `scheduler.yield`
-  where there is one, else a macrotask. `mainThread.ts`: the page's long tasks of the last 5 minutes, for diagnostics.
+  where there is one, else a macrotask. Work nobody waits for starts in the host's idle periods (`whenIdle`).
+  `mainThread.ts`: the page's long tasks of the last 5 minutes, for diagnostics.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`: a request is retried (1 s doubling to 8 s, 8 tries at most) until 3 retries fail with no other
   answer of its homeserver; a 429, or a failure while others answer, paces its route; a failing homeserver backs off.
@@ -157,8 +159,9 @@ queues the newest 1024 files of each homeserver, counting the rest, so a stage o
 pages of them (`crawler.hydrate.test.ts`). A file that failed is tried again after the next crawl, one
 `absent` after a minute, doubling up to 30 min, and an `unusable` one never again; one that keeps failing while its
 homeserver answers the others counts as `absent`, and only a homeserver that answers nothing fails the rest of its files.
-The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the
-browser take input before the next (`yieldIfSpent`); a view takes a batch in as one rebuild, from the entries it wrote.
+The fill starts each file in an idle period of the host and commits its files in batches, 64 or what came 100 ms after
+the first, one store transaction each, each in an idle period too (`whenIdle`); a view takes a batch in as one rebuild,
+from the entries it wrote.
 The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
 after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
 A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
@@ -261,6 +264,7 @@ run in a worker, `/social` the social domain on `pubky-social-specs`, `/social/l
 | `TextEncoder`, `TextDecoder`               | saved files, the older social tree          | required                                       |
 | `structuredClone`                          | the memory and IndexedDB stores             | required by those stores, polyfill on Hermes   |
 | `scheduler.yield`                          | the slice                                   | a macrotask (`setTimeout(0)`)                  |
+| `requestIdleCallback`                      | the fill (`whenIdle`)                       | the next task, as the slice yields             |
 | `navigator.scheduling.isInputPending`      | the slice                                   | slices end by time alone                       |
 | `navigator.locks`, `BroadcastChannel`      | `browserApis`                               | `null`: no coordination, one reader per store  |
 | `PerformanceObserver` (`longtask`)         | `diagnostics().mainThread`                  | `null`                                         |

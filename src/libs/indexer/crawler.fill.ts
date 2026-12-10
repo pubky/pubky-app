@@ -1,4 +1,4 @@
-import { mapLimit, timerSchedule, yieldIfSpent, yieldToBrowser } from './concurrency';
+import { mapLimit, timerSchedule, whenIdle, yieldIfSpent } from './concurrency';
 import { contextOf, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { Requests } from './crawler.request';
@@ -396,7 +396,12 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       }
       let stopped = false;
       const worker = async () => {
-        for (let item = queue.pop(); item !== undefined && !stopped && errors.length === 0; item = queue.pop()) {
+        while (queue.size > 0 && !stopped && errors.length === 0) {
+          // Nobody waits for these files: each starts in an idle period, so the page's own work goes first.
+          await whenIdle(ctx.signal);
+          if (stopped || errors.length > 0) break;
+          const item = queue.pop();
+          if (item === undefined) break;
           // Running low with more listed than it held: the next ones are read while these are fetched.
           if (queue.size < QUEUE_FILES / 4 && moreThanQueued) {
             moreThanQueued = false;
@@ -442,13 +447,15 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     }
 
     /**
-     * Commits the files fetched in batches, one at a time, each taking every file that arrived until it began, then lets
-     * the browser take input before the next: every store call of a request someone waits for queues behind one batch at
-     * most, and a view rebuilt on a batch has only it to take in. Per homeserver and epoch, so a restore found meanwhile
-     * refuses only the files read before it.
+     * Commits the files fetched in batches, one at a time, each in an idle period, taking every file that arrived until it
+     * began: every store call of a request someone waits for queues behind one batch at most, and a view rebuilt on a
+     * batch has only it to take in. Per homeserver and epoch, so a restore found meanwhile refuses only the files read
+     * before it.
      */
     async function commitBatches(): Promise<void> {
       while (batchDue && fetchedFiles.length > 0) {
+        // In an idle period, as their fetches: what came while it waited lands with them.
+        await whenIdle();
         batchDue = false;
         cancelBatch?.();
         cancelBatch = null;
@@ -484,10 +491,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
             for (const { item } of group) release(item, true);
           }
         }
-        // What arrived meanwhile is due once its own batch is; the browser takes input before it commits.
+        // What arrived meanwhile is due once its own batch is.
         if (fetchedFiles.length >= FILL_BATCH_FILES) batchDue = true;
         else if (fetchedFiles.length > 0) cancelBatch ??= timerSchedule(commitDue, FILL_BATCH_MS);
-        if (batchDue) await yieldToBrowser();
       }
     }
 

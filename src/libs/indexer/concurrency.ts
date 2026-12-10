@@ -58,6 +58,30 @@ export async function yieldToBrowser(): Promise<void> {
   await nextTask();
 }
 
+/**
+ * Resolves in the host's next idle period (`requestIdleCallback`), else in the next task, or at once when `signal`
+ * fires. Work nobody waits for runs there, so the page's own, a navigation or a first render, goes first.
+ */
+export function whenIdle(signal?: AbortSignal): Promise<void> {
+  const { requestIdleCallback: request, cancelIdleCallback: cancel } = globalThis as {
+    requestIdleCallback?: (callback: () => void) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  if (typeof request !== 'function') return nextTask();
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      cancel?.call(globalThis, handle);
+      resolve();
+    };
+    const handle = request.call(globalThis, () => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    });
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /** Whether the slice is spent: `SLICE_MS` of the thread used by the task under way, or input waiting where it shows. */
 function sliceSpent(): boolean {
   const now = performance.now();
