@@ -83,7 +83,7 @@ export const expectFeedTab = (feedName: string) => {
 };
 
 // The home filters persist, and the test before this one leaves Following + Popularity on.
-// Own posts are hidden on Following, so reset before creating posts the test has to see.
+// Reset to All + Recent so the post this test looks for is on the default feed, newest first.
 export const resetHomeFeedToAllRecent = () => {
   selectFeedFilter('reach', 'all-reach-toggle');
   waitForFeedToLoad();
