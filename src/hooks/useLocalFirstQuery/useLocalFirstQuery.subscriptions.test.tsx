@@ -24,6 +24,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
       index.changeListeners.add(listener);
       return () => index.changeListeners.delete(listener);
     },
+    subscribeLocalIndexAnswers: () => () => undefined,
   },
 }));
 

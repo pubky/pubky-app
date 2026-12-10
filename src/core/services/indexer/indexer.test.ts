@@ -33,6 +33,7 @@ import { asOpaque } from '@/test-utils/type-assertions';
 import { IndexerService } from './indexer';
 import { serveLocalMedia } from './indexer.media';
 import { canVerifyPackets } from './indexer.pkarr';
+import type { LocalIndexReach } from './indexer.types';
 
 const fakes = vi.hoisted(() => ({
   indexers: [] as Array<{
@@ -697,6 +698,35 @@ describe('IndexerService', () => {
       tagged: { users: [], posts: [] },
     });
     expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
+  });
+
+  it('tells whom its answers may now differ for: everyone as an index starts or replaces another, then whom each change names', () => {
+    const CAROL = 'carol-pubky' as Pubky;
+    const DAN = 'dan-pubky' as Pubky;
+    const ERIN = 'erin-pubky' as Pubky;
+    const reaches: LocalIndexReach[] = [];
+    const unsubscribe = IndexerService.subscribeAnswers((reach) => reaches.push(reach));
+    const change = (membersChanged: boolean): SocialChange => ({
+      authors: [BOB],
+      membersChanged,
+      kinds: ['activity'],
+      counts: [CAROL],
+      tagged: { users: [DAN], posts: [`${ERIN}:0034ABCDEF000`] },
+    });
+
+    IndexerService.start(null);
+    IndexerService.start(ALICE);
+    expect(reaches).toEqual(['everyone', 'everyone']);
+
+    fakes.indexers[1].change(change(false));
+    expect(reaches[2]).toEqual(new Set([BOB, CAROL, DAN, ERIN]));
+    fakes.indexers[1].change(change(true));
+    expect(reaches[3]).toBe('everyone');
+
+    IndexerService.stop();
+    fakes.indexers[1].change(change(false));
+    expect(reaches).toHaveLength(4);
     unsubscribe();
   });
 

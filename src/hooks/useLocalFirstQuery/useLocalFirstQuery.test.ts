@@ -32,6 +32,10 @@ vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
   },
 }));
 
+vi.mock('@/controllers/indexer/indexer', () => ({
+  IndexerController: { subscribeLocalIndexAnswers: () => () => undefined },
+}));
+
 // Mock logger
 const mockLoggerError = vi.fn();
 vi.mock('@/libs/logger/logger', () => ({
