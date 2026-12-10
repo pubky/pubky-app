@@ -1214,8 +1214,20 @@ body:has([data-slot='shop-route']) {
 }
 
 /* Animations nobody can see still cost every frame a style, paint and compositing pass: pauseMotionOffscreen marks
-   them. Important, so it also holds an animation set inline, as a generated avatar's blink. */
+   them. Important, so it also holds an animation set inline. */
 [data-offscreen],
 [data-offscreen] * {
   animation-play-state: paused !important;
+}
+
+/* A generated avatar's eyes, while blinkOnScreen flags it. Running only then keeps the page from rendering a frame
+   every vsync between blinks. Delay plus duration stay within BLINK_FLAG_MS. */
+[data-blink] [data-facehash-face] > svg {
+  animation: facehash-avatar-blink 300ms ease-in-out var(--blink-delay, 0ms);
+}
+
+@keyframes facehash-avatar-blink {
+  50% {
+    transform: scaleY(0.05);
+  }
 }
