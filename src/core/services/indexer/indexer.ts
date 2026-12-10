@@ -102,8 +102,9 @@ type RunningIndex = {
 
 /**
  * Marks dirty the cached post streams a change of the index can reach; each rebuilds on its next initial load and
- * mounted feeds keep their position. Posts and tags can land anywhere in any stream. Follows alone reach only the
- * streams whose membership follows the graph. A profile reaches no post stream. A change of members brings both.
+ * mounted feeds keep their position. Posts and tags can land anywhere in any stream, so `activity` marks
+ * `local_index`, a scope of every stream. Follows alone reach only the streams whose membership follows the graph. A
+ * profile reaches no post stream. A change of members carries both kinds, so it marks every stream as `activity` does.
  */
 function invalidatePostStreams({ kinds }: SocialChange): void {
   if (kinds.includes('activity')) {
