@@ -1221,9 +1221,9 @@ body:has([data-slot='shop-route']) {
 }
 
 /* A generated avatar's eyes, while blinkOnScreen flags it. Running only then keeps the page from rendering a frame
-   every vsync between blinks. Delay plus duration stay within BLINK_FLAG_MS. */
+   every vsync between blinks. The duration stays within BLINK_FLAG_MS. */
 [data-blink] [data-facehash-face] > svg {
-  animation: facehash-avatar-blink 300ms ease-in-out var(--blink-delay, 0ms);
+  animation: facehash-avatar-blink 300ms ease-in-out;
 }
 
 @keyframes facehash-avatar-blink {

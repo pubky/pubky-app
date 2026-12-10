@@ -1,7 +1,6 @@
 'use client';
 
 import { Facehash, stringHash } from 'facehash';
-import type { CSSProperties } from 'react';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useTagDayPalette } from '@/hooks/useTagDayPalette/useTagDayPalette';
 import { blinkOnScreen } from '@/libs/utils/blinkOnScreen';
@@ -40,11 +39,6 @@ export function FacehashAvatar({ seed, initial, className }: FacehashAvatarProps
   const freezeForVrt = isVisualRegressionTest();
   const color = FACEHASH_AVATAR_COLORS[stringHash(seed) % FACEHASH_AVATAR_COLORS.length];
   const day = useTagDayPalette(color);
-  const style = {
-    ...getTagPaletteStyle({ nightFill: color, nightEdge: color, dayFill: day.background, day }),
-    // Spreads the blinks of the avatars on screen a little, as Facehash's own per-seed timing did
-    '--blink-delay': `${(stringHash(seed) % 7) * 50}ms`,
-  } as CSSProperties;
 
   return (
     <Facehash
@@ -55,7 +49,7 @@ export function FacehashAvatar({ seed, initial, className }: FacehashAvatarProps
       colors={THEMED_FILL}
       intensity3d={freezeForVrt ? 'none' : 'dramatic'}
       interactive={!freezeForVrt}
-      style={style}
+      style={getTagPaletteStyle({ nightFill: color, nightEdge: color, dayFill: day.background, day })}
       className={cn('tag-palette h-full w-full rounded-full text-background light:text-(--tag-day-label)', className)}
       onRenderMouth={() => (
         <Typography
