@@ -65,6 +65,7 @@ export function ContentLayout({
   showRightMobileButton = true,
   renderMobileHeader = true,
   hasGradientBackground,
+  hideMobileHeaderOnScroll,
   className,
   classNameWrapperContent,
   classNameMobileHeader,
@@ -124,6 +125,7 @@ export function ContentLayout({
           showLeftButton={showLeftMobileButton}
           showRightButton={showRightMobileButton}
           hasGradientBackground={hasGradientBackground}
+          hideOnScroll={hideMobileHeaderOnScroll}
           containerClassName={classNameMobileHeader}
         />
       )}

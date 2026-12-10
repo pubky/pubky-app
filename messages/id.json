@@ -1710,7 +1710,12 @@
     "profileChecked": "Memverifikasi akun",
     "bootstrapFetched": "Memuat data Anda",
     "dataPersisted": "Menyiapkan linimasa Anda",
-    "homeserverSynced": "Menyinkronkan pengaturan"
+    "homeserverSynced": "Menyinkronkan pengaturan",
+    "waitingForPubkyRing": "Menunggu Pubky Ring…",
+    "tapToOpenPasskeys": "Ketuk untuk membuka kunci sandi",
+    "passkeyFallbackDescription": "Kunci sandi tidak berfungsi? Ketuk untuk membuka Pubky Ring",
+    "openPubkyRingAction": "Buka",
+    "openPubkyRingActionAlt": "Buka aplikasi Pubky Ring"
   },
   "SinglePostContent": {
     "replies": "Balasan"
@@ -2227,6 +2232,19 @@
   },
   "useNotificationPostContent": {
     "couldNotParseCollectionContent": "Isi koleksi tidak dapat dibaca"
+  },
+  "usePasskeyAuth": {
+    "refusalBrowserNotAllowed": "Browser ini tidak mendukung masuk dengan kunci sandi Pubky Ring. Gunakan tautan langsung sebagai gantinya.",
+    "refusalSiteMismatch": "Pubky Ring menolak karena situs ini tidak cocok dengan permintaan masuk.",
+    "refusalExpired": "Permintaan masuk telah kedaluwarsa. Coba lagi.",
+    "refusalIdentityUnavailable": "Identitas yang diminta tidak tersedia di Pubky Ring.",
+    "refusalUnlockKey": "Buka Pubky Ring untuk membuka kunci Anda, lalu coba lagi.",
+    "refusalGeneric": "Pubky Ring menolak permintaan masuk. Coba lagi.",
+    "thisAccountIsLinkedToADifferentHomeserver": "Akun ini terhubung ke homeserver lain. Gunakan akun dari lingkungan staging untuk situs ini.",
+    "approveWithTheAccountYouAreSignedIn": "Berikan persetujuan dengan akun yang Anda gunakan untuk masuk.",
+    "couldNotReachRelay": "Tidak dapat terhubung ke relay Pubky. Periksa koneksi Anda, lalu coba lagi.",
+    "signInFailed": "Gagal masuk dengan kunci sandi. Coba lagi.",
+    "couldNotStartSignIn": "Tidak dapat memulai proses masuk dengan kunci sandi. Coba lagi."
   },
   "usePassportAuth": {
     "thisAccountIsLinkedToADifferentHomeserver": "Akun ini terhubung ke homeserver lain. Gunakan akun dari lingkungan staging untuk situs ini.",
