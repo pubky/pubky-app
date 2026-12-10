@@ -1370,6 +1370,7 @@ export class HomeserverService {
    * that holds it past `INDEXER_READ_TIMEOUT_MS` is aborted. A 429 rejects with its `retry-after`.
    */
   static async readPublicEventPage({
+    priority,
     signal,
     onReceived,
     ...page
@@ -1381,6 +1382,7 @@ export class HomeserverService {
         const response = await this.getPubkySdk().client.fetch(url, {
           method: HttpMethod.GET,
           credentials: 'omit',
+          priority,
           signal: deadline,
         });
         if (!response.ok) {

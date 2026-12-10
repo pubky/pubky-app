@@ -89,6 +89,7 @@ describe('createIndexerTransport', () => {
         paths: ['/pub/'],
         limit: 1000,
         reverse: false,
+        priority: 'foreground',
         signal,
         onReceived,
       });
@@ -102,6 +103,7 @@ describe('createIndexerTransport', () => {
         paths: ['/pub/'],
         limit: 1000,
         reverse: false,
+        priority: 'auto',
         signal,
         onReceived,
       });
@@ -119,7 +121,14 @@ describe('createIndexerTransport', () => {
       vi.mocked(HomeserverService.readPublicEventPage)
         .mockRejectedValueOnce(throttled)
         .mockRejectedValueOnce(Err.client(ClientErrorCode.BAD_REQUEST, 'nope', params));
-      const request = { homeserver: 'hs', users: [], paths: [], limit: 1, reverse: false };
+      const request = {
+        homeserver: 'hs',
+        users: [],
+        paths: [],
+        limit: 1,
+        reverse: false,
+        priority: 'foreground' as const,
+      };
 
       const limited = await transport.readEvents(request).catch((caught: unknown) => caught);
       const failed = await transport.readEvents(request).catch((caught: unknown) => caught);

@@ -154,12 +154,14 @@ export type THomeserverEventPageParams = {
   limit: number;
   /** Newest first. */
   reverse: boolean;
+  /** The fetch's priority. */
+  priority?: RequestPriority;
   signal?: AbortSignal;
   /** Told the size of the response body once it is read. */
   onReceived?: (bytes: number) => void;
 };
 
-export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'signal' | 'onReceived'>;
+export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'priority' | 'signal' | 'onReceived'>;
 
 export type TBuildUserEventStreamUrlParams = {
   homeserverZ32: string;

@@ -19,6 +19,7 @@ import {
   IndexFileLockLostError,
   type IndexFiles,
   InvalidIndexInputError,
+  type Priority,
   RateLimitedError,
   StorageRefusedError,
 } from '@/libs/indexer';
@@ -201,6 +202,12 @@ const VISITOR_INDEX_FILES: IndexFiles = {
   unlock: async () => noStorage(),
 };
 
+/**
+ * Nobody waits for a background or idle read: sent at low priority, it lets the page's own requests, a route's chunks,
+ * start first, as the browser holds low ones back while the network is slow.
+ */
+const fetchPriority = (priority: Priority): RequestPriority => (priority === 'foreground' ? 'auto' : 'low');
+
 /** The PKARR relays lookups ask. */
 export const indexerRelays = (): string[] => (getTestnet() ? [TESTNET_PKARR_RELAY] : getPkarrRelays());
 
@@ -212,7 +219,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
   return {
     indexFiles: owner === null ? VISITOR_INDEX_FILES : accountIndexFiles(owner),
     resolveHomeserver: (user) => resolveSignedHomeserver(user, indexerRelays()),
-    async readEvents({ homeserver, users, paths, limit, reverse, signal, onReceived }) {
+    async readEvents({ homeserver, users, paths, limit, reverse, priority, signal, onReceived }) {
       try {
         const events = await HomeserverService.readPublicEventPage({
           homeserverZ32: homeserver,
@@ -220,6 +227,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
           paths,
           limit,
           reverse,
+          priority: fetchPriority(priority),
           signal,
           onReceived,
         });
@@ -242,8 +250,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
           url: `https://${homeserver}/storage/${author}${path}`,
           maxBytes: INDEXER_RECORD_MAX_BYTES,
           timeoutMs: INDEXER_READ_TIMEOUT_MS,
-          // Nobody waits for an idle read: the browser starts the page's own requests, a route's chunks, ahead of it.
-          priority: priority === 'idle' ? 'low' : 'auto',
+          priority: fetchPriority(priority),
           signal,
         });
       } catch (error) {
