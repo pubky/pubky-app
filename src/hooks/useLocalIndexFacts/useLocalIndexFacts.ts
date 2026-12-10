@@ -146,9 +146,16 @@ export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown):
   }, [enabled, run]);
 }
 
-/** Takes in, as the local index changes, the posts it now holds inside what a mounted feed shows (`follow`). */
+/**
+ * Takes in, as the local index changes, the posts it now holds inside what a mounted feed shows (`follow`). It follows
+ * once as it starts too: a change made while the shown page was read has no event left to wait for.
+ */
 export function useFollowLocalIndex(enabled: boolean, follow: () => Promise<void>): void {
   useAfterLocalIndexChanges(enabled, follow);
+  useEffect(() => {
+    if (!enabled) return;
+    follow().catch((error: unknown) => Logger.debug('A read after a local index change failed', { error }));
+  }, [enabled, follow]);
 }
 
 /**
