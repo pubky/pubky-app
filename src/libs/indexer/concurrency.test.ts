@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { createRequestGate, type Priority, sleep, SLICE_MS, yieldIfSpent } from './concurrency';
+import {
+  createRequestGate,
+  IDLE_WAIT_MAX_MS,
+  type Priority,
+  sleep,
+  SLICE_MS,
+  whenIdle,
+  yieldIfSpent,
+} from './concurrency';
 import { IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { fakeTime, settle } from './runtime.fixtures';
 
@@ -366,5 +374,43 @@ describe('yieldIfSpent', () => {
     const { most } = await workPerTurn(slicePerResume);
 
     expect(most).toBeGreaterThan(BOUND);
+  });
+});
+
+describe('whenIdle', () => {
+  it('waits for an idle period, at most IDLE_WAIT_MAX_MS, so a page that never idles still gets the work', async () => {
+    const asked: Array<{ callback: () => void; options?: { timeout?: number } }> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void, options?: { timeout?: number }) =>
+      asked.push({ callback, options }),
+    );
+    try {
+      let resolved = false;
+      const idle = whenIdle().then(() => {
+        resolved = true;
+      });
+      await settle();
+      expect(resolved).toBe(false);
+      expect(asked).toHaveLength(1);
+      expect(asked[0].options).toEqual({ timeout: IDLE_WAIT_MAX_MS });
+      asked[0].callback();
+      await idle;
+      expect(resolved).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('resolves at once where the host tells no idle periods, or once its signal fires', async () => {
+    await whenIdle();
+    vi.stubGlobal('requestIdleCallback', () => 1);
+    vi.stubGlobal('cancelIdleCallback', () => undefined);
+    try {
+      const controller = new AbortController();
+      const idle = whenIdle(controller.signal);
+      controller.abort();
+      await idle;
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
