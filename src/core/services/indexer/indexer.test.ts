@@ -33,6 +33,7 @@ import { asOpaque } from '@/test-utils/type-assertions';
 import { IndexerService } from './indexer';
 import { serveLocalMedia } from './indexer.media';
 import { canVerifyPackets } from './indexer.pkarr';
+import { STORE_OPTIONS } from './indexer.store';
 import type { LocalIndexReach } from './indexer.types';
 
 const fakes = vi.hoisted(() => ({
@@ -192,14 +193,14 @@ describe('IndexerService', () => {
     const name = storeName('pubky-index-', ALICE);
     expect(name).toMatch(/^pubky-index-\d+-alice-pubky$/);
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    // The store runs in a worker of the tab's own, which makes it from the database's name alone.
+    // The store runs in a worker of the tab's own, which makes it from the database's name and the options sent.
     expect(fakes.workers).toEqual([
       {
         url: expect.stringMatching(/\/indexer\.store\.worker\.ts(\?|$)/),
         options: { name: 'index-store' },
       },
     ]);
-    expect(createWorkerStore).toHaveBeenCalledExactlyOnceWith(expect.any(FakeWorker), name);
+    expect(createWorkerStore).toHaveBeenCalledExactlyOnceWith(expect.any(FakeWorker), name, STORE_OPTIONS);
     expect(createIdbStore).not.toHaveBeenCalled();
     expect(createSocialIndexer).toHaveBeenCalledWith(
       expect.objectContaining({ options: { savedIndex: true, crawler: crawler() } }),
