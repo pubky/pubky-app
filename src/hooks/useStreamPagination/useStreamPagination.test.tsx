@@ -524,6 +524,36 @@ describe('useStreamPagination', () => {
       });
     });
 
+    it('mounts an inert hook, one without a stream, in a single render', async () => {
+      let renders = 0;
+      renderHook(() => {
+        renders += 1;
+        return useStreamPagination({ streamId: undefined });
+      });
+      await act(async () => {});
+
+      expect(renders).toBe(1);
+      expect(StreamPostsController.getOrFetchStreamSlice).not.toHaveBeenCalled();
+    });
+
+    it('loads a stream from its start again after an inert stretch', async () => {
+      const { result, rerender } = renderHook(({ streamId }) => useStreamPagination({ streamId }), {
+        initialProps: { streamId: mockStreamId as PostStreamId | undefined },
+      });
+      await waitFor(() => expect(result.current.postIds).toEqual(mockPostIds));
+
+      rerender({ streamId: undefined });
+      expect(result.current.postIds).toEqual([]);
+      rerender({ streamId: mockStreamId });
+
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.postIds).toEqual(mockPostIds);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(StreamPostsController.getOrFetchStreamSlice).mock.calls[1][0]).toEqual(
+        vi.mocked(StreamPostsController.getOrFetchStreamSlice).mock.calls[0][0],
+      );
+    });
+
     it('should accept resetOnStreamChange parameter', () => {
       const { result } = renderHook(() =>
         useStreamPagination({
