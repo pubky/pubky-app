@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 import { liveQuery } from 'dexie';
+import { isEqual } from 'lodash-es';
 import { Logger } from '@/libs/logger/logger';
 
 interface SharedQuery {
@@ -34,13 +35,11 @@ let joining: Batch | null = null;
 // Each read resolves in a task of its own: delivered as they come, the page would render once per card.
 function deliver(batch: Batch) {
   if (batch.open || batch.reading.size > 0) return;
-  const done = [...batch.read];
+  const changed = [...batch.read].filter((query) => !isEqual(query.value, query.next));
+  for (const query of batch.read) query.batch = null;
   batch.read.clear();
-  for (const query of done) {
-    query.value = query.next;
-    query.batch = null;
-  }
-  for (const query of done) for (const notify of query.readers) notify();
+  for (const query of changed) query.value = query.next;
+  for (const query of changed) for (const notify of query.readers) notify();
 }
 
 function leave(query: SharedQuery) {
@@ -129,7 +128,8 @@ function join(key: string, read: () => Promise<unknown>, reader: () => void): ()
  * The live result of `read` under `key`, `undefined` until its first read resolves or while `key` is `null`. Every
  * caller with an equal key shares one live query, started by the first and stopped a task after the last leaves, so
  * `read` must read the same for the same key. Reads that start together, as one write's reruns or a feed's new cards,
- * are delivered together, so the page renders them in one commit.
+ * are delivered together, so the page renders them in one commit. A rerun whose result deep-equals the one delivered
+ * is not delivered: callers keep the reference they hold and do not render.
  *
  * With `select`, the caller gets `select(result)` instead and re-renders only when that changes, so many callers can
  * share one large answer and each render only for its own part of it. `select` must return a primitive or a stable
