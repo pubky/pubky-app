@@ -9,13 +9,11 @@ import type { PostCountsModelSchema } from '@/models/post/counts/postCounts.sche
 import { TimelinePostReplies } from './PostReplies';
 
 // Mock hooks
-const mockUseRequireAuth = vi.fn(
-  (): UseRequireAuthResult => ({
-    waitForAuth: async () => true,
-    isWaiting: false,
-    requireAuth: <T,>(action: () => T) => action(),
-  }),
-);
+const mockUseRequireAuth = vi.fn((): UseRequireAuthResult => ({
+  waitForAuth: async () => true,
+  isWaiting: false,
+  requireAuth: <T,>(action: () => T) => action(),
+}));
 
 const mockUsePostDetails = vi.fn(() => ({
   postDetails: {
