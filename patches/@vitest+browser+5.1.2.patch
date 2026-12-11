@@ -1,0 +1,48 @@
+--- a/node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DN2UN49N.js
++++ b/node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DN2UN49N.js
+@@ -156,7 +156,16 @@
+ 	async prepareIframe(container, iframeId, startTime, otelContext) {
+ 		const iframe = this.createTestIframe(iframeId);
+ 		container.appendChild(iframe);
+-		await new Promise((resolve, reject) => {
++		// Bound the iframe load wait: upstream awaits only `onload`/`onerror`, so a
++		// browser that never fires either (WebKit under CPU starvation) hangs the
++		// whole run with no output. https://github.com/vitest-dev/vitest/issues/11243
++		const loadTimeout = getIframeTimeout();
++		let loadTimer;
++		const loadTimeoutPromise = new Promise((_, reject) => {
++			loadTimer = setTimeout(() => reject(this.dispatchIframeError(new Error(`The iframe "${iframeId}" did not finish loading within ${loadTimeout}ms. The browser may be unresponsive (https://github.com/vitest-dev/vitest/issues/11243).`))), loadTimeout);
++		});
++		try {
++			await Promise.race([new Promise((resolve, reject) => {
+ 			iframe.onload = () => {
+ 				const href = this.getIframeHref(iframe);
+ 				debug("iframe loaded with href", href);
+@@ -185,7 +194,10 @@
+ 				else if (e instanceof ErrorEvent) reject(this.dispatchIframeError(e.error));
+ 				else reject(this.dispatchIframeError(/* @__PURE__ */ new Error(`Cannot load the iframe ${iframeId}.`)));
+ 			};
+-		});
++		}), loadTimeoutPromise]);
++		} finally {
++			clearTimeout(loadTimer);
++		}
+ 		return iframe;
+ 	}
+ 	markReady(iframeId) {
+@@ -376,6 +388,15 @@
+ 				if (e.data.iframeId !== event.iframeId || e.data.messageId !== messageId) return;
+ 				if (e.data.event === `ack:${event.event}`) {
+ 					clearTimeout(ackTimer);
++					// Bound the post-ack wait too: once acked, upstream waits for
++					// `response:` forever, so a tester whose JS context dies mid-file
++					// hangs the run. `execute` legitimately lasts a whole file, so it
++					// gets a generous bound. https://github.com/vitest-dev/vitest/issues/10791
++					const responseTimeout = event.event === "execute" ? 10 * 60 * 1e3 : getIframeTimeout();
++					ackTimer = setTimeout(() => {
++						cleanupEvents();
++						reject(new Error(`The iframe "${event.iframeId}" acknowledged the "${event.event}" message but did not respond within ${responseTimeout}ms. The tester likely died mid-run (https://github.com/vitest-dev/vitest/issues/10791).`));
++					}, responseTimeout);
+ 					return;
+ 				}
+ 				if (e.data.event === `response:${event.event}`) {

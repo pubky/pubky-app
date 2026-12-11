@@ -322,8 +322,12 @@ describe('Post dialogs — media — visual regression', () => {
     );
     await page.getByRole('img', { name: 'Collections' }).click();
     const dialog = page.getByTestId('dialog-content');
-    await expect.element(dialog).toBeVisible();
-    await expect.element(dialog.getByRole('img', { name: 'Collections' })).toBeVisible();
+    // WebKit 27.2 reports an empty getBoundingClientRect() on the shrink-wrapped
+    // (`sm:w-auto`) lightbox and its w-full image even though the image paints
+    // normally; assert open state + mounted image and let matchVrtFrameScreenshot
+    // wait for decode and verify the rendered pixels without mutating CSS.
+    await expect.element(dialog).toHaveAttribute('data-state', 'open');
+    await expect.element(dialog.getByRole('img', { name: 'Collections' })).toBeInTheDocument();
     await matchVrtFrameScreenshot(`dialog-image-lightbox-${name}`);
   });
 
