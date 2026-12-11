@@ -83,6 +83,8 @@ interface SavedIndexDriverParams<D> {
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'savedContent' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
+  /** `ApplierParams.membersFromHot`. */
+  membersFromHot?: () => boolean;
   /** Tells what was announced, settled once the runtime's listeners took it in. */
   heard: () => Promise<void>;
   log: (event: IndexEvent) => void;
@@ -140,6 +142,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             sealer: options.sealer,
             verifyMark: (homeserver, mark) => crawler.verifyMark(homeserver, mark, signal),
             onChange: params.announce,
+            membersFromHot: params.membersFromHot,
           }),
     );
     return index;

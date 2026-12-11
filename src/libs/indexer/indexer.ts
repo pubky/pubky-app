@@ -384,6 +384,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     windowDays: crawlerOptions.windowDays,
     options,
     announce,
+    membersFromHot: () => state.reading,
     heard: () => {
       flushNow();
       return takenIn;
@@ -837,16 +838,36 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function settleReread() {
     if (!state.reading || !state.loaded || state.load) return;
     const run = controller;
-    void (saved.busy() ?? Promise.resolve()).then(() => {
-      if (run !== controller || !state.reading || state.load) return;
+    const { seed } = state;
+    void (saved.busy() ?? Promise.resolve()).then(async () => {
+      if (run !== controller || !state.reading || state.load || seed === null) return;
+      // The files set the members, as a scope sync does: what they no longer name goes, as at a sync's end.
+      await crawler.evictUnserved(seed).catch((error: unknown) => {
+        lastError = asError(error);
+      });
+      if (run !== controller || !state.reading) return;
       const waiters = rereadWaiters;
       rereadWaiters = [];
       for (const task of waiters) task.resolve();
-      if (!firstSyncPending) return;
+      // The files stand for the sync: what the last crawl could not read, before the other indexer took over, is
+      // no longer missing.
+      if (saved.status().error === null && (lastError !== null || hasMissed())) {
+        lastError = null;
+        syncMissed = NOTHING_MISSED;
+        crawler.adoptMissing([]);
+        keepMissed();
+      }
       firstSyncPending = false;
       emitStatus();
     });
   }
+
+  const hasMissed = (): boolean =>
+    syncMissed.syncFailed ||
+    syncMissed.networkUnreachable ||
+    syncMissed.failedHomeservers.length > 0 ||
+    syncMissed.unresolvedUsers.length > 0 ||
+    crawler.missing().length > 0;
 
   /**
    * Checks who holds the indexer lock, then again every `LOCK_CHECK_INTERVAL_MS` while this tab reads. Held by another
@@ -871,6 +892,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
           cancelTimer?.();
           cancelTimer = null;
           if (was) state = rereadDue(state);
+          // No scope sync retries the files a fill could not get: each check does.
+          if (fillFailing.length > 0) state = committed(state);
           takeRereadWaiters();
         } else if (was) {
           // Asked of a sync while the files stood for one: the sync that runs now settles them.
@@ -985,7 +1008,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     heard = null;
     if (before !== null) adopt(before, true);
     const next = led(state, now(), SYNC_INTERVAL_MS, before?.lastSyncAt ?? null);
-    state = next.state;
+    // Every lead checks the lock before any scope sync: the Nook may have taken it while this tab did not lead.
+    state = checksLock && next.state.seed !== null ? { ...next.state, checking: true } : next.state;
     sayWaiting();
     if (state.seed !== null) log.add({ kind: 'leader', leading: true });
     const { seed } = state;
@@ -1068,7 +1092,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     cancelReport = null;
     tell(false);
     requests.dropRemote();
-    if (shared !== null && state.started) for (const task of requests.takeOwn()) forward(task);
+    if (shared !== null && state.started) {
+      for (const task of requests.takeOwn()) forward(task);
+      // Syncs asked while this tab read the files: the next reading tab answers them; another tab asks it again.
+      const waiting = rereadWaiters;
+      rereadWaiters = [];
+      for (const task of waiting) if (!task.remote) forward(task);
+    }
     // Only the crawling tab fetches; the next one fills what this one left, and says so.
     stopFill?.abort();
     const release = releaseLock;
@@ -1406,7 +1436,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         stopFill?.abort();
         stopScope?.abort();
         // Whoever asked for a sync stops waiting for one: the hold stops asked syncs as it stops due ones.
-        for (const task of requests.takeScopeAsked()) task.reject(new IndexerAbortedError());
+        for (const task of [...requests.takeScopeAsked(), ...rereadWaiters]) task.reject(new IndexerAbortedError());
+        rereadWaiters = [];
       }
       pump();
       emitStatus();

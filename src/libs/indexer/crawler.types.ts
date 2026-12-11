@@ -276,6 +276,11 @@ export interface Crawler {
    */
   visit(seed: string | null, visits: readonly Visit[]): Promise<void>;
   /**
+   * Drops the scopes neither the seed's stored members nor a visit need, as a scope sync's end does: for a run whose
+   * members another indexer's files set.
+   */
+  evictUnserved(seed: string): Promise<void>;
+  /**
    * Extends the author's history of the windowed group backwards by up to `pages` pages. A page is the files of their
    * stored history (`isHistory`) dated after where their top contiguous coverage ends, `sliceLimit` of them newest first,
    * or else the `sliceLimit` events below that coverage. Without any coverage, as after a window that held none of the

@@ -92,6 +92,8 @@ interface SavedIndexParams<D> {
    * log from one read before a restore, whatever names the two give it.
    */
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
+  /** `ApplierParams.membersFromHot`. */
+  membersFromHot?: () => boolean;
   /**
    * Each change applying files made to the store, as it lands, a fold's take-in too, with whether it stored records
    * without the files they need.
@@ -290,6 +292,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     windowDays: params.windowDays,
     verifyMark: params.verifyMark,
     announce: params.onChange,
+    membersFromHot: params.membersFromHot,
   });
   const { memberScopes, deltaOf, fold } = createWriter({
     ...params,
