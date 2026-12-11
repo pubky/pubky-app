@@ -3,12 +3,31 @@
 import * as React from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import { useOverlayOpen } from '@/hooks/useOverlayOpen/useOverlayOpen';
 import { cn } from '@/libs/utils/utils';
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+// Whether the root has opened yet: its portal mounts from then on (`useOverlayOpen`).
+const DropdownMenuOpened = React.createContext(true);
+
+function DropdownMenu({
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const root = useOverlayOpen({ open, defaultOpen, onOpenChange });
+  return (
+    <DropdownMenuOpened.Provider value={root.opened}>
+      <DropdownMenuPrimitive.Root {...props} open={root.open} onOpenChange={root.onOpenChange} />
+    </DropdownMenuOpened.Provider>
+  );
+}
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
-const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
+function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
+  const opened = React.useContext(DropdownMenuOpened);
+  return opened || props.forceMount ? <DropdownMenuPrimitive.Portal {...props} /> : null;
+}
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 const DropdownMenuSubTrigger = React.forwardRef<

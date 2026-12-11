@@ -4,12 +4,26 @@ import * as React from 'react';
 import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Dialog as DialogPrimitive } from 'radix-ui';
+import { useOverlayOpen } from '@/hooks/useOverlayOpen/useOverlayOpen';
 import { cn } from '@/libs/utils/utils';
 
-const Sheet = DialogPrimitive.Root;
+// Whether the root has opened yet: its portal mounts from then on (`useOverlayOpen`).
+const SheetOpened = React.createContext(true);
+
+function Sheet({ open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  const root = useOverlayOpen({ open, defaultOpen, onOpenChange });
+  return (
+    <SheetOpened.Provider value={root.opened}>
+      <DialogPrimitive.Root {...props} open={root.open} onOpenChange={root.onOpenChange} />
+    </SheetOpened.Provider>
+  );
+}
 const SheetTrigger = DialogPrimitive.Trigger;
 const SheetClose = DialogPrimitive.Close;
-const SheetPortal = DialogPrimitive.Portal;
+function SheetPortal(props: React.ComponentProps<typeof DialogPrimitive.Portal>) {
+  const opened = React.useContext(SheetOpened);
+  return opened || props.forceMount ? <DialogPrimitive.Portal {...props} /> : null;
+}
 const SheetOverlay = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
