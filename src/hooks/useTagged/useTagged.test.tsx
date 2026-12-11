@@ -1,5 +1,5 @@
-import type { Session } from '@synonymdev/pubky';
 import { Profiler, type ReactNode } from 'react';
+import type { Session } from '@synonymdev/pubky';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagKind } from '@/application/tag/tag.types';

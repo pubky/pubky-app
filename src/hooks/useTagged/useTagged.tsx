@@ -51,32 +51,28 @@ export function useTagged(userId: string | null | undefined, options: UseTaggedO
 
   useEffect(() => {
     viewRevision.current += 1;
-    setZeroTaggerTags(new Map());
-    setTagOrder(new Map());
     return () => {
       viewRevision.current += 1;
     };
   }, [userId, viewerId]);
 
-  // Update tag order map when localTags change (only for new tags)
-  useEffect(() => {
-    if (!localTags) return;
-
-    setTagOrder((prevOrder) => {
-      let hasChanges = false;
-      const newOrder = new Map(prevOrder);
-
-      localTags.forEach((tag) => {
-        const labelLower = tag.label.toLowerCase();
-        if (!newOrder.has(labelLower)) {
-          newOrder.set(labelLower, newOrder.size);
-          hasChanges = true;
-        }
-      });
-
-      return hasChanges ? newOrder : prevOrder;
-    });
-  }, [localTags]);
+  // Local presentation state belongs to one user and viewer. Set while rendering: an effect would commit every
+  // card once more on mount.
+  const view = `${userId ?? ''}:${viewerId ?? ''}`;
+  const [shownView, setShownView] = useState(view);
+  if (shownView !== view) {
+    setShownView(view);
+    setZeroTaggerTags(new Map());
+    setTagOrder(new Map());
+  } else if (localTags?.some((tag) => !tagOrder.has(tag.label.toLowerCase()))) {
+    // Remember the order labels first appeared in (only new labels are added).
+    const newOrder = new Map(tagOrder);
+    for (const tag of localTags) {
+      const label = tag.label.toLowerCase();
+      if (!newOrder.has(label)) newOrder.set(label, newOrder.size);
+    }
+    setTagOrder(newOrder);
+  }
 
   // Combine local tags with zero-tagger tags, preserving order
   const allTags = useMemo(() => {

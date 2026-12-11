@@ -96,11 +96,10 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
   const viewRevision = useRef(0);
 
   // Local presentation state belongs to one post and viewer.
+  const view = `${postId ?? ''}:${viewerId ?? ''}`;
+  const [shownView, setShownView] = useState(view);
   useEffect(() => {
     viewRevision.current += 1;
-    setZeroTaggerTags(new Map());
-    setTagOrder(new Map());
-    setRecentlyAddedLabels(new Map());
     addCounterRef.current = 0;
     return () => {
       viewRevision.current += 1;
@@ -136,25 +135,21 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
   const hasMore = primaryHasMore || mergeHasMore;
   const isLoadingMore = isPrimaryLoadingMore || (!!secondaryPostId && isMergeLoadingMore);
 
-  // Update tag order map when localTags change (only for new tags)
-  useEffect(() => {
-    if (localTags.length === 0) return;
-
-    setTagOrder((prevOrder) => {
-      let hasChanges = false;
-      const newOrder = new Map(prevOrder);
-
-      localTags.forEach((tag) => {
-        const labelLower = tag.label.toLowerCase();
-        if (!newOrder.has(labelLower)) {
-          newOrder.set(labelLower, newOrder.size);
-          hasChanges = true;
-        }
-      });
-
-      return hasChanges ? newOrder : prevOrder;
-    });
-  }, [localTags]);
+  // Set while rendering: an effect would commit every card once more on mount.
+  if (shownView !== view) {
+    setShownView(view);
+    setZeroTaggerTags(new Map());
+    setTagOrder(new Map());
+    setRecentlyAddedLabels(new Map());
+  } else if (localTags.some((tag) => !tagOrder.has(tag.label.toLowerCase()))) {
+    // Remember the order labels first appeared in (only new labels are added).
+    const newOrder = new Map(tagOrder);
+    for (const tag of localTags) {
+      const label = tag.label.toLowerCase();
+      if (!newOrder.has(label)) newOrder.set(label, newOrder.size);
+    }
+    setTagOrder(newOrder);
+  }
 
   // Combine local tags with zero-tagger tags, preserving order
   const allTags = useMemo(() => {
