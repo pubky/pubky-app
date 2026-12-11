@@ -553,13 +553,9 @@ export function useStreamPagination({
 
   // Initial load and reset when streamId changes
   useEffect(() => {
-    if (!streamId) {
-      // Inert: no stream to load. `clearState` still invalidates an in-flight
-      // load from a previously active stream so its late response cannot land
-      // on the next one.
-      clearState();
-      return;
-    }
+    // Inert: nothing to load or clear. Leaving a stream already made its loads stale (the cleanup below), and the
+    // next stream resets on its own, so a closed consumer mounted once per card sets no state.
+    if (!streamId) return;
 
     if (resetOnStreamChange) {
       clearState();
