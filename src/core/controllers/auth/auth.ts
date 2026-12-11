@@ -10,7 +10,6 @@ import {
 } from '@/application/bootstrap/bootstrap';
 import { IndexerApplication } from '@/application/indexer/indexer';
 import { NotificationApplication } from '@/application/notification/notification';
-import { PostApplication } from '@/application/post/post';
 import { SettingsApplication } from '@/application/settings/settings';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { UserApplication } from '@/application/user/user';
@@ -1244,7 +1243,6 @@ export class AuthController {
     this.cancelActiveAuthFlow();
     SocialMigrationController.cancel();
     this.cancelModerationFollow();
-    PostApplication.cancelPendingPings();
     const epoch = this.epoch;
     const snapshot = useAuthStore.getState();
     snapshot.setIsLoggingOut(true);

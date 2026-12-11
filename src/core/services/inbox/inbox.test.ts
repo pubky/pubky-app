@@ -134,7 +134,7 @@ describe('InboxService', () => {
     expect(() => InboxService.notifyCreated(DAVE, replyTo(ALICE))).not.toThrow();
   });
 
-  it('stops every window and retry at sign-out', async () => {
+  it('stops every window and retry on reset', async () => {
     outcomes = ['fail'];
     InboxService.notifyCreated(DAVE, replyTo(ALICE));
     InboxService.notifyCreated(DAVE, replyTo(BOB));
@@ -144,7 +144,7 @@ describe('InboxService', () => {
     InboxService.reset();
     await vi.advanceTimersByTimeAsync(2 * PING_WINDOW_MS);
 
-    // Bob's first ping went out before the sign-out; Alice's retry and Bob's waiting post did not.
+    // Bob's first ping went out before the reset; Alice's retry and Bob's waiting post did not.
     expect(sent.map(({ recipient }) => recipient)).toEqual([BOB]);
   });
 });

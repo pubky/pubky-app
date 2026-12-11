@@ -118,7 +118,10 @@ export const InboxService = {
     }
   },
 
-  /** Forgets every waiting ping and stops every window and retry, as at sign-out. */
+  /**
+   * Forgets every waiting ping and stops every window and retry. Sign-out needs no call: a ping after it is dropped, its
+   * session having ended.
+   */
   reset(): void {
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
