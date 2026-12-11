@@ -61,6 +61,28 @@ describe('useRequireAuth', () => {
     expect(renders).toBe(before);
   });
 
+  // A feed mounts and drops cards by the dozen, each guarding several actions, and aborting a signal costs
+  it('makes no abort signal until an action waits', () => {
+    const made = vi.fn();
+    vi.stubGlobal(
+      'AbortController',
+      class extends AbortController {
+        constructor() {
+          super();
+          made();
+        }
+      },
+    );
+    try {
+      const { rerender, unmount } = renderHook(() => useRequireAuth());
+      rerender();
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(made).not.toHaveBeenCalled();
+  });
+
   it('tells whether the account can act once its restore ends', () => {
     restoring();
     const { result } = renderHook(() => useIsAuthenticated());
