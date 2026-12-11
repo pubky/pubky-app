@@ -5,10 +5,22 @@ import { liveQuery } from 'dexie';
 import { Logger } from '@/libs/logger/logger';
 
 interface SharedQuery {
-  /** `undefined` until the first read resolves. */
+  /** `undefined` until the first read is delivered. */
   value: unknown;
+  /** A read's result while it waits for the rest of its batch. */
+  next: unknown;
+  /** The batch of the read in flight or waiting, `null` when there is none. */
+  batch: Batch | null;
   readers: Set<() => void>;
   stop: () => void;
+}
+
+/** Reads that started together: one write reruns every read it touches at once, a feed mounts its cards at once. */
+interface Batch {
+  /** A read starting before the task after the batch's first read joins it. */
+  open: boolean;
+  reading: Set<SharedQuery>;
+  read: Set<SharedQuery>;
 }
 
 /**
@@ -17,19 +29,83 @@ interface SharedQuery {
  */
 const queries = new Map<string, SharedQuery>();
 
+let joining: Batch | null = null;
+
+// Each read resolves in a task of its own: delivered as they come, the page would render once per card.
+function deliver(batch: Batch) {
+  if (batch.open || batch.reading.size > 0) return;
+  const done = [...batch.read];
+  batch.read.clear();
+  for (const query of done) {
+    query.value = query.next;
+    query.batch = null;
+  }
+  for (const query of done) for (const notify of query.readers) notify();
+}
+
+function leave(query: SharedQuery) {
+  const batch = query.batch;
+  if (batch === null) return;
+  query.batch = null;
+  batch.reading.delete(query);
+  batch.read.delete(query);
+  deliver(batch);
+}
+
+function startRead(query: SharedQuery): Batch {
+  if (joining === null) {
+    const opened: Batch = { open: true, reading: new Set(), read: new Set() };
+    joining = opened;
+    setTimeout(() => {
+      if (joining === opened) joining = null;
+      opened.open = false;
+      deliver(opened);
+    }, 0);
+  }
+  const batch = joining;
+  leave(query);
+  query.batch = batch;
+  batch.reading.add(query);
+  return batch;
+}
+
+function arrived(query: SharedQuery, value: unknown) {
+  const batch = query.batch;
+  if (batch === null) return;
+  query.next = value;
+  batch.reading.delete(query);
+  batch.read.add(query);
+  deliver(batch);
+}
+
 function join(key: string, read: () => Promise<unknown>, reader: () => void): () => void {
   let query = queries.get(key);
   if (query === undefined) {
-    const started: SharedQuery = { value: undefined, readers: new Set(), stop: () => undefined };
+    const started: SharedQuery = {
+      value: undefined,
+      next: undefined,
+      batch: null,
+      readers: new Set(),
+      stop: () => undefined,
+    };
     queries.set(key, started);
-    const subscription = liveQuery(read).subscribe({
-      next: (value) => {
-        started.value = value;
-        for (const notify of started.readers) notify();
-      },
+    const subscription = liveQuery(async () => {
+      const batch = startRead(started);
+      try {
+        return await read();
+      } catch (error) {
+        // A failed read never arrives; one Dexie dropped for a newer read already moved to the newer one's batch.
+        if (started.batch === batch) leave(started);
+        throw error;
+      }
+    }).subscribe({
+      next: (value) => arrived(started, value),
       error: (error: unknown) => Logger.error('[useSharedLiveQuery] live query failed', { error }),
     });
-    started.stop = () => subscription.unsubscribe();
+    started.stop = () => {
+      subscription.unsubscribe();
+      leave(started);
+    };
     query = started;
   }
   const joined = query;
@@ -50,7 +126,8 @@ function join(key: string, read: () => Promise<unknown>, reader: () => void): ()
 /**
  * The live result of `read` under `key`, `undefined` until its first read resolves or while `key` is `null`. Every
  * caller with an equal key shares one live query, started by the first and stopped a task after the last leaves, so
- * `read` must read the same for the same key.
+ * `read` must read the same for the same key. Reads that start together, as one write's reruns or a feed's new cards,
+ * are delivered together, so the page renders them in one commit.
  */
 export function useSharedLiveQuery<T>(key: string | null, read: () => Promise<T>): T | undefined {
   const subscribe = useCallback(
