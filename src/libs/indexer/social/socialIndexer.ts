@@ -20,6 +20,7 @@ import type {
   RuntimeStatus,
   Schedule,
 } from '../runtime.types';
+import type { SavedLeaf } from '../savedIndex';
 import { scopeId } from '../store.helpers';
 import {
   EMPTY_HOMESERVER_STATE,
@@ -329,7 +330,12 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const domain = createSocialDomain(params.legacyTree);
   const { graphGroup, activityGroup, profileGroup } = domain;
   const visitLimits = { ...SOCIAL_VISIT_LIMITS, ...params.options?.visitLimits };
-  const runtime = createIndexerRuntime({ ...params, domain, options: { ...params.options, visitLimits } });
+  const runtime = createIndexerRuntime({
+    ...params,
+    domain,
+    options: { ...params.options, visitLimits },
+    onSavedLeaves: (leaves) => void visitSavedLeaves(leaves).catch(() => undefined),
+  });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
   const emptyState = buildSocialState([], undefined, undefined, crawlerOptions.windowDays);
   /** Where a storage limit made the window start, as the runtime last heard it. */
@@ -963,6 +969,27 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    * counts as asked for before every visit of its kind, so it goes first, and is skipped while the limit is reached.
    * Asking for it later makes it the most recent like any other.
    */
+  /**
+   * Fetches the posts and profiles a saved file keeps as leaves, as the Nook keeps a reply someone outside the circle
+   * pinged the seed about, each as a visit of its own: the view then shows them as it shows a post opened here. Once
+   * visited a leaf is not asked again, as each read of the Nook's files names it again.
+   */
+  async function visitSavedLeaves(leaves: readonly SavedLeaf[]): Promise<void> {
+    const postPrefix = domain.postLeaf('', '').group;
+    const profileGroup = domain.profileLeaf('').group;
+    const visited = new Set((await store.readVisits()).map(({ author, group }) => `${author}/${group}`));
+    for (const { author, group } of leaves) {
+      if (visited.has(`${author}/${group}`)) continue;
+      if (group.startsWith(postPrefix)) {
+        void runtime
+          .ensureLeaf(domain.postLeaf(author, group.slice(postPrefix.length)), POST_VISIT)
+          .catch(() => undefined);
+      } else if (group === profileGroup) {
+        void runtime.ensureLeaf(domain.profileLeaf(author), PROFILE_VISIT).catch(() => undefined);
+      }
+    }
+  }
+
   async function prefetchLeaf(leaf: LeafRequest, kind: string, max: number): Promise<void> {
     const visits = (await store.readVisits()).filter((visit) => visit.kind === kind);
     if (visits.length >= max || visits.some(({ author, group }) => author === leaf.author && group === leaf.group)) {

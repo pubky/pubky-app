@@ -14,6 +14,7 @@ import {
   signInToLocalIndex,
 } from '../../support/local-index';
 import { approvePubkyAuthViaApi, createPostViaApi } from '../../support/seed';
+import { HasBackedUp } from '../../support/types/enums';
 import type { SavedFileSummary } from '../../support/types/seed';
 
 // The Nook reads the network and folds the saved copy within seconds of the approval; the page reads `hot` every 5 s
@@ -68,6 +69,21 @@ const QUIET_MS = 65_000;
 const isCrawl = (url: string) => {
   const params = new URL(url).searchParams;
   return params.get('limit') !== '1' && params.getAll('path').some((path) => path.endsWith('/'));
+};
+
+// The post page reads the device's view again on each visit; the device reads the Nook's files at each lock check
+const REPLY_SHOWN_MS = 120_000;
+
+/** Visits `path` until its visible text holds `text`, as the device loads the Nook's files at its next lock check. */
+const revisitUntil = (path: string, text: string, deadline = Date.now() + REPLY_SHOWN_MS): void => {
+  cy.visit(path);
+  cy.get('[data-cy="single-post-card"]', FIRST_SYNC_TIMEOUT).filter(':visible').should('exist');
+  cy.wait(NOOK_SAVED_POLL_MS, { log: false });
+  cy.get('body').then(($body) => {
+    if ($body.text().includes(text)) return;
+    if (Date.now() > deadline) throw new Error(`"${text}" did not show on ${path} in time`);
+    revisitUntil(path, text, deadline);
+  });
 };
 
 const nook = (options: Partial<Cypress.Timeoutable> = {}) =>
@@ -164,5 +180,34 @@ describe('local index: a Nook keeps the saved copy a new device starts from', ()
     revisitHomeUntil('Bob’s new post from the Nook’s files', (text) => text.includes(midSession));
     cy.then(() => expect(crawls, 'circle reads while the Nook keeps the index').to.deep.equal([]));
     logPhase('Bob’s new post on Home from the Nook’s files, still no crawl');
+  });
+
+  it('saves the reply of someone outside the circle, pinged by their app, and shows it in the thread', () => {
+    // Nobody the viewer follows follows Olga: only her ping tells the viewer's Nook of her reply
+    const inboxReply = `Olga by inbox ${Date.now()}`;
+    const rootPath = `/post/${network.viewer.id}/${network.posts.viewerRoot.id}`;
+    cy.signInWithPubkyRing(network.olga.name, '/home');
+    logPhase('signed in as Olga');
+    cy.visit(rootPath);
+    cy.get('[data-cy="single-post-card"]', FIRST_SYNC_TIMEOUT)
+      .filter(':visible')
+      .should('contain.text', NETWORK_TEXTS.viewerRoot);
+    cy.get('[data-cy="quick-reply"]').filter(':visible').should('have.length', 1).as('quickReply');
+    cy.get('@quickReply').find('[data-cy="quick-reply-textarea"]').filter(':visible').click().type(inboxReply);
+    cy.intercept('PUT', '**/pub/social/v1/posts/**').as('replyCreated');
+    cy.get('@quickReply').find('[data-cy="post-input-action-bar-reply"]').should('not.be.disabled').click();
+    cy.wait('@replyCreated').then(({ request, response }) => {
+      expect(response?.statusCode, 'the reply written').to.eq(201);
+      const postId = /\/posts\/([^/]+)\//.exec(request.url)?.[1];
+      expect(postId, 'the reply’s post id').to.be.a('string');
+      logPhase('Olga replied in the app, which pinged the viewer');
+      nookSaved(network.viewer.id, { authorId: network.olga.id, id: String(postId) });
+    });
+    logPhase('the viewer’s Nook saved Olga’s reply');
+    cy.signOut(HasBackedUp.Yes);
+
+    cy.signInWithPubkyRing(network.viewer.name, '/home');
+    revisitUntil(rootPath, inboxReply);
+    logPhase('Olga’s reply shows under the viewer’s post');
   });
 });

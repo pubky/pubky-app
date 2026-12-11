@@ -46,7 +46,13 @@ import {
   type RuntimeOptions,
   SYNC_INTERVAL_MS,
 } from './runtime.types';
-import { createSavedIndex, type LoadOutcome, type SavedIndex, type SavedIndexLimits } from './savedIndex';
+import {
+  createSavedIndex,
+  type LoadOutcome,
+  type SavedIndex,
+  type SavedIndexLimits,
+  type SavedLeaf,
+} from './savedIndex';
 import { type KnownScopes, knowsAll } from './savedIndex.known';
 import {
   bucketOf,
@@ -2135,6 +2141,7 @@ function runtimeDevice(
   options: Partial<RuntimeOptions> = {},
   store: IndexStore<Post> = createMemoryStore<Post>(),
   files: Partial<IndexFiles> = {},
+  onSavedLeaves?: (leaves: readonly SavedLeaf[]) => void,
 ) {
   const time = fakeTime(NOW);
   w.files.now = () => time.clock.now;
@@ -2179,6 +2186,7 @@ function runtimeDevice(
     now: () => time.clock.now,
     schedule: time.schedule,
     options: { savedIndex: true, ...options },
+    onSavedLeaves,
   });
   const synced = () => until(() => runtime.status().lastSyncAt !== null && runtime.status().state === 'idle', 'a sync');
   return { store, counts, runtime, hold, gate, synced, time };
@@ -3162,7 +3170,7 @@ describe('saved index in the runtime', () => {
     failing = false;
   });
 
-  it('applies a file holding a Nook’s leaf runs, leaving the leaves out', async () => {
+  it('applies a file holding a Nook’s leaf runs, leaving the runs out and naming the leaves to fetch', async () => {
     const w = world();
     const nook = device(w, 'nook-home');
     await nook.sync();
@@ -3173,7 +3181,8 @@ describe('saved index in the runtime', () => {
     // A post of someone outside the circle the Nook keeps, as a reply to the user.
     const leaf = { ...post!, author: 'dave', group: `${ACTIVITY}:0034` };
     await w.files.write(hotPath(FOLDER), await encodeIndexFile({ ...hot, runs: [...hot.runs, leaf] }));
-    const b = runtimeDevice(w);
+    const named: SavedLeaf[] = [];
+    const b = runtimeDevice(w, {}, undefined, {}, (leaves) => named.push(...leaves));
     b.hold();
 
     b.runtime.start('alice');
@@ -3181,6 +3190,9 @@ describe('saved index in the runtime', () => {
 
     expect(b.runtime.status().savedIndex).toMatchObject({ refusedFiles: 0 });
     expect(await served(b.store, 'carol', 'hs1', ACTIVITY)).toEqual(await served(nook.store, 'carol', 'hs1', ACTIVITY));
+    // The leaf's runs stay out; the reader fetches the leaf itself, from the live log.
+    expect((await b.store.listScopes()).filter(({ author }) => author === 'dave')).toEqual([]);
+    expect(named).toEqual([{ author: 'dave', group: `${ACTIVITY}:0034` }]);
     b.gate.open();
     await b.synced();
   });

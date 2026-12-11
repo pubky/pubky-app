@@ -38,6 +38,7 @@ import { postReferenceSpellings } from '@/pipes/post/post.reference';
 import { toSpecsValidationError } from '@/pipes/specs.errors';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { retryHomeserverWriteAfterReread, type THomeserverWriteFence } from '@/services/homeserver/write-retry';
+import { InboxService } from '@/services/inbox/inbox';
 import { LocalPostService } from '@/services/local/post/post';
 import { LocalStreamPostsService } from '@/services/local/stream/posts/posts';
 import type { NexusTaggers } from '@/services/nexus/nexus.types';
@@ -278,6 +279,9 @@ export class PostApplication {
       }
     });
     onPostSynced?.();
+    // Someone the post replies to, reposts or mentions may have no one who wrote it in their circle: their indexer
+    // learns of it by inbox.
+    InboxService.notifyCreated(owner, post);
 
     if (tags && tags.length > 0) {
       await TagApplication.commitCreate({ tagList: tags, isCurrent });

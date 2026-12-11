@@ -34,6 +34,36 @@ const EDGE_KINDS: readonly EdgeKind[] = ['replies', 'reposts', 'mentions', 'coll
 
 const isMember = (part: AuthorPart | undefined): part is AuthorPart => part?.records.membership === 'member';
 
+/** The seed: the member at hop 0, `null` while none is in view. */
+export function seedOf(parts: Iterable<AuthorPart>): string | null {
+  for (const part of parts) if (isMember(part) && part.records.hop === 0) return part.records.author;
+  return null;
+}
+
+/** Whether an edge points at the seed: a reply to or repost of their post, or a mention of them. */
+const aimsAt = (seed: string, kind: EdgeKind, key: string) =>
+  kind === 'mentions' ? key === seed : (kind === 'replies' || kind === 'reposts') && key.startsWith(`${seed}/`);
+
+/**
+ * The posts whose reverse edges count, newest first, and which of their edges: every edge of a member's posts; of a
+ * referenced author's posts (leaves, as an inbox ping saves a stranger's reply), only those aimed at the seed. Loading
+ * someone's post on demand still changes no answer about anyone else.
+ */
+function edgeSource(part: AuthorPart | undefined, seed: string | null) {
+  if (part?.records.membership === 'member') return { posts: part.posts, keeps: () => true };
+  if (seed === null || part === undefined || part.records.membership !== 'referenced' || part.byId.size === 0) {
+    return { posts: NONE, keeps: () => false };
+  }
+  const aimed = [...part.byId.values()].filter((post) => {
+    let found = false;
+    forEachEdge(post, (kind, key) => {
+      found ||= aimsAt(seed, kind, key);
+    });
+    return found;
+  });
+  return { posts: aimed.sort(compareNewest), keeps: (kind: EdgeKind, key: string) => aimsAt(seed, kind, key) };
+}
+
 function push<V>(map: Map<string, V[]>, key: string, value: V): void {
   const list = map.get(key);
   if (list === undefined) map.set(key, [value]);
@@ -49,13 +79,15 @@ function edgeMaps<V>(make: (kind: EdgeKind) => V): Record<EdgeKind, V> {
   };
 }
 
-/** The reverse edges of every member, built at once. */
-export function combine(parts: Iterable<AuthorPart>): Combined {
+/** The reverse edges of every member, and those aimed at the seed by referenced authors, built at once. */
+export function combine(parts: Iterable<AuthorPart>, seed: string | null = null): Combined {
   const followers = new Map<string, string[]>();
   const tagsOn = new Map<string, Map<string, Set<string>>>();
   const edges = edgeMaps(() => new Map<string, SocialPost[]>());
-  const memberPosts: SocialPost[] = [];
+  const memberPosts: Array<[SocialPost, (kind: EdgeKind, key: string) => boolean]> = [];
   for (const part of parts) {
+    const source = edgeSource(part, seed);
+    for (const post of source.posts) memberPosts.push([post, source.keeps]);
     if (!isMember(part)) continue;
     const { author } = part.records;
     for (const followee of part.following) push(followers, followee, author);
@@ -67,9 +99,13 @@ export function combine(parts: Iterable<AuthorPart>): Combined {
       const taggers = byLabel.get(data.label) ?? new Set<string>();
       byLabel.set(data.label, taggers.add(author));
     }
-    for (const post of part.posts) memberPosts.push(post);
   }
-  for (const post of memberPosts.sort(compareNewest)) forEachEdge(post, (kind, key) => push(edges[kind], key, post));
+  memberPosts.sort(([a], [b]) => compareNewest(a, b));
+  for (const [post, keeps] of memberPosts) {
+    forEachEdge(post, (kind, key) => {
+      if (keeps(kind, key)) push(edges[kind], key, post);
+    });
+  }
   for (const list of followers.values()) list.sort(compareText);
   return { followers, tagsOn, edges };
 }
@@ -189,7 +225,11 @@ export function tagTargetsTouched(before: AuthorPart | undefined, after: AuthorP
  * The reverse edges after the changes: what each changed author's part changed, follows, tags and posts, is taken out
  * or put in, every other author's left as they are. Gives what `combine` gives over the parts after the changes.
  */
-export function patchCombined(previous: Combined, changes: readonly AuthorChange[]): Combined {
+export function patchCombined(
+  previous: Combined,
+  changes: readonly AuthorChange[],
+  seed: string | null = null,
+): Combined {
   const followers = copyOnWrite(previous.followers, (list): string[] => [...list]);
   const tagsOn = copyOnWrite(
     previous.tagsOn,
@@ -241,14 +281,21 @@ export function patchCombined(previous: Combined, changes: readonly AuthorChange
       if (taggers === undefined) byLabel.set(label, new Set([author]));
       else taggers.add(author);
     }
-    const posts = diffSorted(was?.posts ?? NONE, now?.posts ?? NONE, compareNewest);
+    const sourceBefore = edgeSource(before, seed);
+    const sourceAfter = edgeSource(after, seed);
+    const posts = diffSorted(sourceBefore.posts, sourceAfter.posts, compareNewest);
     const gone = new Set(posts.gone);
     const touched = edgeMaps(() => new Set<string>());
     const added = edgeMaps(() => new Map<string, SocialPost[]>());
-    for (const post of posts.gone) forEachEdge(post, (kind, key) => touched[kind].add(key));
+    for (const post of posts.gone) {
+      forEachEdge(post, (kind, key) => {
+        if (sourceBefore.keeps(kind, key)) touched[kind].add(key);
+      });
+    }
     // The came posts are newest first, so each key's list of added posts is too.
     for (const post of posts.came) {
       forEachEdge(post, (kind, key) => {
+        if (!sourceAfter.keeps(kind, key)) return;
         touched[kind].add(key);
         push(added[kind], key, post);
       });
