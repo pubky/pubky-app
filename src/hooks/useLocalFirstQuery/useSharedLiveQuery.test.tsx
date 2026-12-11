@@ -1,9 +1,45 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { useSharedLiveQuery } from './useSharedLiveQuery';
 
 describe('useSharedLiveQuery', () => {
+  it('renders the reads of cards mounted together, and of one write touching them all, in one commit each', async () => {
+    const db = new Dexie('shared-live-query-batch');
+    db.version(1).stores({ entries: 'id' });
+    const entries = db.table<{ id: string; n: number }, string>('entries');
+    const ids = Array.from({ length: 8 }, (_, i) => `post-${i}`);
+    await entries.bulkPut(ids.map((id) => ({ id, n: 1 })));
+    function Card({ id }: { id: string }) {
+      const entry = useSharedLiveQuery(`entry:${id}`, async () => (await entries.get(id)) ?? null);
+      return <span data-testid="card">{entry?.n ?? '-'}</span>;
+    }
+    let commits = 0;
+    const shown = () => screen.getAllByTestId('card').map((card) => card.textContent);
+    const view = render(
+      <Profiler id="feed" onRender={() => commits++}>
+        {ids.map((id) => (
+          <Card key={id} id={id} />
+        ))}
+      </Profiler>,
+    );
+    try {
+      await waitFor(() => expect(shown()).toEqual(ids.map(() => '1')));
+      // The mount, then every card's first read.
+      expect(commits).toBe(2);
+      commits = 0;
+      await act(async () => {
+        await entries.bulkPut(ids.map((id) => ({ id, n: 2 })));
+      });
+      await waitFor(() => expect(shown()).toEqual(ids.map(() => '2')));
+      expect(commits).toBe(1);
+    } finally {
+      view.unmount();
+      await db.delete();
+    }
+  });
+
   it('keeps a key read across a page change, so the tree that replaces another reading it renders its value at once', async () => {
     const db = new Dexie('shared-live-query-remount');
     db.version(1).stores({ entries: 'id' });
