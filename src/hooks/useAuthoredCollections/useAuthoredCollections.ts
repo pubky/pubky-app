@@ -54,8 +54,7 @@ export function useAuthoredCollections(enabled = true, localReadVersion = 0): Us
  * Whether one of the signed-in user's cached collections holds the post, under any of its `postUris` spellings. Every
  * caller shares one read of the items of all the user's collections and re-renders only when its own answer changes,
  * so a feed of cards costs one read and a collections change renders only the cards it adds or removes. It never
- * fetches: the collections come from the cache, filled by whatever lists them (an open save picker, the collections
- * pages).
+ * fetches: `OwnCollectionsManager` keeps the collections cached for the session.
  */
 export function useIsInOwnCollection(postUris: readonly string[]): boolean {
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);

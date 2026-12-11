@@ -7,6 +7,7 @@ import { DialogSignIn } from '@/organisms/DialogSignIn/DialogSignIn';
 import { GuestContextualBanner } from '@/organisms/GuestContextualBanner/GuestContextualBanner';
 import { Header } from '@/organisms/Header/Header';
 import { LocalIndexManager } from '@/organisms/LocalIndexManager/LocalIndexManager';
+import { OwnCollectionsManager } from '@/organisms/OwnCollectionsManager/OwnCollectionsManager';
 import { DatabaseProvider } from '@/providers/DatabaseProvider/DatabaseProvider';
 import { RouteGuardProvider } from '@/providers/RouteGuardProvider/RouteGuardProvider';
 
@@ -17,6 +18,7 @@ export function GuardedAppShell({ children }: { children: ReactNode }) {
       <LocalIndexManager />
       <RouteGuardProvider>
         <CoordinatorsManager />
+        <OwnCollectionsManager />
         <Header />
         {children}
         <Fab />
