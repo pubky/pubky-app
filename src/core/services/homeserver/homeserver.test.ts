@@ -174,6 +174,9 @@ const createMockSession = (): Session =>
     signout: (...args: unknown[]) => mockState.sessionSignout(...args),
   });
 
+/** A legacy cookie session: no grant. */
+const createCookieSession = (): Session => asOpaque<Session>({ ...createMockSession(), grant: undefined });
+
 /**
  * Creates a mock Keypair
  */
@@ -3370,7 +3373,7 @@ describe('revocation-only cookie migration', () => {
   beforeEach(() => vi.clearAllMocks());
   it('restores old metadata only to sign out, without storage calls or adopting it', async () => {
     const { HomeserverService } = await import('./homeserver');
-    const session = createMockSession();
+    const session = createCookieSession();
     mockState.restoreLegacy.mockResolvedValue(session);
     mockState.sessionSignout.mockResolvedValue(undefined);
     await HomeserverService.revokeLegacyCookieSession('legacy-metadata');
@@ -3402,7 +3405,7 @@ describe('revocation-only cookie migration', () => {
   });
   it('accepts an already rejected cookie but preserves retryable failures', async () => {
     const { HomeserverService } = await import('./homeserver');
-    mockState.restoreLegacy.mockResolvedValue(createMockSession());
+    mockState.restoreLegacy.mockResolvedValue(createCookieSession());
     mockState.sessionSignout.mockRejectedValueOnce({
       name: 'RequestError',
       message: 'Unauthorized',

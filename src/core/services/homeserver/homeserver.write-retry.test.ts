@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionView } from '@/libs/auth/session.types';
 import { AuthErrorCode } from '@/libs/error/error.codes';
 import { HttpMethod } from '@/libs/http/http.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { adoptTestSession } from '@/test-utils/homeserver';
-import { mockSession } from '@/test-utils/pubky';
 import { HomeserverService } from './homeserver';
 import {
   HOMESERVER_PUBLISH_CONFLICT_MESSAGE,
@@ -43,6 +43,9 @@ const PROFILE_PATH = '/pub/pubky.app/profile.json';
 const BLOB_URL = `pubky://${USER}/pub/pubky.app/blobs/0000`;
 const PUBLIC_URL = 'https://homeserver.example/pub/file.json';
 
+/** Another sign-in of the same account, for the tests that replace the session mid-write. */
+let replacement: SessionView;
+
 function session() {
   return adoptTestSession({
     info: { publicKey: { z32: () => USER }, capabilities: ['/:rw'] },
@@ -76,6 +79,7 @@ describe('homeserver writes route through the shared retry policy', () => {
   let sleep: ReturnType<typeof vi.fn<(delayMs: number) => Promise<void>>>;
 
   beforeEach(async () => {
+    replacement = await session();
     // The SDK client is a process-wide singleton. A previous test can leave a
     // client whose fetch is not this file's mock.
     Reflect.set(HomeserverService, 'pubkySdk', null);
@@ -341,7 +345,7 @@ describe('homeserver writes route through the shared retry policy', () => {
   describe('a retry never outlives the session that started it', () => {
     it.each([
       ['logout begins', () => useAuthStore.setState({ isLoggingOut: true })],
-      ['the session is replaced', () => useAuthStore.setState({ session: mockSession({ pubky: USER }) })],
+      ['the session is replaced', () => useAuthStore.setState({ session: replacement })],
       ['the account generation changes', () => useAuthStore.setState({ generation: 'generation-2' })],
     ])('stops before the retry when %s', async (_name, change) => {
       mockState.putJson.mockRejectedValueOnce(requestError(503)).mockResolvedValueOnce(undefined);
@@ -392,7 +396,7 @@ describe('homeserver writes route through the shared retry policy', () => {
 
     it.each([
       ['logout begins', () => useAuthStore.setState({ isLoggingOut: true })],
-      ['the session is replaced', () => useAuthStore.setState({ session: mockSession({ pubky: USER }) })],
+      ['the session is replaced', () => useAuthStore.setState({ session: replacement })],
       ['the account generation changes', () => useAuthStore.setState({ generation: 'generation-2' })],
     ])('does not start the write of a later pass when %s during its read', async (_name, change) => {
       const fence = HomeserverService.createWriteFence();

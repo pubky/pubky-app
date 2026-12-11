@@ -11,6 +11,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { useLocksAuthStore } from '@/stores/locksAuth/locksAuth.store';
 import { locksAuthInitialState } from '@/stores/locksAuth/locksAuth.types';
 import { MOCK_LOCK_AUTHOR_PUBKY, mockLockFile } from '@/test-utils/locks';
+import { mockSession } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { LocksController } from './locks';
 
@@ -949,7 +950,7 @@ describe('LocksController reader file copy (#3206)', () => {
   const READER = 'pubkyreader';
   const COPY_GRANT = ['/priv/social/:rw', '/priv/app.pubky/v1/:rw'];
   const signIn = (capabilities: string[]) =>
-    useAuthStore.setState({ currentUserPubky: READER, session: asOpaque({ info: { capabilities } }) });
+    useAuthStore.setState({ currentUserPubky: READER, session: mockSession({ pubky: READER, capabilities }) });
   const reads = [
     [
       'a replica read',

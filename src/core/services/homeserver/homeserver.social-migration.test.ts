@@ -172,7 +172,9 @@ describe('HomeserverService.migrateToSocialV1', () => {
       const network = vi.spyOn(freshErr, 'network');
       const captured = vi.spyOn(freshLogger, 'error');
       const { HomeserverService: fresh } = await import('@/services/homeserver/homeserver');
-      const failure = await fresh.migrateToSocialV1({ session }).then(
+      // The fresh service keeps its own sessions, so the same SDK session is opened in it too
+      const freshSession = await fresh.adoptSession(Reflect.get(HomeserverService, 'sdkSessions').get(session));
+      const failure = await fresh.migrateToSocialV1({ session: freshSession }).then(
         () => null,
         (error: unknown) => error,
       );
