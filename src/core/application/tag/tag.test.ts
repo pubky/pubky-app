@@ -171,16 +171,29 @@ describe.each([TagKind.POST, TagKind.USER])('TagApplication (%s)', (taggedKind) 
     },
   );
 
-  it('accepts DELETE 404 and settles the deletion without restoring a ghost tag', async () => {
-    vi.mocked(HomeserverService.request).mockRejectedValue(
-      Err.client(ClientErrorCode.NOT_FOUND, 'Absent', {
-        service: ErrorService.Homeserver,
-        operation: 'delete',
-      }),
-    );
+  it('settles an already absent tag without restoring a ghost tag', async () => {
     await TagApplication.commitDelete(deletion);
+
+    expect(deleteRequest()).toEqual({ method: HttpMethod.DELETE, url: data.tagUrl, notFoundOk: true });
     expect(local.create).not.toHaveBeenCalled();
     expect(LocalTagCacheService.completeMutation).toHaveBeenCalledOnce();
+  });
+
+  it('restores the tag when credential refresh rejects the DELETE with a 404', async () => {
+    const notFound = Err.client(ClientErrorCode.NOT_FOUND, 'Grant not found', {
+      service: ErrorService.Homeserver,
+      operation: 'request',
+      context: { statusCode: 404 },
+    });
+    vi.mocked(HomeserverService.request).mockRejectedValue(notFound);
+
+    await expect(TagApplication.commitDelete(deletion)).rejects.toBe(notFound);
+
+    const { mutationId } = vi.mocked(local.delete).mock.calls[0][0];
+    expect(local.create).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedMutationId: mutationId, tagUri: data.tagUrl }),
+    );
+    expect(LocalTagCacheService.completeMutation).not.toHaveBeenCalled();
   });
 
   it('does not send an idempotent local delete', async () => {

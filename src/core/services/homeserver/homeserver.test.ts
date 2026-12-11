@@ -29,6 +29,7 @@ import { createTestWebLocks } from '@/test-utils/web-locks';
 // =============================================================================
 
 const mockState = vi.hoisted(() => ({
+  captureAppError: vi.fn(),
   // Signer methods
   // Session methods
   sessionSignout: vi.fn(),
@@ -61,6 +62,11 @@ const mockState = vi.hoisted(() => ({
   currentSession: null as Session | null,
   generation: 'active-generation',
   restoreStatus: 'ready',
+}));
+
+vi.mock('@/libs/observability/sentry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/observability/sentry')>()),
+  captureAppError: mockState.captureAppError,
 }));
 
 // Mock global fetch for generateSignupToken tests (calls /api/dev/signup-token)
@@ -214,12 +220,6 @@ async function withStagingHomeserverEnv(
 // =============================================================================
 // TEST SUITE
 // =============================================================================
-
-/**
- * Spies on the `captureAppError` the service under test calls. The suite resets modules before
- * each test, so the spy must come from the fresh module instance, after `beforeEach` re-imports.
- */
-const spyOnCaptureAppError = async () => vi.spyOn(await import('@/libs/observability/sentry'), 'captureAppError');
 
 describe('HomeserverService', () => {
   let HomeserverService: typeof import('@/services/homeserver/homeserver').HomeserverService;
@@ -1706,14 +1706,25 @@ describe('HomeserverService', () => {
         });
 
         it('should resolve a 404 response on a public DELETE with notFoundOk, without an AppError', async () => {
-          const captureAppError = await spyOnCaptureAppError();
           mockState.clientFetch.mockResolvedValue(new Response('', { status: 404 }));
 
           await expect(
             HomeserverService.request({ method: HttpMethod.DELETE, url: 'https://example.com/file', notFoundOk: true }),
           ).resolves.toBeUndefined();
 
-          expect(captureAppError).not.toHaveBeenCalled();
+          expect(mockState.captureAppError).not.toHaveBeenCalled();
+        });
+
+        it('ignores the GET-only notFoundAsNull option on a public DELETE', async () => {
+          mockState.clientFetch.mockResolvedValue(new Response('', { status: 404 }));
+
+          await expect(
+            HomeserverService.request({
+              method: HttpMethod.DELETE,
+              url: 'https://example.com/file',
+              notFoundAsNull: true,
+            }),
+          ).rejects.toMatchObject({ code: ClientErrorCode.NOT_FOUND });
         });
       });
 
@@ -2099,11 +2110,9 @@ describe('HomeserverService', () => {
 
       describe('notFoundOk', () => {
         const notFound = { name: 'RequestError', message: 'Not Found', data: { statusCode: 404 } };
-        let captureAppError: Awaited<ReturnType<typeof spyOnCaptureAppError>>;
 
-        beforeEach(async () => {
+        beforeEach(() => {
           mockState.currentSession = createMockSession();
-          captureAppError = await spyOnCaptureAppError();
         });
 
         it('should resolve on a 404 without creating an AppError (nothing reaches Sentry)', async () => {
@@ -2113,7 +2122,7 @@ describe('HomeserverService', () => {
             HomeserverService.delete('pubky://user/pub/gone.json', { notFoundOk: true }),
           ).resolves.toBeUndefined();
 
-          expect(captureAppError).not.toHaveBeenCalled();
+          expect(mockState.captureAppError).not.toHaveBeenCalled();
         });
 
         it('should still throw and report NOT_FOUND on a 404 without the option', async () => {
@@ -2124,7 +2133,7 @@ describe('HomeserverService', () => {
             code: ClientErrorCode.NOT_FOUND,
           });
 
-          expect(captureAppError).toHaveBeenCalledTimes(1);
+          expect(mockState.captureAppError).toHaveBeenCalledTimes(1);
         });
 
         it('should still throw and report every other status with the option', async () => {
@@ -2138,7 +2147,7 @@ describe('HomeserverService', () => {
             HomeserverService.delete('pubky://user/pub/protected.json', { notFoundOk: true }),
           ).rejects.toMatchObject({ category: ErrorCategory.Auth, code: AuthErrorCode.FORBIDDEN });
 
-          expect(captureAppError).toHaveBeenCalledTimes(1);
+          expect(mockState.captureAppError).toHaveBeenCalledTimes(1);
         });
       });
     });
@@ -2169,7 +2178,6 @@ describe('HomeserverService', () => {
       });
 
       it('should not report the absorbed 404 to Sentry (PUBKY-APP-N3)', async () => {
-        const captureAppError = await spyOnCaptureAppError();
         mockState.currentSession = createMockSession();
         mockState.sessionStorageDelete.mockRejectedValue({
           name: 'RequestError',
@@ -2179,7 +2187,31 @@ describe('HomeserverService', () => {
 
         await HomeserverService.deleteIdempotent(testUrl);
 
-        expect(captureAppError).not.toHaveBeenCalled();
+        expect(mockState.captureAppError).not.toHaveBeenCalled();
+      });
+
+      it('reports a 404 from credential refresh and rejects after the retry budget', async () => {
+        vi.useFakeTimers();
+        try {
+          mockState.currentSession = createMockSession();
+          mockState.sessionStorageDelete.mockRejectedValue({
+            name: 'CredentialRefreshError',
+            message: 'Grant not found',
+            data: { statusCode: 404 },
+          });
+
+          await Promise.all([
+            expect(HomeserverService.deleteIdempotent(testUrl)).rejects.toMatchObject({
+              code: ClientErrorCode.NOT_FOUND,
+            }),
+            vi.runAllTimersAsync(),
+          ]);
+
+          expect(mockState.sessionStorageDelete).toHaveBeenCalledTimes(3);
+          expect(mockState.captureAppError).toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
       });
 
       it('should retry a transient failure and resolve once a later attempt succeeds', async () => {

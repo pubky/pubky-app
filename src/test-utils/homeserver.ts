@@ -3,10 +3,9 @@ import { vi } from 'vitest';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import { hasHttpStatus } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parsePubkyUri } from '@/models/models.utils';
-import { extractStatusCode, handleError } from '@/services/homeserver/error.utils';
+import { extractStatusCode, handleError, isMissingFileError } from '@/services/homeserver/error.utils';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 
 /** A page of a directory listing; the real service paginates `listAll` in pages of this size. */
@@ -76,6 +75,11 @@ export function stubMemoryHomeserver(owner: string) {
   };
   const asAppError = (url: string, method: HttpMethod, operation: string) => (error: unknown) =>
     handleError({ error, additionalContext: { url, method, operation } });
+  const deleteAt = (url: string, operation: string, notFoundOk?: boolean) =>
+    session.storage.delete(ownedPath(url, operation)).catch((error: unknown) => {
+      if (notFoundOk && isMissingFileError(error)) return;
+      return asAppError(url, HttpMethod.DELETE, operation)(error);
+    });
 
   const putBlob = vi.spyOn(HomeserverService, 'putBlob').mockImplementation(async ({ url, blob }) => {
     await session.storage.putBytes(ownedPath(url, 'putBlob'), blob).catch(asAppError(url, HttpMethod.PUT, 'putBlob'));
@@ -92,7 +96,8 @@ export function stubMemoryHomeserver(owner: string) {
       publicStorage.getBytes(url).catch(asAppError(url, HttpMethod.GET, 'getFreshBytes')),
     );
 
-  const request = vi.spyOn(HomeserverService, 'request').mockImplementation(async ({ method, url, bodyJson }) => {
+  const request = vi.spyOn(HomeserverService, 'request').mockImplementation(async (params) => {
+    const { method, url, bodyJson, notFoundOk } = params;
     switch (method) {
       case HttpMethod.GET: {
         const bytes = await readBytes(url, 'request').catch(asAppError(url, method, 'request'));
@@ -105,7 +110,7 @@ export function stubMemoryHomeserver(owner: string) {
           .catch(asAppError(url, method, 'request'));
         return undefined;
       case HttpMethod.DELETE:
-        await session.storage.delete(ownedPath(url, 'request')).catch(asAppError(url, method, 'request'));
+        await deleteAt(url, 'request', notFoundOk);
         return undefined;
       default:
         throw Err.validation(ValidationErrorCode.INVALID_INPUT, `Unsupported method ${method}`, {
@@ -116,17 +121,13 @@ export function stubMemoryHomeserver(owner: string) {
     }
   });
 
-  const remove = vi.spyOn(HomeserverService, 'delete').mockImplementation(async (url) => {
-    await session.storage.delete(ownedPath(url, 'delete')).catch(asAppError(url, HttpMethod.DELETE, 'delete'));
+  const remove = vi.spyOn(HomeserverService, 'delete').mockImplementation(async (url, options) => {
+    await deleteAt(url, 'delete', options?.notFoundOk);
   });
 
-  const deleteIdempotent = vi.spyOn(HomeserverService, 'deleteIdempotent').mockImplementation(async (url) => {
-    try {
-      await HomeserverService.delete(url);
-    } catch (error) {
-      if (!hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) throw error;
-    }
-  });
+  const deleteIdempotent = vi
+    .spyOn(HomeserverService, 'deleteIdempotent')
+    .mockImplementation((url) => HomeserverService.delete(url, { singleAttempt: true, notFoundOk: true }));
 
   const list = vi
     .spyOn(HomeserverService, 'list')

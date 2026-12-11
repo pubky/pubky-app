@@ -21,6 +21,7 @@ export { AUTH_FLOW_CANCELED_ERROR_NAME, createCanceledError };
 /** Pubky SDK error names for type-safe error handling */
 const PUBKY_ERROR_NAMES = {
   INVALID_INPUT: 'InvalidInput',
+  REQUEST_ERROR: 'RequestError',
   AUTHENTICATION_ERROR: 'AuthenticationError',
   /** PKARR lookup itself failed (relay/network error or malformed record) — absence NOT proven */
   PKARR_ERROR: 'PkarrError',
@@ -45,6 +46,12 @@ export const extractStatusCode = (error: unknown): number | undefined => {
   const statusCode = (data as { statusCode?: unknown }).statusCode;
   return typeof statusCode === 'number' ? statusCode : undefined;
 };
+
+/** A credential refresh can also return 404 without the file request succeeding. */
+export const isMissingFileError = (error: unknown): boolean =>
+  isPubkyErrorLike(error) &&
+  error.name === PUBKY_ERROR_NAMES.REQUEST_ERROR &&
+  extractStatusCode(error) === HttpStatusCode.NOT_FOUND;
 
 /**
  * Type guard to check if an error has the shape of a Pubky error

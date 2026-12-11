@@ -89,9 +89,8 @@ export type THomeserverRequestParams = {
    */
   notFoundAsNull?: boolean;
   /**
-   * DELETE only: a 404 resolves instead of creating an error. For a delete whose target may
-   * already be gone ("file gone" is the end state the caller wants), so the absence never reaches
-   * Sentry. Every other failure still rejects.
+   * DELETE only. Resolve without reporting an already absent file to Sentry.
+   * A 404 during credential refresh still rejects.
    */
   notFoundOk?: boolean;
   /**

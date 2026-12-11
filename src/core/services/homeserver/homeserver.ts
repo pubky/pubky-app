@@ -22,7 +22,7 @@ import {
 import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError } from '@/libs/error/error.http';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
-import { hasHttpStatus, toAppError } from '@/libs/error/error.utils';
+import { toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION } from '@/libs/observability/sentry.constants';
@@ -33,7 +33,7 @@ import type {
   TSignupTokenVerificationStatus,
 } from '@/services/homeserver/homeserver.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { extractStatusCode, handleError, isPubkyErrorLike } from './error.utils';
+import { extractStatusCode, handleError, isMissingFileError, isPubkyErrorLike } from './error.utils';
 import { type GrantFlowRequest, GrantFlowService } from './grant-flow';
 import type {
   StoragePath,
@@ -593,6 +593,7 @@ export class HomeserverService {
     notFoundOk,
   }: THomeserverRequestParams): Promise<T> {
     const owned = this.resolveOwnedSessionPath(url);
+    const notFoundIsNull = notFoundAsNull && method === HttpMethod.GET;
     const notFoundIsDeleted = notFoundOk && method === HttpMethod.DELETE;
     // A fenced write belongs to a read-check-write, whose loop retries it from the read.
     const retryOptions = singleAttempt || fence ? { maxRetries: 0 } : {};
@@ -604,7 +605,7 @@ export class HomeserverService {
       switch (method) {
         case HttpMethod.GET: {
           const response = await this.withActiveSession<Response | null>(session, () =>
-            notFoundAsNull
+            notFoundIsNull
               ? getOwnedResponseIfExists({ session, path, url })
               : getOwnedResponse({ session, path, url }),
           );
@@ -635,8 +636,8 @@ export class HomeserverService {
               { beforeAttempt, ...retryOptions },
             ),
           ).catch((error) => {
-            // Checked before `handleError`: an `Err.*` is captured when it is created.
-            if (notFoundIsDeleted && extractStatusCode(error) === HttpStatusCode.NOT_FOUND) return;
+            // After mapping, a failed grant refresh and a missing file can both be NOT_FOUND.
+            if (notFoundIsDeleted && isMissingFileError(error)) return;
             return handleError({ error, additionalContext: { url, method } });
           });
           return undefined as T;
@@ -672,12 +673,12 @@ export class HomeserverService {
           );
 
     const response = await fetchPromise.catch((error) => {
-      if (notFoundAsNull && method === HttpMethod.GET && extractStatusCode(error) === HttpStatusCode.NOT_FOUND) {
+      if (notFoundIsNull && extractStatusCode(error) === HttpStatusCode.NOT_FOUND) {
         return null;
       }
       return handleError({ error, additionalContext: { url, method } });
     });
-    if (response === null || (notFoundAsNull && response.status === HttpStatusCode.NOT_FOUND)) return null as T;
+    if (response === null || (notFoundIsNull && response.status === HttpStatusCode.NOT_FOUND)) return null as T;
     if (notFoundIsDeleted && response.status === HttpStatusCode.NOT_FOUND) return undefined as T;
 
     await assertOk({ response, url, operation: 'request' });
@@ -934,8 +935,7 @@ export class HomeserverService {
    *
    * @param {string} url - Pubky URL of the file to delete.
    * @param {boolean} [singleAttempt] - One attempt, for a caller that runs its own retry loop.
-   * @param {boolean} [notFoundOk] - A 404 resolves without an error, for a caller that wants the
-   * file gone either way.
+   * @param {boolean} [notFoundOk] - Resolve if the DELETE itself reports a missing file.
    */
   static async delete(
     url: string,
@@ -946,8 +946,8 @@ export class HomeserverService {
   }
 
   /**
-   * Deletes a homeserver resource for cleanup flows: 404 counts as success
-   * ("already gone" is the desired end state) and transient failures retry
+   * Deletes a homeserver resource for cleanup flows. An already absent file
+   * counts as success and other failures retry
    * with a short backoff. Mirrors the hardened delete account deletion uses
    * (Sentry PUBKY-APP-6Y) so a single transport blip doesn't orphan resources.
    * This loop is the retry: each attempt is a single DELETE, so the write
@@ -956,13 +956,9 @@ export class HomeserverService {
   static async deleteIdempotent(url: string) {
     for (let attempt = 1; ; attempt++) {
       try {
-        // `notFoundOk` resolves the 404 before an `AppError` exists, so it never reaches Sentry.
         await this.delete(url, { singleAttempt: true, notFoundOk: true });
         return;
       } catch (error) {
-        if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) {
-          return;
-        }
         if (attempt >= DELETE_IDEMPOTENT_MAX_ATTEMPTS) {
           throw error;
         }
