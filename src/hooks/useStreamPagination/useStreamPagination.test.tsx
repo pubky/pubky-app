@@ -660,6 +660,22 @@ describe('useStreamPagination', () => {
     });
   });
 
+  describe('Feed actions', () => {
+    // A feed hands these to every card through its context, so a new identity re-renders every card
+    it('keeps the actions a feed hands to its cards while its posts load', async () => {
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId }));
+      const before = result.current;
+
+      await waitFor(() => expect(result.current.postIds).toEqual(mockPostIds));
+      await act(async () => result.current.loadMore());
+
+      expect(result.current.prependPosts).toBe(before.prependPosts);
+      expect(result.current.prependOptimisticPosts).toBe(before.prependOptimisticPosts);
+      expect(result.current.removePosts).toBe(before.removePosts);
+      expect(result.current.removePostsOptimistically).toBe(before.removePostsOptimistically);
+    });
+  });
+
   describe('Pagination', () => {
     it('should have loadMore function available', async () => {
       const { result } = renderHook(() =>
