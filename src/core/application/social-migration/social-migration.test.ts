@@ -1,25 +1,26 @@
-import type { Session } from '@synonymdev/pubky';
 import { listPrefix } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import { SOCIAL_MIGRATION_FLAG_PATH } from '@/config/social-migration';
+import type { SessionView } from '@/libs/auth/session.types';
 import { AuthErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { stubMemoryHomeserver } from '@/test-utils/homeserver';
+import { mockSession } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { SocialMigrationApplication } from './social-migration';
 
 describe('SocialMigrationApplication', () => {
   let homeserver: ReturnType<typeof stubMemoryHomeserver>;
-  let session: Session;
+  let session: SessionView;
   const flagUrl = () => `pubky://${homeserver.owner}${SOCIAL_MIGRATION_FLAG_PATH}`;
 
   beforeEach(() => {
     homeserver = stubMemoryHomeserver(fakeOwner(1));
-    session = asOpaque<Session>(homeserver.session);
+    session = mockSession({ pubky: homeserver.owner });
   });
 
   afterEach(() => vi.restoreAllMocks());

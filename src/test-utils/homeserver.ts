@@ -1,5 +1,8 @@
+import type { Session } from '@synonymdev/pubky';
 import { memoryHomeserver } from 'pubky-social-specs/testing';
 import { vi } from 'vitest';
+import { getAuthClientId } from '@/config/auth';
+import type { SessionView } from '@/libs/auth/session.types';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -8,6 +11,20 @@ import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parsePubkyUri } from '@/models/models.utils';
 import { extractStatusCode, handleError } from '@/services/homeserver/error.utils';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { asOpaque } from './type-assertions';
+
+/**
+ * Opens an SDK session double in the real `HomeserverService` and returns the app's view of it, as a sign-in would.
+ * A double without a grant gets one: every app session is a grant session.
+ */
+export function adoptTestSession(session: object): Promise<SessionView> {
+  return HomeserverService.adoptSession(
+    asOpaque<Session>({
+      grant: { sessionInfo: async () => ({ clientId: getAuthClientId(), grantId: 'test-grant' }) },
+      ...session,
+    }),
+  );
+}
 
 /** A page of a directory listing; the real service paginates `listAll` in pages of this size. */
 const LIST_PAGE = 500;

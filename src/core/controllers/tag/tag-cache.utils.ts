@@ -28,6 +28,6 @@ export function captureSessionWriteAccess(): (uri: string) => boolean {
   const { session } = useAuthStore.getState();
   return (uri) => {
     const path = uri.replace(/^pubky:\/\/[^/]+/, '');
-    return session !== null && hasCapabilities(session.info.capabilities, [`${path}:w`]);
+    return session !== null && hasCapabilities(session.capabilities, [`${path}:w`]);
   };
 }

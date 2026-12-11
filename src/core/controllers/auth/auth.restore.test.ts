@@ -32,19 +32,12 @@ import { defaultNotificationPreferences, defaultPrivacyPreferences } from '@/sto
 import { useSignInStore } from '@/stores/signIn/signIn.store';
 import { signInInitialState } from '@/stores/signIn/signIn.types';
 import { mockGrantReference, mockPubky, mockSession } from '@/test-utils/pubky';
-import { asOpaque } from '@/test-utils/type-assertions';
 import { AuthController } from './auth';
 
 const pubkyA = mockPubky('5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y');
 const pubkyB = mockPubky('o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo');
-const sessionA = mockSession({
-  info: asOpaque({ publicKey: { z32: () => pubkyA }, capabilities: ['/:rw'] }),
-  grant: asOpaque({ sessionInfo: async () => mockGrantReference() }),
-});
-const sessionB = mockSession({
-  info: asOpaque({ publicKey: { z32: () => pubkyB }, capabilities: ['/:rw'] }),
-  grant: asOpaque({ sessionInfo: async () => mockGrantReference('grant-b') }),
-});
+const sessionA = mockSession({ pubky: pubkyA });
+const sessionB = mockSession({ pubky: pubkyB, grantId: 'grant-b' });
 const savedSettings = {
   notifications: { ...defaultNotificationPreferences, follow: false },
   privacy: { ...defaultPrivacyPreferences, neverShowPosts: true, moderationBot: pubkyB },

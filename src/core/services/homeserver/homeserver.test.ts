@@ -4,6 +4,7 @@ import type { Keypair, PublicKey, Session } from '@synonymdev/pubky';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDefaultHttpRelay } from '@/config/network';
+import type { SessionView } from '@/libs/auth/session.types';
 import { AppError } from '@/libs/error/error';
 import {
   AuthErrorCode,
@@ -20,7 +21,7 @@ import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION } from '@/libs/observability/sentry.constants';
 import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
-import { mockGrantReference } from '@/test-utils/pubky';
+import { mockGrantReference, mockSession } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 
@@ -58,7 +59,7 @@ const mockState = vi.hoisted(() => ({
   resumeDelegatedGrantAuthFlow: vi.fn(),
   authFlowKindSignin: vi.fn(),
   // Auth store session
-  currentSession: null as Session | null,
+  currentSession: null as SessionView | null,
   generation: 'active-generation',
   restoreStatus: 'ready',
 }));
@@ -157,6 +158,10 @@ const createMockSession = (): Session =>
       publicKey: {
         z32: () => 'user',
       },
+      capabilities: ['/:rw'],
+    },
+    grant: {
+      sessionInfo: async () => ({ clientId: 'pubky.app', grantId: 'test-grant' }),
     },
     storage: {
       get: (...args: unknown[]) => mockState.sessionStorageGet(...args),
@@ -359,7 +364,7 @@ describe('HomeserverService', () => {
       it('should skip homeserver resolution when the deploy is not staging', async () => {
         const keypair = createMockKeypair();
 
-        await HomeserverService.assertUserHomeserverAllowed({ publicKey: keypair.publicKey });
+        await HomeserverService.assertUserHomeserverAllowed({ pubky: keypair.publicKey.z32() });
 
         expect(mockState.getHomeserverOf).not.toHaveBeenCalled();
       });
@@ -372,12 +377,12 @@ describe('HomeserverService', () => {
           });
 
           await expect(
-            HomeserverService.assertUserHomeserverAllowed({ publicKey: keypair.publicKey }),
+            HomeserverService.assertUserHomeserverAllowed({ pubky: keypair.publicKey.z32() }),
           ).rejects.toMatchObject({
             category: ErrorCategory.Auth,
             code: AuthErrorCode.WRONG_ENVIRONMENT_HOMESERVER,
           });
-          expect(mockState.getHomeserverOf).toHaveBeenCalledWith(keypair.publicKey);
+          expect(mockState.getHomeserverOf).toHaveBeenCalledOnce();
         });
       });
 
@@ -390,7 +395,7 @@ describe('HomeserverService', () => {
           mockState.getHomeserverOf.mockResolvedValue(null);
 
           await expect(
-            HomeserverService.assertUserHomeserverAllowed({ publicKey: keypair.publicKey }),
+            HomeserverService.assertUserHomeserverAllowed({ pubky: keypair.publicKey.z32() }),
           ).rejects.toMatchObject({
             category: ErrorCategory.Auth,
             code: AuthErrorCode.WRONG_ENVIRONMENT_HOMESERVER,
@@ -404,7 +409,7 @@ describe('HomeserverService', () => {
           mockState.getHomeserverOf.mockRejectedValue(new Error('PKARR relay unavailable'));
 
           await expect(
-            HomeserverService.assertUserHomeserverAllowed({ publicKey: keypair.publicKey }),
+            HomeserverService.assertUserHomeserverAllowed({ pubky: keypair.publicKey.z32() }),
           ).rejects.toMatchObject({
             category: ErrorCategory.Server,
             operation: 'resolveHomeserverRecord',
@@ -419,7 +424,7 @@ describe('HomeserverService', () => {
 
           // The session-restore loop calls the guard directly.
           const guardError = await HomeserverService.assertUserHomeserverAllowed({
-            publicKey: keypair.publicKey,
+            pubky: keypair.publicKey.z32(),
           }).catch((caught: unknown) => caught);
           expect(guardError).toMatchObject({
             category: ErrorCategory.Network,
@@ -440,7 +445,7 @@ describe('HomeserverService', () => {
           });
 
           await expect(
-            HomeserverService.assertUserHomeserverAllowed({ publicKey: keypair.publicKey }),
+            HomeserverService.assertUserHomeserverAllowed({ pubky: keypair.publicKey.z32() }),
           ).resolves.toBeUndefined();
         });
       });
@@ -456,7 +461,7 @@ describe('HomeserverService', () => {
             });
 
             await expect(
-              HomeserverService.assertUserHomeserverAllowed({ publicKey: keypair.publicKey }),
+              HomeserverService.assertUserHomeserverAllowed({ pubky: keypair.publicKey.z32() }),
             ).rejects.toMatchObject({
               category: ErrorCategory.Auth,
               code: AuthErrorCode.WRONG_ENVIRONMENT_HOMESERVER,
@@ -475,7 +480,7 @@ describe('HomeserverService', () => {
         const result = await HomeserverService.restoreReference(mockGrantReference());
 
         expect(mockState.restoreGrant).toHaveBeenCalledWith('test-grant');
-        expect(result).toBe(expectedSession);
+        expect(result).toBe(await HomeserverService.adoptSession(expectedSession));
       });
 
       it('should map an SDK AuthenticationError to SESSION_EXPIRED', async () => {
@@ -534,7 +539,7 @@ describe('HomeserverService', () => {
       });
 
       it('should sign out using the Session object', async () => {
-        const session = createMockSession();
+        const session = await HomeserverService.adoptSession(createMockSession());
 
         await HomeserverService.logout({ session });
 
@@ -542,7 +547,7 @@ describe('HomeserverService', () => {
       });
 
       it('should throw error when signout fails', async () => {
-        const session = createMockSession();
+        const session = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionSignout.mockRejectedValue(new Error('Network error'));
 
         await expect(HomeserverService.logout({ session })).rejects.toMatchObject({
@@ -641,7 +646,7 @@ describe('HomeserverService', () => {
             document.dispatchEvent(new Event('visibilitychange'));
             await vi.advanceTimersByTimeAsync(0);
 
-            await expect(result.awaitApproval).resolves.toBe(session);
+            await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
             expect(resume).toHaveBeenCalledExactlyOnceWith(`saved-${mode}`);
             expect(deadFlow.free).toHaveBeenCalledOnce();
             expect(resumedFlow.free).toHaveBeenCalledOnce();
@@ -956,7 +961,7 @@ describe('HomeserverService', () => {
             show();
             await vi.advanceTimersByTimeAsync(0);
 
-            await expect(result.awaitApproval).resolves.toBe(session);
+            await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
             expect(resume).toHaveBeenCalledExactlyOnceWith(`saved-${mode}`);
             expect(resumedFlow.free).toHaveBeenCalledOnce();
           },
@@ -990,7 +995,7 @@ describe('HomeserverService', () => {
           show();
           await vi.advanceTimersByTimeAsync(100);
 
-          await expect(result.awaitApproval).resolves.toBe(session);
+          await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
           expect(liveFlow.tryPollOnce).toHaveBeenCalledTimes(pollsBeforeHide + 1);
           expect(mockState.resumeDelegatedGrantAuthFlow).toHaveBeenCalledExactlyOnceWith('saved-delegated');
 
@@ -1084,7 +1089,7 @@ describe('HomeserverService', () => {
           hide();
           await vi.advanceTimersByTimeAsync(0);
 
-          await expect(result.awaitApproval).resolves.toBe(session);
+          await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
           expect(liveFlow.tryPollOnce).toHaveBeenCalledTimes(pollsBeforeHide + 1);
           expect(mockState.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
           expect(liveFlow.free).toHaveBeenCalledOnce();
@@ -1130,7 +1135,7 @@ describe('HomeserverService', () => {
             show();
             await vi.advanceTimersByTimeAsync(100);
 
-            await expect(result.awaitApproval).resolves.toBe(session);
+            await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
             expect(mockState.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
             expect(liveFlow.free).toHaveBeenCalledOnce();
             expect(globalThis.fetch).toBe(network);
@@ -1161,7 +1166,7 @@ describe('HomeserverService', () => {
           show();
           await vi.advanceTimersByTimeAsync(0);
 
-          await expect(result.awaitApproval).resolves.toBe(session);
+          await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
           expect(mockState.resumeDelegatedGrantAuthFlow).toHaveBeenCalledExactlyOnceWith('saved-delegated');
           expect(liveFlow.free).toHaveBeenCalledOnce();
           expect(resumedFlow.free).toHaveBeenCalledOnce();
@@ -1249,7 +1254,7 @@ describe('HomeserverService', () => {
           });
           await vi.advanceTimersByTimeAsync(200);
 
-          await expect(result.awaitApproval).resolves.toBe(session);
+          await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
           expect(tryPollOnce).toHaveBeenCalledTimes(2);
           expect(mockState.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
         });
@@ -1281,7 +1286,7 @@ describe('HomeserverService', () => {
           tryPollOnce.mockResolvedValue(session);
           await vi.advanceTimersByTimeAsync(100);
 
-          await expect(result.awaitApproval).resolves.toBe(session);
+          await expect(result.awaitApproval).resolves.toBe(await HomeserverService.adoptSession(session));
           expect(mockState.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
           expect(free).toHaveBeenCalledOnce();
         });
@@ -1470,8 +1475,8 @@ describe('HomeserverService', () => {
 
   describe('Data Operations', () => {
     describe('private storage', () => {
-      beforeEach(() => {
-        mockState.currentSession = createMockSession();
+      beforeEach(async () => {
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
       });
 
       it.each(['pubky://user', 'pubkyuser', 'https://_pubky.user', ''])(
@@ -1578,7 +1583,7 @@ describe('HomeserverService', () => {
     });
 
     it('reads private bytes and the server modification time', async () => {
-      mockState.currentSession = createMockSession();
+      mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
       mockState.sessionStorageGet.mockResolvedValue(
         new Response(new Uint8Array([1, 2, 255]), {
           headers: { 'last-modified': 'Mon, 21 Sep 2026 10:00:00 GMT' },
@@ -1593,7 +1598,7 @@ describe('HomeserverService', () => {
     });
 
     it('writes an owned private resource through the authenticated session', async () => {
-      mockState.currentSession = createMockSession();
+      mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
 
       await HomeserverService.request({
         method: HttpMethod.PUT,
@@ -1610,7 +1615,7 @@ describe('HomeserverService', () => {
     describe('request', () => {
       describe('GET requests', () => {
         it('should return parsed JSON for successful GET', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           const testData = { name: 'test', value: 123 };
           mockState.sessionStorageGet.mockResolvedValue(new Response(JSON.stringify(testData), { status: 200 }));
 
@@ -1624,7 +1629,7 @@ describe('HomeserverService', () => {
         });
 
         it('should return undefined for empty GET response', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(new Response('', { status: 200 }));
 
           const result = await HomeserverService.request({
@@ -1636,7 +1641,7 @@ describe('HomeserverService', () => {
         });
 
         it('should return undefined for invalid JSON response', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(new Response('not-valid-json', { status: 200 }));
 
           const result = await HomeserverService.request({
@@ -1650,7 +1655,7 @@ describe('HomeserverService', () => {
 
       describe('PUT requests', () => {
         it('should send JSON body for PUT request', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           const bodyData = { name: 'new-value' };
           await HomeserverService.request({
             method: HttpMethod.PUT,
@@ -1676,7 +1681,7 @@ describe('HomeserverService', () => {
         });
 
         it('should return undefined for successful PUT', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
 
           const result = await HomeserverService.request({
             method: HttpMethod.PUT,
@@ -1692,7 +1697,7 @@ describe('HomeserverService', () => {
 
       describe('DELETE requests', () => {
         it('should send DELETE request without body', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
 
           await HomeserverService.request({ method: HttpMethod.DELETE, url: 'pubky://user/pub/data.json' });
 
@@ -1710,7 +1715,7 @@ describe('HomeserverService', () => {
           spies.reduce((total, spy) => total + spy.mock.calls.length, 0);
 
         it('resolves null for an owned 404 response without creating an error', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(new Response('Not Found', { status: 404 }));
 
           const created = await spyOnErrFactories();
@@ -1725,7 +1730,7 @@ describe('HomeserverService', () => {
         });
 
         it('resolves null for an owned 404 the SDK rejects with, without creating an error', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockRejectedValue({
             name: 'RequestError',
             message: 'Request failed: Server responded with an error: 404 Not Found - Not Found',
@@ -1758,7 +1763,7 @@ describe('HomeserverService', () => {
         });
 
         it('still returns the parsed JSON when the resource exists', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(new Response(JSON.stringify({ a: 1 }), { status: 200 }));
 
           await expect(
@@ -1771,7 +1776,7 @@ describe('HomeserverService', () => {
         });
 
         it.each([403, 500, 503])('still rejects and reports an owned HTTP %i', async (status) => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(new Response('Error', { status }));
           const created = await spyOnErrFactories();
 
@@ -1786,7 +1791,7 @@ describe('HomeserverService', () => {
         });
 
         it('still treats an owned 401 as an expired session', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(new Response('Unauthorized', { status: 401 }));
 
           await expect(
@@ -1799,7 +1804,7 @@ describe('HomeserverService', () => {
         });
 
         it('still rejects transport failures', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockRejectedValue(new Error('Network error'));
 
           await expect(
@@ -1826,7 +1831,7 @@ describe('HomeserverService', () => {
 
       describe('Error handling', () => {
         it('should throw NOT_FOUND error for 404 response', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(
             new Response('Not Found', { status: 404, statusText: 'Not Found' }),
           );
@@ -1840,7 +1845,7 @@ describe('HomeserverService', () => {
         });
 
         it('should throw SESSION_EXPIRED error for 401 response', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockResolvedValue(
             new Response('Unauthorized', { status: 401, statusText: 'Unauthorized' }),
           );
@@ -1854,7 +1859,7 @@ describe('HomeserverService', () => {
         });
 
         it('should throw INTERNAL_ERROR for network errors', async () => {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageGet.mockRejectedValue(new Error('Network error'));
 
           await expect(
@@ -1869,7 +1874,7 @@ describe('HomeserverService', () => {
 
     describe('putBlob', () => {
       it('should upload binary data successfully', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const blobData = new Uint8Array([1, 2, 3, 4, 5]);
 
         await HomeserverService.putBlob({ url: 'pubky://user/pub/avatar.png', blob: blobData });
@@ -1878,7 +1883,7 @@ describe('HomeserverService', () => {
       });
 
       it('should throw PAYLOAD_TOO_LARGE error for 413 response', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const blobData = new Uint8Array([1, 2, 3]);
         mockState.sessionStoragePutBytes.mockRejectedValue({
           name: 'RequestError',
@@ -1895,7 +1900,7 @@ describe('HomeserverService', () => {
       });
 
       it('should throw SESSION_EXPIRED error for 401 response', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const blobData = new Uint8Array([1, 2, 3]);
         mockState.sessionStoragePutBytes.mockRejectedValue({
           name: 'AuthenticationError',
@@ -1912,7 +1917,7 @@ describe('HomeserverService', () => {
       });
 
       it('tells the owned-write listeners the path of each write that landed, and of none that failed', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const written = vi.fn();
         const unsubscribe = HomeserverService.subscribeOwnedWrites(written);
 
@@ -1957,7 +1962,7 @@ describe('HomeserverService', () => {
       });
 
       it('should use session.storage.list for owned directories when session is set', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const mockFiles = ['pubky://user/pub/posts/file1.json', 'pubky://user/pub/posts/file2.json'];
         mockState.sessionStorageList.mockResolvedValue(mockFiles);
 
@@ -2079,7 +2084,7 @@ describe('HomeserverService', () => {
 
     describe('delete', () => {
       it('should call request with DELETE method', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
 
         await HomeserverService.delete('pubky://user/pub/file.json');
 
@@ -2089,7 +2094,7 @@ describe('HomeserverService', () => {
       it('should throw FORBIDDEN error on delete failure with 403', async () => {
         // NOTE: For owned paths, delete uses session.storage.delete
         // handleError extracts status code from error.data.statusCode if available
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageDelete.mockRejectedValue({
           name: 'RequestError',
           message: 'Forbidden',
@@ -2107,7 +2112,7 @@ describe('HomeserverService', () => {
       const testUrl = 'pubky://user/pub/pubky.app/files/file123';
 
       it('should resolve on a successful first delete', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
 
         await expect(HomeserverService.deleteIdempotent(testUrl)).resolves.toBeUndefined();
 
@@ -2116,7 +2121,7 @@ describe('HomeserverService', () => {
       });
 
       it('should treat 404 as success without retrying (already gone = desired end state)', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageDelete.mockRejectedValue({
           name: 'RequestError',
           message: 'Not Found',
@@ -2131,7 +2136,7 @@ describe('HomeserverService', () => {
       it('should retry a transient failure and resolve once a later attempt succeeds', async () => {
         vi.useFakeTimers();
         try {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageDelete
             .mockRejectedValueOnce({ name: 'RequestError', message: 'Bad Gateway', data: { statusCode: 502 } })
             .mockResolvedValueOnce(undefined);
@@ -2149,7 +2154,7 @@ describe('HomeserverService', () => {
       it('should throw the last error after exhausting all 3 attempts on persistent failure', async () => {
         vi.useFakeTimers();
         try {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageDelete.mockRejectedValue({
             name: 'RequestError',
             message: 'Service Unavailable',
@@ -2177,7 +2182,7 @@ describe('HomeserverService', () => {
         // failure and still surfaces after the budget is spent
         vi.useFakeTimers();
         try {
-          mockState.currentSession = createMockSession();
+          mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
           mockState.sessionStorageDelete.mockRejectedValue({
             name: 'RequestError',
             message: 'Forbidden',
@@ -2217,7 +2222,7 @@ describe('HomeserverService', () => {
       });
 
       it('should use session.storage.get for owned paths when session is set', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const testUrl = 'pubky://user/pub/private.json';
         const mockResponse = new Response(JSON.stringify({ data: 'private' }), {
           status: 200,
@@ -2339,8 +2344,8 @@ describe('HomeserverService', () => {
     describe('getBytesIfExists', () => {
       const OWNED_URL = 'pubky://user/pub/marker.json';
 
-      beforeEach(() => {
-        mockState.currentSession = createMockSession();
+      beforeEach(async () => {
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
       });
 
       it('reports the server write time, so callers can order by it', async () => {
@@ -2422,7 +2427,7 @@ describe('HomeserverService', () => {
       const testUrl = 'pubky://user/pub/resource.json';
 
       it('should return true for an owned resource that exists', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageExists.mockResolvedValue(true);
 
         await expect(HomeserverService.exists(testUrl)).resolves.toBe(true);
@@ -2432,7 +2437,7 @@ describe('HomeserverService', () => {
       });
 
       it('should return false without error logging when an owned resource is missing', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageExists.mockResolvedValue(false);
 
         await expect(HomeserverService.exists(testUrl)).resolves.toBe(false);
@@ -2441,7 +2446,7 @@ describe('HomeserverService', () => {
       });
 
       it('should normalize unexpected owned-storage failures', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageExists.mockRejectedValue(new Error('Network failure'));
 
         await expect(HomeserverService.exists(testUrl)).rejects.toMatchObject({
@@ -2451,7 +2456,7 @@ describe('HomeserverService', () => {
       });
 
       it('should preserve session-expiration handling for owned-storage failures', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageExists.mockRejectedValue({
           name: 'RequestError',
           message: 'Session expired',
@@ -2542,7 +2547,7 @@ describe('HomeserverService', () => {
         mockState.sessionSignout.mockRejectedValue(appError);
 
         try {
-          await HomeserverService.logout({ session: createMockSession() });
+          await HomeserverService.logout({ session: await HomeserverService.adoptSession(createMockSession()) });
           expect.fail('Should have thrown');
         } catch (error) {
           // Should be the exact same error instance (not wrapped)
@@ -2557,7 +2562,7 @@ describe('HomeserverService', () => {
     describe('Session expiration handling', () => {
       it('should include endpoint in SESSION_EXPIRED error context', async () => {
         const testUrl = 'pubky://user/pub/data.json';
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageGet.mockResolvedValue(new Response('Session expired', { status: 401 }));
 
         try {
@@ -2572,7 +2577,7 @@ describe('HomeserverService', () => {
 
       it('should use custom error message from 401 response body', async () => {
         const customMessage = 'Your session has expired, please login again';
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageGet.mockResolvedValue(new Response(customMessage, { status: 401 }));
 
         try {
@@ -2913,7 +2918,7 @@ describe('HomeserverService', () => {
       const LIMITS = { maxBytes: 1024, timeoutMs: 20_000 };
 
       it('reads one anonymous, non-live page for several users with their own cursors', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         const body = encoder.encode(
           `event: PUT\ndata: pubky://alice${POSTS}0033\ndata: cursor: 12\ndata: content_hash: aGFzaA==\n\n` +
             `event: DEL\ndata: pubky://bob${POSTS}0034\ndata: cursor: 13\n\n` +
@@ -3013,7 +3018,7 @@ describe('HomeserverService', () => {
       });
 
       it('reads a public file anonymously, even the signed-in user’s own, and a 404 as null', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.clientFetch
           .mockResolvedValueOnce(new Response(encoder.encode('{"name":"alice"}'), { status: 200 }))
           .mockResolvedValueOnce(new Response('', { status: 404 }));
@@ -3196,7 +3201,7 @@ describe('HomeserverService', () => {
 
     describe('URL resolution', () => {
       it('should use session storage paths for pubky URLs', async () => {
-        mockState.currentSession = createMockSession();
+        mockState.currentSession = await HomeserverService.adoptSession(createMockSession());
         mockState.sessionStorageGet.mockResolvedValue(new Response('{}', { status: 200 }));
 
         await HomeserverService.request({ method: HttpMethod.GET, url: 'pubky://user/pub/data.json' });
@@ -3218,9 +3223,13 @@ describe('SDK grant session persistence', () => {
       grantExpiresAt: 2_000_000_000,
       tokenExpiresAt: 1_900_000_000,
     };
-    const session = asOpaque<Session>({ grant: { sessionInfo: vi.fn().mockResolvedValue(metadata) }, export: vi.fn() });
+    const session = asOpaque<Session>({
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
+      grant: { sessionInfo: vi.fn().mockResolvedValue(metadata) },
+      export: vi.fn(),
+    });
     mockState.saveGrant.mockResolvedValue({ id: 'sdk-record' });
-    expect(await HomeserverService.saveSession(session)).toEqual({
+    expect(await HomeserverService.saveSession(await HomeserverService.adoptSession(session))).toEqual({
       kind: 'grant',
       sessionStoreId: 'sdk-record',
       ...metadata,
@@ -3231,30 +3240,37 @@ describe('SDK grant session persistence', () => {
   it('does not save a grant bound to another app', async () => {
     const { HomeserverService } = await import('./homeserver');
     const session = asOpaque<Session>({
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
       grant: { sessionInfo: vi.fn().mockResolvedValue({ clientId: 'another-app' }) },
     });
-    await expect(HomeserverService.saveSession(session)).rejects.toMatchObject({ code: AuthErrorCode.UNAUTHORIZED });
+    const view = await HomeserverService.adoptSession(session);
+    await expect(HomeserverService.saveSession(view)).rejects.toMatchObject({ code: AuthErrorCode.UNAUTHORIZED });
     expect(mockState.saveGrant).not.toHaveBeenCalled();
   });
   it('signs out directly without triggering an authenticated storage request', async () => {
     const { HomeserverService } = await import('./homeserver');
     const session = asOpaque<Session>({
-      grant: {},
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
+      grant: { sessionInfo: vi.fn().mockResolvedValue({ clientId: 'pubky.app', grantId: 'grant' }) },
       storage: { get: vi.fn().mockResolvedValue(new Response(null, { status: 404 })) },
       signout: vi.fn(),
     });
-    await HomeserverService.logout({ session });
+    await HomeserverService.logout({ session: await HomeserverService.adoptSession(session) });
     expect(session.storage.get).not.toHaveBeenCalled();
     expect(session.signout).toHaveBeenCalledOnce();
   });
   it('does not falsely report signout if the SDK rejects its logout proof', async () => {
     const { HomeserverService } = await import('./homeserver');
     const session = asOpaque<Session>({
-      grant: {},
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
+      grant: { sessionInfo: vi.fn().mockResolvedValue({ clientId: 'pubky.app', grantId: 'grant' }) },
       storage: { get: vi.fn().mockResolvedValue(new Response(null, { status: 401 })) },
       signout: vi.fn().mockRejectedValue({ name: 'AuthenticationError', message: 'Invalid proof' }),
     });
-    await expect(HomeserverService.logout({ session })).rejects.toMatchObject({ code: AuthErrorCode.SESSION_EXPIRED });
+    const view = await HomeserverService.adoptSession(session);
+    await expect(HomeserverService.logout({ session: view })).rejects.toMatchObject({
+      code: AuthErrorCode.SESSION_EXPIRED,
+    });
     expect(session.signout).toHaveBeenCalledOnce();
     expect(session.storage.get).not.toHaveBeenCalled();
   });
@@ -3320,8 +3336,8 @@ describe('grant-only SDK boundaries', () => {
   afterEach(() => mockState.sessionStoreAvailable.mockResolvedValue(true));
   it('rejects a cookie session without exporting or persisting it', async () => {
     const { HomeserverService } = await import('./homeserver');
-    const session = asOpaque<Session>({ export: vi.fn() });
-    await expect(HomeserverService.saveSession(session)).rejects.toMatchObject({ code: AuthErrorCode.UNAUTHORIZED });
+    const session = asOpaque<Session>({ info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] }, export: vi.fn() });
+    await expect(HomeserverService.adoptSession(session)).rejects.toMatchObject({ code: AuthErrorCode.UNAUTHORIZED });
     expect(session.export).not.toHaveBeenCalled();
     expect(mockState.saveGrant).not.toHaveBeenCalled();
   });
@@ -3400,9 +3416,10 @@ describe('retention validation', () => {
   it('does not save a rejected candidate under a different client ID', async () => {
     const { HomeserverService } = await import('./homeserver');
     const candidate = asOpaque<Session>({
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
       grant: { sessionInfo: vi.fn().mockResolvedValue({ clientId: 'another-app' }) },
     });
-    await HomeserverService.retainUnusedSession(candidate);
+    await HomeserverService.retainUnusedSession(await HomeserverService.adoptSession(candidate));
     expect(mockState.saveGrant).not.toHaveBeenCalled();
   });
 });
@@ -3414,7 +3431,7 @@ describe('active session failure notifications', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     service = (await import('./homeserver')).HomeserverService;
-    mockState.currentSession = createMockSession();
+    mockState.currentSession = await service.adoptSession(createMockSession());
     mockState.generation = 'request-generation';
     mockState.restoreStatus = 'ready';
     unsubscribe = service.subscribeSessionFailures(listener);
@@ -3502,7 +3519,7 @@ describe('active session failure notifications', () => {
       }),
     );
     const request = service.request({ method: HttpMethod.PUT, url: 'pubky://user/pub/test' });
-    mockState.currentSession = createMockSession();
+    mockState.currentSession = await service.adoptSession(createMockSession());
     mockState.generation = 'new-login';
     reject({ name: 'RequestError', message: 'Unauthorized', data: { statusCode: 401 } });
     await expect(request).rejects.toThrow();
@@ -3533,10 +3550,13 @@ describe('active session failure notifications', () => {
 
   it('classifies SDK persistence failures as storage errors', async () => {
     const { getAuthClientId } = await import('@/config/auth');
-    const session = asOpaque<Session>({ grant: { sessionInfo: async () => ({ clientId: getAuthClientId() }) } });
+    const session = asOpaque<Session>({
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
+      grant: { sessionInfo: async () => ({ clientId: getAuthClientId(), grantId: 'grant' }) },
+    });
     mockState.sessionStoreAvailable.mockResolvedValue(true);
     mockState.saveGrant.mockRejectedValueOnce({ name: 'ClientStateError', message: 'Quota exceeded' });
-    await expect(service.saveSession(session)).rejects.toMatchObject({
+    await expect(service.saveSession(await service.adoptSession(session))).rejects.toMatchObject({
       code: DatabaseErrorCode.WRITE_FAILED,
       category: ErrorCategory.Database,
       operation: 'saveSession',
@@ -3566,5 +3586,26 @@ describe('saved grant telemetry contract', () => {
     expect(caught).toBeInstanceOf(CurrentAppError);
     if (!(caught instanceof CurrentAppError)) throw caught;
     expect(shouldDropAppErrorFromSentry(caught)).toBe(expected);
+  });
+});
+
+describe('session views', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('hands out one frozen view per SDK session, with nothing of the credential in it', async () => {
+    const { HomeserverService } = await import('./homeserver');
+    const session = createMockSession();
+    const view = await HomeserverService.adoptSession(session);
+    expect(view).toEqual({ pubky: 'user', capabilities: ['/:rw'], clientId: 'pubky.app', grantId: 'test-grant' });
+    expect(Object.isFrozen(view)).toBe(true);
+    expect(await HomeserverService.adoptSession(session)).toBe(view);
+  });
+
+  it('refuses a view it did not hand out', async () => {
+    const { HomeserverService } = await import('./homeserver');
+    await expect(HomeserverService.saveSession(mockSession())).rejects.toMatchObject({
+      code: AuthErrorCode.UNAUTHORIZED,
+    });
+    expect(mockState.saveGrant).not.toHaveBeenCalled();
   });
 });

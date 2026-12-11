@@ -1,5 +1,4 @@
-import { Session } from '@synonymdev/pubky';
-import type { SessionRestoreStatus } from '@/libs/auth/session.types';
+import type { SessionRestoreStatus, SessionView } from '@/libs/auth/session.types';
 import type { Pubky } from '@/models/models.types';
 import { ZustandSet } from '../stores.types';
 import { AuthActions, AuthActionTypes, authInitialState, AuthInitParams, AuthStore } from './auth.types';
@@ -61,7 +60,7 @@ export const createAuthActions = (set: ZustandSet<AuthStore>): AuthActions => ({
     set({ currentUserPubky: pubky }, false, AuthActionTypes.SET_PUBKY);
   },
 
-  setSession: (session: Session | null) => {
+  setSession: (session: SessionView | null) => {
     set({ session }, false, AuthActionTypes.SET_SESSION);
   },
 

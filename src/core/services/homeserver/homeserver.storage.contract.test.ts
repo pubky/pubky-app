@@ -25,7 +25,7 @@ import {
 import { getAuthClientId } from '@/config/auth';
 import { LOCKS_GUARDED_CONTENT_PATH } from '@/config/locks';
 import { SOCIAL_MIGRATION_FLAG_PATH } from '@/config/social-migration';
-import type { SessionReference } from '@/libs/auth/session.types';
+import type { SessionReference, SessionView } from '@/libs/auth/session.types';
 import { AppError } from '@/libs/error/error';
 import { AuthErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory } from '@/libs/error/error.types';
@@ -34,6 +34,7 @@ import { HttpMethod } from '@/libs/http/http.types';
 import { GuardedContentParser } from '@/pipes/locks/locks.parser';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { freezeSpecClock, restoreSpecClock } from '@/test-utils/spec-clock';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 import grantAuth015 from './grant-auth-0.15.fixture.json';
 import { HomeserverService } from './homeserver';
@@ -167,7 +168,7 @@ const stubHomeserver = () =>
     return respond(await answer(request, raw));
   });
 
-let session: Session;
+let session: SessionView;
 const sessionFailures = vi.fn();
 let unsubscribe = () => {};
 
@@ -595,12 +596,14 @@ describe('pinned SDK 0.18.0 publish conflict contract', () => {
 
 describe('pubky-social-migrator port on the pinned SDK 0.18.0', () => {
   const legacyPosts = `pubky://${USER}/pub/pubky.app/posts/`;
+  // The port speaks to the SDK session the service restored, which the service never hands out.
+  const sdkSession = () => asOpaque<Session>(Reflect.get(HomeserverService, 'sdkSessions').get(session));
 
   it('lists entries in the spelling of the prefix it was given', async () => {
     const entries = ['0034A0X7NJ52G', '0034A0X7NJ52H'].map((id) => `${legacyPosts}${id}`);
     answer = () => new Response(`${entries.join('\n')}\n`);
 
-    const page = await sdkPort(session).list(legacyPosts);
+    const page = await sdkPort(sdkSession()).list(legacyPosts);
 
     // The engine stops a run on an entry outside the prefix it listed, and resumes from the last entry.
     expect(page).toEqual({ urls: entries, next: entries.at(-1) });
@@ -617,7 +620,7 @@ describe('pubky-social-migrator port on the pinned SDK 0.18.0', () => {
   ] as const)('classifies a %i write as %s after one request', async (status, kind) => {
     answer = () => refused(status);
 
-    const failure = await sdkPort(session)
+    const failure = await sdkPort(sdkSession())
       .putJson(`${legacyPosts}0034A0X7NJ52G`, {})
       .catch((error: unknown) => error);
 
@@ -629,7 +632,7 @@ describe('pubky-social-migrator port on the pinned SDK 0.18.0', () => {
   it('classifies a write the homeserver keeps rejecting with 401 as unauthorized after the SDK replay', async () => {
     answer = () => refused(401);
 
-    const failure = await sdkPort(session)
+    const failure = await sdkPort(sdkSession())
       .putJson(`${legacyPosts}0034A0X7NJ52G`, {})
       .catch((error: unknown) => error);
 
@@ -640,11 +643,11 @@ describe('pubky-social-migrator port on the pinned SDK 0.18.0', () => {
 
   it('reads a missing object as absent and an unanswered request as a network failure', async () => {
     answer = () => refused(404);
-    await expect(sdkPort(session).get(`${legacyPosts}0034A0X7NJ52G`)).resolves.toBeNull();
+    await expect(sdkPort(sdkSession()).get(`${legacyPosts}0034A0X7NJ52G`)).resolves.toBeNull();
 
     answer = () => {
       throw new DOMException('Synthetic transport failure', 'NetworkError');
     };
-    await expect(sdkPort(session).get(`${legacyPosts}0034A0X7NJ52G`)).rejects.toMatchObject({ kind: 'network' });
+    await expect(sdkPort(sdkSession()).get(`${legacyPosts}0034A0X7NJ52G`)).rejects.toMatchObject({ kind: 'network' });
   });
 });

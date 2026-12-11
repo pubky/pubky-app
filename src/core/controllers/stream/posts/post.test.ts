@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { PostStreamApplication } from '@/application/stream/posts/post';
@@ -14,7 +13,7 @@ import {
 } from '@/models/stream/post/postStream.types';
 import { StreamOrder } from '@/services/nexus/stream/posts/postStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { asOpaque } from '@/test-utils/type-assertions';
+import { mockSession } from '@/test-utils/pubky';
 import { StreamPostsController } from './posts';
 
 describe('StreamPostsController', () => {
@@ -98,7 +97,7 @@ describe('StreamPostsController', () => {
       });
 
       it('keeps it when the same sign-in restored its session meanwhile, as a page load does', async () => {
-        answerAfter({ ...signedIn, session: asOpaque<Session>({}) });
+        answerAfter({ ...signedIn, session: mockSession() });
         const result = await StreamPostsController.getOrFetchStreamSlice({ streamId, streamTail: 0 });
         expect(result.nextPageIds).toEqual(['user-1:post-1']);
       });
@@ -109,7 +108,7 @@ describe('StreamPostsController', () => {
           'another account signed in',
           { ...signedIn, currentUserPubky: 'user-other' as Pubky, generation: 'sign-in-2' },
         ],
-        ['the same account signed in again', { ...signedIn, generation: 'sign-in-2', session: asOpaque<Session>({}) }],
+        ['the same account signed in again', { ...signedIn, generation: 'sign-in-2', session: mockSession() }],
       ];
       it.each(changes)('drops it when %s', async (_, next) => {
         answerAfter(next);

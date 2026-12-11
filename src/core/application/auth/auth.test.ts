@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
@@ -12,7 +11,6 @@ import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { mockGrantReference } from '@/test-utils/pubky';
 import { mockSession } from '@/test-utils/pubky';
-import { asOpaque } from '@/test-utils/type-assertions';
 
 const spyOnSleep = async () => vi.spyOn(await import('@/libs/utils/utils'), 'sleep').mockResolvedValue(undefined);
 
@@ -23,7 +21,7 @@ describe('AuthApplication', () => {
 
   describe('logout', () => {
     it('should successfully logout', async () => {
-      const session = mockSession({ signout: vi.fn() });
+      const session = mockSession();
       const params = { session };
       const logoutSpy = vi.spyOn(HomeserverService, 'logout').mockResolvedValue(undefined);
 
@@ -33,7 +31,7 @@ describe('AuthApplication', () => {
     });
 
     it('should propagate error when logout fails', async () => {
-      const session = mockSession({ signout: vi.fn() });
+      const session = mockSession();
       const params = { session };
       const logoutSpy = vi.spyOn(HomeserverService, 'logout').mockRejectedValue(new Error('Logout failed'));
 
@@ -94,10 +92,7 @@ describe('AuthApplication', () => {
   describe('restorePersistedSession', () => {
     const reference = mockGrantReference();
     const expectedPubky = 'user-pubky';
-    const session = asOpaque<Session>({
-      info: { publicKey: { z32: () => expectedPubky } },
-      grant: { sessionInfo: async () => reference },
-    });
+    const session = mockSession({ pubky: expectedPubky, clientId: reference.clientId, grantId: reference.grantId });
     beforeEach(() => {
       vi.spyOn(HomeserverService, 'restoreReference').mockResolvedValue(session);
       vi.spyOn(HomeserverService, 'assertUserHomeserverAllowed').mockResolvedValue(undefined);

@@ -1,31 +1,42 @@
 import type { Keypair, Session } from '@synonymdev/pubky';
 import { getAuthClientId } from '@/config/auth';
-import type { SessionReference } from '@/libs/auth/session.types';
+import type { SessionReference, SessionView } from '@/libs/auth/session.types';
 import type { Pubky } from '@/models/models.types';
 import { asOpaque } from './type-assertions';
 
 /**
- * Minimal `@synonymdev/pubky` `Session` double.
- *
- * `Session` has a private constructor, so tests that need one supply a partial
- * shape and cast. Consolidating the cast here means test bodies stay typed
- * against the real `Session` type rather than `any`.
+ * The app's view of a signed-in session. Root, like a grant saved by the former keypair sign-in: a test that wants a
+ * narrow Ring session overrides `capabilities` (see {@link mockRingSession}).
  */
-export const mockSession = (partial: Partial<Session> = {}): Session =>
+export const mockSession = (partial: Partial<SessionView> = {}): SessionView => ({
+  pubky: 'mock-session-pubky',
+  capabilities: ['/:rw'],
+  clientId: getAuthClientId(),
+  grantId: 'test-grant',
+  ...partial,
+});
+
+/** A Pubky Ring session view granted exactly `capabilities` (a keypair session is root, see above). */
+export const mockRingSession = (capabilities: string[], pubky = 'mock-session-pubky'): SessionView =>
+  mockSession({ capabilities, pubky });
+
+/**
+ * Minimal `@synonymdev/pubky` `Session` double, for tests of the service that holds it. `Session` has a private
+ * constructor, so tests supply a partial shape and the cast lives here. It carries a grant, as every app session does.
+ */
+export const mockSdkSession = (partial: Partial<Session> = {}): Session =>
   asOpaque<Session>({
     info: {
       publicKey: {
         z32: () => 'mock-session-pubky',
       },
-      // Root, like a grant saved by the former keypair sign-in: a test that wants a narrow Ring session overrides `info`.
       capabilities: ['/:rw'],
+    },
+    grant: {
+      sessionInfo: async () => ({ clientId: getAuthClientId(), grantId: 'test-grant' }),
     },
     ...partial,
   });
-
-/** A Pubky Ring session double granted exactly `capabilities` (a keypair session is root, see above). */
-export const mockRingSession = (capabilities: string[], pubky = 'mock-session-pubky'): Session =>
-  mockSession({ info: asOpaque({ publicKey: { z32: () => pubky }, capabilities }) });
 
 /**
  * Minimal `@synonymdev/pubky` `Keypair` double.

@@ -6,11 +6,12 @@ import { AuthApplication } from '@/application/auth/auth';
 import { getAuthClientId } from '@/config/auth';
 import { getHomeserverCapabilities } from '@/config/network';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
-import type { SessionReference } from '@/libs/auth/session.types';
+import type { SessionReference, SessionView } from '@/libs/auth/session.types';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
+import { HomeserverService } from '@/services/homeserver/homeserver';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { AUTH_PERSIST_KEY } from '@/stores/persistedKeys';
@@ -54,6 +55,8 @@ function deferred<T>() {
 }
 const active = session('active');
 const candidate = session('candidate');
+// The app's view of `active`, as the restore that put it in the store handed it out.
+let activeView: SessionView;
 const records = new Map<string, Session>();
 const sdk = asOpaque<Pubky>({
   startGrantAuthFlow: vi.fn(),
@@ -79,7 +82,7 @@ function nextFlow() {
   return { poll, flow };
 }
 function expectPreserved() {
-  expect(useAuthStore.getState().session).toBe(active);
+  expect(useAuthStore.getState().session).toBe(activeView);
   expect(AuthApplication.readPersistedAuth()?.sessionReference).toEqual(reference('active'));
   expect(records.get('active')).toBe(active);
   expect(active.signout).not.toHaveBeenCalled();
@@ -103,7 +106,7 @@ function failReferenceReads() {
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   // These suites cover the auth lifecycle of a migrated account; the gate has its own suite.
   vi.spyOn(SocialMigrationController, 'ensureMigrated').mockResolvedValue('passed');
@@ -124,7 +127,14 @@ beforeEach(() => {
     retiringSession: null,
     hasProfile: true,
   };
-  useAuthStore.setState({ ...authInitialState, ...state, session: active, hasHydrated: true, restoreStatus: 'ready' });
+  activeView = await HomeserverService.adoptSession(active);
+  useAuthStore.setState({
+    ...authInitialState,
+    ...state,
+    session: activeView,
+    hasHydrated: true,
+    restoreStatus: 'ready',
+  });
   localStorage.setItem(AUTH_PERSIST_KEY, JSON.stringify({ version: 3, state }));
   records.clear();
   records.set('active', active);
@@ -179,15 +189,15 @@ describe('completed grant retention', () => {
     const old = nextFlow();
     const result = await AuthController.getPassportAuthUrl({ xCallback: { xSource: 'Pubky' } });
     old.poll.resolve(candidate);
-    await result.awaitApproval;
+    const candidateView = await result.awaitApproval;
     nextFlow();
     await AuthController.getAuthUrl();
     const pending = sessionStorage.getItem(PENDING_KEY);
     expect(pending).not.toBeNull();
-    await expect(AuthController.initializeAuthenticatedSession({ session: candidate })).rejects.toMatchObject({
+    await expect(AuthController.initializeAuthenticatedSession({ session: candidateView })).rejects.toMatchObject({
       name: 'AuthFlowCanceled',
     });
-    await expect(AuthController.initializeAuthenticatedSession({ session: candidate })).rejects.toMatchObject({
+    await expect(AuthController.initializeAuthenticatedSession({ session: candidateView })).rejects.toMatchObject({
       name: 'AuthFlowCanceled',
     });
     expectRetained();

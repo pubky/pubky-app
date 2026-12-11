@@ -1,5 +1,4 @@
 import type { Session as LocksSession } from '@synonymdev/locks-sdk';
-import type { Session } from '@synonymdev/pubky';
 import { validateCapabilities } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
@@ -13,7 +12,7 @@ import { THEME_STORAGE_KEY } from '@/config/theme';
 import { LocksController } from '@/controllers/locks/locks';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
 import { clearDatabase } from '@/database/franky/franky.helpers';
-import { pendingRetirements, type SessionReference } from '@/libs/auth/session.types';
+import { pendingRetirements, type SessionReference, type SessionView } from '@/libs/auth/session.types';
 import { resetSavedSessionLossReports } from '@/libs/auth/session-loss';
 import { isAuthFlowCanceledError } from '@/libs/error/auth-flow-canceled';
 import { createCanceledError } from '@/libs/error/auth-flow-canceled';
@@ -38,6 +37,7 @@ import {
 } from '@/stores/persistedKeys';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { settingsInitialState } from '@/stores/settings/settings.types';
+import { mockSession } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { AuthController } from './auth';
 
@@ -67,17 +67,10 @@ const grantSession = (
   capabilities: string[] = getHomeserverCapabilities().split(','),
   pubky = PUBKY,
   grantId = 'grant',
-): Session =>
-  asOpaque({
-    info: { publicKey: { z32: () => pubky }, capabilities },
-    grant: { sessionInfo: vi.fn().mockResolvedValue({ ...grantReference(grantId), publicKey: { z32: () => pubky } }) },
-    export: vi.fn(() => {
-      throw new Error('Grant secrets must never be exported');
-    }),
-  });
+): SessionView => mockSession({ pubky, capabilities, grantId });
 const narrowGrant = grantSession([APP_CAPABILITIES], PUBKY, 'previous-grant');
 const narrowReference = grantReference('previous-grant');
-function seed(session: Session | null = narrowGrant, reference: SessionReference | null = narrowReference) {
+function seed(session: SessionView | null = narrowGrant, reference: SessionReference | null = narrowReference) {
   useAuthStore.setState({
     ...authInitialState,
     hasHydrated: true,
@@ -117,7 +110,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 function startFlow() {
-  const approval = deferred<Session>();
+  const approval = deferred<SessionView>();
   const cancel = vi.fn();
   const complete = vi.fn();
   vi.spyOn(AuthApplication, 'startGrantFlow').mockResolvedValue({
@@ -530,7 +523,7 @@ describe('grant-only session lifecycle', () => {
     expect(flow.cancel).not.toHaveBeenCalled();
   });
   it('does not request extra approval when root grant permissions already cover Locks', async () => {
-    seed(asOpaque({ ...narrowGrant, info: { ...narrowGrant.info, capabilities: ['/:rw'] } }));
+    seed({ ...narrowGrant, capabilities: ['/:rw'] });
     startFlow();
     expect(await AuthController.requestCapabilities()).toBeNull();
     expect(AuthApplication.startGrantFlow).not.toHaveBeenCalled();
@@ -552,7 +545,6 @@ describe('grant-only session lifecycle', () => {
       restoreStatus: 'ready',
     });
     expect(clearDatabase).not.toHaveBeenCalled();
-    expect(next.export).not.toHaveBeenCalled();
     expect(flow.complete).toHaveBeenCalledOnce();
   });
   it('rejects a different account during permission upgrade without touching the old session', async () => {
@@ -964,7 +956,7 @@ describe('grant-only migration and SDK removal events', () => {
   });
   it('rechecks removal even when the superseded restore rejects', async () => {
     seed(null, narrowReference);
-    const oldRestore = deferred<{ status: 'restored'; session: Session }>();
+    const oldRestore = deferred<{ status: 'restored'; session: SessionView }>();
     vi.spyOn(AuthApplication, 'restorePersistedSession')
       .mockReturnValueOnce(oldRestore.promise)
       .mockResolvedValue({ status: 'reauth-required' });
@@ -986,7 +978,7 @@ describe('grant-only migration and SDK removal events', () => {
 
   it('does not resurrect a handle from a restore that was running when removal arrived', async () => {
     seed(null, narrowReference);
-    const oldRestore = deferred<{ status: 'restored'; session: Session }>();
+    const oldRestore = deferred<{ status: 'restored'; session: SessionView }>();
     vi.spyOn(AuthApplication, 'restorePersistedSession')
       .mockReturnValueOnce(oldRestore.promise)
       .mockResolvedValue({ status: 'reauth-required' });
@@ -1816,7 +1808,7 @@ describe('review regression coverage', () => {
     useAuthStore.getState().setRetiringSession(previous);
     vi.mocked(AuthApplication.restoreReference).mockResolvedValue(grantSession(undefined, PUBKY, 'previous'));
     vi.mocked(AuthApplication.logout).mockImplementation(async ({ session }) => {
-      if ((await session.grant!.sessionInfo()).grantId === 'active') throw offline();
+      if (session.grantId === 'active') throw offline();
     });
     await AuthController.logout();
     expect(AuthApplication.logout).toHaveBeenCalledTimes(2);
@@ -1873,7 +1865,7 @@ describe('review regression coverage', () => {
     useAuthStore.getState().setRestoreStatus('temporary-error');
     startFlow();
     const passport = await AuthController.getPassportAuthUrl({ xCallback: { xSource: 'Pubky' } });
-    const restored = deferred<{ status: 'restored'; session: Session }>();
+    const restored = deferred<{ status: 'restored'; session: SessionView }>();
     vi.spyOn(AuthApplication, 'restorePersistedSession').mockReturnValue(restored.promise);
     const retry = AuthController.restorePersistedSession();
     passport.cancelAuthFlow();
@@ -1943,7 +1935,7 @@ it('regression: next login retains revocations after failed durable logout', asy
 
 it('regression: canceled new QR flow does not strand the SDK removal recheck', async () => {
   seed(null);
-  const restored = deferred<{ status: 'restored'; session: Session }>();
+  const restored = deferred<{ status: 'restored'; session: SessionView }>();
   vi.spyOn(AuthApplication, 'restorePersistedSession').mockReturnValue(restored.promise);
   const restoring = AuthController.restorePersistedSession();
   const removal = AuthController.syncRemovedSession(narrowReference.sessionStoreId);
@@ -2052,7 +2044,7 @@ describe('final review session ownership regressions', () => {
   it('adopts a restored session that arrives after the UI deadline without another lifecycle event', async () => {
     vi.useFakeTimers();
     seed(null, grantReference('late-completion'));
-    const exchange = deferred<{ status: 'restored'; session: Session }>();
+    const exchange = deferred<{ status: 'restored'; session: SessionView }>();
     const restore = vi.spyOn(AuthApplication, 'restorePersistedSession').mockReturnValue(exchange.promise);
     const initial = AuthController.restorePersistedSession();
     await vi.advanceTimersByTimeAsync(12_001);
@@ -2096,7 +2088,7 @@ describe('final review session ownership regressions', () => {
   )('does not apply a late $status result after $change', async ({ status, change }) => {
     vi.useFakeTimers();
     seed(null, grantReference(`late-${status}-${change}`));
-    const exchange = deferred<{ status: 'restored'; session: Session } | { status: 'reauth-required' }>();
+    const exchange = deferred<{ status: 'restored'; session: SessionView } | { status: 'reauth-required' }>();
     vi.spyOn(AuthApplication, 'restorePersistedSession').mockReturnValue(exchange.promise);
     const initial = AuthController.restorePersistedSession();
     await vi.advanceTimersByTimeAsync(12_001);
@@ -2130,7 +2122,7 @@ describe('final review session ownership regressions', () => {
       const reference = grantReference(`late-network-${recovers}`);
       const session = grantSession([APP_CAPABILITIES], PUBKY, reference.grantId);
       seed(null, reference);
-      const firstAttempt = deferred<Session>();
+      const firstAttempt = deferred<SessionView>();
       const restore = vi.spyOn(HomeserverService, 'restoreReference');
       if (recovers) restore.mockResolvedValue(session);
       else restore.mockRejectedValue(offline());
@@ -2159,7 +2151,7 @@ describe('final review session ownership regressions', () => {
   it.each([false, true])('shares an exchange across UI timeouts (settled before retry: %s)', async (settled) => {
     vi.useFakeTimers();
     seed(null);
-    const exchange = deferred<{ status: 'restored'; session: Session }>();
+    const exchange = deferred<{ status: 'restored'; session: SessionView }>();
     const restore = vi.spyOn(AuthApplication, 'restorePersistedSession').mockReturnValue(exchange.promise);
     const initial = AuthController.restorePersistedSession();
     await vi.advanceTimersByTimeAsync(12_001);

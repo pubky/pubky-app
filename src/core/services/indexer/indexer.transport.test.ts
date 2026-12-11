@@ -22,7 +22,7 @@ vi.mock('./indexer.pkarr', () => ({ resolveSignedHomeserver: vi.fn() }));
 
 /** The auth store's session: the owner's, or none while a saved one is restoring. */
 const auth = vi.hoisted(() => {
-  const ownerSession = { info: { publicKey: { z32: () => 'owner-pubky' } } };
+  const ownerSession = { pubky: 'owner-pubky' };
   return { ownerSession, session: ownerSession as unknown, listeners: new Set<() => void>() };
 });
 
@@ -230,7 +230,7 @@ describe('createIndexerTransport', () => {
       expect(HomeserverService.getBytesIfExists).not.toHaveBeenCalled();
 
       // Another account's session is not the owner's: still waiting.
-      auth.session = { info: { publicKey: { z32: () => 'someone-else' } } };
+      auth.session = { pubky: 'someone-else' };
       auth.listeners.forEach((listener) => listener());
       await Promise.resolve();
       expect(HomeserverService.listAll).not.toHaveBeenCalled();

@@ -1,8 +1,8 @@
-import type { Session } from '@synonymdev/pubky';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHOP_CAPABILITIES } from '@/config/auth';
 import { AuthController } from '@/controllers/auth/auth';
+import type { SessionView } from '@/libs/auth/session.types';
 import { createCanceledError } from '@/libs/error/auth-flow-canceled';
 import { toast } from '@/molecules/Toaster/toast';
 import type { TGenerateAuthUrlResult } from '@/services/homeserver/homeserver.types';
@@ -34,7 +34,7 @@ function pendingApproval(url = GRANT_URL) {
   let reject!: (error: unknown) => void;
   const flow: TGenerateAuthUrlResult = {
     authorizationUrl: url,
-    awaitApproval: new Promise<Session>((_, fail) => {
+    awaitApproval: new Promise<SessionView>((_, fail) => {
       reject = fail;
     }),
     cancelAuthFlow: vi.fn(),

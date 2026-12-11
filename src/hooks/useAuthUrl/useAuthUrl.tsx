@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { Session } from '@synonymdev/pubky';
 import { getDefaultHttpRelay } from '@/config/network';
 import { AuthController } from '@/controllers/auth/auth';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import type { SessionView } from '@/libs/auth/session.types';
 import {
   isAuthApprovalCapabilityError,
   isAuthApprovalMismatchError,
@@ -24,7 +24,7 @@ const probedPasskeyHints = new WeakSet<object>();
 
 type ActiveAuthFlow = {
   url: string;
-  awaitApproval: Promise<Session>;
+  awaitApproval: Promise<SessionView>;
   flowId?: string;
 };
 

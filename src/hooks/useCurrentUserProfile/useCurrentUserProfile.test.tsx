@@ -1,7 +1,6 @@
-import type { Session } from '@synonymdev/pubky';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionReference, SessionRestoreStatus } from '@/libs/auth/session.types';
+import type { SessionReference, SessionRestoreStatus, SessionView } from '@/libs/auth/session.types';
 import type { AuthStore } from '@/stores/auth/auth.types';
 import { mockGrantReference, mockSession } from '@/test-utils/pubky';
 import { mockAuthStore } from '@/test-utils/stores';
@@ -10,7 +9,7 @@ import { useCurrentUserProfile } from './useCurrentUserProfile';
 // Hoist mock data
 const mockState = vi.hoisted(() => ({
   currentUserPubky: null as string | null,
-  session: null as Session | null,
+  session: null as SessionView | null,
   sessionReference: null as SessionReference | null,
   restoreStatus: 'idle' as SessionRestoreStatus,
   userDetails: undefined as unknown,

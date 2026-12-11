@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import type { MigrationReport, ProgressEvent } from 'pubky-social-migrator';
 import { SocialMigrationApplication } from '@/application/social-migration/social-migration';
 import {
@@ -6,6 +5,7 @@ import {
   SOCIAL_MIGRATION_PROGRESS_THROTTLE_MS,
   SOCIAL_MIGRATION_TRANSFORM_REV,
 } from '@/config/social-migration';
+import type { SessionView } from '@/libs/auth/session.types';
 import { hasSocialV1Capabilities } from '@/libs/capabilities/capabilities';
 import { isAppError } from '@/libs/error/error';
 import { isNetworkError } from '@/libs/error/error.utils';
@@ -110,12 +110,12 @@ export class SocialMigrationController {
     entry,
     isCurrent,
   }: {
-    session: Session;
+    session: SessionView;
     generation: string;
     entry: SocialMigrationEntry;
     isCurrent: () => boolean;
   }): Promise<SocialMigrationOutcome> {
-    const pubky = session.info.publicKey.z32();
+    const pubky = session.pubky;
     const record = readSocialMigrationRecord(pubky);
     if (entry === 'upgrade' && isSocialMigrationRecordTrusted(record)) return 'passed';
     if (!hasSocialV1Capabilities(session)) return this.requireReauth({ generation, isCurrent }, 'missing-scopes');
@@ -263,7 +263,7 @@ export class SocialMigrationController {
     inline,
     record,
   }: {
-    session: Session;
+    session: SessionView;
     pubky: string;
     generation: string;
     isCurrent: () => boolean;

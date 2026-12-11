@@ -38,10 +38,7 @@ vi.mock('@/config/social-migration', async (importOriginal) => {
 });
 
 const pubky = mockPubky('5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y');
-const session = mockSession({
-  info: asOpaque({ publicKey: { z32: () => pubky }, capabilities: ['/:rw'] }),
-  grant: asOpaque({ sessionInfo: async () => mockGrantReference('saved-grant') }),
-});
+const session = mockSession({ pubky, grantId: 'saved-grant' });
 const done = (): MigrationReport =>
   asOpaque<MigrationReport>({
     status: 'done',
@@ -595,11 +592,9 @@ describe('AuthController and the social v1 migration gate (ADR-0026)', () => {
   describe('upgrade', () => {
     // A signed-in grant without the Locks scopes; the approved replacement is root, like `session`.
     const narrowSession = mockSession({
-      info: asOpaque({
-        publicKey: { z32: () => pubky },
-        capabilities: [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES],
-      }),
-      grant: asOpaque({ sessionInfo: async () => mockGrantReference('narrow-grant') }),
+      pubky,
+      capabilities: [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES],
+      grantId: 'narrow-grant',
     });
 
     beforeEach(() => {

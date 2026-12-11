@@ -8,8 +8,8 @@ import { TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { adoptTestSession } from '@/test-utils/homeserver';
 import { mockSession } from '@/test-utils/pubky';
-import { asOpaque } from '@/test-utils/type-assertions';
 
 const PUBKY = '5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y' as Pubky;
 const OTHER_PUBKY = 'c5nr657md9g8mut1xb7pyj8fuhm1aukwpmkqqjhiwsp9wdhmwzay' as Pubky;
@@ -401,7 +401,7 @@ describe('MuteListSyncCoordinator', () => {
     const sdkError = (statusCode: number) =>
       Object.assign(new Error(`HTTP ${statusCode}`), { name: 'RequestError', data: { statusCode } });
 
-    beforeEach(() => {
+    beforeEach(async () => {
       fetchMuted().mockRestore();
       vi.spyOn(Logger, 'error').mockImplementation(() => {});
       outcomes = [];
@@ -416,9 +416,9 @@ describe('MuteListSyncCoordinator', () => {
         }
         return outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome);
       });
-      const session = mockSession({
-        info: asOpaque({ publicKey: { z32: () => PUBKY }, capabilities: ['/:rw'] }),
-        storage: asOpaque({ list }),
+      const session = await adoptTestSession({
+        info: { publicKey: { z32: () => PUBKY }, capabilities: ['/:rw'] },
+        storage: { list },
       });
       useAuthStore.getState().init({ session, currentUserPubky: PUBKY, hasProfile: true });
     });

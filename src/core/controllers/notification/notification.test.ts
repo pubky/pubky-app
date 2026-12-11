@@ -1,8 +1,8 @@
-import type { Session } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationApplication } from '@/application/notification/notification';
 import type { TGetOrFetchNotificationsResponse } from '@/application/notification/notification.types';
 import { NEXUS_NOTIFICATIONS_LIMIT } from '@/config/nexus';
+import type { SessionView } from '@/libs/auth/session.types';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import { type FlatNotification, NotificationType } from '@/models/notification/notification.types';
@@ -11,6 +11,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { useNotificationStore } from '@/stores/notification/notification.store';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { defaultNotificationPreferences, type NotificationPreferences } from '@/stores/settings/settings.types';
+import { mockSession } from '@/test-utils/pubky';
 import { mockAuthStore, mockNotificationStore } from '@/test-utils/stores';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { NotificationController } from './notification';
@@ -361,7 +362,7 @@ describe('NotificationController', () => {
     const mockTimestamp = 1234567890;
     const mockLastReadUrl = 'pubky://test-user/priv/app.pubky/v1/last_read.json';
 
-    const setupStores = (pubky: Pubky | null, unreadCount = 5, session: Session | null = {} as Session) => {
+    const setupStores = (pubky: Pubky | null, unreadCount = 5, session: SessionView | null = mockSession()) => {
       const setLastRead = vi.fn();
       const setUnread = vi.fn();
 
@@ -444,8 +445,8 @@ describe('NotificationController', () => {
         vi.mocked(useAuthStore.getState).mockReturnValue(
           mockAuthStore({
             currentUserPubky: 'other-user' as Pubky,
-            session: asOpaque<Session>({}),
-            selectSession: () => asOpaque<Session>({}),
+            session: mockSession(),
+            selectSession: () => mockSession(),
           }),
         );
         return mockTimestamp;
@@ -568,7 +569,7 @@ describe('NotificationController', () => {
         mockNotificationStore({ selectLastRead: () => lastRead, setLastRead, setUnread }),
       );
       vi.spyOn(useAuthStore, 'getState').mockReturnValue(
-        mockAuthStore({ currentUserPubky: mockUserId, session: asOpaque<Session>({}) }),
+        mockAuthStore({ currentUserPubky: mockUserId, session: mockSession() }),
       );
       mockSettingsStore();
       vi.spyOn(LastReadNormalizer, 'to').mockReturnValue(
@@ -639,7 +640,7 @@ describe('NotificationController', () => {
       const ctx = setup({ localLastRead: 1_000, remoteLastRead: 2_000 });
       ctx.fetchSpy.mockImplementation(async () => {
         vi.mocked(useAuthStore.getState).mockReturnValue(
-          mockAuthStore({ currentUserPubky: 'other-user' as Pubky, session: asOpaque<Session>({}) }),
+          mockAuthStore({ currentUserPubky: 'other-user' as Pubky, session: mockSession() }),
         );
         return 2_000;
       });
@@ -654,7 +655,7 @@ describe('NotificationController', () => {
       const ctx = setup({ localLastRead: 1_000, remoteLastRead: 2_000 });
       ctx.fetchSpy.mockImplementationOnce(async () => {
         vi.mocked(useAuthStore.getState).mockReturnValue(
-          mockAuthStore({ currentUserPubky: mockUserId, session: asOpaque<Session>({}) }),
+          mockAuthStore({ currentUserPubky: mockUserId, session: mockSession() }),
         );
         return 2_000;
       });
@@ -670,7 +671,7 @@ describe('NotificationController', () => {
       const ctx = setup({ localLastRead: 1_000, remoteLastRead: 2_000 });
       ctx.countSpy.mockImplementationOnce(async () => {
         vi.mocked(useAuthStore.getState).mockReturnValue(
-          mockAuthStore({ currentUserPubky: mockUserId, session: asOpaque<Session>({}) }),
+          mockAuthStore({ currentUserPubky: mockUserId, session: mockSession() }),
         );
         return 9;
       });

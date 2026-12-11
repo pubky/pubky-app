@@ -517,7 +517,7 @@ export class PostController {
     // The post's 0.x copy is deleted only by a grant that covers the 0.x tree; a Ring session
     // minted without it leaves the copy, which the application logs.
     const session = useAuthStore.getState().selectSession();
-    const canWriteLegacy = session !== null && hasRequiredCapabilities(session.info.capabilities, APP_CAPABILITIES);
+    const canWriteLegacy = session !== null && hasRequiredCapabilities(session.capabilities, APP_CAPABILITIES);
 
     await PostApplication.commitDelete({ compositePostId, canWriteLegacy });
   }

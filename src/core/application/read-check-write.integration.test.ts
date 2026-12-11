@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
 import { LocksApplication } from '@/application/locks/locks';
@@ -30,6 +29,8 @@ import {
   defaultPrivacyPreferences,
   type SettingsState,
 } from '@/stores/settings/settings.types';
+import { adoptTestSession } from '@/test-utils/homeserver';
+import { mockSession } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 
 // A homeserver in memory behind the SDK boundary; HomeserverService, the applications,
@@ -76,9 +77,10 @@ function logWrite(op: string, path: string) {
   homeserver.writes.push({ op, path, isLoggingOut: useAuthStore.getState().isLoggingOut });
 }
 
-function session(): Session {
-  return asOpaque<Session>({
-    info: { publicKey: { z32: () => USER } },
+/** An SDK session double over `homeserver`. It holds no capabilities, so nothing gated on them runs. */
+function sdkSession() {
+  return {
+    info: { publicKey: { z32: () => USER }, capabilities: [] as string[] },
     storage: {
       putJson: (path: string, body: unknown) => {
         logWrite('PUT', path);
@@ -100,8 +102,10 @@ function session(): Session {
       list: async (dir: string) =>
         [...homeserver.files.keys()].filter((path) => path.startsWith(dir)).map((path) => `pubky://${USER}${path}`),
     },
-  });
+  };
 }
+
+const session = () => adoptTestSession(sdkSession());
 
 function sdkError(statusCode: number): Error {
   const body = statusCode === 409 ? `Conflict - ${HOMESERVER_PUBLISH_CONFLICT_MESSAGE}` : 'Error';
@@ -135,7 +139,7 @@ beforeEach(async () => {
     random: () => 0,
   });
   useAuthStore.setState({
-    session: session(),
+    session: await session(),
     currentUserPubky: USER,
     generation: 'generation-1',
     restoreStatus: 'ready',
@@ -185,9 +189,9 @@ describe('a new account with no files yet', () => {
   it('still reports a homeserver failure on the same read', async () => {
     const created = spyOnErrFactories();
     useAuthStore.setState({
-      session: asOpaque<Session>({
-        ...session(),
-        storage: { ...session().storage, get: async () => new Response('Error', { status: 500 }) },
+      session: await adoptTestSession({
+        ...sdkSession(),
+        storage: { ...sdkSession().storage, get: async () => new Response('Error', { status: 500 }) },
       }),
     });
     await expect(SettingsApplication.fetchFromHomeserver(USER)).rejects.toMatchObject({ name: 'AppError' });
@@ -276,7 +280,7 @@ describe('a settings write that the homeserver refuses with the publish conflict
   it('rejects instead of adopting a replacement session for the same account', async () => {
     homeserver.putJson.mockRejectedValueOnce(sdkError(409));
     onBackoff = () => {
-      useAuthStore.setState({ session: session() });
+      useAuthStore.setState({ session: mockSession({ pubky: USER }) });
     };
 
     await expect(SettingsApplication.commitUpdate(settings, USER)).rejects.toMatchObject({
@@ -453,7 +457,7 @@ describe('a lock payment retry that reuses a saved bundle', () => {
 
   it.each([
     ['logout begins', () => useAuthStore.setState({ isLoggingOut: true })],
-    ['the session is replaced', () => useAuthStore.setState({ session: session() })],
+    ['the session is replaced', () => useAuthStore.setState({ session: mockSession({ pubky: USER }) })],
   ])("submits nothing when %s during the retry's task lookup", async (_name, change) => {
     vi.spyOn(LocksService, 'generateBundleId').mockResolvedValue('B'.repeat(26));
     const submitProof = vi
@@ -557,9 +561,9 @@ describe('the copy of the Locks reader files from /priv/social/ (#3206)', () => 
   });
 
   it('records the copy per browser: a second browser lists the social roots once, writes nothing, records it', async () => {
-    const granted = session();
+    const granted = sdkSession();
     useAuthStore.setState({
-      session: asOpaque<Session>({
+      session: await adoptTestSession({
         ...granted,
         info: { ...granted.info, capabilities: ['/priv/social/:rw', '/priv/app.pubky/v1/:rw'] },
       }),

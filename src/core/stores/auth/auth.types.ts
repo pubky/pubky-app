@@ -1,10 +1,9 @@
-import { Session } from '@synonymdev/pubky';
-import type { SessionReference, SessionRestoreStatus } from '@/libs/auth/session.types';
+import type { SessionReference, SessionRestoreStatus, SessionView } from '@/libs/auth/session.types';
 import type { Pubky } from '@/models/models.types';
 
 export interface AuthInitParams {
   currentUserPubky: Pubky | null;
-  session: Session | null;
+  session: SessionView | null;
   /** null = unknown/undetermined, false = no profile, true = has profile */
   hasProfile: boolean | null;
   sessionReference?: SessionReference | null;
@@ -34,7 +33,7 @@ export interface AuthActions {
   reset: () => void;
   init: (params: AuthInitParams) => void;
   setCurrentUserPubky: (pubky: Pubky | null) => void;
-  setSession: (session: Session | null) => void;
+  setSession: (session: SessionView | null) => void;
   setNeedsAccountSync: (needed: boolean) => void;
   setRestoreStatus: (status: SessionRestoreStatus) => void;
   setRetiringSession: (reference: SessionReference | null) => void;
@@ -50,7 +49,7 @@ export interface AuthActions {
 export interface AuthSelectors {
   selectCurrentUserPubky: () => Pubky;
   selectIsAuthenticated: () => boolean;
-  selectSession: () => Session | null;
+  selectSession: () => SessionView | null;
 }
 
 export type AuthStore = AuthState & AuthActions & AuthSelectors;

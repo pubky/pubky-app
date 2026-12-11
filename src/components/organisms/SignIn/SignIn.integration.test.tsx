@@ -1,7 +1,7 @@
-import type { Session } from '@synonymdev/pubky';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthController } from '@/controllers/auth/auth';
+import type { SessionView } from '@/libs/auth/session.types';
 import * as passkeyHint from '@/libs/passkey/hint';
 import { toast } from '@/molecules/Toaster/toast';
 import type { TGenerateAuthUrlResult } from '@/services/homeserver/homeserver.types';
@@ -30,7 +30,7 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chr
 function pendingFlow(): TGenerateAuthUrlResult {
   return {
     authorizationUrl: GRANT_URL,
-    awaitApproval: new Promise<Session>(() => {}),
+    awaitApproval: new Promise<SessionView>(() => {}),
     cancelAuthFlow: vi.fn(),
   };
 }
@@ -155,10 +155,10 @@ describe('SignInContent Android signer handoff', () => {
         credentials: { get: credentialsGet },
       });
       const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
-      let resolveFallbackApproval!: (session: Session) => void;
+      let resolveFallbackApproval!: (session: SessionView) => void;
       const fallbackFlow: TGenerateAuthUrlResult = {
         authorizationUrl: GRANT_URL,
-        awaitApproval: new Promise<Session>((resolve) => {
+        awaitApproval: new Promise<SessionView>((resolve) => {
           resolveFallbackApproval = resolve;
         }),
         cancelAuthFlow: vi.fn(),
@@ -196,7 +196,7 @@ describe('SignInContent Android signer handoff', () => {
       );
 
       // When Ring approves that fallback deep link, the detached hint probe runs with the session relay.
-      resolveFallbackApproval({} as Session);
+      resolveFallbackApproval({} as SessionView);
       await waitFor(() =>
         expect(probeSpy).toHaveBeenCalledExactlyOnceWith({
           authorizationUrl: GRANT_URL,
@@ -208,17 +208,17 @@ describe('SignInContent Android signer handoff', () => {
 
     it('probes after a same-device Ring deep-link launch with pkh=1, including across a page reload', async () => {
       const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
-      let resolveResumed!: (session: Session) => void;
+      let resolveResumed!: (session: SessionView) => void;
       const firstFlow: TGenerateAuthUrlResult = {
         authorizationUrl: GRANT_URL,
-        awaitApproval: new Promise<Session>(() => {}),
+        awaitApproval: new Promise<SessionView>(() => {}),
         cancelAuthFlow: vi.fn(),
         relay: 'https://relay.example/inbox/',
         flowId: 'flow-reload-ring',
       };
       const resumedFlow: TGenerateAuthUrlResult = {
         authorizationUrl: GRANT_URL,
-        awaitApproval: new Promise<Session>((resolve) => {
+        awaitApproval: new Promise<SessionView>((resolve) => {
           resolveResumed = resolve;
         }),
         cancelAuthFlow: vi.fn(),
@@ -241,7 +241,7 @@ describe('SignInContent Android signer handoff', () => {
         render(<SignInContent />);
         await waitFor(() => expect(AuthController.getAuthUrl).toHaveBeenCalledTimes(2));
 
-        resolveResumed({} as Session);
+        resolveResumed({} as SessionView);
         await waitFor(() =>
           expect(probeSpy).toHaveBeenCalledExactlyOnceWith({
             authorizationUrl: GRANT_URL,
@@ -255,12 +255,12 @@ describe('SignInContent Android signer handoff', () => {
 
     it('does not probe after Bitkit or copied-link approval when Ring was never launched with pkh=1', async () => {
       const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
-      let resolveBitkit!: (session: Session) => void;
-      let resolveCopied!: (session: Session) => void;
+      let resolveBitkit!: (session: SessionView) => void;
+      let resolveCopied!: (session: SessionView) => void;
       vi.mocked(AuthController.getAuthUrl)
         .mockResolvedValueOnce({
           authorizationUrl: GRANT_URL,
-          awaitApproval: new Promise<Session>((resolve) => {
+          awaitApproval: new Promise<SessionView>((resolve) => {
             resolveBitkit = resolve;
           }),
           cancelAuthFlow: vi.fn(),
@@ -269,7 +269,7 @@ describe('SignInContent Android signer handoff', () => {
         })
         .mockResolvedValueOnce({
           authorizationUrl: GRANT_URL,
-          awaitApproval: new Promise<Session>((resolve) => {
+          awaitApproval: new Promise<SessionView>((resolve) => {
             resolveCopied = resolve;
           }),
           cancelAuthFlow: vi.fn(),
@@ -283,7 +283,7 @@ describe('SignInContent Android signer handoff', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Continue with Bitkit' }));
         expect(window.location.href).toBe(BITKIT_ANDROID_INTENT_URL);
 
-        resolveBitkit({} as Session);
+        resolveBitkit({} as SessionView);
         await Promise.resolve();
         await Promise.resolve();
         expect(probeSpy).not.toHaveBeenCalled();
@@ -295,7 +295,7 @@ describe('SignInContent Android signer handoff', () => {
         await act(async () => fireEvent.click(qr));
         expect(writeText).toHaveBeenCalledWith(GRANT_URL);
 
-        resolveCopied({} as Session);
+        resolveCopied({} as SessionView);
         await Promise.resolve();
         await Promise.resolve();
         expect(probeSpy).not.toHaveBeenCalled();

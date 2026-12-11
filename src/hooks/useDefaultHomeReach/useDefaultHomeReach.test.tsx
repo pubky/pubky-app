@@ -1,8 +1,7 @@
-import type { Session } from '@synonymdev/pubky';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useProfileStats } from '@/hooks/useProfileStats/useProfileStats';
-import type { SessionReference, SessionRestoreStatus } from '@/libs/auth/session.types';
+import type { SessionReference, SessionRestoreStatus, SessionView } from '@/libs/auth/session.types';
 import type { AuthStore } from '@/stores/auth/auth.types';
 import { useHomeStore } from '@/stores/home/home.store';
 import { homeInitialState, REACH } from '@/stores/home/home.types';
@@ -12,7 +11,7 @@ import { useDefaultHomeReach } from './useDefaultHomeReach';
 
 let mockCurrentUserPubky: string | null = 'viewer-pubky';
 let mockAuthHasHydrated = true;
-let mockSessionState: Session | null = mockSession();
+let mockSessionState: SessionView | null = mockSession();
 let mockSessionReference: SessionReference | null = null;
 let mockRestoreStatus: SessionRestoreStatus = 'ready';
 let mockFollowing = 0;

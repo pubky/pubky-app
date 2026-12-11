@@ -1,7 +1,6 @@
-import type { Session } from '@synonymdev/pubky';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionReference } from '@/libs/auth/session.types';
+import type { SessionReference, SessionView } from '@/libs/auth/session.types';
 import { mockGrantReference, mockSession as buildSession } from '@/test-utils/pubky';
 import { useAuthStatus } from './useAuthStatus';
 
@@ -17,7 +16,7 @@ const mockOnboardingStore = {
 };
 
 const mockAuthStore = {
-  session: null as Session | null,
+  session: null as SessionView | null,
   sessionReference: null as SessionReference | null,
   restoreStatus: 'idle',
   isRestoringSession: false,

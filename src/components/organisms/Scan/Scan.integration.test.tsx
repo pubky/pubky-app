@@ -1,7 +1,7 @@
-import type { Session } from '@synonymdev/pubky';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthController } from '@/controllers/auth/auth';
+import type { SessionView } from '@/libs/auth/session.types';
 import type { TGenerateAuthUrlResult } from '@/services/homeserver/homeserver.types';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { ScanContent } from './Scan';
@@ -35,7 +35,7 @@ describe('ScanContent Android signup handoff', () => {
     useOnboardingStore.setState({ inviteCode: INVITE_CODE });
     const flow: TGenerateAuthUrlResult = {
       authorizationUrl: GRANT_URL,
-      awaitApproval: new Promise<Session>(() => {}),
+      awaitApproval: new Promise<SessionView>(() => {}),
       cancelAuthFlow: vi.fn(),
     };
     vi.mocked(AuthController.getSignupAuthUrl).mockResolvedValue(flow);

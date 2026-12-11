@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,6 +9,7 @@ import {
   PASSPORT_POPUP_CLOSED_POLL_MS,
   PASSPORT_RETURN_MESSAGE_TYPE,
 } from '@/config/passport';
+import type { SessionView } from '@/libs/auth/session.types';
 import { createAuthApprovalMismatchError } from '@/libs/error/auth-flow-canceled';
 import { AppError } from '@/libs/error/error';
 import { AuthErrorCode } from '@/libs/error/error.codes';
@@ -117,7 +117,7 @@ function canceledError() {
 
 /** Mirrors `createCancelableAuthApproval`: cancelling rejects the pending approval with the canceled error. */
 function createFlow(authorizationUrl = 'pubkyauth:///?caps=/pub/pubky.app/:rw&secret=s&relay=https://r/inbox') {
-  const approval = deferred<Session>();
+  const approval = deferred<SessionView>();
   const cancelAuthFlow = vi.fn(() => approval.reject(canceledError()));
   return { authorizationUrl, awaitApproval: approval.promise, cancelAuthFlow, approval };
 }

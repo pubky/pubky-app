@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { Session } from '@synonymdev/pubky';
 import { getDefaultHttpRelay } from '@/config/network';
 import { getPasskeyRpId } from '@/config/passkey';
 import { AuthController } from '@/controllers/auth/auth';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import type { SessionView } from '@/libs/auth/session.types';
 import {
   createAuthApprovalMismatchError,
   isAuthApprovalMismatchError,
@@ -42,7 +42,7 @@ type Attempt = {
   relay: string;
   rpId: string;
   reportDecryptKey?: Uint8Array;
-  awaitApproval: Promise<Session>;
+  awaitApproval: Promise<SessionView>;
   cancelAuthFlow: () => void;
   signal: AbortSignal;
   expectedPubky?: string;
@@ -202,7 +202,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       }
       // A provider that saw the request could race a forged approval for its own key onto the relay.
       // Only accept the session if the pubky that approved is the one the user picked in the OS sheet.
-      if (session.info.publicKey.z32() !== assertion.pubky) {
+      if (session.pubky !== assertion.pubky) {
         Logger.warn('Passkey sign-in refused: approving pubky did not match the passkey userHandle.');
         await AuthController.retainUnusedSession({ session });
         settle(attempt, 'passkey-failed');

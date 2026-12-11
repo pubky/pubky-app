@@ -1,9 +1,8 @@
-import type { Session } from '@synonymdev/pubky';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagKind } from '@/application/tag/tag.types';
 import { useProfileStats } from '@/hooks/useProfileStats/useProfileStats';
-import type { SessionRestoreStatus } from '@/libs/auth/session.types';
+import type { SessionRestoreStatus, SessionView } from '@/libs/auth/session.types';
 import { AuthErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -21,7 +20,7 @@ const mockMocks = vi.hoisted(() => {
     selectCurrentUserPubky: () => 'mock-current-user',
     restoreStatus: 'ready' as SessionRestoreStatus,
     // A ready viewer holds a session. An omitted one is `null` (signed out) in `createZustandLikeHook`.
-    session: null as Session | null,
+    session: null as SessionView | null,
   };
   return {
     mockGetOrFetchTags,

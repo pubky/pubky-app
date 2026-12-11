@@ -1,4 +1,5 @@
-import type { PublicKey, Session } from '@synonymdev/pubky';
+import type { Session } from '@synonymdev/pubky';
+import type { SessionView } from '@/libs/auth/session.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import type { Capabilities } from '@/libs/pubky/capabilities';
 import type { XCallbackParams } from '@/libs/pubky/x-callback.types';
@@ -12,19 +13,20 @@ export type FetchOptions = {
 };
 
 export type THomeserverPublicKeyParams = {
-  publicKey: PublicKey;
+  pubky: Pubky;
 };
 
 /** Homeserver signup token verification outcome from GET /signup_tokens/<token>. */
 export type TSignupTokenVerificationStatus = 'valid' | 'used' | 'invalid';
 
 export type THomeserverSessionResult = {
-  session: Session;
+  session: SessionView;
 };
 
-export type TGenerateAuthUrlResult = {
+/** `S` is the SDK session inside the grant flow and the app's view of it once the service hands it out. */
+export type TGenerateAuthUrlResult<S = SessionView> = {
   authorizationUrl: string;
-  awaitApproval: Promise<Session>;
+  awaitApproval: Promise<S>;
   cancelAuthFlow: () => void;
   /** Drop resumable material only after the completed session has been persisted. */
   completeAuthFlow?: () => void;
@@ -114,7 +116,7 @@ export type THomeserverListParams = {
    * List through a session that is not (yet) in the auth store, e.g. the social migration gate
    * (ADR-0026). Without it, the active session resolves owned paths and other URLs use public storage.
    */
-  session?: Session;
+  session?: SessionView;
 };
 
 export type THomeserverListAllParams = Pick<THomeserverListParams, 'baseDirectory' | 'session'>;

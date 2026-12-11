@@ -1,16 +1,16 @@
-import type { Session } from '@synonymdev/pubky';
 import type { ProgressEvent } from 'pubky-social-migrator';
 import { buildFile, buildPost, decodeContent, decodeObject } from 'pubky-social-specs';
 import { memoryHomeserver } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SOCIAL_MIGRATION_FLAG_PATH, SOCIAL_MIGRATION_TRANSFORM_REV } from '@/config/social-migration';
+import type { SessionView } from '@/libs/auth/session.types';
 import { AuthErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory } from '@/libs/error/error.types';
 import { resolveArticleCover } from '@/libs/post/articleCover';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { adoptTestSession } from '@/test-utils/homeserver';
 import { withFrozenSpecClock } from '@/test-utils/spec-clock';
-import { asOpaque } from '@/test-utils/type-assertions';
 import { VRT_FROZEN_NOW_MS } from '@/test-utils/vrt.clock';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 
@@ -23,13 +23,13 @@ const V1_PROFILE = '/pub/social/v1/profile.json';
  */
 describe('HomeserverService.migrateToSocialV1', () => {
   let homeserver: ReturnType<typeof memoryHomeserver>;
-  let session: Session;
+  let session: SessionView;
   const readJson = async (path: string) =>
     JSON.parse(new TextDecoder().decode(await homeserver.session.storage.getBytes(path)));
 
   beforeEach(async () => {
     homeserver = memoryHomeserver();
-    session = asOpaque<Session>(homeserver.session);
+    session = await adoptTestSession(homeserver.session);
     await homeserver.session.storage.putJson(LEGACY_PROFILE, { name: 'Alice', bio: 'hi' });
     useAuthStore.getState().reset();
     Object.defineProperty(navigator, 'locks', { configurable: true, value: createTestWebLocks() });
@@ -94,7 +94,7 @@ describe('HomeserverService.migrateToSocialV1', () => {
   });
 
   it('stops when the session does not hold the migration grant', async () => {
-    const narrow = asOpaque<Session>({
+    const narrow = await adoptTestSession({
       ...homeserver.session,
       info: { ...homeserver.session.info, capabilities: ['/pub/pubky.app/:rw'] },
     });
@@ -201,7 +201,7 @@ describe('HomeserverService.migrateToSocialV1', () => {
  */
 describe('HomeserverService.migrateToSocialV1 on a 0.x article', () => {
   let homeserver: ReturnType<typeof memoryHomeserver>;
-  let session: Session;
+  let session: SessionView;
   // A fixed clock, so every run mints the same ids and migrates the same input
   withFrozenSpecClock();
 
@@ -247,9 +247,9 @@ describe('HomeserverService.migrateToSocialV1 on a 0.x article', () => {
     return { post, article: envelope.content };
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     homeserver = memoryHomeserver();
-    session = asOpaque<Session>(homeserver.session);
+    session = await adoptTestSession(homeserver.session);
     Object.defineProperty(navigator, 'locks', { configurable: true, value: createTestWebLocks() });
   });
 
@@ -361,8 +361,8 @@ describe('HomeserverService.migrateToSocialV1 on a 0.x article', () => {
 
 describe('HomeserverService.getBytesIfExists with an explicit session', () => {
   const owner = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-  const sessionFor = (get: (path: string) => Promise<Response>): Session =>
-    asOpaque<Session>({ info: { publicKey: { z32: () => owner }, capabilities: ['/:rw'] }, storage: { get } });
+  const sessionFor = (get: (path: string) => Promise<Response>) =>
+    adoptTestSession({ info: { publicKey: { z32: () => owner }, capabilities: ['/:rw'] }, storage: { get } });
 
   afterEach(() => useAuthStore.getState().reset());
 
@@ -372,7 +372,7 @@ describe('HomeserverService.getBytesIfExists with an explicit session', () => {
 
     const result = await HomeserverService.getBytesIfExists(
       `pubky://${owner}/priv/social/v1/_migrated.json`,
-      sessionFor(get),
+      await sessionFor(get),
     );
 
     expect(get).toHaveBeenCalledWith('/priv/social/v1/_migrated.json');
@@ -380,19 +380,19 @@ describe('HomeserverService.getBytesIfExists with an explicit session', () => {
   });
 
   it('is null on a 404 and throws on a refused read', async () => {
-    const missing = sessionFor(async () => new Response(null, { status: 404 }));
+    const missing = await sessionFor(async () => new Response(null, { status: 404 }));
     expect(
       await HomeserverService.getBytesIfExists(`pubky://${owner}/priv/social/v1/_migrated.json`, missing),
     ).toBeNull();
 
-    const refused = sessionFor(async () => new Response('Forbidden', { status: 403 }));
+    const refused = await sessionFor(async () => new Response('Forbidden', { status: 403 }));
     await expect(
       HomeserverService.getBytesIfExists(`pubky://${owner}/priv/social/v1/_migrated.json`, refused),
     ).rejects.toMatchObject({ context: expect.objectContaining({ statusCode: 403 }) });
   });
 
   it('throws on a 401 instead of reading the flag as absent (ADR-0026)', async () => {
-    const expired = sessionFor(async () => new Response('Unauthorized', { status: 401 }));
+    const expired = await sessionFor(async () => new Response('Unauthorized', { status: 401 }));
     await expect(
       HomeserverService.getBytesIfExists(`pubky://${owner}/priv/social/v1/_migrated.json`, expired),
     ).rejects.toMatchObject({
@@ -402,7 +402,7 @@ describe('HomeserverService.getBytesIfExists with an explicit session', () => {
   });
 
   it("refuses another owner's URL for the given session", async () => {
-    const other = sessionFor(async () => new Response('{}', { status: 200 }));
+    const other = await sessionFor(async () => new Response('{}', { status: 200 }));
     await expect(
       HomeserverService.getBytesIfExists('pubky://8pinxxgqs41n4aididenw5apqp1urfmzdztr8jt4abrkdn435ewo/priv/x', other),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
@@ -411,8 +411,8 @@ describe('HomeserverService.getBytesIfExists with an explicit session', () => {
 
 describe('HomeserverService.list with an explicit session', () => {
   const owner = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-  const sessionFor = (list: (...args: unknown[]) => Promise<string[]>): Session =>
-    asOpaque<Session>({ info: { publicKey: { z32: () => owner }, capabilities: ['/:rw'] }, storage: { list } });
+  const sessionFor = (list: (...args: unknown[]) => Promise<string[]>) =>
+    adoptTestSession({ info: { publicKey: { z32: () => owner }, capabilities: ['/:rw'] }, storage: { list } });
 
   afterEach(() => useAuthStore.getState().reset());
 
@@ -424,7 +424,7 @@ describe('HomeserverService.list with an explicit session', () => {
     const result = await HomeserverService.list({
       baseDirectory: `pubky://${owner}/pub/pubky.app/`,
       limit: 1,
-      session: sessionFor(list),
+      session: await sessionFor(list),
     });
 
     expect(list).toHaveBeenCalledWith('/pub/pubky.app/', null, false, 1, false);
@@ -432,7 +432,7 @@ describe('HomeserverService.list with an explicit session', () => {
   });
 
   it('returns an empty list on a 404 and throws on a refused listing', async () => {
-    const missing = sessionFor(async () => {
+    const missing = await sessionFor(async () => {
       throw { name: 'RequestError', message: 'Not Found', data: { statusCode: 404 } };
     });
     expect(
@@ -443,7 +443,7 @@ describe('HomeserverService.list with an explicit session', () => {
       }),
     ).toEqual([]);
 
-    const refused = sessionFor(async () => {
+    const refused = await sessionFor(async () => {
       throw { name: 'RequestError', message: 'Forbidden', data: { statusCode: 403 } };
     });
     await expect(
@@ -456,7 +456,7 @@ describe('HomeserverService.list with an explicit session', () => {
   });
 
   it('throws on a 401 instead of reading the directory as empty', async () => {
-    const expired = sessionFor(async () => {
+    const expired = await sessionFor(async () => {
       throw { name: 'AuthenticationError', message: 'Unauthorized', data: { statusCode: 401 } };
     });
     await expect(
@@ -471,7 +471,7 @@ describe('HomeserverService.list with an explicit session', () => {
   });
 
   it("refuses another owner's URL for the given session", async () => {
-    const other = sessionFor(async () => []);
+    const other = await sessionFor(async () => []);
     await expect(
       HomeserverService.list({
         baseDirectory: 'pubky://8pinxxgqs41n4aididenw5apqp1urfmzdztr8jt4abrkdn435ewo/pub/pubky.app/',

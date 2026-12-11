@@ -492,7 +492,7 @@ export class LocksController {
   private static startReaderFileCopy(readerPubky: string, isCurrent: () => boolean): void {
     if (this.readerFileCopyStopped?.()) return;
     const { session } = useAuthStore.getState();
-    if (!session || !hasCapabilities(session.info.capabilities, LOCKS_READER_COPY_CAPABILITIES)) return;
+    if (!session || !hasCapabilities(session.capabilities, LOCKS_READER_COPY_CAPABILITIES)) return;
     // A run stops before its next write once a deletion starts, so the deletion waits for one write at most.
     const runIsCurrent = () => isCurrent() && !this.readerFileCopyStopped?.();
     void LocksApplication.copySocialReaderFiles({ readerPubky, isCurrent: runIsCurrent }).then((copied) => {

@@ -1,5 +1,5 @@
-import type { Session } from '@synonymdev/pubky';
 import { z } from 'zod';
+import type { Pubky } from '@/models/models.types';
 
 export const sessionReferenceSchema = z.object({
   kind: z.literal('grant'),
@@ -14,8 +14,19 @@ export const sessionReferenceSchema = z.object({
 
 /** Grant secrets stay in the SDK's IndexedDB; this record contains only public metadata. */
 export type SessionReference = z.infer<typeof sessionReferenceSchema>;
+/**
+ * What the app knows of a signed-in session. The credential stays with the service that opened it; each session
+ * has one view object, so comparing views compares sessions.
+ */
+export interface SessionView {
+  pubky: Pubky;
+  capabilities: readonly string[];
+  clientId: string;
+  grantId: string | null;
+}
+
 /** Identity of the active session that made a request; never persisted or sent across tabs. */
-export type ActiveSessionFailure = { session: Session; generation: string };
+export type ActiveSessionFailure = { session: SessionView; generation: string };
 
 /**
  * `social-migration`: the account must pass the social v1 migration gate before its session may

@@ -138,7 +138,7 @@ export class GrantFlowService {
     sdk: Pubky,
     request: GrantFlowRequest,
     onCanceledSession?: (session: Session) => Promise<void>,
-  ): Promise<TGenerateAuthUrlResult> {
+  ): Promise<TGenerateAuthUrlResult<Session>> {
     const version = ++this.version;
     // A service retry may replace its listener while retaining the same resumable attempt.
     const superseded = this.owner;

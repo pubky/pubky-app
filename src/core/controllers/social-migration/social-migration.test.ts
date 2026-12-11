@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import type { MigrationReport, Outcome } from 'pubky-social-migrator';
 import { listPrefix } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
@@ -21,9 +20,8 @@ import { HomeserverService } from '@/services/homeserver/homeserver';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
-import { stubMemoryHomeserver } from '@/test-utils/homeserver';
+import { adoptTestSession, stubMemoryHomeserver } from '@/test-utils/homeserver';
 import { mockGrantReference } from '@/test-utils/pubky';
-import { asOpaque } from '@/test-utils/type-assertions';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 import { SocialMigrationController } from './social-migration';
 
@@ -75,8 +73,11 @@ describe('SocialMigrationController', () => {
   // The real migrator over the in-memory homeserver; `stubMemoryHomeserver` answers the flag read from the same store.
   let homeserver: ReturnType<typeof stubMemoryHomeserver>;
   let owner: string;
-  const session = (capabilities: string[] = ['/:rw']): Session =>
-    asOpaque<Session>({ ...homeserver.session, info: { ...homeserver.session.info, capabilities } });
+  /** An SDK session double over the in-memory homeserver; `ensure` signs it in. */
+  const session = (capabilities: string[] = ['/:rw']) => ({
+    ...homeserver.session,
+    info: { ...homeserver.session.info, capabilities },
+  });
   /** The session with every object read held until `release`, so a run can be observed mid-walk. */
   const slowSession = () => {
     let release!: () => void;
@@ -84,7 +85,7 @@ describe('SocialMigrationController', () => {
       release = resolve;
     });
     const { storage } = homeserver.session;
-    const slow = asOpaque<Session>({
+    const slow = {
       ...homeserver.session,
       info: { ...homeserver.session.info, capabilities: ['/:rw'] },
       storage: {
@@ -95,7 +96,7 @@ describe('SocialMigrationController', () => {
           return storage.get(path);
         },
       },
-    });
+    };
     return { session: slow, release };
   };
   const seedLegacyTree = async () => {
@@ -104,9 +105,9 @@ describe('SocialMigrationController', () => {
     await homeserver.session.storage.putJson(`/pub/pubky.app/follows/${fakeOwner(7)}`, { created_at: 2 });
     await homeserver.session.storage.putJson('/pub/pubky.app/last_read', { timestamp: 3 });
   };
-  const ensure = (entry: 'restore' | 'signin' | 'signup' | 'upgrade', target = session()) =>
+  const ensure = async (entry: 'restore' | 'signin' | 'signup' | 'upgrade', target: object = session()) =>
     SocialMigrationController.ensureMigrated({
-      session: target,
+      session: await adoptTestSession(target),
       generation: GENERATION,
       entry,
       isCurrent: () => useAuthStore.getState().generation === GENERATION,
@@ -592,7 +593,7 @@ describe('SocialMigrationController', () => {
           releaseProbe = resolve;
         });
         const { storage } = homeserver.session;
-        const probeHeldSession = asOpaque<Session>({
+        const probeHeldSession = {
           ...homeserver.session,
           info: { ...homeserver.session.info, capabilities: ['/:rw'] },
           storage: {
@@ -602,7 +603,7 @@ describe('SocialMigrationController', () => {
               return storage.exists(path);
             },
           },
-        });
+        };
 
         const first = ensure('signin', probeHeldSession);
         await vi.waitFor(() => expect(readSocialMigrationRecord(owner)?.lastRun?.phase).toBe('probe'));
@@ -1011,7 +1012,7 @@ describe('SocialMigrationController', () => {
         failed = true;
         throw error();
       };
-      return asOpaque<Session>({
+      return {
         ...homeserver.session,
         info: { ...homeserver.session.info, capabilities: ['/:rw'] },
         storage: {
@@ -1025,7 +1026,7 @@ describe('SocialMigrationController', () => {
             return storage.getBytes(path);
           },
         },
-      });
+      };
     };
     // The SDK error the port counts as one `io_error` for the object, which the engine does not retry
     const internalError = () => Object.assign(new Error('read failed'), { name: 'InternalError' });
@@ -1163,7 +1164,7 @@ describe('SocialMigrationController', () => {
     const sessionOffline = (method: 'get' | 'exists', match: string) => {
       const { storage } = homeserver.session;
       const original = storage[method].bind(storage) as (path: string) => Promise<unknown>;
-      return asOpaque<Session>({
+      return {
         ...homeserver.session,
         info: { ...homeserver.session.info, capabilities: ['/:rw'] },
         storage: {
@@ -1173,7 +1174,7 @@ describe('SocialMigrationController', () => {
             return original(path);
           },
         },
-      });
+      };
     };
     const phases = () => {
       const seen: Array<string | undefined> = [];

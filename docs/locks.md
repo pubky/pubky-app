@@ -737,7 +737,7 @@ so the migration gate signs that session out (`missing-scopes`) and the user sig
 The app does not sign out a user merely because a valid grant lacks Locks scopes. Instead (#2373):
 
 - **Detection is derived, not stored.** `sessionNeedsUpgrade` (`@/libs/capabilities/capabilities`)
-  compares `session.info.capabilities` against the required list by coverage, with the homeserver's
+  compares `session.capabilities` against the required list by coverage, with the homeserver's
   own rule: a scope covers a path when it is equal, or when it ends in `/` and is a prefix. `/:rw`
   therefore covers everything with no special case, and `/pub/app` covers only that one path.
   `useSessionNeedsUpgrade` reads it off the auth store, so it updates the moment the session changes.

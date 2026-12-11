@@ -308,7 +308,7 @@ describe('AuthController', () => {
       { capabilities: ['/pub/pubky.app/:rw'], expected: false },
       { capabilities: [...LOCKS_CAPABILITIES], expected: true },
     ])('checks actual session permissions: $capabilities', ({ capabilities, expected }) => {
-      const session = buildMockSession({ info: asOpaque({ capabilities }) });
+      const session = buildMockSession({ capabilities });
       vi.spyOn(useAuthStore, 'getState').mockReturnValue(
         mockAuthStore({ session, selectSession: () => session, restoreStatus: 'ready' }),
       );

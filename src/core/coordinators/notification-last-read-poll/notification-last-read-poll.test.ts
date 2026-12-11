@@ -12,8 +12,8 @@ import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useNotificationStore } from '@/stores/notification/notification.store';
+import { adoptTestSession } from '@/test-utils/homeserver';
 import { mockPubky, mockSession } from '@/test-utils/pubky';
-import { asOpaque } from '@/test-utils/type-assertions';
 
 const PUBKY = mockPubky('5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y');
 const OTHER_PUBKY = mockPubky('c5nr657md9g8mut1xb7pyj8fuhm1aukwpmkqqjhiwsp9wdhmwzay');
@@ -423,7 +423,7 @@ describe('NotificationLastReadPollCoordinator', () => {
     const refreshFailures = () =>
       vi.mocked(Logger.error).mock.calls.filter(([message]) => message === 'Notification last_read refresh failed');
 
-    beforeEach(() => {
+    beforeEach(async () => {
       fetchLastRead().mockRestore();
       vi.spyOn(Logger, 'error').mockImplementation(() => {});
       outcomes = [];
@@ -444,9 +444,9 @@ describe('NotificationLastReadPollCoordinator', () => {
         );
       });
       putJson = vi.fn(async (_path: string, _body: unknown) => {});
-      const session = mockSession({
-        info: asOpaque({ publicKey: { z32: () => PUBKY }, capabilities: ['/:rw'] }),
-        storage: asOpaque({ get, putJson }),
+      const session = await adoptTestSession({
+        info: { publicKey: { z32: () => PUBKY }, capabilities: ['/:rw'] },
+        storage: { get, putJson },
       });
       useAuthStore.getState().init({ session, currentUserPubky: PUBKY, hasProfile: true });
     });

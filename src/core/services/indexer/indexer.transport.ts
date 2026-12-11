@@ -1,4 +1,4 @@
-import type { Session, StorageLock } from '@synonymdev/pubky';
+import type { StorageLock } from '@synonymdev/pubky';
 import {
   INDEXER_FILE_SEGMENT_PATTERN,
   INDEXER_FILES_PATH,
@@ -6,6 +6,7 @@ import {
   INDEXER_RECORD_MAX_BYTES,
 } from '@/config/indexer';
 import { getPkarrRelays, getTestnet } from '@/config/network';
+import type { SessionView } from '@/libs/auth/session.types';
 import { isAppError } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
 import { getRetryAfter, hasHttpStatus } from '@/libs/error/error.utils';
@@ -120,10 +121,10 @@ function accountIndexFiles(owner: Pubky): IndexFiles {
  * session is back: its files wait for it, since a read without it is an anonymous one the storage refuses. A call left
  * waiting by a restore that never ends ends at the library's deadline for index file calls.
  */
-function sessionOf(owner: Pubky): Promise<Session> {
-  const owned = (): Session | null => {
+function sessionOf(owner: Pubky): Promise<SessionView> {
+  const owned = (): SessionView | null => {
     const session = useAuthStore.getState().selectSession();
-    return session?.info?.publicKey?.z32?.() === owner ? session : null;
+    return session?.pubky === owner ? session : null;
   };
   const now = owned();
   if (now !== null) return Promise.resolve(now);

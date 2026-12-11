@@ -1,8 +1,8 @@
-import type { Session } from '@synonymdev/pubky';
 import type { MigrationReport, ProgressEvent } from 'pubky-social-migrator';
 import { listPrefix } from 'pubky-social-specs';
 import { z } from 'zod';
 import { SOCIAL_MIGRATION_FLAG_PATH } from '@/config/social-migration';
+import type { SessionView } from '@/libs/auth/session.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { awaitBounded } from '@/utils/bounded-read';
 
@@ -24,7 +24,7 @@ export class SocialMigrationApplication {
    * `HOMESERVER_SYNC_READ_TIMEOUT_MS` it rejects with `REQUEST_TIMEOUT`, so a GET that never answers fails the
    * restore into its retry instead of holding it (the engine run that may follow is not bounded).
    */
-  static async readFlag({ session, pubky }: { session: Session; pubky: string }): Promise<number | null> {
+  static async readFlag({ session, pubky }: { session: SessionView; pubky: string }): Promise<number | null> {
     const result = await awaitBounded(
       HomeserverService.getBytesIfExists(`pubky://${pubky}${SOCIAL_MIGRATION_FLAG_PATH}`, session),
       { operation: 'readMigrationFlag', context: { pubky } },
@@ -44,7 +44,7 @@ export class SocialMigrationApplication {
    * an empty listing resolves `false`; a refused read, transport failure or timeout rejects so
    * the gate never mistakes a failed check for an empty account.
    */
-  static async hasLegacyData({ session, pubky }: { session: Session; pubky: string }): Promise<boolean> {
+  static async hasLegacyData({ session, pubky }: { session: SessionView; pubky: string }): Promise<boolean> {
     const entries = await awaitBounded(
       HomeserverService.list({ baseDirectory: listPrefix(pubky, 'legacy'), limit: 1, session }),
       { operation: 'checkLegacyMigrationData', context: { pubky } },
@@ -60,7 +60,7 @@ export class SocialMigrationApplication {
     onLockWait,
     onLegacyDataFound,
   }: {
-    session: Session;
+    session: SessionView;
     signal: AbortSignal;
     onProgress: (event: ProgressEvent) => void;
     onLockWait: () => void;

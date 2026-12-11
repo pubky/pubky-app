@@ -3,7 +3,6 @@ import { ClientErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/er
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
-import type { THomeserverSessionResult } from '@/services/homeserver/homeserver.types';
 import type { TCreateRecoveryFileParams } from './identity.types';
 
 export class Identity {
@@ -141,24 +140,6 @@ export class Identity {
         cause: error,
       });
     }
-  }
-
-  /**
-   * Gets the z32 pubky from a session
-   * @param session - The session to get the pubky from
-   * @returns The z32 pubky
-   */
-  static z32FromSession({ session }: THomeserverSessionResult): Pubky {
-    return session.info.publicKey.z32();
-  }
-
-  /**
-   * Gets the human-readable pubky from a session
-   * @param session - The session to get the pubky from
-   * @returns The pubky string with prefix
-   */
-  static pubkyFromSession({ session }: THomeserverSessionResult): string {
-    return session.info.publicKey.toString();
   }
 
   /**

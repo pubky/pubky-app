@@ -1,7 +1,7 @@
-import type { Session } from '@synonymdev/pubky';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthController } from '@/controllers/auth/auth';
+import type { SessionView } from '@/libs/auth/session.types';
 import { createAuthApprovalMismatchError } from '@/libs/error/auth-flow-canceled';
 import { AuthErrorCode, NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -29,11 +29,11 @@ vi.mock('@/libs/utils/utils', async (original) => ({
   copyToClipboard: vi.fn(),
 }));
 function flow(url = 'pubkyauth://grant', relay?: string, flowId?: string) {
-  let resolve!: (session: Session) => void;
+  let resolve!: (session: SessionView) => void;
   let reject!: (error: unknown) => void;
   const value: TGenerateAuthUrlResult = {
     authorizationUrl: url,
-    awaitApproval: new Promise<Session>((ok, fail) => {
+    awaitApproval: new Promise<SessionView>((ok, fail) => {
       resolve = ok;
       reject = fail;
     }),
@@ -363,7 +363,7 @@ describe('passkey-ready hint probe after sign-in', () => {
       const { result } = renderHook(() => useAuthUrl());
       await waitFor(() => expect(result.current.url).toBe(url));
 
-      pending.resolve({} as Session);
+      pending.resolve({} as SessionView);
       await pending.value.awaitApproval;
       await Promise.resolve();
       expect(probeSpy).not.toHaveBeenCalled();
@@ -387,7 +387,7 @@ describe('passkey-ready hint probe after sign-in', () => {
 
       // Sign-in completes and navigates away (unmounting the sign-in screen).
       unmount();
-      pending.resolve({} as Session);
+      pending.resolve({} as SessionView);
 
       // Primary sign-in awaitApproval resolves immediately without waiting for the stalled hint fetch.
       await expect(pending.value.awaitApproval).resolves.toBeDefined();
@@ -409,7 +409,7 @@ describe('passkey-ready hint probe after sign-in', () => {
 
       act(() => first.result.current.markPasskeyHintLaunched());
 
-      pending.resolve({} as Session);
+      pending.resolve({} as SessionView);
       await waitFor(() => expect(probeSpy).toHaveBeenCalledTimes(1));
       first.unmount();
       second.unmount();
@@ -437,7 +437,7 @@ describe('passkey-ready hint probe after sign-in', () => {
       const tab2 = renderHook(() => useAuthUrl());
       await waitFor(() => expect(tab2.result.current.url).toBe(url));
 
-      resumed.resolve({} as Session);
+      resumed.resolve({} as SessionView);
       await waitFor(() => expect(probeSpy).toHaveBeenCalledExactlyOnceWith({ authorizationUrl: url, relay }));
       tab2.unmount();
     } finally {
@@ -460,7 +460,7 @@ describe('passkey-ready hint probe after sign-in', () => {
       await waitFor(() => expect(result.current.url).toBe('pubkyauth://signin_grant?secret=second'));
 
       // Second flow approves without ever launching Ring with pkh=1 (e.g. user switched to Bitkit).
-      second.resolve({} as Session);
+      second.resolve({} as SessionView);
       await second.value.awaitApproval;
       await Promise.resolve();
       expect(probeSpy).not.toHaveBeenCalled();
@@ -482,7 +482,7 @@ describe('passkey-ready hint probe after sign-in', () => {
 
       act(() => result.current.markPasskeyHintLaunched());
 
-      pending.resolve({} as Session);
+      pending.resolve({} as SessionView);
       await pending.value.awaitApproval;
       await Promise.resolve();
       expect(probeSpy).not.toHaveBeenCalled();

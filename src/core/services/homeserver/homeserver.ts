@@ -10,7 +10,7 @@ import {
   getTestnet,
   isStagingHomeserverDeploy,
 } from '@/config/network';
-import type { ActiveSessionFailure, SessionReference } from '@/libs/auth/session.types';
+import type { ActiveSessionFailure, SessionReference, SessionView } from '@/libs/auth/session.types';
 import { AppError } from '@/libs/error/error';
 import {
   AuthErrorCode,
@@ -125,6 +125,51 @@ export class HomeserverService {
 
   private static pubkySdk: Pubky | null = null;
 
+  /** One view per SDK session, so the auth store can tell sessions apart by identity. */
+  private static views = new WeakMap<Session, SessionView>();
+  /** The SDK session behind each view: the credential never leaves this service. */
+  private static sdkSessions = new WeakMap<SessionView, Session>();
+
+  /** The app's view of an SDK grant session. A session without a grant is refused. */
+  static async adoptSession(session: Session): Promise<SessionView> {
+    const known = this.views.get(session);
+    if (known) return known;
+    if (!session.grant) {
+      throw Err.auth(AuthErrorCode.UNAUTHORIZED, 'A grant session is required.', {
+        service: ErrorService.Homeserver,
+        operation: 'adoptSession',
+      });
+    }
+    const info = await session.grant.sessionInfo();
+    const view: SessionView = Object.freeze({
+      pubky: session.info.publicKey.z32(),
+      capabilities: Object.freeze([...session.info.capabilities]),
+      clientId: info.clientId,
+      grantId: info.grantId,
+    });
+    // A concurrent adoption of the same session may have finished first.
+    const raced = this.views.get(session);
+    if (raced) return raced;
+    this.views.set(session, view);
+    this.sdkSessions.set(view, session);
+    return view;
+  }
+
+  private static sdkSessionOf(view: SessionView | null): Session | null {
+    return view ? (this.sdkSessions.get(view) ?? null) : null;
+  }
+
+  private static requireSdkSession(view: SessionView, operation: string): Session {
+    const session = this.sdkSessionOf(view);
+    if (!session) {
+      throw Err.auth(AuthErrorCode.UNAUTHORIZED, 'The session was not opened by this service.', {
+        service: ErrorService.Homeserver,
+        operation,
+      });
+    }
+    return session;
+  }
+
   private static sessionFailureListeners = new Set<(failure: ActiveSessionFailure) => void>();
 
   private static ownedWriteListeners = new Set<(path: string) => void>();
@@ -167,10 +212,11 @@ export class HomeserverService {
           error.name === 'AuthenticationError' &&
           extractStatusCode(error) !== HttpStatusCode.FORBIDDEN) ||
         (snapshot.sessionReference && this.unusableGrantReason(error, snapshot.sessionReference.sessionStoreId));
-      if (terminal && snapshot.session === session && snapshot.restoreStatus === 'ready') {
+      const current = snapshot.session;
+      if (terminal && current && this.sdkSessionOf(current) === session && snapshot.restoreStatus === 'ready') {
         for (const listener of this.sessionFailureListeners) {
           try {
-            listener({ session, generation });
+            listener({ session: current, generation });
           } catch {
             // A lifecycle observer must not replace the original request error or prevent rollback.
           }
@@ -287,7 +333,7 @@ export class HomeserverService {
   }
 
   private static resolveOwnedSessionPath(url: string): TOwnedSessionPath | null {
-    const session = useAuthStore.getState().selectSession();
+    const session = this.sdkSessionOf(useAuthStore.getState().selectSession());
     return resolveOwnedSessionPath({ url, session, allowedPrefixes: STORAGE_PATH_PREFIXES });
   }
 
@@ -297,15 +343,15 @@ export class HomeserverService {
    * @throws When the lookup itself failed (relay/network error) — absence NOT proven.
    *   The SDK rejects with `PkarrError`, which is mapped to a retryable Network error.
    */
-  private static async resolveHomeserverRecord({ publicKey }: THomeserverPublicKeyParams) {
+  private static async resolveHomeserverRecord({ pubky }: THomeserverPublicKeyParams) {
     try {
       const pubkySdk = this.getPubkySdk();
-      const homeserver = await pubkySdk.getHomeserverOf(publicKey);
+      const homeserver = await pubkySdk.getHomeserverOf(PublicKey.from(pubky));
       return homeserver ?? null;
     } catch (error) {
       return handleError({
         error,
-        additionalContext: { publicKey: publicKey?.z32?.(), operation: 'resolveHomeserverRecord' },
+        additionalContext: { publicKey: pubky, operation: 'resolveHomeserverRecord' },
       });
     }
   }
@@ -327,19 +373,19 @@ export class HomeserverService {
    * throws a retryable error instead (Network for the SDK's `PkarrError`,
    * Server for anything else).
    */
-  static async assertUserHomeserverAllowed({ publicKey }: THomeserverPublicKeyParams): Promise<void> {
+  static async assertUserHomeserverAllowed({ pubky }: THomeserverPublicKeyParams): Promise<void> {
     if (!isStagingHomeserverDeploy()) {
       return;
     }
 
-    const homeserver = await this.resolveHomeserverRecord({ publicKey });
+    const homeserver = await this.resolveHomeserverRecord({ pubky });
     const configuredHomeserver = getHomeserver();
     const resolvedHomeserver = homeserver ? homeserver.z32() : null;
     if (resolvedHomeserver !== configuredHomeserver) {
       const context = {
         configuredHomeserver,
         resolvedHomeserver,
-        publicKey: publicKey.z32(),
+        publicKey: pubky,
       };
       // An expected user mistake (prod key on a staging deploy), not a system
       // fault — constructed directly rather than via the Err factory so every
@@ -403,7 +449,11 @@ export class HomeserverService {
     }
   }
 
-  static async saveSession(session: Session): Promise<SessionReference> {
+  static async saveSession(view: SessionView): Promise<SessionReference> {
+    return this.saveSdkSession(this.requireSdkSession(view, 'saveSession'));
+  }
+
+  private static async saveSdkSession(session: Session): Promise<SessionReference> {
     try {
       if (!session.grant) {
         throw Err.auth(AuthErrorCode.UNAUTHORIZED, 'A grant session is required.', {
@@ -445,9 +495,13 @@ export class HomeserverService {
   }
 
   /** Keep completed approvals recoverable without selecting them or deleting a shared delegated key. */
-  static async retainUnusedSession(session: Session, persistence?: Promise<SessionReference>): Promise<void> {
+  static async retainUnusedSession(view: SessionView, persistence?: Promise<SessionReference>): Promise<void> {
+    return this.retainUnusedSdkSession(this.requireSdkSession(view, 'retainUnusedSession'), persistence);
+  }
+
+  private static async retainUnusedSdkSession(session: Session, persistence?: Promise<SessionReference>) {
     try {
-      await (persistence ?? this.saveSession(session));
+      await (persistence ?? this.saveSdkSession(session));
       Logger.warn(
         'Grant approval was canceled or superseded; the completed session was retained in SDK storage. Remote revocation was not confirmed.',
       );
@@ -458,11 +512,11 @@ export class HomeserverService {
     }
   }
 
-  static async restoreReference(reference: SessionReference): Promise<Session> {
+  static async restoreReference(reference: SessionReference): Promise<SessionView> {
     const store = this.getPubkySdk().browserSessionStore;
     try {
       await this.assertSessionStoreAvailable();
-      return await store.restore(reference.sessionStoreId);
+      return await this.adoptSession(await store.restore(reference.sessionStoreId));
     } catch (error) {
       const reason = this.unusableGrantReason(error, reference.sessionStoreId);
       if (reason) {
@@ -548,7 +602,20 @@ export class HomeserverService {
   static async startGrantFlow(request: GrantFlowRequest): Promise<TGenerateAuthUrlResult> {
     try {
       await this.assertSessionStoreAvailable();
-      return await GrantFlowService.start(this.getPubkySdk(), request, (session) => this.retainUnusedSession(session));
+      const flow = await GrantFlowService.start(this.getPubkySdk(), request, (session) =>
+        this.retainUnusedSdkSession(session),
+      );
+      return {
+        ...flow,
+        awaitApproval: flow.awaitApproval.then(async (session) => {
+          try {
+            return await this.adoptSession(session);
+          } catch (error) {
+            await this.retainUnusedSdkSession(session);
+            throw error;
+          }
+        }),
+      };
     } catch (error) {
       return handleError({ error, additionalContext: { operation: 'startGrantFlow' } });
     }
@@ -585,11 +652,11 @@ export class HomeserverService {
     }
   }
 
-  static async logout({ session }: THomeserverSessionResult) {
+  static async logout({ session: view }: THomeserverSessionResult) {
     try {
       // SDK 0.18 coordinates logout and can use a grant proof after bearer expiry.
       // Do not send a storage request first: a pending logout intentionally rejects it.
-      await session.signout();
+      await this.requireSdkSession(view, 'logout').signout();
     } catch (error) {
       return handleError({ error, additionalContext: { url: 'signout' } });
     }
@@ -894,7 +961,7 @@ export class HomeserverService {
    * @param {string} [cursor] - Optional cursor for pagination.
    * @param {boolean} [reverse=false] - Whether to list in reverse order.
    * @param {number} [limit=500] - Maximum number of files to return.
-   * @param {Session} [session] - Optional explicit session for pre-store owned listings.
+   * @param {SessionView} [session] - Optional explicit session for pre-store owned listings.
    * @returns {Promise<string[]>} Array of file URLs.
    */
   static async list({
@@ -906,7 +973,11 @@ export class HomeserverService {
   }: THomeserverListParams): Promise<string[]> {
     const pubkySdk = this.getPubkySdk();
     const owned = session
-      ? resolveOwnedSessionPath({ url: baseDirectory, session, allowedPrefixes: STORAGE_PATH_PREFIXES })
+      ? resolveOwnedSessionPath({
+          url: baseDirectory,
+          session: this.sdkSessionOf(session),
+          allowedPrefixes: STORAGE_PATH_PREFIXES,
+        })
       : this.resolveOwnedSessionPath(baseDirectory);
     if (session && !owned) {
       throw Err.auth(AuthErrorCode.UNAUTHORIZED, 'Listing owned storage requires a session for the resource owner.', {
@@ -978,19 +1049,20 @@ export class HomeserverService {
    * the service-worker precache (`docs/pwa.md`).
    */
   static async migrateToSocialV1({
-    session,
+    session: view,
     signal,
     onProgress,
     onLockWait,
     onLegacyDataFound,
   }: {
-    session: Session;
+    session: SessionView;
     signal?: AbortSignal;
     onProgress?: (event: ProgressEvent) => void;
     onLockWait?: () => void;
     /** When given, aborts the run before copying if the engine's own listing finds any 0.x file. */
     onLegacyDataFound?: () => void;
   }): Promise<MigrationReport> {
+    const session = this.requireSdkSession(view, 'migrateToSocialV1');
     const engine = await Promise.all([
       import('pubky-social-migrator'),
       import('pubky-social-migrator/pubky-sdk'),
@@ -1156,9 +1228,9 @@ export class HomeserverService {
    * migration gate checks the done flag before the session enters the store (ADR-0026).
    * Without it the active session resolves the owned path as every other read does.
    */
-  static async getBytesIfExists(url: string, session?: Session): Promise<THomeserverBytesResult | null> {
+  static async getBytesIfExists(url: string, session?: SessionView): Promise<THomeserverBytesResult | null> {
     const owned = session
-      ? resolveOwnedSessionPath({ url, session, allowedPrefixes: STORAGE_PATH_PREFIXES })
+      ? resolveOwnedSessionPath({ url, session: this.sdkSessionOf(session), allowedPrefixes: STORAGE_PATH_PREFIXES })
       : this.resolveOwnedSessionPath(url);
     if (!owned) {
       throw Err.auth(AuthErrorCode.UNAUTHORIZED, 'Reading owned storage requires a session for the resource owner.', {

@@ -1,4 +1,3 @@
-import type { Session } from '@synonymdev/pubky';
 import type { PersistStorage } from 'zustand/middleware';
 import { AuthApplication } from '@/application/auth/auth';
 import {
@@ -30,6 +29,7 @@ import {
   pendingRetirements,
   type PersistedAuth,
   type SessionReference,
+  type SessionView,
 } from '@/libs/auth/session.types';
 import { reportSavedSessionLoss } from '@/libs/auth/session-loss';
 import {
@@ -168,14 +168,14 @@ export class AuthController {
   } | null = null;
   // Passport stops popup timers after approval, before it asks us to persist/bootstrap the session.
   // Keep the original flow ownership until that second step so a stale popup cannot adopt a session.
-  private static pendingSessionAdoptions = new WeakMap<Session, () => Promise<void>>();
+  private static pendingSessionAdoptions = new WeakMap<SessionView, () => Promise<void>>();
   private static epoch = 0;
   private static restoreVersion = 0;
   private static logoutOwner: symbol | null = null;
   private static restorePromise: Promise<boolean> | null = null;
   private static legacyRevocation: { task: Promise<void>; wait: Promise<void> } | null = null;
   private static retirementTasks = new Map<string, Promise<void>>();
-  private static profileBootstrap: { generation: string; session: Session; task: Promise<void> } | null = null;
+  private static profileBootstrap: { generation: string; session: SessionView; task: Promise<void> } | null = null;
   private static sessionRestore: {
     key: string;
     task: ReturnType<typeof AuthApplication.restorePersistedSession>;
@@ -288,7 +288,7 @@ export class AuthController {
     const state = useAuthStore.getState();
     if (state.restoreStatus !== 'ready' || state.isRestoringSession) return false;
     const session = state.selectSession();
-    return session !== null && hasCapabilities(session.info.capabilities, required);
+    return session !== null && hasCapabilities(session.capabilities, required);
   }
 
   static cancelActiveAuthFlow() {
@@ -497,7 +497,13 @@ export class AuthController {
   }
 
   /** Drop an unusable live handle without deleting account data or canceling a newer sign-in. */
-  static requireSessionReauthentication({ generation, session }: { generation: string; session?: Session }): boolean {
+  static requireSessionReauthentication({
+    generation,
+    session,
+  }: {
+    generation: string;
+    session?: SessionView;
+  }): boolean {
     const snapshot = useAuthStore.getState();
     if (
       !snapshot.session ||
@@ -703,10 +709,10 @@ export class AuthController {
     } = {},
   ): Promise<boolean> {
     const previous = useAuthStore.getState();
-    const pubky = Identity.z32FromSession({ session });
+    const pubky = session.pubky;
     const wrongAccount = Boolean(expectedPubky) && pubky !== expectedPubky;
-    const missingCapabilities = !hasCapabilities(session.info.capabilities, required);
-    if (wrongAccount || missingCapabilities || !session.grant) {
+    const missingCapabilities = !hasCapabilities(session.capabilities, required);
+    if (wrongAccount || missingCapabilities) {
       await AuthApplication.retainUnusedSession(session);
       throw createAuthApprovalMismatchError(!wrongAccount && missingCapabilities ? 'capabilities' : 'identity');
     }
@@ -834,13 +840,17 @@ export class AuthController {
     }
   }
 
-  private static async finishProfileBootstrap(session: Session, generation: string, restoring = false): Promise<void> {
+  private static async finishProfileBootstrap(
+    session: SessionView,
+    generation: string,
+    restoring = false,
+  ): Promise<void> {
     if (!this.isCurrentGeneration(generation) || useAuthStore.getState().session !== session)
       throw createCanceledError();
     const signInStore = useSignInStore.getState();
     signInStore.reset();
     signInStore.setAuthUrlResolved(true);
-    const pubky = Identity.z32FromSession({ session });
+    const pubky = session.pubky;
     const isSignedUp = restoring
       ? await AuthApplication.resolveUserIsSignedUp({ pubky })
       : await AuthApplication.userIsSignedUp({ pubky });
@@ -861,7 +871,7 @@ export class AuthController {
   }
 
   /** Share bootstrap across UI deadlines and retries, retaining ownership until it really settles. */
-  private static async bootstrapProfile(session: Session, generation: string, restoring = false): Promise<void> {
+  private static async bootstrapProfile(session: SessionView, generation: string, restoring = false): Promise<void> {
     if (this.profileBootstrap?.generation !== generation || this.profileBootstrap.session !== session) {
       const task = this.finishProfileBootstrap(session, generation, restoring).then(() => {
         if (this.isCurrentGeneration(generation) && useAuthStore.getState().session === session)
@@ -878,7 +888,7 @@ export class AuthController {
   }
 
   /** Best-effort revocation never gates an otherwise usable grant. Failed credentials remain durable. */
-  static async retrySessionRetirement(livePrevious?: Session | null): Promise<void> {
+  static async retrySessionRetirement(livePrevious?: SessionView | null): Promise<void> {
     let snapshot: PersistedAuth | null;
     try {
       snapshot = AuthApplication.readPersistedAuth();
@@ -899,19 +909,18 @@ export class AuthController {
     }
   }
 
-  private static retireSession(reference: SessionReference, livePrevious?: Session | null): Promise<void> {
+  private static retireSession(reference: SessionReference, livePrevious?: SessionView | null): Promise<void> {
     const existing = this.retirementTasks.get(reference.sessionStoreId);
     if (existing) return existing;
     if ((reference.retirementRetryAt ?? 0) > Date.now()) return Promise.resolve();
     const task = (async () => {
       if (AuthApplication.readPersistedAuth()?.sessionReference?.sessionStoreId === reference.sessionStoreId) return;
-      let session: Session | null = null;
+      let session: SessionView | null = null;
       try {
         // A live predecessor is only reusable when it belongs to this exact grant.
-        const info = await livePrevious?.grant?.sessionInfo();
         session =
-          info?.grantId === reference.grantId
-            ? (livePrevious ?? null)
+          livePrevious && livePrevious.grantId === reference.grantId
+            ? livePrevious
             : await AuthApplication.restoreReference(reference);
         if (AuthApplication.readPersistedAuth()?.sessionReference?.sessionStoreId === reference.sessionStoreId) return;
         if (session) await AuthApplication.logout({ session });
@@ -978,7 +987,7 @@ export class AuthController {
           const adopt = async () => {
             await assertCurrent();
             try {
-              await AuthApplication.assertUserHomeserverAllowed({ publicKey: session.info.publicKey });
+              await AuthApplication.assertUserHomeserverAllowed({ pubky: session.pubky });
             } catch (error) {
               await assertCurrent();
               await AuthApplication.retainUnusedSession(session);
@@ -1136,7 +1145,7 @@ export class AuthController {
         operation: 'requestCapabilities',
       });
     const capabilities = normalizeCapabilities(
-      [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES, ...(state.session?.info.capabilities ?? []), ...required].join(
+      [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES, ...(state.session?.capabilities ?? []), ...required].join(
         ',',
       ),
     );

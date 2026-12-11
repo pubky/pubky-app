@@ -1,8 +1,7 @@
-import type { Session } from '@synonymdev/pubky';
 import { buildUri } from 'pubky-social-specs';
 import type { TRestoreSessionParams, TRestoreSessionResult } from '@/application/auth/auth.types';
 import { getAuthClientId } from '@/config/auth';
-import type { ActiveSessionFailure, PersistedAuth, SessionReference } from '@/libs/auth/session.types';
+import type { ActiveSessionFailure, PersistedAuth, SessionReference, SessionView } from '@/libs/auth/session.types';
 import { ErrorService } from '@/libs/error/error.types';
 import {
   isAppError,
@@ -46,12 +45,11 @@ export class AuthApplication {
     }
     try {
       const session = await HomeserverService.restoreReference(reference);
-      if (session.info.publicKey.z32() !== expectedPubky) {
+      if (session.pubky !== expectedPubky) {
         return { status: 'reauth-required' };
       }
-      await HomeserverService.assertUserHomeserverAllowed({ publicKey: session.info.publicKey });
-      const info = await session.grant?.sessionInfo();
-      if (!info || info.clientId !== getAuthClientId() || info.grantId !== reference.grantId)
+      await HomeserverService.assertUserHomeserverAllowed({ pubky: session.pubky });
+      if (session.clientId !== getAuthClientId() || session.grantId !== reference.grantId)
         return { status: 'reauth-required' };
       return { status: 'restored', session };
     } catch (error) {
@@ -79,10 +77,10 @@ export class AuthApplication {
   static restoreReference(reference: SessionReference) {
     return HomeserverService.restoreReference(reference);
   }
-  static saveSession(session: Session) {
+  static saveSession(session: SessionView) {
     return HomeserverService.saveSession(session);
   }
-  static retainUnusedSession(session: Session, persistence?: Promise<SessionReference>) {
+  static retainUnusedSession(session: SessionView, persistence?: Promise<SessionReference>) {
     return HomeserverService.retainUnusedSession(session, persistence);
   }
   static removeSessionRecord(reference: SessionReference) {
@@ -154,8 +152,8 @@ export class AuthApplication {
   }
 
   /** Staging guard: reject keys whose PKARR homeserver does not match this deploy. */
-  static async assertUserHomeserverAllowed({ publicKey }: THomeserverPublicKeyParams): Promise<void> {
-    await HomeserverService.assertUserHomeserverAllowed({ publicKey });
+  static async assertUserHomeserverAllowed({ pubky }: THomeserverPublicKeyParams): Promise<void> {
+    await HomeserverService.assertUserHomeserverAllowed({ pubky });
   }
 
   /**
