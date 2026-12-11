@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { isEqual } from 'lodash-es';
 import { Logger } from '@/libs/logger/logger';
@@ -131,6 +131,10 @@ function join(key: string, read: () => Promise<unknown>, reader: () => void): ()
  * are delivered together, so the page renders them in one commit. A rerun whose result deep-equals the one delivered
  * is not delivered: callers keep the reference they hold and do not render.
  *
+ * A caller renders with the result the page already holds for its key, so a card mounting on a read key shows it in
+ * its first paint. Later results arrive as a transition: they come from writes made elsewhere, mostly the background
+ * sync, and must not start a page change's render over. Readers of a key may show a new result one commit apart.
+ *
  * With `select`, the caller gets `select(result)` instead and re-renders only when that changes, so many callers can
  * share one large answer and each render only for its own part of it. `select` must return a primitive or a stable
  * reference.
@@ -146,12 +150,30 @@ export function useSharedLiveQuery<T>(
   read: () => Promise<T>,
   select: (result: T | undefined) => unknown = (result) => result,
 ): unknown {
-  const subscribe = useCallback(
-    (reader: () => void) => (key === null ? () => undefined : join(key, read, reader)),
+  const current = () => select(key === null ? undefined : (queries.get(key)?.value as T | undefined));
+  const [held, setHeld] = useState(() => ({ key, selected: current() }));
+  let selected = held.selected;
+  if (held.key !== key) {
+    selected = current();
+    setHeld({ key, selected });
+  }
+  // The newest selection handed to React, rendered or still in a pending transition.
+  const latest = useRef(selected);
+  const deliver = useEffectEvent(() => {
+    const next = current();
+    if (Object.is(next, latest.current)) return;
+    latest.current = next;
+    startTransition(() => setHeld({ key, selected: next }));
+  });
+  useEffect(() => {
+    latest.current = selected;
+    if (key === null) return;
+    const leave = join(key, read, () => deliver());
+    // A result may have arrived between the render and this subscription.
+    deliver();
+    return leave;
     // An equal key reads the same: a new closure of `read` changes nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key],
-  );
-  const snapshot = () => select(key === null ? undefined : (queries.get(key)?.value as T | undefined));
-  return useSyncExternalStore(subscribe, snapshot, () => select(undefined));
+  }, [key]);
+  return selected;
 }
