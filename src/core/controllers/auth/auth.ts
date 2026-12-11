@@ -1145,9 +1145,7 @@ export class AuthController {
         operation: 'requestCapabilities',
       });
     const capabilities = normalizeCapabilities(
-      [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES, ...(state.session?.capabilities ?? []), ...required].join(
-        ',',
-      ),
+      [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES, ...(state.session?.capabilities ?? []), ...required].join(','),
     );
     if (capabilities === null)
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'The requested permissions are malformed.', {

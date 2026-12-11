@@ -387,9 +387,10 @@ describe('completed grant retention', () => {
     const old = nextFlow();
     const result = await AuthController.getAuthUrl();
     old.poll.resolve(candidate);
-    await expect(result.awaitApproval).resolves.toBe(candidate);
+    const candidateView = await HomeserverService.adoptSession(candidate);
+    await expect(result.awaitApproval).resolves.toBe(candidateView);
     expect(sdk.browserSessionStore.save).toHaveBeenCalledExactlyOnceWith(candidate);
-    expect(useAuthStore.getState().session).toBe(candidate);
+    expect(useAuthStore.getState().session).toBe(candidateView);
     expect(AuthApplication.readPersistedAuth()?.sessionReference).toEqual(reference('candidate'));
     expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
     expect(Logger.warn).not.toHaveBeenCalled();

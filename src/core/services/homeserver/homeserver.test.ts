@@ -3336,7 +3336,10 @@ describe('grant-only SDK boundaries', () => {
   afterEach(() => mockState.sessionStoreAvailable.mockResolvedValue(true));
   it('rejects a cookie session without exporting or persisting it', async () => {
     const { HomeserverService } = await import('./homeserver');
-    const session = asOpaque<Session>({ info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] }, export: vi.fn() });
+    const session = asOpaque<Session>({
+      info: { publicKey: { z32: () => 'user' }, capabilities: ['/:rw'] },
+      export: vi.fn(),
+    });
     await expect(HomeserverService.adoptSession(session)).rejects.toMatchObject({ code: AuthErrorCode.UNAUTHORIZED });
     expect(session.export).not.toHaveBeenCalled();
     expect(mockState.saveGrant).not.toHaveBeenCalled();
