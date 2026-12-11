@@ -209,6 +209,15 @@ Query dialog contents with `page.getBy…` from `vitest/browser`, not the render
 `screen` (which is scoped to `vrt-root`). Production `Dialog.tsx` stays
 unchanged.
 
+The attachment lightbox is the only dialog that shrink-wraps (`sm:w-auto`)
+inside that flex wrapper. On macOS WebKit every descendant is `width: 100%` or
+`min-width: 0`, so both `width: auto` and `width: fit-content` resolve to a
+zero border box. Vitest treats that as not visible (`visibility: visible` plus
+a non-empty `getBoundingClientRect()`), and the assertion waits out the test.
+`settleShrinkWrappedDialog()` in `vrt.tsx` pins that dialog's width to the
+loaded image's intrinsic width only when the box is empty, so engines that
+already shrink-wrap to the image are left alone.
+
 ## Gotcha: Playwright cursor position can trigger `:hover` states
 
 Playwright's default pointer position can land on interactive elements inside a
