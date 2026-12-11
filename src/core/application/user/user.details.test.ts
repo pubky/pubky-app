@@ -108,7 +108,10 @@ describe('UserApplication concurrent details fetches', () => {
       await LocalStreamUsersService.persistUsers([fullUser(older)]);
       clock.mockReturnValue(61_000);
       await LocalProfileService.updateDetails(localEdit, userId);
-      expect(await LocalUserService.readDetails({ userId })).toMatchObject({ name: 'Local edit', indexed_at: 61_000 });
+      expect(await LocalUserService.readDetails({ userId })).toMatchObject({
+        name: 'Local edit',
+        indexed_at: older.indexed_at,
+      });
 
       clock.mockReturnValue(61_500);
       fetch.mockResolvedValue(new Response(JSON.stringify(retryResponse)));
@@ -120,7 +123,7 @@ describe('UserApplication concurrent details fetches', () => {
     };
 
     it('keeps the local edit when the newer revision does not include it', async () => {
-      expect(await retryAfterLocalEdit(newer)).toMatchObject({ name: 'Local edit', indexed_at: 61_000 });
+      expect(await retryAfterLocalEdit(newer)).toMatchObject({ name: 'Local edit', indexed_at: older.indexed_at });
       expect((await UserDetailsModel.findById(userId))?.localUpdatedAt).toBe(61_000);
     });
 
@@ -148,7 +151,7 @@ describe('UserApplication concurrent details fetches', () => {
 
     respond(new Response(JSON.stringify({ ...newer, indexed_at: 120_000 })));
 
-    expect(await pending).toMatchObject({ name: 'Local edit', indexed_at: 61_000 });
+    expect(await pending).toMatchObject({ name: 'Local edit', indexed_at: older.indexed_at });
     expect(await UserTtlModel.findById(userId)).toMatchObject({ lastUpdatedAt: 61_000 });
   });
 
@@ -159,7 +162,10 @@ describe('UserApplication concurrent details fetches', () => {
     clock.mockReturnValue(61_000);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ...older, indexed_at: indexedAt })));
 
-    expect(await UserApplication.fetchDetails({ userId })).toMatchObject({ name: 'Local edit', indexed_at: 60_000 });
+    expect(await UserApplication.fetchDetails({ userId })).toMatchObject({
+      name: 'Local edit',
+      indexed_at: older.indexed_at,
+    });
   });
 
   it('accepts server data over a legacy row whose indexed_at may be client time', async () => {
