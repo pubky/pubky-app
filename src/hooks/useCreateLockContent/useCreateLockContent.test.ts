@@ -476,5 +476,6 @@ describe('useCreateLockContent', () => {
 });
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ waitForAuth: mocks.waitForAuth }),
 }));

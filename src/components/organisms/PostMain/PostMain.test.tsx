@@ -409,7 +409,8 @@ vi.mock('@/organisms/Timeline/PostReplies/PostReplies', () => ({
 
 vi.mock('@/hooks/usePostSaveTargets/usePostSaveTargets', () => ({ usePostSaveTargets: vi.fn() }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
-  useRequireAuth: () => ({ isAuthenticated: true, requireAuth: (action: () => unknown) => action() }),
+  useIsAuthenticated: () => true,
+  useRequireAuth: () => ({ requireAuth: (action: () => unknown) => action() }),
 }));
 
 describe('PostMain', () => {

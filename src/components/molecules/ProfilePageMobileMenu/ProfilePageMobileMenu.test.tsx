@@ -7,6 +7,7 @@ import messages from '../../../../messages/en-US.json';
 import { PROFILE_MENU_ITEMS, ProfilePageMobileMenu } from './ProfilePageMobileMenu';
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({
     requireAuth: (cb: () => void) => cb(),
   }),

@@ -97,8 +97,8 @@ vi.mock('@/hooks/useTagSuggestions/useTagSuggestions', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => mockIsAuthenticated,
   useRequireAuth: () => ({
-    isAuthenticated: mockIsAuthenticated,
     requireAuth: <T,>(action: () => T) => {
       if (mockIsAuthenticated) return action();
       useAuthStore.getState().setShowSignInDialog(true);

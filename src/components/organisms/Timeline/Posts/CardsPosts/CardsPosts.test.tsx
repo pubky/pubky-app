@@ -62,7 +62,8 @@ vi.mock('@/hooks/useEntityTags/useEntityTags', () => ({
   useEntityTags: () => ({ tags: [], isViewerTagger: () => false, handleTagToggle: vi.fn(), handleTagAdd: vi.fn() }),
 }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
-  useRequireAuth: () => ({ isAuthenticated: true, requireAuth: (action: () => void) => action() }),
+  useIsAuthenticated: () => true,
+  useRequireAuth: () => ({ requireAuth: (action: () => void) => action() }),
 }));
 vi.mock('@/hooks/usePostSaveTargets/usePostSaveTargets', async () => {
   const { idlePostSaveTargets } = await import('@/test/mocks/usePostSaveTargets');

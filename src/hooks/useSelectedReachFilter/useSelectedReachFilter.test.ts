@@ -16,7 +16,7 @@ vi.mock('@/stores/home/home.store', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
-  useRequireAuth: () => ({ isAuthenticated: mockState.isAuthenticated }),
+  useIsAuthenticated: () => mockState.isAuthenticated,
 }));
 
 describe('useSelectedReachFilter', () => {

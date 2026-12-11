@@ -10,7 +10,7 @@ import { usePaidUnlockAvailability } from '@/hooks/usePaidUnlockAvailability/use
 import { usePayToUnlock } from '@/hooks/usePayToUnlock/usePayToUnlock';
 import { usePurchasedLocks } from '@/hooks/usePurchasedLocks/usePurchasedLocks';
 import { usePurchaseResume } from '@/hooks/usePurchaseResume/usePurchaseResume';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
 import { useUnlockedContent } from '@/hooks/useUnlockedContent/useUnlockedContent';
 import { useUnlockPillHold } from '@/hooks/useUnlockPillHold/useUnlockPillHold';
@@ -78,7 +78,8 @@ export function LockedPostContent({
     isResolvingOwn,
     isResolvingReplica,
   } = focusedLock?.unlocked ?? ownUnlocked;
-  const { waitForAuth, isAuthenticated } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
+  const { waitForAuth } = useRequireAuth();
   // A session from before the app asked for `/priv` cannot read whether this reader already
   // unlocked, so ask for the permission first and keep the card inert: a second unlock would
   // charge them twice. Gated on the session, not on a refused read, so the card does not flip from

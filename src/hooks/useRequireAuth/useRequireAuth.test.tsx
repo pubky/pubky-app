@@ -7,7 +7,7 @@ import { authInitialState } from '@/stores/auth/auth.types';
 import { mockGrantReference, mockSession } from '@/test-utils/pubky';
 import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import spanish from '../../../messages/es.json';
-import { useRequireAuth } from './useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from './useRequireAuth';
 
 const navigation = vi.hoisted(() => ({ pathname: '/post/account/post' }));
 vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
@@ -59,6 +59,14 @@ describe('useRequireAuth', () => {
     const before = renders;
     act(() => ready());
     expect(renders).toBe(before);
+  });
+
+  it('tells whether the account can act once its restore ends', () => {
+    restoring();
+    const { result } = renderHook(() => useIsAuthenticated());
+    expect(result.current).toBe(false);
+    act(() => ready());
+    expect(result.current).toBe(true);
   });
 
   it('blocks synchronous controls during restore without opening sign-in', () => {

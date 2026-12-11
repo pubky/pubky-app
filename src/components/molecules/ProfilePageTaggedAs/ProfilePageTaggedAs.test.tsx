@@ -18,6 +18,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ requireAuth: mockRequireAuth }),
 }));
 

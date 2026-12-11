@@ -321,9 +321,9 @@ vi.mock('@/hooks/usePublicRoute/usePublicRoute', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
     requireAuth: (action: () => void) => action(),
-    isAuthenticated: true,
     waitForAuth: async () => true,
   }),
 }));
@@ -515,7 +515,8 @@ vi.mock('@/hooks/usePostHeaderVisibility/usePostHeaderVisibility', async () => {
       const cached = cache.get(compositeId);
       if (cached) return cached;
       const fixture = f.entitiesByCompositeId.get(compositeId) as
-        { relationships?: { reposted?: string | null } } | undefined;
+        | { relationships?: { reposted?: string | null } }
+        | undefined;
       const result = {
         showRepostHeader: !!fixture?.relationships?.reposted,
         shouldShowPostHeader: true,

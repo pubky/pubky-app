@@ -5,7 +5,8 @@ import { LocalIndexFeedEmpty } from './LocalIndexFeedEmpty';
 const requireAuth = vi.hoisted(() => vi.fn());
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
-  useRequireAuth: () => ({ isAuthenticated: false, isWaiting: false, requireAuth, waitForAuth: vi.fn() }),
+  useIsAuthenticated: () => false,
+  useRequireAuth: () => ({ isWaiting: false, requireAuth, waitForAuth: vi.fn() }),
 }));
 
 describe('LocalIndexFeedEmpty', () => {

@@ -9,8 +9,6 @@ export interface UseRequireAuthOptions {
 }
 
 export interface UseRequireAuthResult {
-  /** Whether this account has a ready session. */
-  isAuthenticated: boolean;
   isWaiting: boolean;
   /** Synchronous UI interaction; never opens sign-in while restoration is pending. */
   requireAuth: <T>(action: () => T) => T | undefined;

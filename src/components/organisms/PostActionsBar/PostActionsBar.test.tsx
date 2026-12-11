@@ -45,8 +45,8 @@ vi.mock('@/hooks/useBookmark/useBookmark', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
-    isAuthenticated: true,
     waitForAuth: async () => true,
     requireAuth: <T,>(action: () => T) => action(),
   }),

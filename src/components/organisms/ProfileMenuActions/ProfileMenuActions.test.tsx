@@ -22,8 +22,8 @@ vi.mock('@/hooks/useProfileMenuActions/useProfileMenuActions', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
-    isAuthenticated: true,
     waitForAuth: async () => true,
     requireAuth: mockRequireAuth,
   }),

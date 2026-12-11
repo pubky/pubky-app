@@ -77,4 +77,7 @@ describe('useProfileForm published links integration', () => {
   });
 });
 
-vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({ useRequireAuth: () => ({ waitForAuth: async () => true }) }));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
+  useRequireAuth: () => ({ waitForAuth: async () => true }),
+}));

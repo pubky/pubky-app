@@ -100,11 +100,11 @@ vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => Boolean(mockCurrentUserPubky.value),
   // Mirror the real hook: authentication is derived from the auth store, so
   // signed-out tests (mockCurrentUserPubky.value = null) flow through here.
   useRequireAuth: () => ({
     requireAuth: (action: () => unknown) => (mockCurrentUserPubky.value ? action() : undefined),
-    isAuthenticated: Boolean(mockCurrentUserPubky.value),
   }),
 }));
 

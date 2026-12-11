@@ -49,6 +49,7 @@ vi.mock('@/hooks/usePostReplyRepostDialogs/usePostReplyRepostDialogs', () => ({
 let canMutate = true;
 const mockRequireAuth = vi.fn(<T,>(action: () => T) => (canMutate ? action() : undefined));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ requireAuth: mockRequireAuth }),
 }));
 

@@ -11,7 +11,7 @@ import {
 } from '@/config/tags';
 import { useEnrichedTags } from '@/hooks/useEnrichedTags/useEnrichedTags';
 import { useEntityTags } from '@/hooks/useEntityTags/useEntityTags';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { cn, generateRandomColor, getDisplayTags } from '@/libs/utils/utils';
 import { PostTag } from '@/molecules/PostTag/PostTag';
 import { PostTagAddButton } from '@/molecules/PostTagAddButton/PostTagAddButton';
@@ -65,7 +65,8 @@ export function ClickableTagsList({
   const [isAdding, setIsAdding] = React.useState(addMode ? false : showInput);
 
   // Auth requirement for tag actions
-  const { isAuthenticated, requireAuth } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
+  const { requireAuth } = useRequireAuth();
 
   // Use unified entity tags hook
   const {

@@ -88,8 +88,8 @@ vi.mock('@/molecules/WhoTaggedExpandedList/WhoTaggedExpandedList', () => {
 
 // Mock hooks - useRequireAuth needs to execute the action for authenticated users
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: vi.fn(() => ({
-    isAuthenticated: true,
     waitForAuth: async () => true,
     requireAuth: vi.fn((action: () => void) => action()),
   })),

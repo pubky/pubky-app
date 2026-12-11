@@ -2,7 +2,7 @@
 
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { servableReach, useReachGates } from '@/hooks/useReachGates/useReachGates';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useHomeStore } from '@/stores/home/home.store';
 import { type ReachFilterValue } from '@/stores/home/home.types';
 import { REACH } from '@/stores/home/home.types';
@@ -18,7 +18,7 @@ export function useSelectedReachFilter(): ReachFilterValue {
   const reach = useHomeStore((state) => state.reach);
   const taggedAsActive = useHomeStore((state) => state.taggedAsActive);
   const profileTags = useHomeStore((state) => state.profileTags);
-  const { isAuthenticated } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
   const gates = useReachGates();
 
   if (!isAuthenticated) return REACH.ALL;

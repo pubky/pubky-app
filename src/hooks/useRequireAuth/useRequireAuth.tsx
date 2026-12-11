@@ -12,11 +12,18 @@ import type { UseRequireAuthOptions, UseRequireAuthResult } from './useRequireAu
 const canActAsAccount = (state: AuthState): boolean =>
   !state.isLoggingOut && state.currentUserPubky !== null && state.session !== null && state.restoreStatus === 'ready';
 
-/** Synchronous UI guards preserve browser activation; mutations await waitForAuth before changing data. */
+/** Whether this account has a ready session. */
+export function useIsAuthenticated(): boolean {
+  return useAuthStore(canActAsAccount);
+}
+
+/**
+ * Synchronous UI guards preserve browser activation; mutations await waitForAuth before changing data. Both read the
+ * session when called, so a restore ending does not render every post card again.
+ */
 export function useRequireAuth(active = true, options?: UseRequireAuthOptions): UseRequireAuthResult {
   const ui = useAsyncTranslations('useRequireAuth');
   const outlivesOwner = options?.outlivesOwner ?? false;
-  const isAuthenticated = useAuthStore(canActAsAccount);
   const account = useAuthStore((state) => state.currentUserPubky);
   const generation = useAuthStore((state) => state.generation);
   const pathname = usePathname();
@@ -78,5 +85,5 @@ export function useRequireAuth(active = true, options?: UseRequireAuthOptions): 
     }
   };
 
-  return { isAuthenticated, requireAuth, waitForAuth, isWaiting: waitingCount > 0 };
+  return { requireAuth, waitForAuth, isWaiting: waitingCount > 0 };
 }

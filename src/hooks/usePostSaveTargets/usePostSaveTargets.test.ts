@@ -284,5 +284,6 @@ describe('usePostSaveTargets', () => {
 
 // These tests exercise the mutation after auth readiness; restore races use the real store in auth-wait tests.
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ waitForAuth: async () => true }),
 }));
