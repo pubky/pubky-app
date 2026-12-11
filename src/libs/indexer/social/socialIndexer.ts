@@ -208,6 +208,8 @@ export const profileLeaf = (user: string): LeafRequest => V1_DOMAIN.profileLeaf(
 /** The kinds of the visits the social indexer makes, each counted against its limit. */
 const POST_VISIT = 'post';
 const PROFILE_VISIT = 'profile';
+/** How long a leaf a saved file names, whose read failed or found nothing, waits before it is asked again. */
+const SAVED_LEAF_RETRY_MS = 5 * 60_000;
 const FILE_VISIT = 'file';
 
 /**
@@ -346,6 +348,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   let seed: string | null = null;
   let started = false;
+  /** When each leaf a saved file named was last asked for, by `author/group`. */
+  const savedLeafTries = new Map<string, number>();
   /** Bumped by each start, so a rebuild begun for an earlier one is dropped. */
   let generation = 0;
   let state = emptyState;
@@ -965,31 +969,35 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   }
 
   /**
-   * Loads a leaf nobody asked for yet, inside the same limit as the asked ones but never pushing one of them out: it
-   * counts as asked for before every visit of its kind, so it goes first, and is skipped while the limit is reached.
-   * Asking for it later makes it the most recent like any other.
-   */
-  /**
    * Fetches the posts and profiles a saved file keeps as leaves, as the Nook keeps a reply someone outside the circle
-   * pinged the seed about, each as a visit of its own: the view then shows them as it shows a post opened here. Once
-   * visited a leaf is not asked again, as each read of the Nook's files names it again.
+   * pinged the seed about, each as a visit of its own: the view then shows them as it shows a post opened here. Each
+   * read of the Nook's files names them again: a leaf the store holds is not asked again, and one whose read failed or
+   * found nothing is asked again only after `SAVED_LEAF_RETRY_MS`.
    */
   async function visitSavedLeaves(leaves: readonly SavedLeaf[]): Promise<void> {
     const postPrefix = domain.postLeaf('', '').group;
     const profileGroup = domain.profileLeaf('').group;
-    const visited = new Set((await store.readVisits()).map(({ author, group }) => `${author}/${group}`));
+    const held = new Set((await store.listScopes()).map(({ author, group }) => `${author}/${group}`));
     for (const { author, group } of leaves) {
-      if (visited.has(`${author}/${group}`)) continue;
-      if (group.startsWith(postPrefix)) {
-        void runtime
-          .ensureLeaf(domain.postLeaf(author, group.slice(postPrefix.length)), POST_VISIT)
-          .catch(() => undefined);
-      } else if (group === profileGroup) {
-        void runtime.ensureLeaf(domain.profileLeaf(author), PROFILE_VISIT).catch(() => undefined);
-      }
+      const key = `${author}/${group}`;
+      const triedAt = savedLeafTries.get(key);
+      if (held.has(key) || (triedAt !== undefined && now() - triedAt < SAVED_LEAF_RETRY_MS)) continue;
+      const leaf = group.startsWith(postPrefix)
+        ? { request: domain.postLeaf(author, group.slice(postPrefix.length)), kind: POST_VISIT }
+        : group === profileGroup
+          ? { request: domain.profileLeaf(author), kind: PROFILE_VISIT }
+          : null;
+      if (leaf === null) continue;
+      savedLeafTries.set(key, now());
+      void runtime.ensureLeaf(leaf.request, leaf.kind).catch(() => undefined);
     }
   }
 
+  /**
+   * Loads a leaf nobody asked for yet, inside the same limit as the asked ones but never pushing one of them out: it
+   * counts as asked for before every visit of its kind, so it goes first, and is skipped while the limit is reached.
+   * Asking for it later makes it the most recent like any other.
+   */
   async function prefetchLeaf(leaf: LeafRequest, kind: string, max: number): Promise<void> {
     const visits = (await store.readVisits()).filter((visit) => visit.kind === kind);
     if (visits.length >= max || visits.some(({ author, group }) => author === leaf.author && group === leaf.group)) {

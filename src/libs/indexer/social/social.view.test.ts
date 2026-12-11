@@ -368,7 +368,7 @@ describe('buildSocialView time estimates', () => {
 });
 
 describe('buildSocialView membership', () => {
-  it('serves a visited author their own records, while only members make edges and counts', () => {
+  it('serves a visited author their own records, while only members make edges and counts but those aimed at the seed', () => {
     const visited = buildSocialView(withAuthor(recordsOf(network), DION, { membership: 'visited' }));
 
     expect(visited.authors).toEqual([ALICE, BRAN, CLEO]);
@@ -384,7 +384,8 @@ describe('buildSocialView membership', () => {
       { label: 'pubky', taggers: [CLEO] },
     ]);
     expect(visited.collectionsContaining(ALICE, a1.id)).toEqual([]);
-    expect(visited.repliesTo(ALICE, gone.id)).toEqual([]);
+    // Dion's reply to the seed's post counts though he is only visited, as a referenced author's would.
+    expect(ids(visited.repliesTo(ALICE, gone.id))).toEqual([id(DION, orphan)]);
   });
 
   it('keeps of a referenced author only the profile and the posts loaded alone, which make edges only at the seed', () => {

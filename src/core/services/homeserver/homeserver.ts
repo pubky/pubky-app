@@ -1,4 +1,13 @@
-import { Address, Client, Pubky, PublicKey, resolvePubky, Session, type StorageLock } from '@synonymdev/pubky';
+import {
+  Address,
+  Client,
+  type OutgoingPing,
+  Pubky,
+  PublicKey,
+  resolvePubky,
+  Session,
+  type StorageLock,
+} from '@synonymdev/pubky';
 import type { MigrationLock, MigrationPort, MigrationReport, ProgressEvent } from 'pubky-social-migrator';
 import { listPrefix } from 'pubky-social-specs';
 import { getAuthClientId } from '@/config/auth';
@@ -178,6 +187,21 @@ export class HomeserverService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Sends inbox pings with the session active now, `null` without a grant session (only a grant signs a ping). Each send
+   * throws `SESSION_EXPIRED` once logout began, the account changed or the session was replaced, so a ping queued by one
+   * account never goes out under another.
+   */
+  static inboxSender(): ((ping: OutgoingPing) => Promise<void>) | null {
+    const session = useAuthStore.getState().selectSession();
+    if (session?.grant === undefined) return null;
+    const assertCurrent = this.sessionStillCurrent({ operation: 'sendInboxPing' });
+    return async (ping) => {
+      assertCurrent();
+      await session.inbox.send(ping);
+    };
   }
 
   /** Throws once logout begins, the account changes, or the session is replaced after this call. */

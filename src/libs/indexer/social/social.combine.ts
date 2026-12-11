@@ -45,13 +45,13 @@ const aimsAt = (seed: string, kind: EdgeKind, key: string) =>
   kind === 'mentions' ? key === seed : (kind === 'replies' || kind === 'reposts') && key.startsWith(`${seed}/`);
 
 /**
- * The posts whose reverse edges count, newest first, and which of their edges: every edge of a member's posts; of a
- * referenced author's posts (leaves, as an inbox ping saves a stranger's reply), only those aimed at the seed. Loading
- * someone's post on demand still changes no answer about anyone else.
+ * The posts whose reverse edges count, newest first, and which of their edges: every edge of a member's posts; of the
+ * posts of anyone else in view, a visited profile or a referenced author (leaves, as an inbox ping saves a stranger's
+ * reply), only those aimed at the seed. Opening someone's profile or post still changes no answer about anyone else.
  */
 function edgeSource(part: AuthorPart | undefined, seed: string | null) {
   if (part?.records.membership === 'member') return { posts: part.posts, keeps: () => true };
-  if (seed === null || part === undefined || part.records.membership !== 'referenced' || part.byId.size === 0) {
+  if (seed === null || part === undefined || part.byId.size === 0) {
     return { posts: NONE, keeps: () => false };
   }
   const aimed = [...part.byId.values()].filter((post) => {

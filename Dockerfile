@@ -7,6 +7,8 @@ WORKDIR /app
 # Keep patches available before npm ci: patch-package skips missing patches during postinstall.
 COPY package.json package-lock.json ./
 COPY patches ./patches
+# The JS SDK with the homeserver inbox is a local tarball (`package.json`) until a release has it.
+COPY vendor ./vendor
 
 # Install all dependencies (including devDependencies for build).
 # The Cypress binary (~640 MB unpacked) is only used by the e2e runner, never by the

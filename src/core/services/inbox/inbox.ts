@@ -1,12 +1,10 @@
+import type { OutgoingPing } from '@synonymdev/pubky';
 import { buildUri, type BuiltPost } from 'pubky-social-specs';
+import { APP_INDEX_INBOX_PATH } from '@/config/app-files';
+import { isAppError } from '@/libs/error/error';
+import { AuthErrorCode } from '@/libs/error/error.codes';
 import { Logger } from '@/libs/logger/logger';
-import { useAuthStore } from '@/stores/auth/auth.store';
-
-/**
- * The inbox pubky-app and the Nook agree on: the folder of the user's index. pubky-app's grant may write its `.inbox`
- * file (`/priv/app.pubky/v1/:rw`), so any user can ping it; whoever holds the user's indexer lock receives.
- */
-export const INDEX_INBOX = '/priv/app.pubky/v1/index/';
+import { HomeserverService } from '@/services/homeserver/homeserver';
 
 /** At most one ping per recipient in this window; one sent within it waits for its end, carrying the newest post. */
 export const PING_WINDOW_MS = 15_000;
@@ -35,70 +33,85 @@ export function pingTargetsOf(author: string, post: BuiltPost): string[] {
   return [...targets];
 }
 
+type Sender = (ping: OutgoingPing) => Promise<void>;
+
 interface Slot {
+  /** Sends with the session that queued the slot's first ping. */
+  send: Sender;
   /** The newest post to announce once the window ends; `null` when nothing waits. */
   waiting: string | null;
-  timer: ReturnType<typeof setTimeout>;
 }
 
-/** Per recipient, the window open since the last ping sent to them. */
+/** Per author and recipient, the window open since the last ping sent. */
 const slots = new Map<string, Slot>();
+/** Every window and retry timer, so `reset` stops them all. */
+const timers = new Set<ReturnType<typeof setTimeout>>();
+
+function later(run: () => void, ms: number): void {
+  const timer = setTimeout(() => {
+    timers.delete(timer);
+    run();
+  }, ms);
+  timers.add(timer);
+}
+
+const sessionEnded = (error: unknown) => isAppError(error) && error.code === AuthErrorCode.SESSION_EXPIRED;
 
 /**
- * Sends one ping, trying again with backoff after a failure (a timeout, a network error, a 5xx). A newer post waiting
- * for the recipient's window replaces a retry: the ping sent at the window's end announces it.
+ * Sends one ping, trying again with backoff after a failure (a timeout, a network error, a 5xx). Dropped once its
+ * session ended, and when a newer post waits for the window: the ping at the window's end announces it.
  */
-function send(recipient: string, payload: string, attempt = 0): void {
-  const session = useAuthStore.getState().selectSession();
-  if (session?.grant === undefined) return;
-  session.inbox.send({ recipient, inbox: INDEX_INBOX, payload }).catch((error: unknown) => {
-    if (attempt + 1 >= RETRIES || (slots.get(recipient)?.waiting ?? null) !== null) {
+function sendPing(key: string, send: Sender, recipient: string, payload: string, attempt = 0): void {
+  send({ recipient, inbox: APP_INDEX_INBOX_PATH, payload }).catch((error: unknown) => {
+    if (sessionEnded(error)) return;
+    if (attempt + 1 >= RETRIES || (slots.get(key)?.waiting ?? null) !== null) {
       Logger.warn('[InboxService] A ping was not sent', { recipient, error });
       return;
     }
-    setTimeout(() => send(recipient, payload, attempt + 1), RETRY_BASE_MS * 2 ** attempt);
+    later(() => sendPing(key, send, recipient, payload, attempt + 1), RETRY_BASE_MS * 2 ** attempt);
   });
 }
 
-/** Opens the recipient's window: a post announced within it waits for its end. */
-function open(recipient: string): void {
-  const slot: Slot = {
-    waiting: null,
-    timer: setTimeout(() => {
-      const { waiting } = slot;
-      slots.delete(recipient);
-      if (waiting === null) return;
-      send(recipient, waiting);
-      open(recipient);
-    }, PING_WINDOW_MS),
-  };
-  slots.set(recipient, slot);
-}
-
-/** Announces `postUri` to `recipient`: at once, or at the end of their window with the newest post. */
-function announce(recipient: string, postUri: string): void {
-  const slot = slots.get(recipient);
-  if (slot !== undefined) {
-    slot.waiting = postUri;
-    return;
-  }
-  send(recipient, postUri);
-  open(recipient);
+/** Opens the window: a post announced within it waits for its end. */
+function open(key: string, send: Sender, recipient: string): void {
+  const slot: Slot = { send, waiting: null };
+  slots.set(key, slot);
+  later(() => {
+    slots.delete(key);
+    if (slot.waiting === null) return;
+    sendPing(key, slot.send, recipient, slot.waiting);
+    open(key, slot.send, recipient);
+  }, PING_WINDOW_MS);
 }
 
 export const InboxService = {
   /**
    * Pings everyone a new post is aimed at, so their indexer (their Nook, or the device holding their indexer lock)
-   * saves it though its author is in no circle of theirs. Best effort: a ping that fails after its retries is logged.
+   * saves it though its author is in no circle of theirs. Each ping goes out with the session that wrote the post, or
+   * not at all once that session ended. Best effort: a ping that fails after its retries is logged.
    */
   notifyCreated(author: string, post: BuiltPost): void {
+    const send = HomeserverService.inboxSender();
+    if (send === null) return;
     const postUri = buildUri(author, 'post', post.id);
-    for (const recipient of pingTargetsOf(author, post)) announce(recipient, postUri);
+    for (const recipient of pingTargetsOf(author, post)) {
+      const key = `${author}:${recipient}`;
+      const slot = slots.get(key);
+      if (slot !== undefined) {
+        // The newest post's session sends it, should the account have signed in again since.
+        slot.send = send;
+        slot.waiting = postUri;
+        continue;
+      }
+      sendPing(key, send, recipient, postUri);
+      open(key, send, recipient);
+    }
   },
 
-  /** Forgets every waiting ping, as on sign-out. */
+  /** Forgets every waiting ping and stops every window and retry, as at sign-out. */
   reset(): void {
-    for (const { timer } of slots.values()) clearTimeout(timer);
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
     slots.clear();
   },
 };

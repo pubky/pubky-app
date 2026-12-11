@@ -248,6 +248,11 @@ export class PostApplication {
    * `onPostSynced` runs once the post is on the homeserver, before its tags are written, both
    * after the lock is released.
    */
+  /** Drops the inbox pings still waiting, as at sign-out. */
+  static cancelPendingPings(): void {
+    InboxService.reset();
+  }
+
   static async commitCreate({
     compositePostId,
     post,
