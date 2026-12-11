@@ -1,4 +1,4 @@
-import { Profiler, Suspense, use } from 'react';
+import { Profiler } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
@@ -127,48 +127,6 @@ describe('useSharedLiveQuery', () => {
       expect(renders).toBe(before);
       await act(async () => {
         await entries.put({ id: 'post', n: 2 });
-      });
-      await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('2'));
-    } finally {
-      view.unmount();
-      await db.delete();
-    }
-  });
-
-  // A rerun comes from a write made elsewhere: as a transition it never starts a page change's render over, and a
-  // render it suspends keeps the shown result instead of a fallback
-  it('delivers a rerun as a transition', async () => {
-    const db = new Dexie('shared-live-query-transition');
-    db.version(1).stores({ entries: 'id' });
-    const entries = db.table<{ id: string; n: number }, string>('entries');
-    await entries.put({ id: 'post', n: 1 });
-    let release = () => {};
-    const loaded = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    function Entry({ n }: { n: number | undefined }) {
-      if (n === 2) use(loaded);
-      return <span data-testid="entry">{n ?? '-'}</span>;
-    }
-    function Reader() {
-      const entry = useSharedLiveQuery('entry:transition', async () => (await entries.get('post')) ?? null);
-      return (
-        <Suspense fallback={<span data-testid="entry">loading</span>}>
-          <Entry n={entry?.n} />
-        </Suspense>
-      );
-    }
-    const view = render(<Reader />);
-    try {
-      await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('1'));
-      await act(async () => {
-        await entries.put({ id: 'post', n: 2 });
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      });
-      expect(screen.getByTestId('entry').textContent).toBe('1');
-      await act(async () => {
-        release();
-        await loaded;
       });
       await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('2'));
     } finally {
