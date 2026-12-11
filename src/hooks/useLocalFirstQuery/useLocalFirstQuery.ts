@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { Logger } from '@/libs/logger/logger';
 import { isPubkyIdentifier } from '@/libs/utils/utils';
@@ -163,9 +163,12 @@ export function useLocalFirstQuery<T>({
     };
     setIsFetching(true);
     void attempt().then(() => {
+      // In step with the live result the fetch wrote, a transition: rendered ahead of it, the miss would show.
       if (!cancelled) {
-        setIsFetching(false);
-        setSettledQuery(query);
+        startTransition(() => {
+          setIsFetching(false);
+          setSettledQuery(query);
+        });
       }
       settled();
     });
