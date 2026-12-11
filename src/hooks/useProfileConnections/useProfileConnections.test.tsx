@@ -654,5 +654,19 @@ describe('useProfileConnections', () => {
         expect(result.current.isLoading).toBe(false);
       });
     });
+
+    it('falls back to cached connections when the initial fetch fails', async () => {
+      mockCachedStream = ['user-1', 'user-2'] as Pubky[];
+      mockMocks.mockGetOrFetchStreamSlice.mockRejectedValueOnce(new Error('network error'));
+
+      const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.error).not.toBeNull();
+      expect(result.current.connections.map((connection) => connection.id)).toEqual(['user-1', 'user-2']);
+    });
   });
 });

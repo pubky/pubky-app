@@ -103,7 +103,12 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     const prevCachedStream = prevCachedStreamRef.current;
     prevCachedStreamRef.current = cachedStream;
 
-    if (justFinishedLoading || cachedStream === null || cachedStream === prevCachedStream) return;
+    if (cachedStream === null) return;
+    if (justFinishedLoading) {
+      if (error === null) return;
+    } else if (cachedStream === prevCachedStream) {
+      return;
+    }
 
     const hasPaginated = skip > NEXUS_USERS_PER_PAGE;
     if (hasPaginated) return;
@@ -115,7 +120,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
     userIdsRef.current = cachedStream;
     setUserIds(cachedStream);
-  }, [cachedStream, isLoading, skip, preserveOnUnfollow]);
+  }, [cachedStream, isLoading, error, skip, preserveOnUnfollow]);
 
   // Subscribe to user details from local database (reactive via Controller)
   const userDetailsMap = useLiveQuery(
