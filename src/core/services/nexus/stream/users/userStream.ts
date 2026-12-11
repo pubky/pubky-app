@@ -36,6 +36,13 @@ const queryUsersByIds = createInFlightByIdsQuery<NexusUserWire>((user) => user.d
  */
 export class NexusUserStreamService {
   /**
+   * Follow-graph stream keys (`${userId}:${source}`) whose next page-1 fetch must pass
+   * `force: true` to `queryNexus` so a response that was already in flight when the
+   * follow/unfollow completed cannot reset `isInvalidated` and serve stale data.
+   */
+  private static readonly forceNextPageOne = new Set<string>();
+
+  /**
    * Fetches user IDs from Nexus API user stream endpoint
    *
    * @param streamId - Composite stream identifier (e.g., 'user123:followers', 'influencers:today:all')
@@ -78,7 +85,22 @@ export class NexusUserStreamService {
       }
     }
 
-    return await queryNexus<NexusUserIdsStream>({ url });
+    let force = false;
+    if (
+      (params.skip ?? 0) === 0 &&
+      (reach === UserStreamSource.FOLLOWING ||
+        reach === UserStreamSource.FOLLOWERS ||
+        reach === UserStreamSource.FRIENDS)
+    ) {
+      const userId = (apiParams as TUserStreamWithUserIdParams).user_id;
+      const key = `${userId}:${reach}`;
+      if (this.forceNextPageOne.has(key)) {
+        this.forceNextPageOne.delete(key);
+        force = true;
+      }
+    }
+
+    return await queryNexus<NexusUserIdsStream>(force ? { url, force: true } : { url });
   }
 
   /**
@@ -126,6 +148,11 @@ export class NexusUserStreamService {
    * revalidates instead of serving a pre-mutation response from `staleTime`.
    */
   static async invalidateFollowStreams({ follower, followee }: TInvalidateFollowStreamsParams): Promise<void> {
+    this.forceNextPageOne.add(`${follower}:${UserStreamSource.FOLLOWING}`);
+    this.forceNextPageOne.add(`${followee}:${UserStreamSource.FOLLOWERS}`);
+    this.forceNextPageOne.add(`${follower}:${UserStreamSource.FRIENDS}`);
+    this.forceNextPageOne.add(`${followee}:${UserStreamSource.FRIENDS}`);
+
     await nexusQueryClient.invalidateQueries({
       refetchType: 'none',
       predicate: (query) => {

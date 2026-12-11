@@ -415,11 +415,16 @@ describe('UserApplication.commitFollow', () => {
         expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
       }
 
-      // A failure during post-sync invalidation must not roll back the local unfollow
+      // A failure during post-sync invalidation is logged and swallowed without rolling back
       createSpy.mockClear();
+      const warnSpy = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
       const invalidateError = new Error('invalidate-fail');
       vi.spyOn(NexusUserStreamService, 'invalidateFollowStreams').mockRejectedValueOnce(invalidateError);
-      await expect(UserApplication.commitFollow(unfollow)).rejects.toBe(invalidateError);
+      await expect(UserApplication.commitFollow(unfollow)).resolves.toBeUndefined();
+      expect(warnSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to invalidate follow stream queries after sync',
+        expect.objectContaining({ follower, followee, error: invalidateError }),
+      );
       expect(createSpy).not.toHaveBeenCalled();
     } finally {
       nexusQueryClient.clear();

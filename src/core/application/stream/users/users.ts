@@ -8,11 +8,12 @@ import type {
 import { NEXUS_USER_STREAM_MAX_LIMIT, NEXUS_USERS_PER_PAGE } from '@/config/nexus';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
-import { USER_STREAM_ID_DELIMITER } from '@/models/stream/user/userStream.helper';
+import { buildUserCompositeId, USER_STREAM_ID_DELIMITER } from '@/models/stream/user/userStream.helper';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { TCacheUserStreamParams } from '@/services/local/stream/users/users.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
+import { LocalUserService } from '@/services/local/user/user';
 import { UserStreamReach } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 
@@ -161,14 +162,30 @@ export class UserStreamApplication {
     // Fetch user IDs from Nexus. A `limit` above the Nexus cap still sizes the cache read above;
     // the request itself is clamped, and a page is exhausted against what was actually asked for.
     const pageLimit = Math.min(limit, NEXUS_USER_STREAM_MAX_LIMIT);
-    const userIds = await NexusUserStreamService.fetch({
+    const rawUserIds = await NexusUserStreamService.fetch({
       streamId,
       params: { skip, limit: pageLimit, viewer_id: viewerId },
     });
 
     if (isCurrent && !isCurrent())
       return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
-    const isExhausted = userIds.length < pageLimit;
+    const isExhausted = rawUserIds.length < pageLimit;
+
+    // For the viewer's own following list on page-1 replace, drop IDs with an explicit local
+    // `following === false` row so a lagging Nexus response before indexing cannot refill
+    // Dexie back up to page size and stick as a cache hit on later mounts.
+    let userIds = rawUserIds;
+    if (
+      replaceCache &&
+      viewerId &&
+      streamId === buildUserCompositeId({ userId: viewerId, reach: UserStreamReach.FOLLOWING }) &&
+      rawUserIds.length > 0
+    ) {
+      const relationships = await LocalUserService.readBulkRelationships({ userIds: rawUserIds });
+      if (isCurrent && !isCurrent())
+        return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
+      userIds = rawUserIds.filter((id) => relationships.get(id)?.following !== false);
+    }
 
     // Handle empty response
     if (userIds.length === 0) {
@@ -191,7 +208,7 @@ export class UserStreamApplication {
     const cacheMissUserIds = await this.getNotPersistedUsersInCache(userIds, viewerId);
 
     // Calculate next skip value for pagination
-    const nextSkip = skip + userIds.length;
+    const nextSkip = skip + rawUserIds.length;
 
     return { nextPageIds: userIds, cacheMissUserIds, skip: nextSkip, isExhausted };
   }

@@ -5,6 +5,7 @@ import type { Pubky } from '@/models/models.types';
 import { buildStarterPackStreamId, buildUserCompositeId } from '@/models/stream/user/userStream.helper';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserDetailsModel } from '@/models/user/details/userDetails';
+import { UserRelationshipsModel } from '@/models/user/relationships/userRelationships';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { NexusUser } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
@@ -442,6 +443,51 @@ describe('UserStreamApplication', () => {
       ]);
       for (const streamId of nonFollowMergeIds) {
         expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['stale-user', 'fresh-user']);
+      }
+    });
+
+    it('should drop locally unfollowed IDs when replacing own following page 1 while keeping followed and unknown IDs', async () => {
+      const ownFollowingId = buildUserCompositeId({ userId: DEFAULT_VIEWER_ID, reach: 'following' });
+      const unfollowedId = 'locally-unfollowed' as Pubky;
+      const followedId = 'still-followed' as Pubky;
+      const unknownId = 'no-local-relationship' as Pubky;
+
+      await UserRelationshipsModel.bulkSave([
+        [unfollowedId, { following: false, followed_by: false }],
+        [followedId, { following: true, followed_by: false }],
+      ]);
+
+      const fetchSpy = vi
+        .spyOn(NexusUserStreamService, 'fetch')
+        .mockResolvedValueOnce([unfollowedId, followedId, unknownId])
+        .mockResolvedValueOnce([unfollowedId]);
+
+      try {
+        const firstResult = await UserStreamApplication.getOrFetchStreamSlice({
+          streamId: ownFollowingId,
+          skip: 0,
+          limit: 3,
+          viewerId: DEFAULT_VIEWER_ID,
+        });
+
+        expect(firstResult.nextPageIds).toEqual([followedId, unknownId]);
+        expect(firstResult.isExhausted).toBe(false);
+        expect(firstResult.skip).toBe(3);
+        expect((await LocalStreamUsersService.findById(ownFollowingId))?.stream).toEqual([followedId, unknownId]);
+
+        const emptiedResult = await UserStreamApplication.getOrFetchStreamSlice({
+          streamId: ownFollowingId,
+          skip: 0,
+          limit: 3,
+          viewerId: DEFAULT_VIEWER_ID,
+        });
+
+        expect(emptiedResult.nextPageIds).toEqual([]);
+        expect(emptiedResult.skip).toBeUndefined();
+        expect(emptiedResult.isExhausted).toBe(true);
+        expect((await LocalStreamUsersService.findById(ownFollowingId))?.stream).toEqual([]);
+      } finally {
+        fetchSpy.mockRestore();
       }
     });
   });

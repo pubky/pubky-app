@@ -8,12 +8,14 @@ import { CONNECTION_TYPE, useProfileConnections } from './useProfileConnections'
 // Hoist mock functions before vi.mock
 const mockMocks = vi.hoisted(() => {
   const mockGetOrFetchStreamSlice = vi.fn();
+  const mockGetCachedStream = vi.fn();
   const mockBulkGetDetails = vi.fn();
   const mockBulkGetCounts = vi.fn();
   const mockBulkGetRelationships = vi.fn();
   const mockGetAvatarUrl = vi.fn();
   return {
     mockGetOrFetchStreamSlice,
+    mockGetCachedStream,
     mockBulkGetDetails,
     mockBulkGetCounts,
     mockBulkGetRelationships,
@@ -31,6 +33,7 @@ vi.mock('@/stores/auth/auth.store', () => ({
 vi.mock('@/controllers/stream/users/users', () => ({
   StreamUserController: {
     getOrFetchStreamSlice: mockMocks.mockGetOrFetchStreamSlice,
+    getCachedStream: mockMocks.mockGetCachedStream,
   },
 }));
 vi.mock('@/controllers/user/user', () => ({
@@ -122,6 +125,7 @@ describe('useProfileConnections', () => {
       nextPageIds: [],
       skip: 0,
     });
+    mockMocks.mockGetCachedStream.mockResolvedValue(null);
     mockUserDetailsMap = new Map();
     mockUserCountsMap = new Map();
     mockUserRelationshipsMap = new Map();
@@ -667,6 +671,25 @@ describe('useProfileConnections', () => {
 
       expect(result.current.error).not.toBeNull();
       expect(result.current.connections.map((connection) => connection.id)).toEqual(['user-1', 'user-2']);
+    });
+
+    it('reads cached stream through StreamUserController.getCachedStream inside useLiveQuery', async () => {
+      mockMocks.mockGetCachedStream.mockResolvedValueOnce(['user-1'] as Pubky[]);
+
+      const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      const streamQueryCall = mockUseLiveQuery.mock.calls.find(
+        ([, deps]) => Array.isArray(deps) && deps.length === 1 && deps[0] === 'user123:following',
+      );
+      expect(streamQueryCall).toBeDefined();
+
+      const cached = await streamQueryCall![0]();
+      expect(mockMocks.mockGetCachedStream).toHaveBeenCalledExactlyOnceWith('user123:following');
+      expect(cached).toEqual(['user-1']);
     });
   });
 });
