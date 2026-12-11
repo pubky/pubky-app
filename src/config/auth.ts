@@ -1,5 +1,5 @@
-import type { Capabilities } from '@synonymdev/pubky';
 import { LOCKS_GUARDED_CONTENT_PATH } from '@/config/locks';
+import type { Capabilities } from '@/libs/pubky/capabilities';
 
 export { getAuthClientId } from '@/libs/runtime-config/runtime-config';
 

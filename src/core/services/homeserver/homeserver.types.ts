@@ -1,5 +1,7 @@
-import type { Capabilities, PublicKey, Session, XCallbackParams } from '@synonymdev/pubky';
+import type { PublicKey, Session } from '@synonymdev/pubky';
 import { HttpMethod } from '@/libs/http/http.types';
+import type { Capabilities } from '@/libs/pubky/capabilities';
+import type { XCallbackParams } from '@/libs/pubky/x-callback.types';
 import type { Pubky } from '@/models/models.types';
 import type { THomeserverWriteFence } from './write-retry';
 

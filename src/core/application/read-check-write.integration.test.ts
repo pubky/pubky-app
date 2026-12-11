@@ -65,8 +65,6 @@ vi.mock('@synonymdev/pubky', () => {
     Pubky: MockPubky,
     Client: vi.fn(),
     resolvePubky: (url: string) => url,
-    // The Locks copy checks its grant; the tests pass canonical capabilities only.
-    validateCapabilities: (capabilities: string) => capabilities,
   };
 });
 

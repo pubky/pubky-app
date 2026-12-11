@@ -1,4 +1,3 @@
-import type { XCallbackParams } from '@synonymdev/pubky';
 import {
   PASSPORT_ACK_MESSAGE_TYPE,
   PASSPORT_AUTHORIZE_PATH,
@@ -9,6 +8,7 @@ import {
   PASSPORT_RETURN_QUERY,
   PASSPORT_X_SOURCE,
 } from '@/config/passport';
+import type { XCallbackParams } from '@/libs/pubky/x-callback.types';
 import type {
   PassportMessageEventLike,
   PassportOutcome,

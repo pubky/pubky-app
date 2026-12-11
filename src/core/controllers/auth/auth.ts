@@ -1,5 +1,4 @@
-import type { Capabilities, Session } from '@synonymdev/pubky';
-import { validateCapabilities } from '@synonymdev/pubky';
+import type { Session } from '@synonymdev/pubky';
 import type { PersistStorage } from 'zustand/middleware';
 import { AuthApplication } from '@/application/auth/auth';
 import {
@@ -39,13 +38,14 @@ import {
   isAuthApprovalMismatchError,
   isAuthFlowCanceledError,
 } from '@/libs/error/auth-flow-canceled';
-import { AuthErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, TimeoutErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, isWrongEnvironmentHomeserverError, toAppError } from '@/libs/error/error.utils';
 import { Identity } from '@/libs/identity/identity';
 import { Logger } from '@/libs/logger/logger';
 import { clearNotificationLastReadSyncCursorSessionStorage } from '@/libs/notification-last-read-sync/clear-cursor-session-storage';
+import { normalizeCapabilities } from '@/libs/pubky/capabilities';
 import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { clearThemePreference } from '@/libs/theme/clear-theme-preference';
 import { markPhase } from '@/libs/timing/timing';
@@ -1135,11 +1135,16 @@ export class AuthController {
         service: ErrorService.Local,
         operation: 'requestCapabilities',
       });
-    const capabilities = validateCapabilities(
+    const capabilities = normalizeCapabilities(
       [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES, ...(state.session?.info.capabilities ?? []), ...required].join(
         ',',
       ),
-    ) as Capabilities;
+    );
+    if (capabilities === null)
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'The requested permissions are malformed.', {
+        service: ErrorService.Local,
+        operation: 'requestCapabilities',
+      });
     return this.wrapAuthFlow({
       purpose: 'upgrade',
       capabilities,

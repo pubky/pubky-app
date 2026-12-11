@@ -1,16 +1,10 @@
-import {
-  AuthFlowKind,
-  type Capabilities,
-  type GrantAuthFlow,
-  type Pubky,
-  PublicKey,
-  type Session,
-  type XCallbackParams,
-} from '@synonymdev/pubky';
+import { AuthFlowKind, type GrantAuthFlow, type Pubky, PublicKey, type Session } from '@synonymdev/pubky';
 import { z } from 'zod';
 import { getAuthClientId } from '@/config/auth';
 import { getDefaultHttpRelay, getDeployEnv, getHomeserver, getTestnet } from '@/config/network';
 import { createCanceledError, isAuthApprovalMismatchError } from '@/libs/error/auth-flow-canceled';
+import type { Capabilities } from '@/libs/pubky/capabilities';
+import type { XCallbackParams } from '@/libs/pubky/x-callback.types';
 import { isIosDevice } from '@/libs/pwa/platform';
 import { isPubkyErrorLike } from './error.utils';
 import type { TGenerateAuthUrlResult } from './homeserver.types';

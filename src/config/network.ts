@@ -1,5 +1,5 @@
-import type { Capabilities } from '@synonymdev/pubky';
 import { APP_CAPABILITIES, LOCKS_CAPABILITIES, SHOP_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
+import type { Capabilities } from '@/libs/pubky/capabilities';
 import {
   getDefaultHttpRelay,
   getDeployEnv,

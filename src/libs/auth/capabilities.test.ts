@@ -41,7 +41,7 @@ describe('hasCapabilities', () => {
     'priv/social/:rw',
     '/priv//social/:rw',
     '/priv/social/../:rw',
-  ])('rejects malformed capabilities using the real SDK parser: %s', (invalid) => {
+  ])('rejects malformed capabilities: %s', (invalid) => {
     expect(hasCapabilities([invalid], ['/priv/social/:r'])).toBe(false);
     expect(hasCapabilities(['/:rw'], [invalid])).toBe(false);
   });

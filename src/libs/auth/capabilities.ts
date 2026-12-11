@@ -1,7 +1,8 @@
-import { validateCapabilities } from '@synonymdev/pubky';
+import { normalizeCapabilities } from '@/libs/pubky/capabilities';
 
 function parseCapabilities(entries: readonly string[]) {
-  const normalized = validateCapabilities(entries.join(','));
+  const normalized = normalizeCapabilities(entries.join(','));
+  if (normalized === null) return null;
   return normalized
     ? normalized.split(',').map((entry) => {
         const [scope, actions] = entry.split(':');
@@ -12,7 +13,7 @@ function parseCapabilities(entries: readonly string[]) {
 
 /**
  * Check effective permissions independently of the session's authentication type.
- * SDK validation preserves canonical path semantics: a trailing slash covers a
+ * Validation preserves canonical path semantics: a trailing slash covers a
  * subtree; a file scope covers only that exact path. Each action may be supplied
  * by a different covering capability. Malformed input never grants access.
  *
@@ -21,18 +22,16 @@ function parseCapabilities(entries: readonly string[]) {
  * the homeserver remains responsible for enforcing authorization.
  */
 export function hasCapabilities(granted: readonly string[], required: readonly string[]): boolean {
-  try {
-    const available = parseCapabilities(granted);
-    return parseCapabilities(required).every(({ scope, actions }) =>
-      [...actions].every((action) =>
-        available.some(
-          (capability) =>
-            capability.actions.includes(action) &&
-            (capability.scope === scope || (capability.scope.endsWith('/') && scope.startsWith(capability.scope))),
-        ),
+  const available = parseCapabilities(granted);
+  const needed = parseCapabilities(required);
+  if (!available || !needed) return false;
+  return needed.every(({ scope, actions }) =>
+    [...actions].every((action) =>
+      available.some(
+        (capability) =>
+          capability.actions.includes(action) &&
+          (capability.scope === scope || (capability.scope.endsWith('/') && scope.startsWith(capability.scope))),
       ),
-    );
-  } catch {
-    return false;
-  }
+    ),
+  );
 }
