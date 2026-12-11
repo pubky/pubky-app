@@ -548,6 +548,36 @@ describe('createSocialIndexer', () => {
     expect(stream).toMatchObject({ json: { post_keys: [] }, more: [{ kind: 'user', user: DION }] });
   });
 
+  it('serves a post loaded alone that the seed’s window holds as history, after the sync, the fill and when asked again', async () => {
+    const { network, time, indexerOf } = socialWorld();
+    // An old post copied today: its id dates it before the window, its write lies inside it, so the window stores it
+    // without its file.
+    const old = at(-200 * 24 * 60, () => buildPost(ALICE, { content: 'Copied from the older tree' }));
+    network.put(ALICE, old.path, old.body);
+    const url = `/v1/post/${ALICE}/${old.id}`;
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    await indexer.ready();
+
+    await indexer.ensurePost(ALICE, old.id);
+    expect(indexer.view().post(ALICE, old.id)?.data.content).toBe('Copied from the older tree');
+
+    await indexer.whenSynced();
+    await time.advance(DEBOUNCE);
+    expect(indexer.view().post(ALICE, old.id)?.data.content).toBe('Copied from the older tree');
+
+    await indexer.refresh();
+    await time.advance(DEBOUNCE);
+    expect(indexer.view().post(ALICE, old.id)?.data.content).toBe('Copied from the older tree');
+
+    // Past the reuse of the first call, asking again reads the leaf again.
+    time.clock.now += 6 * MINUTE_MS;
+    await indexer.ensurePost(ALICE, old.id);
+    const answer = await indexer.request({ url, method: 'GET' });
+    expect(answer.status).toBe(200);
+    expect(answer.more).toBeUndefined();
+  });
+
   it('proves a post deleted from the tombstones of its loaded history, outside the window', async () => {
     const { fixture, network, indexerOf } = socialWorld({ hops: 1, windowDays: 0.5 });
     // Every write is older than the half-day window: alice's last ones, written after the delete, put the tombstone
