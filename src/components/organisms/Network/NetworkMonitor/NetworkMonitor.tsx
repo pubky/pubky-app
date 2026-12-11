@@ -88,9 +88,10 @@ function MonitorProgress({ view }: { view: MonitorView }) {
   }
   return (
     <span aria-hidden="true" className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-border">
-      {/* A scale moves on the compositor; a width lays out and paints the page every frame of each step */}
+      {/* A scale moves on the compositor; a width lays out and paints the page every frame of each step. Steps land
+          about once a second, so a short glide leaves the compositor idle between them */}
       <span
-        className="block h-full w-full origin-left rounded-full bg-brand transition-transform duration-500 ease-out motion-reduce:transition-none"
+        className="block h-full w-full origin-left rounded-full bg-brand transition-transform duration-150 ease-out motion-reduce:transition-none"
         style={{ transform: `scaleX(${Math.max(view.percent, 2) / 100})` }}
         data-testid="network-monitor-progress"
         data-percent={view.percent}
