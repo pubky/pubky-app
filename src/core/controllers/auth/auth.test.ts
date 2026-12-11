@@ -29,7 +29,6 @@ import {
 } from '@/stores/settings/settings.types';
 import { mockSession as buildMockSession } from '@/test-utils/pubky';
 import { mockAuthStore, mockMigrationStore, mockNotificationStore, mockSettingsStore } from '@/test-utils/stores';
-import { asOpaque } from '@/test-utils/type-assertions';
 import { AuthController } from './auth';
 
 vi.mock('@/config/moderation', () => ({ getModerationId: vi.fn() }));
