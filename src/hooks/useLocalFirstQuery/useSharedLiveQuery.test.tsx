@@ -65,4 +65,43 @@ describe('useSharedLiveQuery', () => {
       await db.delete();
     }
   });
+
+  it('renders a caller with a selection only when its own part of the answer changes', async () => {
+    const db = new Dexie('shared-live-query-select');
+    db.version(1).stores({ entries: 'id' });
+    const entries = db.table<{ id: string; n: number }, string>('entries');
+    await entries.bulkPut([
+      { id: 'a', n: 1 },
+      { id: 'b', n: 1 },
+    ]);
+    const renders = { a: 0, b: 0 };
+    function Reader({ id }: { id: 'a' | 'b' }) {
+      const n = useSharedLiveQuery(
+        'entries',
+        () => entries.toArray(),
+        (all) => all?.find((entry) => entry.id === id)?.n,
+      );
+      renders[id] += 1;
+      return <span data-testid={id}>{n ?? '-'}</span>;
+    }
+    const view = render(
+      <>
+        <Reader id="a" />
+        <Reader id="b" />
+      </>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('b').textContent).toBe('1'));
+      const before = { ...renders };
+      await act(async () => {
+        await entries.put({ id: 'b', n: 2 });
+      });
+      await waitFor(() => expect(screen.getByTestId('b').textContent).toBe('2'));
+      expect(renders.a).toBe(before.a);
+      expect(renders.b).toBe(before.b + 1);
+    } finally {
+      view.unmount();
+      await db.delete();
+    }
+  });
 });

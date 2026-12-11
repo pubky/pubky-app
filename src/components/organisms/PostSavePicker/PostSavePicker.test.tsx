@@ -42,6 +42,7 @@ const mockState = vi.hoisted(() => ({
 }));
 vi.mock('@/hooks/usePostSaveTargets/usePostSaveTargets', () => ({
   usePostSaveTargets: () => ({
+    isSaved: mockState.isBookmarked || mockState.collection1Saved,
     isBookmarked: mockState.isBookmarked,
     isBookmarkLoading: mockState.isBookmarkLoading,
     isBookmarkToggling: mockState.isBookmarkToggling,

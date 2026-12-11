@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { COLLECTIONS_SECTION_PAGE_SIZE } from '@/config/collections';
 import { PostController } from '@/controllers/post/post';
 import { useLocalFirstQuery } from '@/hooks/useLocalFirstQuery/useLocalFirstQuery';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { useStreamPagination } from '@/hooks/useStreamPagination/useStreamPagination';
 import type { CollectionPost } from '@/models/post/collection/collectionPost.types';
 import { buildAuthorCollectionsStreamId } from '@/models/stream/post/postStream.types';
@@ -47,6 +48,26 @@ export function useAuthoredCollections(enabled = true, localReadVersion = 0): Us
     isLoading,
     readVersion: showsPrevious ? snapshot.version : localReadVersion,
   };
+}
+
+/**
+ * Whether one of the signed-in user's cached collections holds the post, under any of its `postUris` spellings. Every
+ * caller shares one read of the items of all the user's collections and re-renders only when its own answer changes,
+ * so a feed of cards costs one read and a collections change renders only the cards it adds or removes. It never
+ * fetches: the collections come from the cache, filled by whatever lists them (an open save picker, the collections
+ * pages).
+ */
+export function useIsInOwnCollection(postUris: readonly string[]): boolean {
+  const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
+
+  return useSharedLiveQuery(
+    currentUserPubky ? `post.ownCollectionItems:${currentUserPubky}` : null,
+    async () => {
+      const collections = await PostController.getAuthoredCollections({ authorId: currentUserPubky! });
+      return new Set(collections?.flatMap((collection) => collection.content.items ?? []));
+    },
+    (items) => items !== undefined && postUris.some((uri) => items.has(uri)),
+  );
 }
 
 type UseAuthoredCollectionsPaginationOptions = {
