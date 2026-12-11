@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { NookService } from './indexer.nook';
 
@@ -37,20 +38,27 @@ describe('NookService.startEnrollment', () => {
   });
 
   it.each([
-    ['a server error', () => new Response('the enrollment could not start', { status: 500 })],
-    ['a body that is no JSON', () => new Response('<html></html>', { status: 200 })],
-    ['a body without a link', () => json({ ok: true })],
-    ['a link that is no Pubky auth link', () => json({ url: 'https://evil.example.com' })],
-  ])('is unavailable on %s', async (_, answer) => {
+    ['a server error', () => new Response('the enrollment could not start', { status: 500 }), ErrorCategory.Server],
+    ['a body that is no JSON', () => new Response('<html></html>', { status: 200 }), ErrorCategory.Server],
+    ['a body without a link', () => json({ ok: true }), ErrorCategory.Server],
+    ['a link that is no Pubky auth link', () => json({ url: 'https://evil.example.com' }), ErrorCategory.Server],
+  ])('throws on %s', async (_, answer, category) => {
     mockFetch.mockResolvedValue(answer());
 
-    expect(await NookService.startEnrollment(NOOK)).toEqual({ status: 'unavailable' });
+    await expect(NookService.startEnrollment(NOOK)).rejects.toMatchObject({
+      category,
+      service: ErrorService.Nook,
+      operation: 'startEnrollment',
+    });
   });
 
-  it('is unavailable when the Nook cannot be reached', async () => {
+  it('throws a network error when the Nook cannot be reached', async () => {
     mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    expect(await NookService.startEnrollment(NOOK)).toEqual({ status: 'unavailable' });
+    await expect(NookService.startEnrollment(NOOK)).rejects.toMatchObject({
+      category: ErrorCategory.Network,
+      service: ErrorService.Nook,
+    });
   });
 
   it('gives up on a Nook that does not answer', async () => {
@@ -62,9 +70,11 @@ describe('NookService.startEnrollment', () => {
         ),
     );
 
-    const answer = NookService.startEnrollment(NOOK);
+    const answer = expect(NookService.startEnrollment(NOOK)).rejects.toMatchObject({
+      category: ErrorCategory.Timeout,
+      service: ErrorService.Nook,
+    });
     await vi.advanceTimersByTimeAsync(10_000);
-
-    expect(await answer).toEqual({ status: 'unavailable' });
+    await answer;
   });
 });

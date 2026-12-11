@@ -69,7 +69,7 @@ export const INDEXER_DEFAULT_STORAGE_LIMIT_MB: number | null = 50;
  * A Nook writes its delta as `d/nook-<name>` and names that writer in the `hot` it folds; the app takes a writer with
  * this prefix for a Nook, whatever its name.
  */
-export const NOOK_WRITER_PREFIX = 'nook-';
+const NOOK_WRITER_PREFIX = 'nook-';
 
 /** Whether `writer`, a delta's writer id, is a Nook's. */
 export const isNookWriter = (writer: string): boolean => writer.startsWith(NOOK_WRITER_PREFIX);

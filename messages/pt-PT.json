@@ -81,6 +81,22 @@
     "reloadSignIn": "Recarregar código QR de início de sessão",
     "generatingQr": "A gerar código QR..."
   },
+  "NetworkNook": {
+    "sectionTitle": "Nook",
+    "sectionDescription": "Um servidor que aprovas mantém a tua cópia guardada atualizada, para que um novo dispositivo comece a partir dela.",
+    "about": "Um Nook mantém a tua cópia guardada atualizada enquanto os teus dispositivos estão fora, para que um novo dispositivo comece pelo teu feed tal como está agora.",
+    "checking": "A verificar a tua cópia guardada.",
+    "on": "Nook ativo",
+    "keeps": "{writer} mantém a tua cópia guardada. Um novo dispositivo começa a partir dela e depois recupera o que mudou.",
+    "approve": "Lê o código com o Pubky Ring, ou abre a ligação neste telemóvel, e aprova. Esta secção passa a “Nook ativo” quando o Nook tiver guardado a tua cópia, normalmente em menos de um minuto.",
+    "lapsed": "A ligação não foi aprovada a tempo. Toca no código para obter uma nova.",
+    "reload": "Obter uma nova ligação do Nook",
+    "openInRing": "Abrir no Pubky Ring",
+    "busy": "O Nook tem demasiadas pessoas à espera de aprovação. Tenta novamente dentro de alguns minutos.",
+    "unavailable": "O Nook não respondeu. Tenta novamente.",
+    "connect": "Ligar um Nook",
+    "tryAgain": "Tentar novamente"
+  },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "Esta coleção foi eliminada pelo autor."
   },

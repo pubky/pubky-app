@@ -81,6 +81,22 @@
     "reloadSignIn": "Reload sign-in QR code",
     "generatingQr": "Generating QR Code..."
   },
+  "NetworkNook": {
+    "sectionTitle": "Nook",
+    "sectionDescription": "A server you approve keeps your saved copy fresh, so a new device starts from it.",
+    "about": "A Nook keeps your saved copy up to date while your devices are away, so a new device starts from your feed as it is now.",
+    "checking": "Checking your saved copy.",
+    "on": "Nook on",
+    "keeps": "{writer} keeps your saved copy. A new device starts from it, then catches up on what changed.",
+    "approve": "Scan the code with Pubky Ring, or open the link on this phone, and approve. This section turns to “Nook on” once the Nook has saved your copy, usually within a minute.",
+    "lapsed": "The link was not approved in time. Tap the code for a new one.",
+    "reload": "Get a new Nook link",
+    "openInRing": "Open in Pubky Ring",
+    "busy": "The Nook has too many people waiting to approve. Try again in a few minutes.",
+    "unavailable": "The Nook did not answer. Try again.",
+    "connect": "Connect a Nook",
+    "tryAgain": "Try again"
+  },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "This collection has been deleted by its author."
   },

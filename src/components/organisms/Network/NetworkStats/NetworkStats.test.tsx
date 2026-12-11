@@ -45,7 +45,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getLocalIndexActivity: vi.fn(() => null),
     // A visitor's page: no controls.
     getLocalIndexSettings: vi.fn(() => null),
-    getNookWriter: vi.fn(() => Promise.resolve(null)),
+    fetchNookWriter: vi.fn(() => Promise.resolve(null)),
     startNookEnrollment: vi.fn(),
   },
 }));
@@ -293,7 +293,7 @@ describe('NetworkStats', () => {
     ]);
 
     expect(await screen.findByTestId('network-nook-connect')).toBeTruthy();
-    expect(IndexerController.getNookWriter).toHaveBeenCalledOnce();
+    expect(IndexerController.fetchNookWriter).toHaveBeenCalledOnce();
   });
 
   it('offers no Nook to a visitor, nor on a deploy without one', () => {
@@ -307,7 +307,7 @@ describe('NetworkStats', () => {
     fake.status = statusOf();
     render(<NetworkStats />);
     expect(screen.queryByTestId('network-section-nook')).toBeNull();
-    expect(IndexerController.getNookWriter).not.toHaveBeenCalled();
+    expect(IndexerController.fetchNookWriter).not.toHaveBeenCalled();
   });
 
   it('keeps the developer fold closed until opened, then as the person left it', async () => {

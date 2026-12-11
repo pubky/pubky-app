@@ -81,6 +81,22 @@
     "reloadSignIn": "Muat ulang kode QR untuk masuk",
     "generatingQr": "Membuat kode QR..."
   },
+  "NetworkNook": {
+    "sectionTitle": "Nook",
+    "sectionDescription": "Server yang kamu setujui menjaga salinan tersimpanmu tetap terbaru, sehingga perangkat baru dapat mulai dari salinan itu.",
+    "about": "Nook menjaga salinan tersimpanmu tetap terbaru saat perangkatmu tidak aktif, sehingga perangkat baru mulai dari feed-mu seperti sekarang.",
+    "checking": "Memeriksa salinan tersimpanmu.",
+    "on": "Nook aktif",
+    "keeps": "{writer} menjaga salinan tersimpanmu. Perangkat baru mulai dari salinan itu, lalu menyusul perubahan yang ada.",
+    "approve": "Pindai kode dengan Pubky Ring, atau buka tautan di ponsel ini, lalu setujui. Bagian ini berubah menjadi “Nook aktif” setelah Nook menyimpan salinanmu, biasanya dalam satu menit.",
+    "lapsed": "Tautan tidak disetujui tepat waktu. Ketuk kode untuk mendapatkan yang baru.",
+    "reload": "Dapatkan tautan Nook baru",
+    "openInRing": "Buka di Pubky Ring",
+    "busy": "Terlalu banyak orang yang menunggu persetujuan di Nook. Coba lagi dalam beberapa menit.",
+    "unavailable": "Nook tidak merespons. Coba lagi.",
+    "connect": "Hubungkan Nook",
+    "tryAgain": "Coba lagi"
+  },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "Koleksi ini telah dihapus oleh penulisnya."
   },

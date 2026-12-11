@@ -6,7 +6,6 @@ import {
   FIRST_SYNC_TIMEOUT,
   forbidNexusRequests,
   type LocalNetwork,
-  localIndexStat,
   logPhase,
   NETWORK_TEXTS,
   openLocalIndexStatus,
@@ -102,7 +101,7 @@ describe('local index: a Nook keeps the saved copy a new device starts from', ()
     logPhase('Nook link approved');
     nook(NOOK_ON_TIMEOUT).should('have.attr', 'data-nook-state', 'on').and('contain.text', 'Nook on');
     logPhase('Nook on');
-    nookSaved(network.viewer.id, network.posts.bobNote).then((file) => {
+    nookSaved(network.viewer.id, network.posts.bobReply).then((file) => {
       const records = file.runs.reduce((sum, { records }) => sum + records.length, 0);
       const located = file.members.filter(({ homeserver }) => homeserver !== null).length;
       logPhase(
@@ -110,7 +109,10 @@ describe('local index: a Nook keeps the saved copy a new device starts from', ()
       );
     });
 
-    // A new device: the store cleared, reading the account's saved copy first
+    // A new device: the store cleared, reading the account's saved copy first. Its crawl's event reads fail, so what
+    // Home shows comes from the records in the Nook's files; the bodies those pointers need are still fetched. Bob's
+    // reply is checked: it opens Home, where older posts wait for a history read the failing crawl never makes.
+    cy.intercept({ url: /\/events-stream(\?|$)/ }, { forceNetworkError: true }).as('crawl');
     cy.get('#network-control-saved-switch').filter(':visible').click();
     cy.get('[data-testid="network-control-clear-button"]').filter(':visible').click();
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
@@ -119,14 +121,9 @@ describe('local index: a Nook keeps the saved copy a new device starts from', ()
       expect(Number($value.text().replace(/\D/g, '')), 'the Nook’s files read at start').to.be.greaterThan(0);
     });
     savedCopyValue('Files refused').should('have.text', '0');
-    cy.get('[data-testid="network-advanced-toggle"]')
-      .filter(':visible')
-      .then(($toggle) => {
-        if ($toggle.attr('aria-expanded') !== 'true') cy.wrap($toggle).click();
-      });
-    localIndexStat('First sync', FIRST_SYNC_TIMEOUT).should('have.text', 'Done');
     goToHomePage();
-    expectTimelineContains(NETWORK_TEXTS.bobNote);
-    logPhase('new device: network on Home from the Nook’s files');
+    expectTimelineContains(NETWORK_TEXTS.bobReply);
+    cy.get('@crawl.all').should('have.length.greaterThan', 0);
+    logPhase('new device: network on Home from the Nook’s files, with its crawl failing');
   });
 });

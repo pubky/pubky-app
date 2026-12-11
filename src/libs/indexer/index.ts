@@ -54,7 +54,7 @@ export type {
   SavedIndexStatus,
 } from './runtime.types';
 export { TAB_PROTOCOL } from './runtime.types';
-export { deleteSavedIndex, savedIndexWriters } from './savedIndex.layout';
+export { deleteSavedIndex } from './savedIndex.layout';
 export { STORE_GENERATION, storeName, storeNames } from './store.helpers';
 export type { IndexStore, MarkVerdict, StoreOptions, Visit } from './store.types';
 export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

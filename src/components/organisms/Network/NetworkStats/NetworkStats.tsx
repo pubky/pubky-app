@@ -20,6 +20,7 @@ import {
   UsersRound,
   Waypoints,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
@@ -208,6 +209,7 @@ const DEVELOPER_ANCHORS = [
  * developers, the store's counts down to the raw counters, each section reachable by its anchor. Shown only while the local index is a read source.
  */
 export function NetworkStats() {
+  const nookText = useTranslations('NetworkNook');
   const { status, missing, homeservers } = usePageIndex();
   const online = useNetworkStatus();
   const entries = useNetworkLog();
@@ -298,10 +300,8 @@ export function NetworkStats() {
         <Section
           id="nook"
           icon={HousePlug}
-          title={'Nook'}
-          description={
-            'A server you approve keeps your saved copy fresh, so your devices load it instead of reading your network.'
-          }
+          title={nookText('sectionTitle')}
+          description={nookText('sectionDescription')}
         >
           <NetworkNook />
         </Section>

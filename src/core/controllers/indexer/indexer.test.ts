@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IndexerApplication } from '@/application/indexer/indexer';
+import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import { IndexerController } from './indexer';
 
@@ -57,14 +58,14 @@ describe('IndexerController.retryLocalIndexUsers', () => {
   });
 });
 
-describe('IndexerController.getNookWriter', () => {
+describe('IndexerController.fetchNookWriter', () => {
   it('names the writer of the saved copy that is a Nook\u2019s, and none without one or without an index', async () => {
     vi.mocked(IndexerApplication.savedWriters).mockResolvedValueOnce(['phone', 'nook-main']);
-    expect(await IndexerController.getNookWriter()).toBe('nook-main');
+    expect(await IndexerController.fetchNookWriter()).toBe('nook-main');
     vi.mocked(IndexerApplication.savedWriters).mockResolvedValueOnce(['phone', 'nookish']);
-    expect(await IndexerController.getNookWriter()).toBeNull();
+    expect(await IndexerController.fetchNookWriter()).toBeNull();
     vi.mocked(IndexerApplication.savedWriters).mockResolvedValueOnce(null);
-    expect(await IndexerController.getNookWriter()).toBeNull();
+    expect(await IndexerController.fetchNookWriter()).toBeNull();
   });
 });
 
@@ -78,5 +79,15 @@ describe('IndexerController.startNookEnrollment', () => {
     vi.mocked(IndexerApplication.startNookEnrollment).mockResolvedValueOnce({ status: 'busy' });
     expect(await IndexerController.startNookEnrollment()).toEqual({ status: 'busy' });
     expect(IndexerApplication.startNookEnrollment).toHaveBeenCalledExactlyOnceWith('https://nook.example.com');
+  });
+
+  it('is unavailable when the Nook fails, and logs it', async () => {
+    nook.url = 'https://nook.example.com';
+    const error = new Error('the Nook did not answer');
+    vi.mocked(IndexerApplication.startNookEnrollment).mockRejectedValueOnce(error);
+    const logged = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+
+    expect(await IndexerController.startNookEnrollment()).toEqual({ status: 'unavailable' });
+    expect(logged).toHaveBeenCalledWith('Could not start a Nook enrollment', expect.objectContaining({ error }));
   });
 });

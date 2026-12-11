@@ -3,7 +3,7 @@ import type { SocialStats, Ties } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 import { NookService } from '@/services/indexer/indexer.nook';
-import type { TNookEnrollment } from '@/services/indexer/indexer.nook.types';
+import type { TNookStart } from '@/services/indexer/indexer.nook.types';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type {
   IndexerDiagnostics,
@@ -53,7 +53,7 @@ export class IndexerApplication {
     return await IndexerService.savedWriters();
   }
 
-  static async startNookEnrollment(nookUrl: string): Promise<TNookEnrollment> {
+  static async startNookEnrollment(nookUrl: string): Promise<TNookStart> {
     return await NookService.startEnrollment(nookUrl);
   }
 

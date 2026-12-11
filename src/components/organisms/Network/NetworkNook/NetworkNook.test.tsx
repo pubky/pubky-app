@@ -5,7 +5,7 @@ import { NOOK_POLL_MS, NOOK_WAIT_MS } from '../useNook';
 import { NetworkNook } from './NetworkNook';
 
 vi.mock('@/controllers/indexer/indexer', () => ({
-  IndexerController: { getNookWriter: vi.fn(), startNookEnrollment: vi.fn() },
+  IndexerController: { fetchNookWriter: vi.fn(), startNookEnrollment: vi.fn() },
 }));
 vi.mock('next/image', () => ({
   __esModule: true,
@@ -16,7 +16,7 @@ vi.mock('qrcode.react', () => ({
 }));
 
 const LINK = 'pubkyauth://signin_grant?secret=abc';
-const writer = vi.mocked(IndexerController.getNookWriter);
+const writer = vi.mocked(IndexerController.fetchNookWriter);
 const enroll = vi.mocked(IndexerController.startNookEnrollment);
 
 const nookState = () => screen.getByTestId('network-nook').getAttribute('data-nook-state');
@@ -66,6 +66,25 @@ describe('NetworkNook', () => {
 
     writer.mockResolvedValue('nook-main');
     await settle(NOOK_POLL_MS);
+    expect(nookState()).toBe('on');
+  });
+
+  it('reads the saved copy once at a time while it waits, however slow the read', async () => {
+    writer.mockResolvedValue(null);
+    enroll.mockResolvedValue({ status: 'ready', url: LINK });
+    render(<NetworkNook />);
+    await settle();
+    fireEvent.click(screen.getByTestId('network-nook-connect'));
+    await settle();
+
+    let answer: (value: string | null) => void = () => {};
+    writer.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await settle(NOOK_POLL_MS * 3);
+    // The mount's read, then one poll still waiting on its answer
+    expect(writer).toHaveBeenCalledTimes(2);
+
+    answer('nook-main');
+    await settle();
     expect(nookState()).toBe('on');
   });
 

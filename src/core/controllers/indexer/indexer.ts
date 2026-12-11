@@ -59,16 +59,24 @@ export class IndexerController {
    * The Nook that keeps the signed-in user's saved copy, its writer id, once it folded: `null` while none did, or when
    * no account's index runs here. A read that fails rejects.
    */
-  static async getNookWriter(): Promise<string | null> {
+  static async fetchNookWriter(): Promise<string | null> {
     const writers = await IndexerApplication.savedWriters();
     return writers?.find(isNookWriter) ?? null;
   }
 
-  /** Asks the deploy's Nook (`PUBKY_RUNTIME_NOOK_URL`) for the link the user approves to enroll; `unavailable` without one. */
+  /**
+   * Asks the deploy's Nook (`PUBKY_RUNTIME_NOOK_URL`) for the link the user approves to enroll: `unavailable` without
+   * one, or when it fails, which is logged; the page offers to try again.
+   */
   static async startNookEnrollment(): Promise<TNookEnrollment> {
     const nookUrl = getNookUrl();
     if (nookUrl === undefined) return { status: 'unavailable' };
-    return await IndexerApplication.startNookEnrollment(nookUrl);
+    try {
+      return await IndexerApplication.startNookEnrollment(nookUrl);
+    } catch (error) {
+      Logger.error('Could not start a Nook enrollment', { error, nookUrl });
+      return { status: 'unavailable' };
+    }
   }
 
   /** The running local index's status, `null` when this tab runs none; the same object until it changes. */
