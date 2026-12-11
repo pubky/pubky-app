@@ -18,7 +18,7 @@ import {
   planOf,
   toVerify,
 } from './savedIndex.plan';
-import { fullGroupsOf, leavesFiles, markKey, scopeId, scopeOf } from './store.helpers';
+import { fullGroupsOf, leavesFiles, markKey, sameMembers, scopeId, scopeOf } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ReadAt, ScopeKey, StoreBatch } from './store.types';
 import { isOnTime, type TimeSample } from './timeTable';
 
@@ -74,10 +74,24 @@ interface ApplierParams<D> {
    * whether it stored records without the files they need.
    */
   announce: (change: StoreChange, filesLeft: boolean) => void;
+  /**
+   * Another indexer keeps the files (`RuntimeOptions.indexerLock`): no scope sync of this store chooses its members,
+   * so a `hot` among the files sets them, the members it names replacing the stored ones.
+   */
+  membersFromHot?: () => boolean;
 }
 
 /** Applies saved files to the store, per homeserver only the runs a plan (`savedIndex.plan.ts`) says were read live. */
-export function createApplier<D>({ store, domain, seed, now, windowDays, verifyMark, announce }: ApplierParams<D>) {
+export function createApplier<D>({
+  store,
+  domain,
+  seed,
+  now,
+  windowDays,
+  verifyMark,
+  announce,
+  membersFromHot,
+}: ApplierParams<D>) {
   const full = fullGroupsOf(domain.groups);
 
   /** `ask` once per homeserver, epoch and mark. */
@@ -162,7 +176,9 @@ export function createApplier<D>({ store, domain, seed, now, windowDays, verifyM
       for (const { user, hop } of members) fileMembers.set(user, Math.min(fileMembers.get(user) ?? hop, hop));
     }
     const stored = await store.readScopeMembers(seed);
-    const members = stored.size > 0 ? stored : fileMembers;
+    const hot = membersFromHot?.() === true ? models.find(({ part }) => part.kind === 'hot') : undefined;
+    const hotMembers = hot === undefined ? null : new Map(hot.members.map(({ user, hop }) => [user, hop]));
+    const members = hotMembers ?? (stored.size > 0 ? stored : fileMembers);
     const served = (user: string) => user === seed || members.has(user);
     const live = models.map((model) => ({
       ...model,
@@ -203,7 +219,10 @@ export function createApplier<D>({ store, domain, seed, now, windowDays, verifyM
         clocks.set(run.homeserver, samples);
       }
     }
-    const seeds = stored.size === 0 && fileMembers.size > 0 ? [seed] : [];
+    const named = hotMembers ?? fileMembers;
+    const seeds = (hotMembers !== null ? !sameMembers(stored, hotMembers) : stored.size === 0 && fileMembers.size > 0)
+      ? [seed]
+      : [];
     const batch: StoreBatch<D> = {
       // A restore or a first read committed since the plan voids it.
       readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),
@@ -227,7 +246,7 @@ export function createApplier<D>({ store, domain, seed, now, windowDays, verifyM
         ...[...clocks].map(([homeserver, clock]) => ({ homeserver, patch: { clock } })),
       ],
       readMembers: { seed, members: stored },
-      ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: fileMembers }] } : {}),
+      ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: named }] } : {}),
     };
     const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
     return { batch, kept, skipped: candidates.length - joined.kept.size, change: { scopes, seeds } };

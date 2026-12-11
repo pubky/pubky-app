@@ -91,6 +91,13 @@ export function logLine(entry: LogEntry): LogLine {
       return { group: 'tabs', text: entry.leading ? 'This tab started reading' : 'This tab stopped reading' };
     case 'held':
       return { group: 'tabs', text: entry.held ? 'Paused: only what you open is read' : 'Resumed' };
+    case 'indexer':
+      return {
+        group: 'saved',
+        text: entry.elsewhere
+          ? 'Your Nook keeps your index: reading its files, no sync of your own'
+          : 'Your Nook let the index go: syncing here again',
+      };
     case 'outdated':
       return { group: 'tabs', text: 'A newer version opened in another tab: this tab stopped reading', failed: true };
     case 'evicted':

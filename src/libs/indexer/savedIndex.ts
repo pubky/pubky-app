@@ -92,6 +92,8 @@ interface SavedIndexParams<D> {
    * log from one read before a restore, whatever names the two give it.
    */
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
+  /** `ApplierParams.membersFromHot`. */
+  membersFromHot?: () => boolean;
   /**
    * Each change applying files made to the store, as it lands, a fold's take-in too, with whether it stored records
    * without the files they need.
@@ -249,10 +251,11 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (error instanceof IndexFileError && error.code === 'unavailable') throw error;
       return error instanceof IndexFileError && error.code === 'unknown-version' ? 'unsupported' : 'bad';
     }
-    // A run of a group this domain does not read was read over other paths: its mark could read as a restore.
-    if (model.seed !== seed || !expected(model) || model.runs.some(({ group }) => !groups.includes(group)))
-      return 'bad';
-    return { model, bytes: bytes.length };
+    if (model.seed !== seed || !expected(model)) return 'bad';
+    // A run of a group this domain does not read, as a Nook's leaves (`post:<id>`, `profile`), was read over other
+    // paths: its mark could read as a restore, so it is left out, and the rest of the file applies.
+    const runs = model.runs.filter(({ group }) => groups.includes(group));
+    return { model: runs.length === model.runs.length ? model : { ...model, runs }, bytes: bytes.length };
   }
 
   const isHot = (model: IndexFileModel<D>) => model.part.kind === 'hot';
@@ -289,6 +292,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     windowDays: params.windowDays,
     verifyMark: params.verifyMark,
     announce: params.onChange,
+    membersFromHot: params.membersFromHot,
   });
   const { memberScopes, deltaOf, fold } = createWriter({
     ...params,

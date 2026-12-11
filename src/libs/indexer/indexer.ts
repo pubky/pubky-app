@@ -21,6 +21,7 @@ import {
   type UsersOutcome,
 } from './crawler.types';
 import { asError, IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
+import { heldElsewhere, LOCK_CHECK_INTERVAL_MS } from './indexerLock';
 import { INDEX_FILE_VERSION } from './indexFile';
 import { mainThread, watchMainThread } from './mainThread';
 import { coalesced } from './notify';
@@ -38,8 +39,10 @@ import {
   led,
   loadEnded,
   loadWaitEnded,
+  lockChecked,
   phaseOf,
   plan,
+  rereadDue,
   type RunState,
   scopeSettled,
   scopeStopped,
@@ -57,6 +60,7 @@ import {
   type CrawlRequest,
   DEFAULT_RUNTIME_OPTIONS,
   type ErrorJson,
+  INDEX_FILE_TIMEOUT_MS,
   type IndexerRuntime,
   type Progress,
   type Reader,
@@ -226,6 +230,8 @@ function reportOf({ lastError, savedIndex, ...rest }: ReaderReportJson): ReaderR
     ...rest,
     lastError: errorOf(lastError),
     ...(savedIndex === undefined ? {} : { savedIndex: { ...savedIndex, error: errorOf(savedIndex.error) } }),
+    // A tab from before the indexer lock says nothing of it.
+    indexedElsewhere: rest.indexedElsewhere === true,
   };
 }
 
@@ -271,6 +277,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   // A tester's diagnostics then say how the page's main thread fared while the index ran.
   watchMainThread();
   const options = { ...DEFAULT_RUNTIME_OPTIONS, ...params.options };
+  const checksLock = options.savedIndex && options.indexerLock;
   const log = createEventLog(now);
   const meter = createActivityMeter(now, () => scheduleReport());
   const crawler: Crawler = createCrawler({
@@ -305,6 +312,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let currentLoad: object | null = null;
   let stopFill: AbortController | null = null;
   let cancelTimer: (() => void) | null = null;
+  /** The next check of the indexer lock, while this tab reads. */
+  let cancelCheck: (() => void) | null = null;
+  /** Scope syncs asked while another indexer keeps the files: each settles once the next load of them ends. */
+  let rereadWaiters: Task[] = [];
   let releaseLock: (() => void) | null = null;
   /** The lock a step down still holds while what runs ends: a tab that reads again before then keeps it. */
   let handingOver: { release: () => void } | null = null;
@@ -373,6 +384,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     windowDays: crawlerOptions.windowDays,
     options,
     announce,
+    membersFromHot: () => state.reading,
     heard: () => {
       flushNow();
       return takenIn;
@@ -445,6 +457,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       asOf,
       storage: crawlerOptions.storageLimitBytes === null ? null : newerUse(crawler.storageUse(), storedUse),
       ...(options.savedIndex ? { savedIndex: saved.status() } : {}),
+      indexedElsewhere: state.reading,
     };
   }
 
@@ -591,7 +604,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function scheduleSync(delay: number) {
     cancelTimer?.();
     cancelTimer = null;
-    if (!canCrawl(state) || state.seed === null) return;
+    if (!canCrawl(state) || state.seed === null || state.reading) return;
     cancelTimer = schedule(() => {
       cancelTimer = null;
       state = intervalElapsed(state);
@@ -812,8 +825,96 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     // A new device's first screen comes from these files: its view is built now, not a debounce period later.
     if (found.changed) flushNow();
     state = loadEnded(state, found.changed);
+    settleReread();
     pump();
     emitStatus();
+  }
+
+  /**
+   * A load ended: while another indexer keeps the files they are this run's sync. Once its deltas and packs landed too,
+   * the first one ends the first sync, and every scope sync asked since settles: a Nook's `hot` may hold nothing yet,
+   * its circle in its delta, and Home builds again only as the first sync ends.
+   */
+  function settleReread() {
+    if (!state.reading || !state.loaded || state.load) return;
+    const run = controller;
+    const { seed } = state;
+    void (saved.busy() ?? Promise.resolve()).then(async () => {
+      if (run !== controller || !state.reading || state.load || seed === null) return;
+      // The files set the members, as a scope sync does: what they no longer name goes, as at a sync's end.
+      await crawler.evictUnserved(seed).catch((error: unknown) => {
+        lastError = asError(error);
+      });
+      if (run !== controller || !state.reading) return;
+      const waiters = rereadWaiters;
+      rereadWaiters = [];
+      for (const task of waiters) task.resolve();
+      // The files stand for the sync: what the last crawl could not read, before the other indexer took over, is
+      // no longer missing.
+      if (saved.status().error === null && (lastError !== null || hasMissed())) {
+        lastError = null;
+        syncMissed = NOTHING_MISSED;
+        crawler.adoptMissing([]);
+        keepMissed();
+      }
+      firstSyncPending = false;
+      emitStatus();
+    });
+  }
+
+  const hasMissed = (): boolean =>
+    syncMissed.syncFailed ||
+    syncMissed.networkUnreachable ||
+    syncMissed.failedHomeservers.length > 0 ||
+    syncMissed.unresolvedUsers.length > 0 ||
+    crawler.missing().length > 0;
+
+  /**
+   * Checks who holds the indexer lock, then again every `LOCK_CHECK_INTERVAL_MS` while this tab reads. Held by another
+   * indexer, this run reads that indexer's files again at each check and runs no scope sync; free, it indexes as
+   * before, at once if it read the files until now. A check that fails changes nothing: the first one leaves the run
+   * indexing.
+   */
+  function checkLock() {
+    cancelCheck?.();
+    cancelCheck = null;
+    const { seed } = state;
+    if (!checksLock || !state.started || !state.leading || seed === null) return;
+    const run = controller;
+    const files = crawler.indexFilesOf(seed, params.transport.indexFiles, INDEX_FILE_TIMEOUT_MS, run.signal);
+    void heldElsewhere(files)
+      .catch(() => state.reading)
+      .then((held) => {
+        if (run !== controller || !state.leading || state.seed !== seed) return;
+        const was = state.reading;
+        state = lockChecked(state, held);
+        if (held) {
+          cancelTimer?.();
+          cancelTimer = null;
+          if (was) state = rereadDue(state);
+          // No scope sync retries the files a fill could not get: each check does.
+          if (fillFailing.length > 0) state = committed(state);
+          takeRereadWaiters();
+        } else if (was) {
+          // Asked of a sync while the files stood for one: the sync that runs now settles them.
+          for (const task of rereadWaiters) requests.enqueue(task);
+          rereadWaiters = [];
+        }
+        if (held !== was) log.add({ kind: 'indexer', elsewhere: held });
+        settleReread();
+        pump();
+        emitStatus();
+        cancelCheck = schedule(checkLock, LOCK_CHECK_INTERVAL_MS);
+      });
+  }
+
+  /** Scope syncs asked of a run that reads another indexer's files wait for its next load instead, which they ask. */
+  function takeRereadWaiters() {
+    if (!state.reading) return;
+    const asked = requests.takeScopeWaiters();
+    if (asked.length === 0) return;
+    rereadWaiters.push(...asked);
+    state = rereadDue(state);
   }
 
   /** Starts what the state says may start now, of `only`; whether anything did. */
@@ -849,6 +950,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   /** Starts whatever may start, every waiting request included, and tells the status when anything did. */
   function pump() {
+    takeRereadWaiters();
     let any = false;
     while (start()) any = true;
     if (any) emitStatus();
@@ -906,7 +1008,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     heard = null;
     if (before !== null) adopt(before, true);
     const next = led(state, now(), SYNC_INTERVAL_MS, before?.lastSyncAt ?? null);
-    state = next.state;
+    // Every lead checks the lock before any scope sync: the Nook may have taken it while this tab did not lead.
+    state = checksLock && next.state.seed !== null ? { ...next.state, checking: true } : next.state;
     sayWaiting();
     if (state.seed !== null) log.add({ kind: 'leader', leading: true });
     const { seed } = state;
@@ -914,7 +1017,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       post({ type: 'leader', seed });
       for (const task of requests.takeSent()) requests.enqueue(task);
     }
-    if (next.waitMs !== null) scheduleSync(next.waitMs);
+    if (next.waitMs !== null && !state.reading) scheduleSync(next.waitMs);
+    // Checked on every lead, as when the tab is shown again: a Nook that stopped meanwhile is noticed at once.
+    checkLock();
     pump();
     // The others hear it whole at once: nobody waits a report period to learn who reads now.
     cancelReport?.();
@@ -981,11 +1086,19 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (state.seed !== null) log.add({ kind: 'leader', leading: false });
     cancelTimer?.();
     cancelTimer = null;
+    cancelCheck?.();
+    cancelCheck = null;
     cancelReport?.();
     cancelReport = null;
     tell(false);
     requests.dropRemote();
-    if (shared !== null && state.started) for (const task of requests.takeOwn()) forward(task);
+    if (shared !== null && state.started) {
+      for (const task of requests.takeOwn()) forward(task);
+      // Syncs asked while this tab read the files: the next reading tab answers them; another tab asks it again.
+      const waiting = rereadWaiters;
+      rereadWaiters = [];
+      for (const task of waiting) if (!task.remote) forward(task);
+    }
     // Only the crawling tab fetches; the next one fills what this one left, and says so.
     stopFill?.abort();
     const release = releaseLock;
@@ -1253,6 +1366,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     unsubscribe = null;
     shared = null;
     requests.rejectAll(new IndexerAbortedError());
+    for (const task of rereadWaiters) task.reject(new IndexerAbortedError());
+    rereadWaiters = [];
     ensured.clear();
     backfills.clear();
     changeOut.flush();
@@ -1263,7 +1378,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     start(seed) {
       if (outdated || (state.started && state.seed === seed)) return;
       stop();
-      state = startRun(state, seed, options.savedIndex);
+      state = startRun(state, seed, options.savedIndex, checksLock);
+      rereadWaiters = [];
       controller = new AbortController();
       currentLoad = null;
       saved.reset(controller, seed);
@@ -1295,7 +1411,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       if (state.paused) return;
       state = { ...state, paused: true };
       sayWaiting();
-      if (state.leading && !state.held) saved.save(true, busy());
+      // The other indexer keeps the files: what this tab committed, its own writes, that indexer reads as well.
+      if (state.leading && !state.held && !state.reading) saved.save(true, busy());
       // A scope sync running ends first with its fill, however long a first read takes, serving every tab's requests
       // meanwhile, unless another tab waits to read (`yieldLock`); then the tab steps down. No other sync starts.
       yieldLock();
@@ -1319,7 +1436,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         stopFill?.abort();
         stopScope?.abort();
         // Whoever asked for a sync stops waiting for one: the hold stops asked syncs as it stops due ones.
-        for (const task of requests.takeScopeAsked()) task.reject(new IndexerAbortedError());
+        for (const task of [...requests.takeScopeAsked(), ...rereadWaiters]) task.reject(new IndexerAbortedError());
+        rereadWaiters = [];
       }
       pump();
       emitStatus();

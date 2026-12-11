@@ -208,6 +208,7 @@ describe('the state in words', () => {
     expect(monitorDetail('upToDate', status, NOW)).toBe('2 min ago');
     expect(monitorDetail('partial', indexerStatusOf({ missingUsers: 6 }), NOW)).toBe('6 missing');
     expect(monitorDetail('paused', indexerStatusOf({ held: true }), NOW)).toBe('By you');
+    expect(monitorDetail('upToDate', { ...status, indexedElsewhere: true }, NOW)).toBe('Your Nook');
     expect(stateReason('offline', status, true)).toMatch(/^The last sync reached no homeserver/);
     expect(stateReason('paused', indexerStatusOf({ state: 'stopped' }), true)).toBe('The index stopped in this tab.');
   });

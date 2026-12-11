@@ -8,6 +8,10 @@
 // for it (`awaitLoad`) until it is applied, or until `loadWaitMs` passes with its read unanswered; after that every
 // request and a scope sync run side by side, and a fill runs beside both once nothing waits for the load. Deltas, packs
 // and saves run in the saved index driver, beside all of it.
+//
+// Another indexer, such as the user's Nook, may keep the saved index for them: while it holds the indexer lock the run
+// reads (`reading`), loading the files again on a timer and running requests and fills, but never a scope sync. Its
+// first scope sync waits for the first check of the lock (`checking`).
 
 /** What the runtime starts: the saved index load, a queued request, a scope sync, a fill. */
 export type Work = 'load' | 'request' | 'scope' | 'fill';
@@ -37,6 +41,12 @@ export interface RunState {
   loadDue: boolean;
   /** A load left files for later, or failed: read again after the next scope sync. */
   loadAgain: boolean;
+  /** Another indexer holds the indexer lock: the saved files are this run's crawl, and no scope sync runs. */
+  reading: boolean;
+  /** The first check of the indexer lock has not answered: no scope sync starts before it. */
+  checking: boolean;
+  /** A load of this run ended: later loads run beside the rest, never waited for. */
+  loaded: boolean;
   /** The store may list files to fetch: this tab leads, a commit stored records without them, or some failed. */
   fillDue: boolean;
   /** The interval elapsed, or files changed the store or dropped scopes: a scope sync is due. */
@@ -57,18 +67,25 @@ export const STOPPED: Readonly<RunState> = Object.freeze({
   awaitLoad: false,
   loadDue: false,
   loadAgain: false,
+  reading: false,
+  checking: false,
+  loaded: false,
   fillDue: false,
   syncDue: false,
 });
 
-/** A new run for `seed`, keeping only whether the tab is paused and held. */
-export const startRun = (current: RunState, seed: string | null, savedIndex: boolean): RunState => ({
+/**
+ * A new run for `seed`, keeping only whether the tab is paused and held. With `checks`, its first scope sync waits for
+ * the first check of the indexer lock.
+ */
+export const startRun = (current: RunState, seed: string | null, savedIndex: boolean, checks = false): RunState => ({
   ...STOPPED,
   started: true,
   paused: current.paused,
   held: current.held,
   seed,
   loadDue: savedIndex && seed !== null,
+  checking: checks && savedIndex && seed !== null,
 });
 
 /** The run stopped: nothing new starts, and the work running ends on its own. Leading ends with the step down. */
@@ -124,7 +141,7 @@ export function plan(state: RunState, waiting: Waiting, only: readonly Work[] = 
   }
   let next = state;
   if (only.includes('load') && next.loadDue && next.seed !== null && !next.load) {
-    next = { ...next, loadDue: false, load: true, awaitLoad: next.lastSyncAt === null };
+    next = { ...next, loadDue: false, load: true, awaitLoad: next.lastSyncAt === null && !next.loaded };
     starts.push('load');
   }
   if (only.includes('request') && !next.awaitLoad && waiting.requests) {
@@ -132,7 +149,8 @@ export function plan(state: RunState, waiting: Waiting, only: readonly Work[] = 
     starts.push('request');
   }
   const scopeAsked = next.syncDue || waiting.scope;
-  if (only.includes('scope') && !next.scope && !next.awaitLoad && !next.loadDue && next.seed !== null && scopeAsked) {
+  const mayScope = !next.reading && !next.checking && !next.awaitLoad && !next.loadDue && next.seed !== null;
+  if (only.includes('scope') && !next.scope && mayScope && scopeAsked) {
     next = { ...next, scope: true, syncDue: false };
     starts.push('scope');
   }
@@ -195,8 +213,24 @@ export const loadEnded = (state: RunState, changed: boolean): RunState => ({
   ...state,
   load: false,
   awaitLoad: false,
+  loaded: true,
   syncDue: state.syncDue || changed,
 });
+
+/**
+ * The indexer lock was checked: held by another indexer, the run reads its files and syncs nothing; free again after
+ * that, a scope sync is due at once, as the files may be as old as the other indexer's last write.
+ */
+export const lockChecked = (state: RunState, heldElsewhere: boolean): RunState => ({
+  ...state,
+  checking: false,
+  reading: heldElsewhere,
+  syncDue: heldElsewhere ? false : state.syncDue || state.reading,
+});
+
+/** Time to read the other indexer's files again: what it wrote since lands as a load does. */
+export const rereadDue = (state: RunState): RunState =>
+  state.reading ? { ...state, loadDue: true, loadAgain: false } : state;
 
 /** `loadWaitMs` passed: the crawls stop waiting for the load. */
 export const loadWaitEnded = (state: RunState): RunState => ({ ...state, awaitLoad: false });

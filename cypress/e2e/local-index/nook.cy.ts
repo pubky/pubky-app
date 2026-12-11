@@ -9,10 +9,11 @@ import {
   logPhase,
   NETWORK_TEXTS,
   openLocalIndexStatus,
+  revisitHomeUntil,
   seedLocalNetwork,
   signInToLocalIndex,
 } from '../../support/local-index';
-import { approvePubkyAuthViaApi } from '../../support/seed';
+import { approvePubkyAuthViaApi, createPostViaApi } from '../../support/seed';
 import type { SavedFileSummary } from '../../support/types/seed';
 
 // The Nook reads the network and folds the saved copy within seconds of the approval; the page reads `hot` every 5 s
@@ -54,6 +55,20 @@ const savedCopyValue = (label: string, options: Partial<Cypress.Timeoutable> = {
     .filter(':visible')
     .contains('dt', new RegExp(`^${Cypress._.escapeRegExp(label)}$`), options)
     .next('dd', options);
+
+// The device checks the indexer lock every 30 s and, while the Nook holds it, reads the Nook's files again each time
+const LOCK_CHECK_MS = 30_000;
+// Longer than the 60 s between two scope syncs: a device that indexed would have crawled the circle again by then
+const QUIET_MS = 65_000;
+
+/**
+ * A scope sync's read: the events of a whole folder (`/pub/social/v1/posts/`). A file opened on demand, as a profile
+ * on screen, reads its own path, and a mark check one event (`limit=1`).
+ */
+const isCrawl = (url: string) => {
+  const params = new URL(url).searchParams;
+  return params.get('limit') !== '1' && params.getAll('path').some((path) => path.endsWith('/'));
+};
 
 const nook = (options: Partial<Cypress.Timeoutable> = {}) =>
   cy.get('[data-testid="network-nook"]', options).filter(':visible', options);
@@ -109,21 +124,45 @@ describe('local index: a Nook keeps the saved copy a new device starts from', ()
       );
     });
 
-    // A new device: the store cleared, reading the account's saved copy first. Its crawl's event reads fail, so what
-    // Home shows comes from the records in the Nook's files; the bodies those pointers need are still fetched. Bob's
-    // reply is checked: it opens Home, where older posts wait for a history read the failing crawl never makes.
-    cy.intercept({ url: /\/events-stream(\?|$)/ }, { forceNetworkError: true }).as('crawl');
+    // A new device: the store cleared, reading the account's saved copy first. While the Nook holds the indexer lock
+    // the device crawls nothing: Home comes from the records in the Nook's files, and only the bodies they point at are
+    // fetched.
+    const crawls: string[] = [];
+    cy.intercept({ url: /\/events-stream(\?|$)/ }, (request) => {
+      if (isCrawl(request.url)) crawls.push(request.url);
+    });
     cy.get('#network-control-saved-switch').filter(':visible').click();
     cy.get('[data-testid="network-control-clear-button"]').filter(':visible').click();
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
     cy.get('[role="dialog"]').should('not.exist');
+    // What the run before the clear read is not the new device's
+    cy.then(() => {
+      crawls.length = 0;
+    });
     savedCopyValue('Files read at start', FIRST_SYNC_TIMEOUT).should(($value) => {
       expect(Number($value.text().replace(/\D/g, '')), 'the Nook’s files read at start').to.be.greaterThan(0);
     });
     savedCopyValue('Files refused').should('have.text', '0');
     goToHomePage();
-    expectTimelineContains(NETWORK_TEXTS.bobReply);
-    cy.get('@crawl.all').should('have.length.greaterThan', 0);
-    logPhase('new device: network on Home from the Nook’s files, with its crawl failing');
+    // Bob follows the viewer, Carol two hops out: the whole circle, from the Nook's `hot`
+    expectTimelineContains(NETWORK_TEXTS.bobNote);
+    expectTimelineContains(NETWORK_TEXTS.carolNote);
+    cy.get('[data-testid="network-monitor-detail"]', FIRST_SYNC_TIMEOUT)
+      .filter(':visible')
+      .should('contain.text', 'Your Nook');
+    cy.wait(QUIET_MS);
+    cy.then(() => expect(crawls, 'circle reads while the Nook keeps the index').to.deep.equal([]));
+    logPhase('new device: Home from the Nook’s files, no crawl of its own for a minute');
+
+    // Bob posts mid-session: the Nook reads it and writes its files, and the device's next check of the lock loads it
+    const midSession = `${NETWORK_TEXTS.bobNote} mid-session`;
+    createPostViaApi(network.bob, midSession).then((post) => {
+      nookSaved(network.viewer.id, post);
+    });
+    logPhase('the Nook saved Bob’s new post');
+    cy.wait(LOCK_CHECK_MS);
+    revisitHomeUntil('Bob’s new post from the Nook’s files', (text) => text.includes(midSession));
+    cy.then(() => expect(crawls, 'circle reads while the Nook keeps the index').to.deep.equal([]));
+    logPhase('Bob’s new post on Home from the Nook’s files, still no crawl');
   });
 });

@@ -139,6 +139,8 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
         : `Files ${formatCount(stage.done)}/${formatCount(stage.total)}`;
     // A quiet check is no state of its own: Up to date stands until it finds something
     case 'upToDate':
+      // The account's Nook keeps the index: this device reads its files and syncs nothing of its own
+      if (status.indexedElsewhere) return 'Your Nook';
       return status.asOf === null ? 'Your network' : formatAgo(status.asOf, nowMs);
     case 'partial':
       if (status.seedMissing !== null) return 'Your data';

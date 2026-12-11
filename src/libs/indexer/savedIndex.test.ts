@@ -23,8 +23,14 @@ import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
-import { HomeserverUnreachableError, IndexFileLockedError, RateLimitedError } from './indexer.errors';
+import {
+  HomeserverUnreachableError,
+  IndexerAbortedError,
+  IndexFileLockedError,
+  RateLimitedError,
+} from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
+import { INDEXER_LOCK_PATH, LOCK_CHECK_INTERVAL_MS } from './indexerLock';
 import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
 import { createIndexSealer } from './indexSealer';
 import { isFirstRead } from './indexState';
@@ -2180,6 +2186,9 @@ function runtimeDevice(
 
 const LOAD_WAIT_MS = DEFAULT_RUNTIME_OPTIONS.loadWaitMs;
 
+const scopeAuthors = async (store: IndexStore<Post>) =>
+  [...new Set((await store.listScopes()).map(({ author }) => author))].sort();
+
 /**
  * Calls of the folder whose `hot` read by a load waits for `release`, then reads it, or fails with the error given. A
  * fold reads it under its lock, unheld.
@@ -2425,6 +2434,161 @@ describe('saved index in the runtime', () => {
       }
     }
     expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, refusedFiles: 0, error: null });
+  });
+
+  it('reads a Nook’s files and syncs nothing of its own while it holds the indexer lock, then syncs once it lets go', async () => {
+    const w = world();
+    const nook = device(w, 'nook-home');
+    await nook.sync();
+    expect(await nook.flush()).toBe('folded');
+    const b = runtimeDevice(w, { indexerLock: true });
+    const held = await w.files.lock(INDEXER_LOCK_PATH, 60);
+    b.runtime.start('alice');
+    const status = () => b.runtime.status();
+    await until(() => status().indexedElsewhere && !status().firstSyncPending, 'reading the Nook’s files');
+    await until(() => status().state === 'idle', 'the load to end');
+
+    expect(await served(b.store, 'carol', 'hs1', ACTIVITY)).toEqual(await served(nook.store, 'carol', 'hs1', ACTIVITY));
+    expect(status().lastSyncAt).toBeNull();
+
+    // The Nook reads a new post of Bob's and writes its delta: the next check of the lock loads it.
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+    await nook.sync();
+    expect(await nook.flush()).toBe('delta');
+    await w.files.refresh(held, 60);
+    await b.time.advance(LOCK_CHECK_INTERVAL_MS);
+    await until(() => status().state === 'idle' && (status().savedIndex?.appliedFiles ?? 0) >= 1, 'the delta');
+    await until(
+      async () =>
+        JSON.stringify(await served(b.store, 'bob', 'hs1', ACTIVITY)) ===
+        JSON.stringify(await served(nook.store, 'bob', 'hs1', ACTIVITY)),
+      'Bob’s new post from the delta',
+    );
+
+    // A sync someone asks for settles with the next load of the files instead.
+    const lists = () => w.files.requests.filter(({ op }) => op === 'list').length;
+    const listed = lists();
+    await b.runtime.refresh();
+    expect(lists()).toBeGreaterThan(listed);
+
+    // Nothing crawled, nothing written: the Nook keeps the files.
+    expect(b.counts.reads.filter((read) => !isMarkCheck(read))).toEqual([]);
+    expect(b.counts.writes).toBe(0);
+
+    // The Nook stops: its lock goes, and the next check syncs here.
+    await w.files.unlock(held);
+    await b.time.advance(LOCK_CHECK_INTERVAL_MS);
+    await b.synced();
+    expect(status().indexedElsewhere).toBe(false);
+    expect(b.counts.reads.some((read) => !isMarkCheck(read))).toBe(true);
+    b.runtime.stop();
+  });
+
+  it('ends the first sync once the Nook’s delta landed, not at its `hot` alone', async () => {
+    const w = world();
+    const nook = device(w, 'nook-home');
+    await nook.sync();
+    expect(await nook.flush()).toBe('folded');
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+    await nook.sync();
+    expect(await nook.flush()).toBe('delta');
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const b = runtimeDevice(w, { indexerLock: true }, createMemoryStore<Post>(), {
+      read: async (path) => {
+        if (path.includes('/d/')) await answered;
+        return w.files.read(path);
+      },
+    });
+    await w.files.lock(INDEXER_LOCK_PATH, 60);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().indexedElsewhere && b.runtime.status().savedIndex?.appliedFiles === 1, 'hot');
+    await settle();
+    expect(b.runtime.status().firstSyncPending).toBe(true);
+
+    answer();
+    await until(() => !b.runtime.status().firstSyncPending, 'the first sync');
+    // Home builds again as the first sync ends: Bob's post from the delta is there by then.
+    expect(await served(b.store, 'bob', 'hs1', ACTIVITY)).toEqual(await served(nook.store, 'bob', 'hs1', ACTIVITY));
+    b.runtime.stop();
+  });
+
+  it('takes the circle from the Nook’s `hot` while it reads, dropping who it no longer names', async () => {
+    const w = world();
+    const nook = device(w, 'nook-home', { limits: { deltaFoldBytes: 0 } });
+    await nook.sync();
+    expect(await nook.flush()).toBe('folded');
+    const b = runtimeDevice(w, { indexerLock: true });
+    await w.files.lock(INDEXER_LOCK_PATH, 60);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().indexedElsewhere && !b.runtime.status().firstSyncPending, 'the first sync');
+    expect([...(await b.store.readScopeMembers('alice')).keys()].sort()).toEqual(['alice', 'bob', 'carol']);
+
+    // Alice unfollows Bob: the Nook folds the smaller circle, and the next check takes it, Bob and Carol evicted.
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await nook.sync();
+    expect(await nook.flush()).toBe('folded');
+    await b.time.advance(LOCK_CHECK_INTERVAL_MS);
+    await until(async () => (await b.store.readScopeMembers('alice')).size === 1, 'the smaller circle');
+    await until(async () => JSON.stringify(await scopeAuthors(b.store)) === '["alice"]', 'the eviction');
+    expect(b.counts.reads.filter((read) => !isMarkCheck(read))).toEqual([]);
+    b.runtime.stop();
+  });
+
+  it('checks the lock again before syncing when the tab leads again', async () => {
+    const w = world();
+    const b = runtimeDevice(w, { indexerLock: true });
+    b.runtime.start('alice');
+    await b.synced();
+    b.runtime.pause();
+    await until(() => b.runtime.status().reader !== 'this', 'the step down');
+
+    // The Nook takes the lock while the tab is hidden, past the interval a sync waits for.
+    await b.time.advance(SYNC_INTERVAL_MS);
+    await w.files.lock(INDEXER_LOCK_PATH, 60);
+    const crawled = b.counts.reads.filter((read) => !isMarkCheck(read)).length;
+    b.runtime.resume();
+    await until(() => b.runtime.status().indexedElsewhere, 'the check');
+    await settle();
+    expect(b.counts.reads.filter((read) => !isMarkCheck(read))).toHaveLength(crawled);
+    b.runtime.stop();
+  });
+
+  it('stops waiting for the files read again once held', async () => {
+    const w = world();
+    const nook = device(w, 'nook-home');
+    await nook.sync();
+    expect(await nook.flush()).toBe('folded');
+    let hang = false;
+    const b = runtimeDevice(w, { indexerLock: true }, createMemoryStore<Post>(), {
+      read: async (path) => {
+        if (hang && path.endsWith('/hot')) await new Promise(() => undefined);
+        return w.files.read(path);
+      },
+    });
+    await w.files.lock(INDEXER_LOCK_PATH, 60);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().indexedElsewhere && !b.runtime.status().firstSyncPending, 'the first sync');
+
+    hang = true;
+    const asked = b.runtime.refresh();
+    await settle();
+    b.runtime.hold(true);
+    await expect(asked).rejects.toBeInstanceOf(IndexerAbortedError);
+    b.runtime.stop();
+  });
+
+  it('syncs as before when the indexer lock is free', async () => {
+    const w = world();
+    const b = runtimeDevice(w, { indexerLock: true });
+    b.runtime.start('alice');
+    await b.synced();
+    expect(b.runtime.status().indexedElsewhere).toBe(false);
+    // The check took the lock for a moment only.
+    expect(w.files.locked(INDEXER_LOCK_PATH)).toBe(false);
+    b.runtime.stop();
   });
 
   it('reports the change of the files it starts from at once, with no debounce period to wait for', async () => {
@@ -2996,6 +3160,29 @@ describe('saved index in the runtime', () => {
     await settle();
     expect(requestsSince(w.files, from).filter((request) => request === 'read hot')).toEqual([]);
     failing = false;
+  });
+
+  it('applies a file holding a Nook’s leaf runs, leaving the leaves out', async () => {
+    const w = world();
+    const nook = device(w, 'nook-home');
+    await nook.sync();
+    expect(await nook.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const post = hot.runs.find(({ group }) => group === ACTIVITY);
+    expect(post).toBeDefined();
+    // A post of someone outside the circle the Nook keeps, as a reply to the user.
+    const leaf = { ...post!, author: 'dave', group: `${ACTIVITY}:0034` };
+    await w.files.write(hotPath(FOLDER), await encodeIndexFile({ ...hot, runs: [...hot.runs, leaf] }));
+    const b = runtimeDevice(w);
+    b.hold();
+
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 1, 'the load');
+
+    expect(b.runtime.status().savedIndex).toMatchObject({ refusedFiles: 0 });
+    expect(await served(b.store, 'carol', 'hs1', ACTIVITY)).toEqual(await served(nook.store, 'carol', 'hs1', ACTIVITY));
+    b.gate.open();
+    await b.synced();
   });
 
   it('ignores a file of another seed, a corrupt one and one of an unknown version', async () => {
