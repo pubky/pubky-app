@@ -5,10 +5,11 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { useOverlayOpen } from '@/hooks/useOverlayOpen/useOverlayOpen';
 import { cn } from '@/libs/utils/utils';
+import { OverlayTriggerChild } from '../OverlayTriggerChild/OverlayTriggerChild';
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
-// Whether the root has opened yet: its portal mounts from then on (`useOverlayOpen`).
+// Whether the root has opened yet: its portal mounts and its trigger reaches Radix from then on (`useOverlayOpen`).
 const TooltipOpened = React.createContext(true);
 
 function Tooltip({ open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
@@ -20,7 +21,16 @@ function Tooltip({ open, defaultOpen, onOpenChange, ...props }: React.ComponentP
   );
 }
 
-const TooltipTrigger = TooltipPrimitive.Trigger;
+function TooltipTrigger({ asChild, children, ref, ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const opened = React.useContext(TooltipOpened);
+  return (
+    <TooltipPrimitive.Trigger {...props} asChild>
+      <OverlayTriggerChild opened={opened} callerRef={ref}>
+        {asChild ? children : <button type="button">{children}</button>}
+      </OverlayTriggerChild>
+    </TooltipPrimitive.Trigger>
+  );
+}
 
 function TooltipPortal(props: React.ComponentProps<typeof TooltipPrimitive.Portal>) {
   const opened = React.useContext(TooltipOpened);

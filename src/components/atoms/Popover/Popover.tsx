@@ -5,6 +5,7 @@ import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useIsTouchDevice } from '@/hooks/useIsTouchDevice/useIsTouchDevice';
 import { useOverlayOpen } from '@/hooks/useOverlayOpen/useOverlayOpen';
 import { cn } from '@/libs/utils/utils';
+import { OverlayTriggerChild } from '../OverlayTriggerChild/OverlayTriggerChild';
 import { DEFAULT_HOVER_CLOSE_DELAY } from './Popover.constants';
 import type { PopoverContextType, PopoverProps } from './Popover.types';
 
@@ -119,11 +120,18 @@ function Popover({
 
 function PopoverTrigger({
   asChild,
+  children,
+  ref,
   onMouseEnter: propOnMouseEnter,
   onMouseLeave: propOnMouseLeave,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  const { onMouseEnter: contextOnMouseEnter, onMouseLeave: contextOnMouseLeave, hover } = useContext(PopoverContext);
+  const {
+    onMouseEnter: contextOnMouseEnter,
+    onMouseLeave: contextOnMouseLeave,
+    hover,
+    opened = true,
+  } = useContext(PopoverContext);
 
   const handleMouseEnter = (e: React.MouseEvent<HTMLButtonElement>) => {
     contextOnMouseEnter?.();
@@ -148,12 +156,16 @@ function PopoverTrigger({
       data-slot="popover-trigger"
       data-testid="popover-trigger"
       data-as-child={asChild ? 'true' : 'false'}
-      asChild={asChild}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onFocus={handleFocus}
       {...props}
-    />
+      asChild
+    >
+      <OverlayTriggerChild opened={opened} callerRef={ref}>
+        {asChild ? children : <button type="button">{children}</button>}
+      </OverlayTriggerChild>
+    </PopoverPrimitive.Trigger>
   );
 }
 
