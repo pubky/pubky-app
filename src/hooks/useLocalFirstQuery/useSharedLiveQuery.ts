@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { Logger } from '@/libs/logger/logger';
 
@@ -47,18 +47,30 @@ function join(key: string, read: () => Promise<unknown>, reader: () => void): ()
   };
 }
 
+const valueOf = (key: string | null): unknown => (key === null ? undefined : queries.get(key)?.value);
+
 /**
  * The live result of `read` under `key`, `undefined` until its first read resolves or while `key` is `null`. Every
  * caller with an equal key shares one live query, started by the first and stopped a task after the last leaves, so
- * `read` must read the same for the same key.
+ * `read` must read the same for the same key. A new result renders as a transition: a sync writes the rows a page's
+ * cards read many times a second, and an urgent render for each would start a page change's render over every time.
  */
 export function useSharedLiveQuery<T>(key: string | null, read: () => Promise<T>): T | undefined {
-  const subscribe = useCallback(
-    (reader: () => void) => (key === null ? () => undefined : join(key, read, reader)),
+  const [shown, setShown] = useState(() => ({ key, value: valueOf(key) }));
+  useEffect(() => {
+    if (key === null) return;
+    const update = () => {
+      const value = valueOf(key);
+      startTransition(() =>
+        setShown((last) => (last.key === key && Object.is(last.value, value) ? last : { key, value })),
+      );
+    };
+    const leave = join(key, read, update);
+    // A result that landed between the render and this subscription.
+    update();
+    return leave;
     // An equal key reads the same: a new closure of `read` changes nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key],
-  );
-  const snapshot = () => (key === null ? undefined : (queries.get(key)?.value as T | undefined));
-  return useSyncExternalStore(subscribe, snapshot, () => undefined);
+  }, [key]);
+  return (shown.key === key ? shown.value : valueOf(key)) as T | undefined;
 }
