@@ -430,7 +430,7 @@ export function useStreamPagination({
    * Bookmarks and single collections have their own membership order, which can
    * differ from the post's `indexed_at` timestamp used by regular timelines.
    */
-  const prependOptimisticPosts = (postIds: string | string[]) => {
+  const prependOptimisticPosts = useCallback((postIds: string | string[]) => {
     const idsToAdd = Array.isArray(postIds) ? postIds : [postIds];
     const revealedState = revealPostIds(
       idsToAdd,
@@ -462,7 +462,7 @@ export function useStreamPagination({
     );
     optimisticPostIdsRef.current = displayedState.optimisticPostIds;
     setPostIds(displayedState.displayedPostIds);
-  };
+  }, []);
 
   /**
    * Remove post(s) from the timeline
@@ -487,66 +487,69 @@ export function useStreamPagination({
     setPostIds(displayedState.displayedPostIds);
   }, []);
 
-  const removePostsOptimistically = (postIds: string | string[]) => {
-    if (!streamId) {
-      return { commit: () => {}, rollback: () => {} };
-    }
-
-    const existingPostIds = new Set([...postIdsRef.current, ...optimisticPostIdsRef.current]);
-    const idsToRemove = [...new Set(Array.isArray(postIds) ? postIds : [postIds])].filter((id) =>
-      existingPostIds.has(id),
-    );
-    const removalStreamId = streamId;
-    idsToRemove.forEach((id) => {
-      hiddenPostCountsRef.current.set(id, (hiddenPostCountsRef.current.get(id) ?? 0) + 1);
-    });
-    const updateDisplayedPosts = () => {
-      const displayedState = resolveDisplayedPostIds(
-        postIdsRef.current,
-        optimisticPostIdsRef.current,
-        new Set(hiddenPostCountsRef.current.keys()),
-      );
-      optimisticPostIdsRef.current = displayedState.optimisticPostIds;
-      setPostIds(displayedState.displayedPostIds);
-    };
-    updateDisplayedPosts();
-
-    let hasFinalized = false;
-    const finalize = (shouldCommit: boolean) => {
-      if (hasFinalized || activeStreamIdRef.current !== removalStreamId) return;
-      hasFinalized = true;
-
-      decrementHiddenPostCounts(hiddenPostCountsRef.current, idsToRemove);
-      if (shouldCommit) {
-        const idsToRemoveSet = new Set(idsToRemove);
-        if (isSkipPaginatedStream(removalStreamId)) {
-          // Skip streams resume from a consumed-raw-rows offset. A committed
-          // removal deletes one of those rows server-side, shifting every
-          // later index down — so drop the removed stream rows from the
-          // offset too, or the next loadMore skips one live row per removal
-          // once the backend reindexes the shorter list. Membership is
-          // checked at commit time: rows refetched after a refresh are
-          // already recounted in the new offset, and optimistic prepends
-          // never counted toward it.
-          const removedStreamRowCount = postIdsRef.current.filter((id) => idsToRemoveSet.has(id)).length;
-          if (removedStreamRowCount > 0) {
-            // Also tallied in committedRemovalsRef so an in-flight fetch can
-            // re-apply this decrement to the absolute cursor it writes back.
-            committedRemovalsRef.current += removedStreamRowCount;
-            setStreamTail((tail) => Math.max(0, tail - removedStreamRowCount));
-          }
-        }
-        optimisticPostIdsRef.current = optimisticPostIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
-        postIdsRef.current = postIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
+  const removePostsOptimistically = useCallback(
+    (postIds: string | string[]) => {
+      if (!streamId) {
+        return { commit: () => {}, rollback: () => {} };
       }
-      updateDisplayedPosts();
-    };
 
-    return {
-      commit: () => finalize(true),
-      rollback: () => finalize(false),
-    };
-  };
+      const existingPostIds = new Set([...postIdsRef.current, ...optimisticPostIdsRef.current]);
+      const idsToRemove = [...new Set(Array.isArray(postIds) ? postIds : [postIds])].filter((id) =>
+        existingPostIds.has(id),
+      );
+      const removalStreamId = streamId;
+      idsToRemove.forEach((id) => {
+        hiddenPostCountsRef.current.set(id, (hiddenPostCountsRef.current.get(id) ?? 0) + 1);
+      });
+      const updateDisplayedPosts = () => {
+        const displayedState = resolveDisplayedPostIds(
+          postIdsRef.current,
+          optimisticPostIdsRef.current,
+          new Set(hiddenPostCountsRef.current.keys()),
+        );
+        optimisticPostIdsRef.current = displayedState.optimisticPostIds;
+        setPostIds(displayedState.displayedPostIds);
+      };
+      updateDisplayedPosts();
+
+      let hasFinalized = false;
+      const finalize = (shouldCommit: boolean) => {
+        if (hasFinalized || activeStreamIdRef.current !== removalStreamId) return;
+        hasFinalized = true;
+
+        decrementHiddenPostCounts(hiddenPostCountsRef.current, idsToRemove);
+        if (shouldCommit) {
+          const idsToRemoveSet = new Set(idsToRemove);
+          if (isSkipPaginatedStream(removalStreamId)) {
+            // Skip streams resume from a consumed-raw-rows offset. A committed
+            // removal deletes one of those rows server-side, shifting every
+            // later index down — so drop the removed stream rows from the
+            // offset too, or the next loadMore skips one live row per removal
+            // once the backend reindexes the shorter list. Membership is
+            // checked at commit time: rows refetched after a refresh are
+            // already recounted in the new offset, and optimistic prepends
+            // never counted toward it.
+            const removedStreamRowCount = postIdsRef.current.filter((id) => idsToRemoveSet.has(id)).length;
+            if (removedStreamRowCount > 0) {
+              // Also tallied in committedRemovalsRef so an in-flight fetch can
+              // re-apply this decrement to the absolute cursor it writes back.
+              committedRemovalsRef.current += removedStreamRowCount;
+              setStreamTail((tail) => Math.max(0, tail - removedStreamRowCount));
+            }
+          }
+          optimisticPostIdsRef.current = optimisticPostIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
+          postIdsRef.current = postIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
+        }
+        updateDisplayedPosts();
+      };
+
+      return {
+        commit: () => finalize(true),
+        rollback: () => finalize(false),
+      };
+    },
+    [streamId],
+  );
 
   // Initial load and reset when streamId changes
   useEffect(() => {
