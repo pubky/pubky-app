@@ -48,6 +48,19 @@ describe('useRequireAuth', () => {
     expect(action).toHaveBeenCalledOnce();
   });
 
+  // Every post card guards its actions with this hook, so a render here is a render of every card
+  it('does not render its user again when the restore it waits for ends', () => {
+    restoring();
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useRequireAuth();
+    });
+    const before = renders;
+    act(() => ready());
+    expect(renders).toBe(before);
+  });
+
   it('blocks synchronous controls during restore without opening sign-in', () => {
     restoring();
     const { result } = renderHook(() => useRequireAuth());
