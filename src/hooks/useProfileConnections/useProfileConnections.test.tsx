@@ -627,5 +627,32 @@ describe('useProfileConnections', () => {
 
       expect(result.current.connections).toEqual([]);
     });
+
+    it('ignores loadMore while the initial page load is still in flight', async () => {
+      const pendingInitialLoad = Promise.withResolvers<{
+        nextPageIds: Pubky[];
+        skip: number | undefined;
+        isExhausted: boolean;
+      }>();
+      mockMocks.mockGetOrFetchStreamSlice.mockReturnValueOnce(pendingInitialLoad.promise);
+
+      const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenCalledTimes(1);
+      });
+      expect(result.current.isLoading).toBe(true);
+
+      await act(async () => {
+        await result.current.loadMore();
+      });
+
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenCalledTimes(1);
+
+      pendingInitialLoad.resolve({ nextPageIds: [], skip: undefined, isExhausted: true });
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+    });
   });
 });

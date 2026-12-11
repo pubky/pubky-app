@@ -410,24 +410,28 @@ describe('UserStreamApplication', () => {
         await LocalStreamUsersService.upsert({ streamId, stream: ['stale-user' as Pubky] });
       }
 
-      vi.spyOn(NexusUserStreamService, 'fetch').mockImplementation(async ({ streamId }) => {
+      const fetchSpy = vi.spyOn(NexusUserStreamService, 'fetch').mockImplementation(async ({ streamId }) => {
         if (streamId === followingId || streamId === UserStreamTypes.TODAY_INFLUENCERS_ALL) return [];
         return ['fresh-user' as Pubky];
       });
 
-      for (const streamId of [
-        followingId,
-        followersId,
-        friendsId,
-        UserStreamTypes.TODAY_INFLUENCERS_ALL,
-        ...nonFollowMergeIds,
-      ]) {
-        await UserStreamApplication.getOrFetchStreamSlice({
-          streamId,
-          skip: 0,
-          limit: 20,
-          viewerId: DEFAULT_VIEWER_ID,
-        });
+      try {
+        for (const streamId of [
+          followingId,
+          followersId,
+          friendsId,
+          UserStreamTypes.TODAY_INFLUENCERS_ALL,
+          ...nonFollowMergeIds,
+        ]) {
+          await UserStreamApplication.getOrFetchStreamSlice({
+            streamId,
+            skip: 0,
+            limit: 20,
+            viewerId: DEFAULT_VIEWER_ID,
+          });
+        }
+      } finally {
+        fetchSpy.mockRestore();
       }
 
       expect((await LocalStreamUsersService.findById(followingId))?.stream).toEqual([]);
