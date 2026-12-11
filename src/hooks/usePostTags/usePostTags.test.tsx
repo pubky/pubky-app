@@ -1,3 +1,4 @@
+import { Profiler, type ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostController } from '@/controllers/post/post';
@@ -234,6 +235,22 @@ describe('usePostTags', () => {
   });
 
   describe('initialization', () => {
+    it('mounts in one commit, its tags read and their order already known', async () => {
+      setupLiveQueryMock({ tags: [tag('alpha'), tag('beta')] }, { unique_tags: 2 });
+      mockGetOrFetchTags.mockReturnValueOnce(new Promise(() => {}));
+      let commits = 0;
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <Profiler id="tags" onRender={() => commits++}>
+          {children}
+        </Profiler>
+      );
+      const { result } = renderHook(() => usePostTags('author:post123'), { wrapper });
+      await act(async () => {});
+
+      expect(result.current.tags.map((shown) => shown.label)).toEqual(['alpha', 'beta']);
+      expect(commits).toBe(1);
+    });
+
     it('requests local-first initialization on mount', async () => {
       renderHook(() => usePostTags('author:post123'));
 

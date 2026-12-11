@@ -1,4 +1,5 @@
 import type { Session } from '@synonymdev/pubky';
+import { Profiler, type ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagKind } from '@/application/tag/tag.types';
@@ -150,6 +151,21 @@ describe('useTagged', () => {
     });
     expect(result.current.tags).toEqual([expect.objectContaining({ label: 'bitcoin', taggers_count: 0 })]);
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each([mockUserId, null])('mounts in one commit (user %s)', async (userId) => {
+    mockLocalTags = [{ label: 'bitcoin', taggers: ['other'], taggers_count: 1, relationship: false }];
+    mockMocks.mockGetOrFetchTags.mockReturnValueOnce(new Promise(() => {}));
+    let commits = 0;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Profiler id="tags" onRender={() => commits++}>
+        {children}
+      </Profiler>
+    );
+    renderHook(() => useTagged(userId), { wrapper });
+    await act(async () => {});
+
+    expect(commits).toBe(1);
   });
 
   it('returns empty data when userId is null', () => {
