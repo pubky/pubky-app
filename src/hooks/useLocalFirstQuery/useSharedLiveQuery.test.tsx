@@ -104,4 +104,34 @@ describe('useSharedLiveQuery', () => {
       await db.delete();
     }
   });
+
+  it('renders no reader when a write leaves its result equal', async () => {
+    const db = new Dexie('shared-live-query-equal');
+    db.version(1).stores({ entries: 'id' });
+    const entries = db.table<{ id: string; n: number }, string>('entries');
+    await entries.put({ id: 'post', n: 1 });
+    let renders = 0;
+    function Reader() {
+      const entry = useSharedLiveQuery('entry:equal', async () => (await entries.get('post')) ?? null);
+      renders += 1;
+      return <span data-testid="entry">{entry?.n ?? '-'}</span>;
+    }
+    const view = render(<Reader />);
+    try {
+      await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('1'));
+      const before = renders;
+      await act(async () => {
+        await entries.put({ id: 'post', n: 1 });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(renders).toBe(before);
+      await act(async () => {
+        await entries.put({ id: 'post', n: 2 });
+      });
+      await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('2'));
+    } finally {
+      view.unmount();
+      await db.delete();
+    }
+  });
 });
