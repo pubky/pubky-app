@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { createZustandLikeHook } from '@/test-utils/stores';
 import { formatStableRelative } from '@/test-utils/vrt.clock';
-import { matchVrtFrameScreenshot, preloadImages, renderForVRT, settleShrinkWrappedDialog } from '@/test-utils/vrt';
+import { matchVrtFrameScreenshot, preloadImages, renderForVRT } from '@/test-utils/vrt';
 import { VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE } from '@/test-utils/vrt.viewports';
 import { VrtDialogChrome } from '@/test-utils/vrt.dialog-chrome';
 import { Dialog, DialogContent } from '@/atoms/Dialog/Dialog';
@@ -322,8 +322,10 @@ describe('Post dialogs — media — visual regression', () => {
     );
     await page.getByRole('img', { name: 'Collections' }).click();
     const dialog = page.getByTestId('dialog-content');
-    await settleShrinkWrappedDialog(dialog);
-    await expect.element(dialog).toBeVisible();
+    // WebKit 27.2 reports a zero-width border box on the shrink-wrapped (`sm:w-auto`)
+    // lightbox wrapper even though the image paints normally; assert open state on the
+    // dialog and visibility on the portaled image inside it so VRT captures real CSS.
+    await expect.element(dialog).toHaveAttribute('data-state', 'open');
     await expect.element(dialog.getByRole('img', { name: 'Collections' })).toBeVisible();
     await matchVrtFrameScreenshot(`dialog-image-lightbox-${name}`);
   });
