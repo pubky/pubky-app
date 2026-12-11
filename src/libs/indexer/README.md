@@ -147,7 +147,12 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 ## Runtime
 
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, each tab evicting from a store of its
-own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes.
+own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes. With
+`indexerLock`, the crawling tab checks the user's indexer lock (`indexerLock.ts`, `indexer.lock` in the index folder) as
+it starts to lead and every 30 s: while another indexer, such as the user's Nook, holds it, the run starts no scope sync
+and loads the saved index again at each check; requests, visits and fills run as before, and a scope sync someone asks
+for settles with the next load. Its first load, deltas and packs included, ends the first sync. Free again, a scope sync
+runs at once.
 Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
 a start first loads the saved index's `hot`, and the crawls wait for it until it is applied, or until `loadWaitMs` passes
 with its read unanswered: once its bytes are here only this device's work is left, whose commit a crawl's would queue
@@ -232,7 +237,7 @@ them).
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
 - `deleteSavedIndex`: deletes the saved folder under the lock on `hot`.
-- `savedIndexWriters`: who keeps the folder, read from `hot` without loading the index: the writer that folded it, then the writers whose deltas it records folded; the app takes a `nook-` writer for a Nook, importing it from `savedIndex.layout.ts`. Types in `index.ts`. Versions:
+- `savedIndexWriters`: who keeps the folder, read from `hot` without loading the index: the writer that folded it, then the writers whose deltas it records folded; the app takes a `nook-` writer for a Nook. Types in `index.ts`. Versions:
   `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
@@ -381,6 +386,7 @@ another store directly; the runtime cannot tell them apart.
 | `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                   |
 | `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values |
 | `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`  |
+| `indexerLock`                                        | false             | with `savedIndex`, read another indexer's files while it holds the indexer lock   |
 | `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends   |
 
 The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, kept 50, 500, 500 and 500 by default.

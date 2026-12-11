@@ -38,6 +38,8 @@ export type IndexEvent =
   | { kind: 'leader'; leading: boolean }
   /** This tab was held, reading only what someone waits for, or released. */
   | { kind: 'held'; held: boolean }
+  // Another indexer took the indexer lock (`elsewhere`), or let it go.
+  | { kind: 'indexer'; elsewhere: boolean }
   /** A tab of a newer build opened: this one stopped reading until it is reloaded. */
   | { kind: 'outdated' }
   /** Stored scopes nothing serves any more were removed. */

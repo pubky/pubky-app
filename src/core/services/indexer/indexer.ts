@@ -17,12 +17,12 @@ import {
   type IndexStore,
   type LogEntry,
   type MissingUser,
+  savedIndexWriters,
   storeName,
   storeNames,
   type ViewedStatus,
 } from '@/libs/indexer';
 import { createIdbStore } from '@/libs/indexer/idb';
-import { savedIndexWriters } from '@/libs/indexer/savedIndex.layout';
 import {
   createSocialDomain,
   createSocialIndexer,
@@ -262,6 +262,8 @@ export class IndexerService {
       // The account's other devices start warm from the file this one saves under its private tree; a visitor has none.
       options: {
         savedIndex: owner !== null && settings.savedCopy,
+        // While the account's Nook holds the indexer lock, this device reads the Nook's files and crawls nothing.
+        indexerLock: true,
         savedContent: getIndexerSavedContent(),
         crawler: crawlerOf(settings),
       },
