@@ -21,6 +21,7 @@ export { AUTH_FLOW_CANCELED_ERROR_NAME, createCanceledError };
 /** Pubky SDK error names for type-safe error handling */
 const PUBKY_ERROR_NAMES = {
   INVALID_INPUT: 'InvalidInput',
+  REQUEST_ERROR: 'RequestError',
   AUTHENTICATION_ERROR: 'AuthenticationError',
   /** PKARR lookup itself failed (relay/network error or malformed record) — absence NOT proven */
   PKARR_ERROR: 'PkarrError',
@@ -60,6 +61,33 @@ export const isPubkyErrorLike = (error: unknown): error is { name: string; messa
     typeof (error as { message?: unknown }).message === 'string'
   );
 };
+
+const UNANSWERED_REQUEST_REASON = 'unanswered_request';
+
+/** Distinguishes a failed SDK request from a PKARR lookup, which also uses CONNECTION_FAILED. */
+export function isUnansweredHomeserverRequest(error: unknown): boolean {
+  return (
+    error instanceof AppError &&
+    error.service === ErrorService.Homeserver &&
+    error.code === NetworkErrorCode.CONNECTION_FAILED &&
+    error.context?.reason === UNANSWERED_REQUEST_REASON
+  );
+}
+
+/**
+ * SDK 0.18.0 can report a rejected browser fetch as "Other". Its exact send-error message
+ * identifies that case. Timeout and TlsVerification keep their existing classification.
+ */
+function isSdkConnectionFailure(error: { name: string; message: string; data?: unknown }): boolean {
+  if (error.name !== PUBKY_ERROR_NAMES.REQUEST_ERROR) return false;
+  const data = error.data;
+  const reason = typeof data === 'object' && data !== null && 'reason' in data ? data.reason : undefined;
+  return (
+    reason === 'Connection' ||
+    ((reason === 'Other' || reason === undefined) &&
+      error.message === 'Request failed: HTTP transport error: error sending request')
+  );
+}
 
 /**
  * Throws a SESSION_EXPIRED error for authentication failures.
@@ -169,7 +197,7 @@ const handleTypedError = ({
 export const handleError = ({
   error,
   additionalContext = {},
-  statusCode = HttpStatusCode.INTERNAL_SERVER_ERROR,
+  statusCode,
   alwaysUseHomeserverError = false,
 }: THandleErrorParams): never => {
   if (error instanceof Error && error.name === AUTH_FLOW_CANCELED_ERROR_NAME) throw error;
@@ -178,10 +206,18 @@ export const handleError = ({
     throw error;
   }
 
-  const resolvedStatusCode = extractStatusCode(error) ?? statusCode;
+  const httpStatus = extractStatusCode(error) ?? statusCode;
+  const resolvedStatusCode = httpStatus ?? HttpStatusCode.INTERNAL_SERVER_ERROR;
 
   // Handle Pubky SDK errors
   if (isPubkyErrorLike(error)) {
+    if (httpStatus === undefined && isSdkConnectionFailure(error)) {
+      throw Err.network(NetworkErrorCode.CONNECTION_FAILED, error.message, {
+        service: ErrorService.Homeserver,
+        operation: (additionalContext.operation as string | undefined) ?? 'unknown',
+        context: { endpoint: additionalContext.url ?? 'unknown', reason: UNANSWERED_REQUEST_REASON },
+      });
+    }
     return handleTypedError({
       errorMessage: error.message,
       errorName: error.name,

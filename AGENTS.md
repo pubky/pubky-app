@@ -69,7 +69,8 @@ Controller naming encodes IO: `fetch*` network only, `get*` local only, `getMany
   test enforced); the social v1 migrator port (`migrateToSocialV1`) owns its own transport retries and is the one
   documented second retry policy (ADR-0026). A write built from a read of the same data passes the
   `HomeserverService.createWriteFence()` fence inside `retryHomeserverWriteAfterReread(fence, …)`: it makes one attempt,
-  every retry runs the read again, and no later pass outlives the session. `docs/error-handling.md`
+  every retry runs the read again, and no later pass outlives the session. This fenced loop also retries an unanswered
+  homeserver SDK request classified as a connection failure. `docs/error-handling.md`
 - Composite post ids `author:postId` via `buildCompositeId` / `parseCompositeId`; `buildCompositeIdFromPubkyUri` reads
   one from either spelling of a post reference or a version path. `docs/data-patterns.md`
 - Data model: `pubky-social-specs` builds, decodes and encodes every homeserver object; the app PUTs `built.body`
