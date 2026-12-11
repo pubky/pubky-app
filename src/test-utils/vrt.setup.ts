@@ -66,23 +66,6 @@ const stabilizerCss = `
     scrollbar-width: none !important;
   }
 
-  /*
-   * The attachment lightbox shrink-wraps with sm:w-auto inside a flex
-   * centering wrapper. On macOS WebKit that flex item's border box collapses
-   * (width 0) even though the picture still paints in place, so
-   * toBeVisible() never succeeds and baseline regeneration cannot finish.
-   * fit-content is the same used width wherever auto already shrink-wraps
-   * to the image, and it keeps a non-empty border box on WebKit.
-   * Mobile stays w-full because this only applies from the sm breakpoint.
-   */
-  @media (min-width: 40rem) {
-    [data-testid='dialog-content'][data-state='open'][class~='sm:w-auto'] {
-      width: fit-content !important;
-      flex-shrink: 0 !important;
-      visibility: visible !important;
-    }
-  }
-
   html::-webkit-scrollbar,
   body::-webkit-scrollbar {
     display: none !important;
