@@ -84,27 +84,37 @@ function open(key: string, send: Sender, recipient: string): void {
   }, PING_WINDOW_MS);
 }
 
+/** Sends a ping to each target of the post now, or queues it for the end of their window. */
+function queue(author: string, post: BuiltPost): void {
+  const send = HomeserverService.inboxSender();
+  if (send === null) return;
+  const postUri = buildUri(author, 'post', post.id);
+  for (const recipient of pingTargetsOf(author, post)) {
+    const key = `${author}:${recipient}`;
+    const slot = slots.get(key);
+    if (slot !== undefined) {
+      // The newest post's session sends it, should the account have signed in again since.
+      slot.send = send;
+      slot.waiting = postUri;
+      continue;
+    }
+    sendPing(key, send, recipient, postUri);
+    open(key, send, recipient);
+  }
+}
+
 export const InboxService = {
   /**
    * Pings everyone a new post is aimed at, so their indexer (their Nook, or the device holding their indexer lock)
    * saves it though its author is in no circle of theirs. Each ping goes out with the session that wrote the post, or
-   * not at all once that session ended. Best effort: a ping that fails after its retries is logged.
+   * not at all once that session ended. Best effort: it never throws, since the post is written by then; a ping that
+   * cannot be sent, or fails after its retries, is logged.
    */
   notifyCreated(author: string, post: BuiltPost): void {
-    const send = HomeserverService.inboxSender();
-    if (send === null) return;
-    const postUri = buildUri(author, 'post', post.id);
-    for (const recipient of pingTargetsOf(author, post)) {
-      const key = `${author}:${recipient}`;
-      const slot = slots.get(key);
-      if (slot !== undefined) {
-        // The newest post's session sends it, should the account have signed in again since.
-        slot.send = send;
-        slot.waiting = postUri;
-        continue;
-      }
-      sendPing(key, send, recipient, postUri);
-      open(key, send, recipient);
+    try {
+      queue(author, post);
+    } catch (error) {
+      Logger.warn('[InboxService] The pings of a post were not queued', { author, postId: post.id, error });
     }
   },
 

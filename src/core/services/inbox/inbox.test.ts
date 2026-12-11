@@ -126,6 +126,14 @@ describe('InboxService', () => {
     expect(sender).not.toHaveBeenCalled();
   });
 
+  it('never throws, the post being written by then', () => {
+    vi.mocked(HomeserverService.inboxSender).mockImplementation(() => {
+      throw new Error('no store');
+    });
+
+    expect(() => InboxService.notifyCreated(DAVE, replyTo(ALICE))).not.toThrow();
+  });
+
   it('stops every window and retry at sign-out', async () => {
     outcomes = ['fail'];
     InboxService.notifyCreated(DAVE, replyTo(ALICE));
