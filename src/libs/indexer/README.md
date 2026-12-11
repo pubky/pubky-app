@@ -68,7 +68,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Held**: the homeserver a user's records are served from (`heldOnOf`): their newest packet's once a scope of theirs
   is stored there, else the one a scope of theirs was last written on. Only the scopes there are served.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
-  leaves loaded on demand, kept for every tab, each ending past its kind's limit or a day unasked. A commit that ends a
+  leaves loaded on demand, kept for every tab, each ending past its kind's limit or a day unasked. A leaf's record is
+  served over its author's stored scope as a merge of one scope picks: the later event, and of one event the copy with
+  its file, so a post loaded alone stays served where the window holds it as history. A commit that ends a
   visit, and a scope sync's last, evicts every other stored scope, whatever brought it in. Every scope a commit removes,
   by an eviction or a restore's drop, is reported `forgotten`, whoever committed it.
 - **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on

@@ -1,5 +1,6 @@
 import { CURSOR_ZERO } from '../cursor';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
+import { replaces } from '../merge';
 import type { TimeSample } from '../timeTable';
 import type { SocialDomain } from './social.domain';
 import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
@@ -269,8 +270,9 @@ export function authorRecords(
   const loose = new Map<string, RecordEntry<SocialData>>();
   for (const leaf of leaves) {
     for (const [path, record] of leaf.live) {
-      const stored = activity.entries.get(path);
-      if (stored === undefined || record.cursor > stored.cursor) loose.set(path, record);
+      // As in a merge of one scope: the stream's copy of the event wins unless only the leaf's has the file, as for
+      // history the window stores without one.
+      if (replaces(activity.entries.get(path), record)) loose.set(path, record);
     }
   }
   const records: AuthorRecords = {
