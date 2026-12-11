@@ -162,6 +162,11 @@ describe('NetworkMonitor', () => {
     expect(line).not.toHaveClass('transition-[width]');
   });
 
+  it('glides each step of the progress line in a short transition, so the compositor rests between steps', () => {
+    renderMonitor(reading);
+    expect(screen.getByTestId('network-monitor-progress')).toHaveClass('duration-150');
+  });
+
   it('measures a fill of tags by its files, the bar staying until they are tried', () => {
     renderMonitor({
       ...reading,
