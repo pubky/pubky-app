@@ -60,13 +60,13 @@ vi.mock('@/hooks/useProfileStats/useProfileStats', () => ({
 // Mock toast
 vi.mock('@/molecules/Toaster/toast');
 
-// Mock dexie-react-hooks
+// The tag cache read, shared per user
 let mockLocalTags: NexusTag[] | null = null;
 
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (_queryFn: () => unknown, deps: unknown[]) => {
-    const id = deps[0];
-    return typeof id === 'string' && mockLocalTags !== null ? { id, tags: mockLocalTags } : undefined;
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null) => {
+    const id = key === null ? null : (JSON.parse(key) as string[])[2];
+    return id && mockLocalTags !== null ? { id, tags: mockLocalTags } : undefined;
   },
 }));
 

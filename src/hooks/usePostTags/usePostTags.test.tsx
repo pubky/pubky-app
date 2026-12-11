@@ -1,5 +1,4 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostController } from '@/controllers/post/post';
 import { TagController } from '@/controllers/tag/tag';
@@ -45,31 +44,40 @@ vi.mock('@/controllers/tag/tag', () => ({
     commitDelete: vi.fn().mockResolvedValue(undefined),
   },
 }));
-// Mock dexie-react-hooks - returns undefined for loading state
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: vi.fn(() => undefined),
-}));
-// Post counts are a shared live query keyed by post; undefined while loading
+// The tag cache and the post counts are shared live queries keyed by post; undefined while loading
 vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
   useSharedLiveQuery: vi.fn(() => undefined),
 }));
 // Mock toast
 vi.mock('@/molecules/Toaster/toast');
 
-/** The post id a shared counts query reads, from its key; `null` for a disabled one. */
-const countsKeyId = (key: string | null): string | null => (key === null ? null : (JSON.parse(key) as string[])[1]);
+/** The post id a shared query reads, from its key, when the query is `name`; `null` otherwise. */
+const keyId = (name: 'tag.cache' | 'post.counts', key: string | null): string | null => {
+  if (key === null) return null;
+  const parts = JSON.parse(key) as string[];
+  return parts[0] === name ? parts[parts.length - 1] : null;
+};
+const countsKeyId = (key: string | null) => keyId('post.counts', key);
 
-/**
- * Helper to mock the two live reads: the tag cache (`useLiveQuery`, depending on ID and kind) → tagsValue, and the
- * post counts (`useSharedLiveQuery`, keyed by post) → countsValue.
- */
+/** Mocks the two shared live reads: each post's tag cache record, and each post's counts. */
+function mockLiveReads(tags: (id: string) => unknown, counts: (id: string) => unknown = () => undefined) {
+  vi.mocked(useSharedLiveQuery).mockImplementation(((key: string | null) => {
+    const tagsId = keyId('tag.cache', key);
+    if (tagsId !== null) return tags(tagsId);
+    const countsId = countsKeyId(key);
+    return countsId === null ? undefined : counts(countsId);
+  }) as typeof useSharedLiveQuery);
+}
+
+/** Every post's tag cache read → record, no counts. */
+const mockTagRecord = (record: unknown) => mockLiveReads(() => record);
+
+/** Every post's tag cache read → tagsValue, every post's counts → countsValue. */
 function setupLiveQueryMock(tagsValue: { tags: NexusTag[] } | undefined, countsValue: unknown) {
-  vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => {
-    if (deps?.length === 2) return tagsValue ? { id: 'author:post123', tags: tagsValue.tags } : undefined;
-    return undefined;
-  });
-  vi.mocked(useSharedLiveQuery).mockImplementation(((key: string | null) =>
-    key === null ? undefined : countsValue) as typeof useSharedLiveQuery);
+  mockLiveReads(
+    () => (tagsValue ? { id: 'author:post123', tags: tagsValue.tags } : undefined),
+    () => countsValue,
+  );
 }
 
 describe('usePostTags', () => {
@@ -87,7 +95,6 @@ describe('usePostTags', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useAuthStore).mockImplementation(mockAuthStoreSelector('mock-user-id'));
-    vi.mocked(useLiveQuery).mockReturnValue(undefined);
     vi.mocked(useSharedLiveQuery).mockReturnValue(undefined);
   });
 
@@ -211,19 +218,14 @@ describe('usePostTags', () => {
 
   it('pages the merge source once the primary is exhausted', async () => {
     const loadNext = vi.mocked(TagCacheController.getOrFetchNext).mockResolvedValue(undefined);
-    vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => {
-      const id = deps?.[0];
-      if (deps?.length === 2) {
-        const tags = id === 'author:original' ? [tag('o')] : [tag('r1')];
-        return { id, tags, cache: { exhausted: id === 'author:original' } };
-      }
-      return undefined;
-    });
-    vi.mocked(useSharedLiveQuery).mockImplementation(((key: string | null) => {
-      const id = countsKeyId(key);
-      if (id === null) return undefined;
-      return id === 'author:original' ? { unique_tags: 1 } : { unique_tags: 3 };
-    }) as typeof useSharedLiveQuery);
+    mockLiveReads(
+      (id) => ({
+        id,
+        tags: id === 'author:original' ? [tag('o')] : [tag('r1')],
+        cache: { exhausted: id === 'author:original' },
+      }),
+      (id) => (id === 'author:original' ? { unique_tags: 1 } : { unique_tags: 3 }),
+    );
     const { result } = renderHook(() => usePostTags('author:original', { mergePostId: 'author:repost' }));
 
     expect(result.current.hasMore).toBe(true);
@@ -289,7 +291,6 @@ describe('usePostTags', () => {
     it('should return error when not logged in', async () => {
       // Mock useAuthStore to return null (not logged in)
       vi.mocked(useAuthStore).mockImplementation(mockAuthStoreSelector(null));
-      vi.mocked(useLiveQuery).mockReturnValue(undefined);
 
       const { result } = renderHook(() => usePostTags('author:post123'));
 
@@ -411,8 +412,8 @@ describe('usePostTags', () => {
         relationship: true,
       };
 
-      // Return the tag in useLiveQuery
-      vi.mocked(useLiveQuery).mockReturnValue({ id: 'author:post123', tags: [tagWithOneCount] });
+      // Return the tag from the tag cache read
+      mockTagRecord({ id: 'author:post123', tags: [tagWithOneCount] });
 
       const { result, rerender } = renderHook(() => usePostTags('author:post123'));
 
@@ -425,7 +426,7 @@ describe('usePostTags', () => {
       await result.current.handleTagToggle({ label: 'solo-tag', relationship: true });
 
       // After delete, simulate IndexedDB returning empty (tag removed from DB)
-      vi.mocked(useLiveQuery).mockReturnValue({ id: 'author:post123', tags: [] });
+      mockTagRecord({ id: 'author:post123', tags: [] });
       rerender();
 
       // BUG: Currently the tag disappears.
@@ -439,7 +440,7 @@ describe('usePostTags', () => {
     it('does not show a success toast when a tag is removed', async () => {
       const mockViewerId = 'viewer-123';
       vi.mocked(useAuthStore).mockImplementation(mockAuthStoreSelector(mockViewerId));
-      vi.mocked(useLiveQuery).mockReturnValue({
+      mockTagRecord({
         id: 'author:post123',
         tags: [{ label: 'solo-tag', taggers_count: 1, taggers: [mockViewerId], relationship: true }],
       });
@@ -456,7 +457,7 @@ describe('usePostTags', () => {
     it('shows an error toast when removing a tag fails', async () => {
       const mockViewerId = 'viewer-123';
       vi.mocked(useAuthStore).mockImplementation(mockAuthStoreSelector(mockViewerId));
-      vi.mocked(useLiveQuery).mockReturnValue({
+      mockTagRecord({
         id: 'author:post123',
         tags: [{ label: 'solo-tag', taggers_count: 1, taggers: [mockViewerId], relationship: true }],
       });
@@ -503,7 +504,7 @@ describe('usePostTags', () => {
     it('prompts sign-in when removing a tag is rejected as SESSION_EXPIRED (#2890)', async () => {
       const mockViewerId = 'viewer-123';
       vi.mocked(useAuthStore).mockImplementation(mockAuthStoreSelector(mockViewerId));
-      vi.mocked(useLiveQuery).mockReturnValue({
+      mockTagRecord({
         id: 'author:post123',
         tags: [{ label: 'solo-tag', taggers_count: 1, taggers: [mockViewerId], relationship: true }],
       });
@@ -603,10 +604,7 @@ describe('usePostTags', () => {
       ];
 
       let liveTags = [...existingTags];
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => {
-        if (deps?.length === 2) return { id: 'author:post123', tags: liveTags };
-        return undefined;
-      });
+      mockLiveReads(() => ({ id: 'author:post123', tags: liveTags }));
 
       const { result, rerender } = renderHook(() => usePostTags('author:post123'));
 
@@ -614,7 +612,7 @@ describe('usePostTags', () => {
         expect(result.current.tags).toHaveLength(3);
       });
 
-      // Simulate the optimistic local-first write reaching useLiveQuery
+      // Simulate the optimistic local-first write reaching the tag cache read
       // (commitCreate appends the new tag in IndexedDB).
       await act(async () => {
         await result.current.handleTagAdd('zeta');
@@ -635,10 +633,7 @@ describe('usePostTags', () => {
       let liveTags: Array<{ label: string; taggers_count: number; taggers: string[]; relationship: boolean }> = [
         { label: 'alpha', taggers_count: 5, taggers: ['other-1'], relationship: false },
       ];
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => {
-        if (deps?.length === 2) return { id: 'author:post123', tags: liveTags };
-        return undefined;
-      });
+      mockLiveReads(() => ({ id: 'author:post123', tags: liveTags }));
 
       const { result, rerender } = renderHook(() => usePostTags('author:post123'));
 
@@ -696,10 +691,7 @@ describe('usePostTags', () => {
         { label: 'alpha', taggers_count: 5, taggers: ['other-1'], relationship: false },
         { label: 'beta', taggers_count: 4, taggers: ['other-2'], relationship: false },
       ];
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => {
-        if (deps?.length === 2) return { id: 'author:post123', tags: liveTags };
-        return undefined;
-      });
+      mockLiveReads(() => ({ id: 'author:post123', tags: liveTags }));
 
       const { result, rerender } = renderHook(() => usePostTags('author:post123'));
 

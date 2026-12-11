@@ -1,15 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileController } from '@/controllers/file/file';
 import { StreamUserController } from '@/controllers/stream/users/users';
 import { UserController } from '@/controllers/user/user';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { Logger } from '@/libs/logger/logger';
 import { resolveUserDisplayName } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import type { UseBulkUserAvatarsResult, UserWithAvatar } from './useBulkUserAvatars.types';
+
+const EMPTY_DETAILS = new Map<Pubky, NexusUserDetails>();
 
 /**
  * Hook to get user details with avatar URLs for multiple users.
@@ -30,20 +32,22 @@ export function useBulkUserAvatars(userIds: Pubky[]): UseBulkUserAvatarsResult {
   // Deduplicate user IDs
   const uniqueUserIds = useMemo(() => Array.from(new Set(userIds)), [userIds]);
 
-  // Fetch user details from local DB (reactive)
-  const userDetailsMap = useLiveQuery(
+  // Every list showing the same users, as the rows of one post's tags, shares one read of their details.
+  const read = useSharedLiveQuery(
+    uniqueUserIds.length > 0 ? JSON.stringify(['user.details.many', ...[...uniqueUserIds].sort()]) : null,
     async () => {
       try {
-        if (uniqueUserIds.length === 0) return new Map<Pubky, NexusUserDetails>();
         return await UserController.getManyDetails({ userIds: uniqueUserIds });
       } catch (error) {
         Logger.error('[useBulkUserAvatars] Failed to query user details', { userIds: uniqueUserIds, error });
         return new Map<Pubky, NexusUserDetails>();
       }
     },
-    [uniqueUserIds],
-    new Map<Pubky, NexusUserDetails>(),
   );
+  // A grown list reads under a new key: keep the users already shown until that read lands.
+  const [shown, setShown] = useState(EMPTY_DETAILS);
+  if (read !== undefined && read !== shown) setShown(read);
+  const userDetailsMap = read ?? shown;
 
   const detailsRef = useRef(userDetailsMap);
   const inFlightIdsRef = useRef(new Set<Pubky>());
@@ -52,7 +56,7 @@ export function useBulkUserAvatars(userIds: Pubky[]): UseBulkUserAvatarsResult {
   }, [userDetailsMap]);
 
   useEffect(() => {
-    // Dexie retains the previous query result while the next page's query runs.
+    // The previous page's details stay shown while the next page's read runs.
     // Avoid repeating the cache-miss scan for users we already have details for.
     const missingIds = uniqueUserIds.filter((id) => !detailsRef.current.has(id) && !inFlightIdsRef.current.has(id));
     if (missingIds.length === 0) return;
