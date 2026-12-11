@@ -153,6 +153,15 @@ describe('NetworkMonitor', () => {
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
   });
 
+  it('moves the progress line by a scale, which needs no layout or paint per frame', () => {
+    renderMonitor(reading);
+    const line = screen.getByTestId('network-monitor-progress');
+    expect(line.style.transform).toBe('scaleX(0.44)');
+    expect(line.style.width).toBe('');
+    expect(line).toHaveClass('origin-left', 'transition-transform');
+    expect(line).not.toHaveClass('transition-[width]');
+  });
+
   it('measures a fill of tags by its files, the bar staying until they are tried', () => {
     renderMonitor({
       ...reading,
