@@ -27,7 +27,7 @@ import { LOCKS_GUARDED_CONTENT_PATH } from '@/config/locks';
 import { SOCIAL_MIGRATION_FLAG_PATH } from '@/config/social-migration';
 import type { SessionReference } from '@/libs/auth/session.types';
 import { AppError } from '@/libs/error/error';
-import { AuthErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, NetworkErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory } from '@/libs/error/error.types';
 import { hasHttpStatus, isRetryable } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
@@ -348,6 +348,80 @@ describe('pinned SDK 0.18.0 storage path contract', () => {
     expect(new URLSearchParams(storage[0].search).get('cursor')).toBeNull();
     // The cursor is the last entry of the page as listed; the SDK form-encodes it once.
     expect(new URLSearchParams(storage[1].search).get('cursor')).toBe(first.at(-1));
+  });
+});
+
+describe('pinned SDK 0.18.0 transport error contract', () => {
+  it('reports an unanswered unfenced PUT as a connection failure after one request', async () => {
+    answer = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const failure = await HomeserverService.request({
+      method: HttpMethod.PUT,
+      url: url('/pub/social/v1/profile.json'),
+      bodyJson: {},
+    }).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ category: ErrorCategory.Network, code: NetworkErrorCode.CONNECTION_FAILED });
+    expect(failure).not.toHaveProperty('context.statusCode');
+    expect(sent('PUT')).toHaveLength(1);
+  });
+
+  it('rereads the current value before each fenced PUT and reports the final connection failure', async () => {
+    const target = url('/pub/social/v1/profile.json');
+    const bodies: unknown[] = [];
+    answer = async ({ method }, raw) => {
+      // A concurrent edit changes the bio between passes. Each write must preserve the value it just read.
+      if (method === 'GET') return json({ bio: `edit ${sent('GET').length}` });
+      bodies.push(await raw.json());
+      throw new TypeError('Failed to fetch');
+    };
+
+    const fence = HomeserverService.createWriteFence();
+    const failure = await retryHomeserverWriteAfterReread(fence, async () => {
+      const response = await HomeserverService.get(target);
+      const profile = await response.json();
+      await HomeserverService.request({
+        method: HttpMethod.PUT,
+        url: target,
+        bodyJson: { ...profile, name: 'Ada' },
+        fence,
+      });
+    }).catch((error: unknown) => error);
+
+    expect(storage.map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET', 'PUT', 'GET', 'PUT']);
+    expect(bodies).toEqual([
+      { bio: 'edit 1', name: 'Ada' },
+      { bio: 'edit 2', name: 'Ada' },
+      { bio: 'edit 3', name: 'Ada' },
+    ]);
+    expect(failure).toMatchObject({ category: ErrorCategory.Network, code: NetworkErrorCode.CONNECTION_FAILED });
+    expect(failure).not.toHaveProperty('context.statusCode');
+    expect(refreshes).toBe(0);
+    expect(sessionFailures).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unanswered private read distinct from a missing file or a server error', async () => {
+    answer = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const target = url(`${APP_PRIVATE_PATH}${APP_LAST_READ_FILE}`);
+    const failure = await HomeserverService.get(target).catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      category: ErrorCategory.Network,
+      code: NetworkErrorCode.CONNECTION_FAILED,
+      context: { endpoint: target },
+    });
+    expect(failure).not.toHaveProperty('context.statusCode');
+  });
+
+  it('reports a real 500 from a storage read with its status even when its body mentions a transport error', async () => {
+    answer = () => refused(500, 'Request failed: HTTP transport error: error sending request');
+    await expect(HomeserverService.get(url('/pub/social/v1/profile.json'))).rejects.toMatchObject({
+      category: ErrorCategory.Server,
+      code: ServerErrorCode.INTERNAL_ERROR,
+      context: { statusCode: 500 },
+    });
   });
 });
 

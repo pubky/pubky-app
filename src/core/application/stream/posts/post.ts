@@ -4,6 +4,7 @@ import type {
   TFetchMissingUsersParams,
   TFetchStreamParams,
   TGetOrFetchStreamHeadParams,
+  TMergeOwnPostsParams,
   TMissingPostsParams,
   TPartialCacheHitParams,
   TPersistUnreadNewStreamChunkParams,
@@ -26,11 +27,12 @@ import { ErrorService } from '@/libs/error/error.types';
 import { toAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
-import { isPostDeleted } from '@/libs/utils/utils';
+import { canonicalizeTagLabel, isPostDeleted } from '@/libs/utils/utils';
 import { BookmarkModel } from '@/models/bookmark/bookmark';
 import { CompositeIdDomain, type Pubky } from '@/models/models.types';
 import { buildCompositeId, buildCompositeIdFromPubkyUri, parseCompositeId } from '@/models/models.utils';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
+import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { PostRelationshipsModelSchema } from '@/models/post/relationships/postRelationships.schema';
 import {
   isAuthorScopedContentSearchStream,
@@ -54,6 +56,7 @@ import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStrea
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { NexusPostStreamService } from '@/services/nexus/stream/posts/postStream';
+import { POST_STREAM_TAG_DELIMITER } from '@/services/nexus/stream/posts/postStream.constants';
 import { StreamKind, StreamOrder, StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 import { breakDownStreamId, createPostStreamParams } from '@/services/nexus/stream/posts/postStream.utils';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
@@ -194,6 +197,85 @@ export class PostStreamApplication {
     });
     this.unreadHydrations.set(key, { request, isCurrent });
     return request;
+  }
+
+  /**
+   * Merges the viewer's own posts held locally into a reach feed page: Nexus leaves them out of
+   * Following, Friends and My network (#2733). An own post lands on the page whose window covers
+   * its timestamp: at or above the page's oldest post (an edited post keeps its stream position
+   * with a newer `indexed_at`), at or below the oldest own post already shown, or the oldest shown post.
+   * At most `limit` own posts per page: the rest follow on the next load, which an ended feed is
+   * told to make (`reachedEnd` false), and page posts older than them wait in the overflow buffer
+   * so the feed stays in timestamp order. Cursors stay Nexus's; any failure returns the page as is.
+   */
+  static async mergeOwnPosts({
+    streamId,
+    viewerId,
+    pageIds,
+    visiblePostIds = [],
+    reachedEnd = false,
+    limit,
+    resumeCursor,
+    isCurrent,
+    belongsToStream,
+  }: TMergeOwnPostsParams): Promise<{ postIds: string[]; reachedEnd: boolean }> {
+    try {
+      const shown = new Set([...pageIds, ...visiblePostIds]);
+      const ownDetails = (await LocalPostService.readDetailsByAuthor(viewerId)).filter(({ id }) => !shown.has(id));
+      // Drops deleted posts, and collections unless the feed asks for them.
+      const visibleOwnIds = new Set(
+        await this.filterStreamPosts({ streamId, postIds: ownDetails.map(({ id }) => id) }),
+      );
+      if (visibleOwnIds.size === 0) return { postIds: pageIds, reachedEnd };
+
+      const [ownRelationships, pageDetails, shownDetails] = await Promise.all([
+        LocalPostService.readRelationshipsByIds(ownDetails.map(({ id }) => id)),
+        LocalPostService.readDetailsByIds(pageIds),
+        LocalPostService.readDetailsByIds(visiblePostIds),
+      ]);
+      const oldest = (rows: (PostDetailsModelSchema | undefined)[]) =>
+        Math.min(...rows.map((row) => row?.indexed_at ?? Infinity));
+      const shownOwn = shownDetails.filter((row) => row?.id.startsWith(`${viewerId}:`));
+      const lower = reachedEnd ? -Infinity : oldest(pageDetails);
+      const upper = oldest(shownOwn.length > 0 ? shownOwn : shownDetails);
+
+      const merging: PostDetailsModelSchema[] = [];
+      for (const [index, details] of ownDetails.entries()) {
+        if (!visibleOwnIds.has(details.id) || ownRelationships[index]?.replied) continue;
+        if (!belongsToStream(details) || details.indexed_at < lower || details.indexed_at > upper) continue;
+        if (await this.matchesStreamTags(details.id, streamId)) merging.push(details);
+      }
+      merging.sort((a, b) => b.indexed_at - a.indexed_at);
+      const pending = merging.splice(limit);
+      const hasMoreOwn = pending.length > 0;
+
+      // A page post older than an own post still pending would show above it: hold that post
+      // and the rest of the page back in the overflow buffer, served after the pending own posts.
+      const newestPending = pending[0]?.indexed_at ?? -Infinity;
+      const cut = pageDetails.findIndex((row) => (row?.indexed_at ?? Infinity) < newestPending);
+      const shownPageIds = cut === -1 ? pageIds : pageIds.slice(0, cut);
+      if (cut !== -1 && isCurrent()) postStreamQueue.prepend(streamId, pageIds.slice(cut), resumeCursor);
+
+      // Page posts keep their order; an own post goes before the first page post older than it.
+      const merged = shownPageIds.flatMap((id, index) => {
+        const timestamp = pageDetails[index]?.indexed_at ?? Infinity;
+        const before = merging.filter((details) => details.indexed_at > timestamp);
+        merging.splice(0, before.length);
+        return [...before.map((details) => details.id), id];
+      });
+      return { postIds: [...merged, ...merging.map(({ id }) => id)], reachedEnd: reachedEnd && !hasMoreOwn };
+    } catch (error) {
+      Logger.warn('[PostStreamApplication] Failed to merge own posts into a reach feed page', { streamId, error });
+      return { postIds: pageIds, reachedEnd };
+    }
+  }
+
+  /** Whether a post carries one of the stream's post tags (custom feed, tag search); true without a tag filter. */
+  static async matchesStreamTags(postId: string, streamId: PostStreamId): Promise<boolean> {
+    const tags = breakDownStreamId(streamId).tags?.split(POST_STREAM_TAG_DELIMITER).map(canonicalizeTagLabel) ?? [];
+    if (tags.length === 0) return true;
+    const tagRow = await LocalTagCacheService.read({ kind: 'post', id: postId });
+    return tagRow?.tags.some((tag) => tags.includes(canonicalizeTagLabel(tag.label))) ?? false;
   }
 
   /**
@@ -512,6 +594,7 @@ export class PostStreamApplication {
     const { posts, cacheMissIds, nextCursor, reachedEnd, rawScannedCount } = await postStreamQueue.collect(streamId, {
       limit,
       cursor: streamTail,
+      isCurrent,
       // Discover bounds its per-load scan tighter than the shared default: it is a
       // secondary surface, so we cap the data/latency cost of digging through a
       // heavily-filtered region and let the no-new-results toast + cursor advance

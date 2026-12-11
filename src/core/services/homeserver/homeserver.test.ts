@@ -2903,9 +2903,9 @@ describe('HomeserverService', () => {
         expect(cancel).toHaveBeenCalledOnce();
       });
 
-      it('maps connect failures to a Server AppError tagged with the subscribe operation and drops it from Sentry', async () => {
+      it('drops a connection failure on subscribe using the SDK reason and operation', async () => {
         mockState.clientFetch.mockRejectedValue(
-          Object.assign(new Error('TypeError: Failed to fetch'), { name: 'RequestError' }),
+          Object.assign(new Error('Connection failed'), { name: 'RequestError', data: { reason: 'Connection' } }),
         );
 
         // beforeEach resets modules, so the service's AppError class is a different instance
@@ -2915,8 +2915,8 @@ describe('HomeserverService', () => {
         expect(error).toMatchObject({
           service: ErrorService.Homeserver,
           operation: HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION,
-          category: ErrorCategory.Server,
-          code: ServerErrorCode.INTERNAL_ERROR,
+          category: ErrorCategory.Network,
+          code: NetworkErrorCode.CONNECTION_FAILED,
         });
         expect(shouldDropAppErrorFromSentry(error)).toBe(true);
       });

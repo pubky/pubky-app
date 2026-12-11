@@ -37,6 +37,9 @@ const enterPrice = async (sats: string) => {
   });
 };
 
+/** Waits for the frame in which the focused price field ungroups its value and restores the selection. */
+const focusFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.btcRate = null;
@@ -163,6 +166,7 @@ describe('price field editing (#2458)', () => {
     const user = userEvent.setup();
     await setup();
     await user.type(field(), '100');
+    await focusFrame();
     field().setSelectionRange(1, 1);
     await user.keyboard('2');
 
@@ -176,6 +180,7 @@ describe('price field editing (#2458)', () => {
     const user = userEvent.setup();
     await setup();
     await user.type(field(), '1000');
+    await focusFrame();
     field().setSelectionRange(2, 2); // after "10" while editing; after the comma when "1,000" is shown
     await user.keyboard('{Backspace}');
 
@@ -186,6 +191,7 @@ describe('price field editing (#2458)', () => {
     const user = userEvent.setup();
     await setup();
     await user.type(field(), '1234567');
+    await focusFrame();
     expect(field()).toHaveValue('1234567');
 
     await user.tab();
@@ -397,8 +403,7 @@ describe('price denomination', () => {
     await user.tab();
 
     await user.tab({ shift: true });
-    // Let the focus handler's frame run before reading the selection.
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    await focusFrame();
     expect(field()).toHaveValue('12.50');
     expect([field().selectionStart, field().selectionEnd]).toEqual([0, 5]);
     await user.keyboard('9');
