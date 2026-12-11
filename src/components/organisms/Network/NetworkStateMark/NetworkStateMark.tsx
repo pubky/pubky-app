@@ -7,9 +7,12 @@ import { cn } from '@/libs/utils/utils';
  * red for a failure, a ring for offline, a pause sign for paused, a hollow red ring for a tab a newer version stopped,
  * and the plain foreground for up to date.
  */
+// A few pulses mark the start of work; an endless one keeps the compositor drawing every frame for the whole sync.
+const WORKING = 'bg-brand motion-safe:animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_3]';
+
 const MARKS: Record<Exclude<IndexState, 'paused'>, string> = {
-  starting: 'bg-brand motion-safe:animate-pulse',
-  reading: 'bg-brand motion-safe:animate-pulse',
+  starting: WORKING,
+  reading: WORKING,
   upToDate: 'bg-foreground',
   partial: 'bg-chart-6',
   offline: 'border-[1.5px] border-muted-foreground bg-transparent',
