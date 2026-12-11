@@ -605,17 +605,17 @@ export class HomeserverService {
       const flow = await GrantFlowService.start(this.getPubkySdk(), request, (session) =>
         this.retainUnusedSdkSession(session),
       );
-      return {
-        ...flow,
-        awaitApproval: flow.awaitApproval.then(async (session) => {
-          try {
-            return await this.adoptSession(session);
-          } catch (error) {
-            await this.retainUnusedSdkSession(session);
-            throw error;
-          }
-        }),
-      };
+      const awaitApproval = flow.awaitApproval.then(async (session) => {
+        try {
+          return await this.adoptSession(session);
+        } catch (error) {
+          await this.retainUnusedSdkSession(session);
+          throw error;
+        }
+      });
+      // A canceled flow rejects with nobody waiting, as the flow's own promise does.
+      void awaitApproval.catch(() => {});
+      return { ...flow, awaitApproval };
     } catch (error) {
       return handleError({ error, additionalContext: { operation: 'startGrantFlow' } });
     }
