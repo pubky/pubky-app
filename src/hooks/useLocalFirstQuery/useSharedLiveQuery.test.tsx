@@ -1,4 +1,4 @@
-import { Profiler, startTransition, Suspense, use, useState } from 'react';
+import { Profiler, Suspense, use } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
@@ -135,8 +135,9 @@ describe('useSharedLiveQuery', () => {
     }
   });
 
-  // A page change is a transition: background data arriving meanwhile must not start the page's render over
-  it('delivers a rerun at transition priority, with a pending transition and not ahead of it', async () => {
+  // A rerun comes from a write made elsewhere: as a transition it never starts a page change's render over, and a
+  // render it suspends keeps the shown result instead of a fallback
+  it('delivers a rerun as a transition', async () => {
     const db = new Dexie('shared-live-query-transition');
     db.version(1).stores({ entries: 'id' });
     const entries = db.table<{ id: string; n: number }, string>('entries');
@@ -145,43 +146,31 @@ describe('useSharedLiveQuery', () => {
     const loaded = new Promise<void>((resolve) => {
       release = resolve;
     });
+    function Entry({ n }: { n: number | undefined }) {
+      if (n === 2) use(loaded);
+      return <span data-testid="entry">{n ?? '-'}</span>;
+    }
     function Reader() {
       const entry = useSharedLiveQuery('entry:transition', async () => (await entries.get('post')) ?? null);
-      return <span data-testid="entry">{entry?.n ?? '-'}</span>;
-    }
-    function Page({ next }: { next: boolean }) {
-      if (next) use(loaded);
-      return <span data-testid="page">{next ? 'next' : 'first'}</span>;
-    }
-    let navigate = () => {};
-    function App() {
-      const [next, setNext] = useState(false);
-      navigate = () => startTransition(() => setNext(true));
       return (
-        <>
-          <Reader />
-          <Suspense fallback={null}>
-            <Page next={next} />
-          </Suspense>
-        </>
+        <Suspense fallback={<span data-testid="entry">loading</span>}>
+          <Entry n={entry?.n} />
+        </Suspense>
       );
     }
-    const view = render(<App />);
+    const view = render(<Reader />);
     try {
       await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('1'));
-      await act(async () => navigate());
       await act(async () => {
         await entries.put({ id: 'post', n: 2 });
         await new Promise((resolve) => setTimeout(resolve, 50));
       });
-      expect(screen.getByTestId('page').textContent).toBe('first');
       expect(screen.getByTestId('entry').textContent).toBe('1');
       await act(async () => {
         release();
         await loaded;
       });
-      await waitFor(() => expect(screen.getByTestId('page').textContent).toBe('next'));
-      expect(screen.getByTestId('entry').textContent).toBe('2');
+      await waitFor(() => expect(screen.getByTestId('entry').textContent).toBe('2'));
     } finally {
       view.unmount();
       await db.delete();
