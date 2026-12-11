@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { Profiler } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from './Sheet';
 
 describe('Sheet', () => {
@@ -10,6 +11,25 @@ describe('Sheet', () => {
       </Sheet>,
     );
     expect(screen.getByText('Sheet Content')).toBeInTheDocument();
+  });
+
+  // A post card holds closed sheets on mobile, and a feed mounts cards by the dozen
+  it('mounts a closed sheet in one commit and its content on the first opening', () => {
+    const commits = vi.fn();
+    render(
+      <Profiler id="sheet" onRender={commits}>
+        <Sheet>
+          <SheetTrigger>Open Sheet</SheetTrigger>
+          <SheetContent>
+            <SheetTitle>Sheet Title</SheetTitle>
+            Sheet Body
+          </SheetContent>
+        </Sheet>
+      </Profiler>,
+    );
+    expect(commits).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('Open Sheet'));
+    expect(screen.getByText('Sheet Body')).toBeInTheDocument();
   });
 
   it('renders SheetTrigger correctly', () => {
