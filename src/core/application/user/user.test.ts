@@ -23,6 +23,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserTagService } from '@/services/local/tag/user/tag.user';
 import { LocalUserService } from '@/services/local/user/user';
+import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import {
   NexusSocialGraphStatus,
   type NexusTaggers,
@@ -30,8 +31,11 @@ import {
   type NexusUserCounts,
   type NexusUserDetails,
   UserStreamReach,
+  UserStreamTimeframe,
 } from '@/services/nexus/nexus.types';
+import { buildNexusQueryKey } from '@/services/nexus/nexus.utils';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
+import { userStreamApi } from '@/services/nexus/stream/users/userStream.api';
 import { NexusUserService } from '@/services/nexus/user/user';
 import { withFrozenSpecClock } from '@/test-utils/spec-clock';
 import { asInvalid, asOpaque } from '@/test-utils/type-assertions';
@@ -362,6 +366,64 @@ describe('UserApplication.commitFollow', () => {
 
     rejectFirst(homeserverError);
     await expect(first).rejects.toBe(homeserverError);
+  });
+
+  it('invalidates only affected follow-graph queries after homeserver sync succeeds without rolling back if invalidation throws (#3268)', async () => {
+    nexusQueryClient.clear();
+    try {
+      const affectedKeys = [
+        buildNexusQueryKey({ url: userStreamApi.following({ user_id: follower, skip: 0, limit: 20 }) }),
+        buildNexusQueryKey({ url: userStreamApi.followers({ user_id: followee, skip: 0, limit: 20 }) }),
+        buildNexusQueryKey({ url: userStreamApi.friends({ user_id: follower, skip: 0, limit: 20 }) }),
+        buildNexusQueryKey({ url: userStreamApi.friends({ user_id: followee, skip: 0, limit: 20 }) }),
+      ];
+      const unaffectedKeys = [
+        buildNexusQueryKey({ url: userStreamApi.following({ user_id: followee, skip: 0, limit: 20 }) }),
+        buildNexusQueryKey({ url: userStreamApi.followers({ user_id: follower, skip: 0, limit: 20 }) }),
+        buildNexusQueryKey({
+          url: userStreamApi.influencers({
+            user_id: follower,
+            timeframe: UserStreamTimeframe.TODAY,
+            skip: 0,
+            limit: 20,
+          }),
+        }),
+      ];
+      for (const queryKey of [...affectedKeys, ...unaffectedKeys]) {
+        nexusQueryClient.setQueryData(queryKey, [followee]);
+      }
+
+      const createSpy = vi.spyOn(LocalFollowService, 'create').mockResolvedValue(true);
+      vi.spyOn(LocalFollowService, 'delete').mockResolvedValue(true);
+      const deleteIdempotent = vi
+        .spyOn(HomeserverService, 'deleteIdempotent')
+        .mockRejectedValueOnce(homeserverFailure());
+
+      // Failed homeserver sync must leave cached follow-graph queries untouched
+      await expect(UserApplication.commitFollow(unfollow)).rejects.toBeDefined();
+      for (const queryKey of affectedKeys) {
+        expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+      }
+
+      // Successful homeserver sync invalidates only affected follow-graph queries
+      deleteIdempotent.mockResolvedValue(undefined);
+      await UserApplication.commitFollow(unfollow);
+      for (const queryKey of affectedKeys) {
+        expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+      }
+      for (const queryKey of unaffectedKeys) {
+        expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+      }
+
+      // A failure during post-sync invalidation must not roll back the local unfollow
+      createSpy.mockClear();
+      const invalidateError = new Error('invalidate-fail');
+      vi.spyOn(NexusUserStreamService, 'invalidateFollowStreams').mockRejectedValueOnce(invalidateError);
+      await expect(UserApplication.commitFollow(unfollow)).rejects.toBe(invalidateError);
+      expect(createSpy).not.toHaveBeenCalled();
+    } finally {
+      nexusQueryClient.clear();
+    }
   });
 });
 

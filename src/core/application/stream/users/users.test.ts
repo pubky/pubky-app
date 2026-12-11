@@ -392,6 +392,54 @@ describe('UserStreamApplication', () => {
       expect(result.nextPageIds).toEqual(cachedUserIds);
       expect(result.isExhausted).toBe(false);
     });
+
+    it('should replace page-1 Dexie cache for follow-graph streams (including empty pages) while keeping non-follow streams merging (#3268)', async () => {
+      const followingId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const followersId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'followers' });
+      const friendsId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'friends' });
+      const starterPackId = buildStarterPackStreamId(['bitcoin']);
+      const nonFollowMergeIds = [UserStreamTypes.MOST_FOLLOWED, UserStreamTypes.RECOMMENDED, starterPackId];
+
+      for (const streamId of [
+        followingId,
+        followersId,
+        friendsId,
+        UserStreamTypes.TODAY_INFLUENCERS_ALL,
+        ...nonFollowMergeIds,
+      ]) {
+        await LocalStreamUsersService.upsert({ streamId, stream: ['stale-user' as Pubky] });
+      }
+
+      vi.spyOn(NexusUserStreamService, 'fetch').mockImplementation(async ({ streamId }) => {
+        if (streamId === followingId || streamId === UserStreamTypes.TODAY_INFLUENCERS_ALL) return [];
+        return ['fresh-user' as Pubky];
+      });
+
+      for (const streamId of [
+        followingId,
+        followersId,
+        friendsId,
+        UserStreamTypes.TODAY_INFLUENCERS_ALL,
+        ...nonFollowMergeIds,
+      ]) {
+        await UserStreamApplication.getOrFetchStreamSlice({
+          streamId,
+          skip: 0,
+          limit: 20,
+          viewerId: DEFAULT_VIEWER_ID,
+        });
+      }
+
+      expect((await LocalStreamUsersService.findById(followingId))?.stream).toEqual([]);
+      expect((await LocalStreamUsersService.findById(followersId))?.stream).toEqual(['fresh-user']);
+      expect((await LocalStreamUsersService.findById(friendsId))?.stream).toEqual(['fresh-user']);
+      expect((await LocalStreamUsersService.findById(UserStreamTypes.TODAY_INFLUENCERS_ALL))?.stream).toEqual([
+        'stale-user',
+      ]);
+      for (const streamId of nonFollowMergeIds) {
+        expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['stale-user', 'fresh-user']);
+      }
+    });
   });
 
   describe('refreshStreamSlice', () => {

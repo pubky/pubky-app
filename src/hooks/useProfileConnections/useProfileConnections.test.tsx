@@ -605,5 +605,27 @@ describe('useProfileConnections', () => {
         expect(result.current.connections.map((connection) => connection.id)).toEqual(afterFollow);
       });
     });
+
+    it('keeps own FOLLOWING empty when an empty page 1 finishes before liveQuery emits the cleared cache (#3268)', async () => {
+      mockCachedStream = ['user-1'] as Pubky[];
+      mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
+        nextPageIds: [],
+        skip: undefined,
+        isExhausted: true,
+      });
+
+      const { result, rerender } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.connections).toEqual([]);
+
+      mockCachedStream = [];
+      rerender();
+
+      expect(result.current.connections).toEqual([]);
+    });
   });
 });

@@ -354,6 +354,8 @@ export class UserApplication {
       }
       throw toAppError(error, ErrorService.Homeserver, 'commitFollow');
     }
+
+    await NexusUserStreamService.invalidateFollowStreams({ follower, followee });
   }
 
   /**

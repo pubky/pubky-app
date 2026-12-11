@@ -8,11 +8,19 @@ import type {
 import { NEXUS_USER_STREAM_MAX_LIMIT, NEXUS_USERS_PER_PAGE } from '@/config/nexus';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
+import { USER_STREAM_ID_DELIMITER } from '@/models/stream/user/userStream.helper';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { TCacheUserStreamParams } from '@/services/local/stream/users/users.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
+import { UserStreamReach } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
+
+const FOLLOW_GRAPH_REACHES = new Set<string>([
+  UserStreamReach.FOLLOWERS,
+  UserStreamReach.FOLLOWING,
+  UserStreamReach.FRIENDS,
+]);
 
 /**
  * Internal type for fetchStreamFromNexus parameters
@@ -62,7 +70,15 @@ export class UserStreamApplication {
     }
 
     // Cache miss - fetch from Nexus
-    return await this.fetchStreamFromNexus({ streamId, skip, limit, viewerId, cachedStream, isCurrent });
+    return await this.fetchStreamFromNexus({
+      streamId,
+      skip,
+      limit,
+      viewerId,
+      cachedStream,
+      isCurrent,
+      replaceCache: skip === 0 && this.isFollowGraphStream(streamId),
+    });
   }
 
   /**
@@ -231,6 +247,13 @@ export class UserStreamApplication {
   static async getStreamUserIds(streamId: UserStreamId): Promise<Pubky[]> {
     const cached = await LocalStreamUsersService.findById(streamId);
     return cached?.stream ?? [];
+  }
+
+  private static isFollowGraphStream(streamId: UserStreamId): boolean {
+    const parts = streamId.split(USER_STREAM_ID_DELIMITER);
+    if (parts.length === 2) return FOLLOW_GRAPH_REACHES.has(parts[1]);
+    if (parts.length === 3) return FOLLOW_GRAPH_REACHES.has(parts[0]);
+    return false;
   }
 
   /**
