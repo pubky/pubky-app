@@ -4,7 +4,7 @@ import type { Domain, GroupHistory } from './domain.types';
 import { asError, IndexFileLockLostError } from './indexer.errors';
 import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
-import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
+import { createSavedIndex, type LoadOutcome, type SavedIndex, type SavedLeaf } from './savedIndex';
 import { writerIdOf } from './savedIndex.layout';
 import type { IndexStore } from './store.types';
 import type { IndexFiles } from './transport.types';
@@ -92,6 +92,8 @@ interface SavedIndexDriverParams<D> {
   onFiles: (found: FilesFound) => void;
   /** A save settled, or the status learned when this device last saved. */
   onSaved: () => void;
+  /** `SavedIndexParams.onLeaves`. */
+  onLeaves?: (leaves: readonly SavedLeaf[]) => void;
 }
 
 /**
@@ -143,6 +145,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             verifyMark: (homeserver, mark) => crawler.verifyMark(homeserver, mark, signal),
             onChange: params.announce,
             membersFromHot: params.membersFromHot,
+            onLeaves: params.onLeaves,
           }),
     );
     return index;

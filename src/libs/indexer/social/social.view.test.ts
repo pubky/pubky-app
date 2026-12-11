@@ -368,7 +368,7 @@ describe('buildSocialView time estimates', () => {
 });
 
 describe('buildSocialView membership', () => {
-  it('serves a visited author their own records, while only members make edges and counts', () => {
+  it('serves a visited author their own records, while only members make edges and counts but those aimed at the seed', () => {
     const visited = buildSocialView(withAuthor(recordsOf(network), DION, { membership: 'visited' }));
 
     expect(visited.authors).toEqual([ALICE, BRAN, CLEO]);
@@ -384,10 +384,11 @@ describe('buildSocialView membership', () => {
       { label: 'pubky', taggers: [CLEO] },
     ]);
     expect(visited.collectionsContaining(ALICE, a1.id)).toEqual([]);
-    expect(visited.repliesTo(ALICE, gone.id)).toEqual([]);
+    // Dion's reply to the seed's post counts though he is only visited, as a referenced author's would.
+    expect(ids(visited.repliesTo(ALICE, gone.id))).toEqual([id(DION, orphan)]);
   });
 
-  it('keeps of a referenced author only the profile and the posts loaded alone, which make no edge', () => {
+  it('keeps of a referenced author only the profile and the posts loaded alone, which make edges only at the seed', () => {
     const records = recordsOf(network);
     const cleo = records.find(({ author }) => author === CLEO);
     const referenced = buildSocialView(
@@ -404,6 +405,26 @@ describe('buildSocialView membership', () => {
     expect(referenced.repliesTo(BRAN, b1.id)).toEqual([]);
     expect(referenced.tagsBy(CLEO)).toEqual([]);
     expect(referenced.historyOf(CLEO)).toEqual({ complete: false, sinceMs: null, held: false });
+    // Her quote of the seed's post, which mentions the seed, is aimed at them: as an inbox ping saves it, it links.
+    expect(ids(referenced.repostsOf(ALICE, a1.id))).toContain(id(CLEO, quote));
+    expect(ids(referenced.mentionsOf(ALICE))).toContain(id(CLEO, quote));
+    expect(ids(referenced.mentionsOf(CLEO))).not.toContain(id(CLEO, quote));
+  });
+
+  it('links a referenced post aimed at the seed when it arrives in an update, as when built at once', () => {
+    const records = recordsOf(network);
+    const cleo = records.find(({ author }) => author === CLEO);
+    const without = records.filter(({ author }) => author !== CLEO);
+    const referenced = withAuthor(records, CLEO, { membership: 'referenced', hop: null, loose: cleo?.activity });
+    const updated = updateSocialState(buildSocialState(without), referenced).view;
+    const built = buildSocialView(referenced);
+
+    expect(ids(updated.repostsOf(ALICE, a1.id))).toEqual(ids(built.repostsOf(ALICE, a1.id)));
+    expect(ids(updated.repostsOf(ALICE, a1.id))).toContain(id(CLEO, quote));
+    expect(updated.repliesTo(BRAN, b1.id)).toEqual([]);
+
+    const dropped = updateSocialState(buildSocialState(referenced), without).view;
+    expect(ids(dropped.repostsOf(ALICE, a1.id))).not.toContain(id(CLEO, quote));
   });
 
   it('resolves a member post loaded alone by key without adding it to the stream', () => {

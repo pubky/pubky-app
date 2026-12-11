@@ -12,7 +12,7 @@ import {
   postKey,
   userKey,
 } from './social.author';
-import { type AuthorChange, combine, type Combined, patchCombined } from './social.combine';
+import { type AuthorChange, combine, type Combined, patchCombined, seedOf } from './social.combine';
 import { socialV1Tree } from './social.domain';
 import type { AuthorRecords, FileData, Membership, PostData, SocialTree, TagData, UserData } from './social.types';
 
@@ -375,7 +375,15 @@ export function buildSocialState(
   keptFromMs: number | null = null,
 ): SocialState {
   const parts = partsOf(records, null);
-  return stateOf(parts, combine(parts.values()), new Map(), clocks, nowMs, windowDays, keptFromMs);
+  return stateOf(
+    parts,
+    combine(parts.values(), seedOf(parts.values())),
+    new Map(),
+    clocks,
+    nowMs,
+    windowDays,
+    keptFromMs,
+  );
 }
 
 export function buildSocialView(
@@ -454,6 +462,11 @@ export function updateSocialState(
   }
   const tables = new Map([...previous.tables].filter(([homeserver]) => !stale.has(homeserver)));
   // A patch costs what the changed authors' records changed, so it costs no more than combining all from nothing.
-  const combined = previous.parts.size === 0 ? combine(parts.values()) : patchCombined(previous.combined, changes);
+  // Which edges of a referenced author count depends on the seed: a new seed combines from nothing.
+  const seed = seedOf(parts.values());
+  const combined =
+    previous.parts.size === 0 || seedOf(previous.parts.values()) !== seed
+      ? combine(parts.values(), seed)
+      : patchCombined(previous.combined, changes, seed);
   return stateOf(parts, combined, tables, clocks, nowMs, previous.windowDays, keptFromMs);
 }

@@ -20,6 +20,7 @@ import type {
   RuntimeStatus,
   Schedule,
 } from '../runtime.types';
+import type { SavedLeaf } from '../savedIndex';
 import { scopeId } from '../store.helpers';
 import {
   EMPTY_HOMESERVER_STATE,
@@ -207,6 +208,8 @@ export const profileLeaf = (user: string): LeafRequest => V1_DOMAIN.profileLeaf(
 /** The kinds of the visits the social indexer makes, each counted against its limit. */
 const POST_VISIT = 'post';
 const PROFILE_VISIT = 'profile';
+/** How long a leaf a saved file names, whose read failed or found nothing, waits before it is asked again. */
+const SAVED_LEAF_RETRY_MS = 5 * 60_000;
 const FILE_VISIT = 'file';
 
 /**
@@ -329,7 +332,12 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const domain = createSocialDomain(params.legacyTree);
   const { graphGroup, activityGroup, profileGroup } = domain;
   const visitLimits = { ...SOCIAL_VISIT_LIMITS, ...params.options?.visitLimits };
-  const runtime = createIndexerRuntime({ ...params, domain, options: { ...params.options, visitLimits } });
+  const runtime = createIndexerRuntime({
+    ...params,
+    domain,
+    options: { ...params.options, visitLimits },
+    onSavedLeaves: (leaves) => void visitSavedLeaves(leaves).catch(() => undefined),
+  });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
   const emptyState = buildSocialState([], undefined, undefined, crawlerOptions.windowDays);
   /** Where a storage limit made the window start, as the runtime last heard it. */
@@ -340,6 +348,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   let seed: string | null = null;
   let started = false;
+  /** When each leaf a saved file named was last asked for, by `author/group`. */
+  const savedLeafTries = new Map<string, number>();
   /** Bumped by each start, so a rebuild begun for an earlier one is dropped. */
   let generation = 0;
   let state = emptyState;
@@ -956,6 +966,31 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   /** Never rejects: the post loads without it. */
   function ensureProfileIfMissing(user: string): Promise<void> {
     return current.profile(user) === null ? ensureProfile(user).catch(() => undefined) : Promise.resolve();
+  }
+
+  /**
+   * Fetches the posts and profiles a saved file keeps as leaves, as the Nook keeps a reply someone outside the circle
+   * pinged the seed about, each as a visit of its own: the view then shows them as it shows a post opened here. Each
+   * read of the Nook's files names them again: a leaf the store holds is not asked again, and one whose read failed or
+   * found nothing is asked again only after `SAVED_LEAF_RETRY_MS`.
+   */
+  async function visitSavedLeaves(leaves: readonly SavedLeaf[]): Promise<void> {
+    const postPrefix = domain.postLeaf('', '').group;
+    const profileGroup = domain.profileLeaf('').group;
+    const held = new Set((await store.listScopes()).map(({ author, group }) => `${author}/${group}`));
+    for (const { author, group } of leaves) {
+      const key = `${author}/${group}`;
+      const triedAt = savedLeafTries.get(key);
+      if (held.has(key) || (triedAt !== undefined && now() - triedAt < SAVED_LEAF_RETRY_MS)) continue;
+      const leaf = group.startsWith(postPrefix)
+        ? { request: domain.postLeaf(author, group.slice(postPrefix.length)), kind: POST_VISIT }
+        : group === profileGroup
+          ? { request: domain.profileLeaf(author), kind: PROFILE_VISIT }
+          : null;
+      if (leaf === null) continue;
+      savedLeafTries.set(key, now());
+      void runtime.ensureLeaf(leaf.request, leaf.kind).catch(() => undefined);
+    }
   }
 
   /**

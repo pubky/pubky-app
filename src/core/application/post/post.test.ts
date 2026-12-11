@@ -73,6 +73,8 @@ vi.mock('@/services/homeserver/homeserver', () => ({
     exists: vi.fn(),
     deleteIdempotent: vi.fn(),
     createWriteFence: vi.fn(() => ({ enter: vi.fn(), assertCurrent: vi.fn() })),
+    // No grant session: a created post pings no one (`inbox.test.ts` covers the pings).
+    inboxSender: vi.fn(() => null),
   },
 }));
 

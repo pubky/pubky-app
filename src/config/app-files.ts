@@ -4,6 +4,12 @@
  */
 export const APP_PRIVATE_PATH = '/priv/app.pubky/v1/';
 
+/**
+ * The user's index folder, also their inbox: anyone pings it after a post aimed at the user, and whoever holds the
+ * indexer lock (their Nook) receives.
+ */
+export const APP_INDEX_INBOX_PATH = `${APP_PRIVATE_PATH}index/`;
+
 /** Settings, read and written by this app only. */
 export const APP_SETTINGS_FILE = 'settings.json';
 
