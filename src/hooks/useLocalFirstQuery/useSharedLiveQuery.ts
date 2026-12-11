@@ -17,7 +17,7 @@ interface SharedQuery {
 
 /** Reads that started together: one write reruns every read it touches at once, a feed mounts its cards at once. */
 interface Batch {
-  /** A read starting before the task after the batch's first read joins it. */
+  /** A read starting within two timer turns of the batch's first read joins it. */
   open: boolean;
   reading: Set<SharedQuery>;
   read: Set<SharedQuery>;
@@ -56,11 +56,13 @@ function startRead(query: SharedQuery): Batch {
   if (joining === null) {
     const opened: Batch = { open: true, reading: new Set(), read: new Set() };
     joining = opened;
-    setTimeout(() => {
+    const close = () => {
       if (joining === opened) joining = null;
       opened.open = false;
       deliver(opened);
-    }, 0);
+    };
+    // Dexie starts the first of a write's reruns at once and the rest a timer later, behind this one.
+    setTimeout(() => setTimeout(close, 0), 0);
   }
   const batch = joining;
   leave(query);
