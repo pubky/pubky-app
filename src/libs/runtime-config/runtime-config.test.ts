@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   escapeForInlineScript,
   getAuthClientId,
+  getIndexerSavedContent,
+  getNookUrl,
   getPassportApple,
   getProfileLocalEditTtlMs,
   getPulseClientKey,
@@ -150,6 +152,37 @@ describe('runtime-config resolver', () => {
       const { passportApple: _omitted, ...config } = readServerConfig();
       window[RUNTIME_CONFIG_WINDOW_KEY] = config;
       expect(getPassportApple()).toBe(false);
+    });
+  });
+
+  describe('Nook', () => {
+    it('has none unless set, and keeps the saved copy\u2019s content then', () => {
+      simulateDeployedEnv();
+      setNetworkRuntimeEnv();
+      window[RUNTIME_CONFIG_WINDOW_KEY] = readServerConfig();
+      expect(getNookUrl()).toBeUndefined();
+      expect(getIndexerSavedContent()).toBe(true);
+    });
+
+    it('saves pointers alone with a Nook set, unless the content setting says otherwise', () => {
+      simulateDeployedEnv();
+      setNetworkRuntimeEnv();
+      process.env[PUBKY_RUNTIME_ENV_NAMES.nookUrl] = 'https://nook.example.com/';
+      window[RUNTIME_CONFIG_WINDOW_KEY] = readServerConfig();
+      expect(getNookUrl()).toBe('https://nook.example.com');
+      expect(getIndexerSavedContent()).toBe(false);
+
+      process.env[PUBKY_RUNTIME_ENV_NAMES.indexerSavedContent] = 'true';
+      resetRuntimeConfigForTests();
+      window[RUNTIME_CONFIG_WINDOW_KEY] = readServerConfig();
+      expect(getIndexerSavedContent()).toBe(true);
+    });
+
+    it('rejects a Nook URL that is no URL', () => {
+      simulateDeployedEnv();
+      setNetworkRuntimeEnv();
+      process.env[PUBKY_RUNTIME_ENV_NAMES.nookUrl] = 'not a url';
+      expect(() => readServerConfig()).toThrow();
     });
   });
 

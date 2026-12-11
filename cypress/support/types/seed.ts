@@ -72,6 +72,14 @@ export type SeedSettingsArgs = { userId: string; settings: Record<string, unknow
 export type HomeserverDirectory = `/pub/${string}/` | `/priv/${string}/`;
 export type SeedListPathsArgs = { userId: string; prefix: HomeserverDirectory };
 export type SeedReadPostArgs = { userId: string; postId: string };
+export type SeedReadSavedFolderArgs = { userId: string; folder: string };
+/** What one saved index file holds, for a spec: its path in the folder, who wrote it, members and record paths. */
+export type SavedFileSummary = {
+  path: string;
+  writer: string;
+  members: Array<{ user: string; hop: number; homeserver: string | null }>;
+  runs: Array<{ author: string; homeserver: string; group: string; records: string[] }>;
+};
 
 /** The amount and asset a lock asks for; the recipient is always the lock's creator. */
 export type SeededLockPrice = { amount: string; asset: 'BTC' | 'USD' };

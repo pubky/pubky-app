@@ -1,8 +1,11 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
+import { isNookWriter } from '@/config/indexer';
 import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats, Ties } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
+import { getNookUrl } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
+import type { TNookEnrollment } from '@/services/indexer/indexer.nook.types';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type {
   IndexerDiagnostics,
@@ -50,6 +53,22 @@ export class IndexerController {
   /** Stops keeping the saved copy on this device and deletes it from the account's storage. */
   static async deleteLocalIndexSavedCopy(): Promise<void> {
     await IndexerApplication.deleteSavedCopy();
+  }
+
+  /**
+   * The Nook that keeps the signed-in user's saved copy, its writer id, once it folded: `null` while none did, or when
+   * no account's index runs here. A read that fails rejects.
+   */
+  static async getNookWriter(): Promise<string | null> {
+    const writers = await IndexerApplication.savedWriters();
+    return writers?.find(isNookWriter) ?? null;
+  }
+
+  /** Asks the deploy's Nook (`PUBKY_RUNTIME_NOOK_URL`) for the link the user approves to enroll; `unavailable` without one. */
+  static async startNookEnrollment(): Promise<TNookEnrollment> {
+    const nookUrl = getNookUrl();
+    if (nookUrl === undefined) return { status: 'unavailable' };
+    return await IndexerApplication.startNookEnrollment(nookUrl);
   }
 
   /** The running local index's status, `null` when this tab runs none; the same object until it changes. */

@@ -347,8 +347,13 @@ export const runtimeConfigValueSchema = networkConfigValueSchema.extend({
    * Absent = off.
    */
   indexerLegacyTree: z.boolean().optional(),
-  /** Whether the local index's saved copy keeps posts' and profiles' data, or pointers alone. Absent = kept. */
+  /**
+   * Whether the local index's saved copy keeps posts' and profiles' data, or pointers alone. Absent = kept, unless a
+   * Nook is set (`nookUrl`): it writes pointers alone, and the devices it shares the folder with do the same.
+   */
   indexerSavedContent: z.boolean().optional(),
+  /** The Nook a signed-in user can enroll in from Settings > Network (`POST <nookUrl>/enroll`). Absent = none. */
+  nookUrl: urlValue.optional(),
   moderationId: pubkyValue.optional(),
   moderatedTags: z.array(nonEmptyStringValue).default([...APP_RUNTIME_DEFAULTS.moderatedTags]),
   exchangeRateApi: urlValue.default(APP_RUNTIME_DEFAULTS.exchangeRateApi),
@@ -457,6 +462,7 @@ export const runtimeEnvInputSchema = z
     thirdPartyEmbeds: optionalBooleanFromString,
     indexerLegacyTree: optionalBooleanFromString,
     indexerSavedContent: optionalBooleanFromString,
+    nookUrl: optionalUrlFromString,
     moderationId: optionalTrimmedString,
     moderatedTags: optionalStringArrayFromString('MODERATED_TAGS'),
     exchangeRateApi: optionalUrlFromString,
@@ -593,6 +599,7 @@ export const runtimeEnvInputSchemaWithDefaults = z
     thirdPartyEmbeds: optionalBooleanFromString,
     indexerLegacyTree: optionalBooleanFromString,
     indexerSavedContent: optionalBooleanFromString,
+    nookUrl: optionalUrlFromString,
     moderationId: optionalTrimmedString,
     moderatedTags: optionalStringArrayFromString('MODERATED_TAGS'),
     exchangeRateApi: optionalUrlFromString,
@@ -689,6 +696,7 @@ export const PUBKY_RUNTIME_ENV_NAMES: Record<keyof RuntimeConfig, string> = {
   thirdPartyEmbeds: 'PUBKY_RUNTIME_THIRD_PARTY_EMBEDS',
   indexerLegacyTree: 'PUBKY_RUNTIME_INDEXER_LEGACY_TREE',
   indexerSavedContent: 'PUBKY_RUNTIME_INDEXER_SAVED_CONTENT',
+  nookUrl: 'PUBKY_RUNTIME_NOOK_URL',
   moderationId: 'PUBKY_RUNTIME_MODERATION_ID',
   moderatedTags: 'PUBKY_RUNTIME_MODERATED_TAGS',
   exchangeRateApi: 'PUBKY_RUNTIME_EXCHANGE_RATE_API',

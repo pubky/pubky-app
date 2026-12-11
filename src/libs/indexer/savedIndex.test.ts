@@ -51,6 +51,7 @@ import {
   hotPath,
   packPath,
   parseState,
+  savedIndexWriters,
   stateKey,
 } from './savedIndex.layout';
 import { scopeId } from './store.helpers';
@@ -2248,6 +2249,52 @@ const emptyDelta = (writer: string, seed: string, writtenAt: number) =>
     homeservers: [],
     runs: [],
   });
+
+describe('savedIndexWriters', () => {
+  const hotOf = (seed: string, folded: Array<{ writer: string; gen: number }>, writer = 'nook-test') =>
+    encodeIndexFile({
+      part: { kind: 'hot', shards: 0, folded, packs: [], cut: [] },
+      writer,
+      writtenAt: HOUR_MS,
+      seed,
+      hops: 2,
+      windowDays: 30,
+      members: [],
+      homeservers: [],
+      runs: [],
+    });
+
+  it('names who folded hot, then the writers it records folded, and none without a hot, with another seed\u2019s or one that does not open', async () => {
+    const w = world();
+    const path = hotPath(await folderOf(savedDomain.groups.map(({ id }) => id)));
+    const writers = () => savedIndexWriters({ files: w.files, domain: savedDomain, seed: 'alice' });
+    expect(await writers()).toEqual([]);
+
+    // A Nook's first fold: it wrote no delta yet, so only the file's writer names it.
+    await w.files.write(path, await hotOf('alice', []));
+    expect(await writers()).toEqual(['nook-test']);
+
+    // A device's fold that took in the Nook's delta.
+    await w.files.write(
+      path,
+      await hotOf(
+        'alice',
+        [
+          { writer: 'nook-test', gen: 2 },
+          { writer: 'wa', gen: 3 },
+        ],
+        'wa',
+      ),
+    );
+    expect(await writers()).toEqual(['wa', 'nook-test']);
+
+    await w.files.write(path, await hotOf('bob', [{ writer: 'nook-test', gen: 0 }]));
+    expect(await writers()).toEqual([]);
+
+    await w.files.write(path, new Uint8Array([1, 2, 3]));
+    expect(await writers()).toEqual([]);
+  });
+});
 
 describe('saved index in the runtime', () => {
   it('deletes the folder under the lock on hot, hot last, and a later save writes it whole again', async () => {

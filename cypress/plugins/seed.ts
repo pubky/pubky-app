@@ -10,6 +10,7 @@ import {
 } from '@synonymdev/pubky';
 import { buildUri, decodeObject, encodeObject, toPath } from 'pubky-social-specs';
 import { LOCKS_GUARDED_CONTENT_PATH } from '../../src/config/locks';
+import { decodeIndexFile } from '../../src/libs/indexer/indexFile';
 import type {
   SeedBookmarkArgs,
   SeedCreateCollectionArgs,
@@ -31,6 +32,8 @@ import type {
   SeedMarkNotificationsReadArgs,
   SeedMuteArgs,
   SeedReadPostArgs,
+  SeedReadSavedFolderArgs,
+  SavedFileSummary,
   SeedSettingsArgs,
   SeedSignUpArgs,
   SeedTagArgs,
@@ -326,6 +329,34 @@ export const createSeedTasks = (config: SeedConfig) => {
     // count what a run left on the homeserver. Deep and ascending, like the migrator's own LIST.
     listHomeserverPaths: ({ userId, prefix }: SeedListPathsArgs): Promise<string[]> =>
       sessionFor(userId).session.storage.list(prefix, null, false, LIST_PAGE_SIZE, false),
+
+    // Not a seed: what each file of a seeded user's saved index folder holds (`hot`, packs, deltas), read back with
+    // their session, so a spec can wait for another writer (a Nook) to save it. Empty while the folder holds none.
+    readSavedFolder: async ({ userId, folder }: SeedReadSavedFolderArgs): Promise<SavedFileSummary[]> => {
+      const { session } = sessionFor(userId);
+      const urls = await session.storage.list(folder as Path, null, false, LIST_PAGE_SIZE, false).catch(() => []);
+      const files: SavedFileSummary[] = [];
+      for (const url of urls.filter((url) => !url.endsWith('/'))) {
+        const path = url.slice(url.indexOf(folder));
+        const model = await decodeIndexFile(await session.storage.getBytes(path as Path));
+        files.push({
+          path: path.slice(folder.length),
+          writer: model.writer,
+          members: model.members.map(({ user, hop, homeserver }) => ({
+            user,
+            hop,
+            homeserver: homeserver?.homeserver ?? null,
+          })),
+          runs: model.runs.map(({ author, homeserver, group, entries }) => ({
+            author,
+            homeserver,
+            group,
+            records: entries.filter((entry) => entry.kind === 'record').map((entry) => entry.path),
+          })),
+        });
+      }
+      return files;
+    },
 
     // Not a seed: the newest stored version of a seeded user's v1 post, read back from the homeserver with their
     // session and decoded like `decodeStoredPost`. Null while the post has no version there.

@@ -6,6 +6,7 @@ import {
   Activity,
   Database,
   HardDriveUpload,
+  HousePlug,
   ListChecks,
   MousePointerClick,
   Network,
@@ -25,6 +26,7 @@ import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { SocialStats } from '@/libs/indexer/social';
+import { getNookUrl } from '@/libs/runtime-config/runtime-config';
 import { cn } from '@/libs/utils/utils';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
@@ -43,6 +45,7 @@ import { type NetworkFigure, NetworkFigures } from '../NetworkFigures/NetworkFig
 import { NetworkHomeservers } from '../NetworkHomeservers/NetworkHomeservers';
 import { NetworkLog } from '../NetworkLog/NetworkLog';
 import { NetworkMissing } from '../NetworkMissing/NetworkMissing';
+import { NetworkNook } from '../NetworkNook/NetworkNook';
 import { NetworkOnDemand } from '../NetworkOnDemand/NetworkOnDemand';
 import { NetworkPeople } from '../NetworkPeople/NetworkPeople';
 import { NetworkSavedCopy } from '../NetworkSavedCopy/NetworkSavedCopy';
@@ -182,6 +185,11 @@ const SECTIONS: readonly NetworkSection[] = [
   DEVELOPER_SECTION,
 ];
 
+/** With a Nook offered, its section follows Missing. */
+const SECTIONS_WITH_NOOK: readonly NetworkSection[] = SECTIONS.flatMap((section) =>
+  section.id === 'missing' ? [section, { id: 'nook', label: 'Nook' }] : [section],
+);
+
 /** The developer's sections, inside the fold: a link to one opens it. */
 const DEVELOPER_ANCHORS = [
   'depth',
@@ -233,13 +241,15 @@ export function NetworkStats() {
     );
   }
 
+  // A deploy with a Nook offers it to a signed-in user; a visitor has no saved copy to keep.
+  const nookOffered = getNookUrl() !== undefined && status.seed !== null;
   const countNowMs = stats?.atMs ?? nowMs;
   const reached = stats?.homeservers.filter(({ people }) => people > 0).length ?? 0;
   const facts = new Map(homeservers.map((fact) => [fact.homeserver, fact]));
   const names = new Map(stats?.persons.map(({ user, name }) => [user, name]) ?? []);
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-stats">
-      <NetworkSectionNav sections={SECTIONS} />
+      <NetworkSectionNav sections={nookOffered ? SECTIONS_WITH_NOOK : SECTIONS} />
       {whatWorks}
       <Section
         id="overview"
@@ -284,6 +294,18 @@ export function NetworkStats() {
       >
         <NetworkMissing missing={missing} nameOf={(user) => names.get(user) ?? null} />
       </Section>
+      {nookOffered && (
+        <Section
+          id="nook"
+          icon={HousePlug}
+          title={'Nook'}
+          description={
+            'A server you approve keeps your saved copy fresh, so your devices load it instead of reading your network.'
+          }
+        >
+          <NetworkNook />
+        </Section>
+      )}
       <NetworkDeveloper anchors={DEVELOPER_ANCHORS}>
         {stats !== null && (
           <>

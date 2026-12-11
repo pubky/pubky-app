@@ -1,8 +1,9 @@
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import type { Cursor, Entry, Run } from './indexer.types';
-import { encodeIndexFile, type IndexFileModel, isWriterId } from './indexFile';
+import { decodeIndexFile, encodeIndexFile, type IndexFileModel, isWriterId } from './indexFile';
 import { evictBelow } from './merge';
+import type { IndexSealer } from './runtime.types';
 import type { KnownScopes } from './savedIndex.known';
 import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
@@ -238,6 +239,31 @@ export async function deleteSavedIndex<D>(params: {
   const { files, store, domain, seed } = params;
   // In the store's lane, so no save or load of this store writes back what it knew of the files meanwhile.
   return inLane(store, () => deleteFolder(files, store, domain, seed));
+}
+
+/**
+ * Who keeps the folder, read from its `hot` without loading the index: the writer that last folded it, then the
+ * writers whose deltas it records folded. A Nook is among them from its first fold, which names no delta of its own
+ * until it wrote one. `[]` when the folder holds no `hot`, or one that does not open or is not `seed`'s. A read that
+ * fails rejects.
+ */
+export async function savedIndexWriters<D>(params: {
+  files: IndexFiles;
+  domain: Domain<D>;
+  seed: string;
+  sealer?: IndexSealer;
+}): Promise<string[]> {
+  const { files, domain, seed, sealer } = params;
+  const path = hotPath(await folderOf(domain.groups.map(({ id }) => id)));
+  const bytes = await files.read(path);
+  if (bytes === null) return [];
+  try {
+    const model = await decodeIndexFile(sealer === undefined ? bytes : await sealer.open(bytes, path));
+    if (model.seed !== seed || model.part.kind !== 'hot') return [];
+    return [...new Set([model.writer, ...model.part.folded.map(({ writer }) => writer)])];
+  } catch {
+    return [];
+  }
 }
 
 async function deleteFolder<D>(files: IndexFiles, store: IndexStore<D>, domain: Domain<D>, seed: string) {

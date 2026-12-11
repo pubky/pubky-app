@@ -14,6 +14,7 @@ import {
   type IndexStore,
   type LogEntry,
   type MissingUser,
+  savedIndexWriters,
   storeName,
   storeNames,
   type ViewedStatus,
@@ -610,6 +611,21 @@ export class IndexerService {
     await deleteSavedIndex({
       files: createIndexerTransport(owner).indexFiles,
       store: running.store,
+      domain: createSocialDomain(getIndexerLegacyTree() ? legacySocialTree : undefined),
+      seed: owner,
+    });
+  }
+
+  /**
+   * Who keeps the signed-in user's saved copy, read from its `hot` in the account's storage now: the writer that folded
+   * it, then those whose deltas it records folded, a Nook among them once it folded. `null` when no account's index
+   * runs here. A read that fails rejects.
+   */
+  static async savedWriters(): Promise<string[] | null> {
+    const owner = this.running?.owner ?? null;
+    if (owner === null) return null;
+    return await savedIndexWriters({
+      files: createIndexerTransport(owner).indexFiles,
       domain: createSocialDomain(getIndexerLegacyTree() ? legacySocialTree : undefined),
       seed: owner,
     });
