@@ -45,7 +45,14 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getLocalIndexActivity: vi.fn(() => null),
     // A visitor's page: no controls.
     getLocalIndexSettings: vi.fn(() => null),
+    fetchNookWriter: vi.fn(() => Promise.resolve(null)),
+    startNookEnrollment: vi.fn(),
   },
+}));
+const nook = vi.hoisted(() => ({ url: undefined as string | undefined }));
+vi.mock('@/libs/runtime-config/runtime-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/runtime-config/runtime-config')>()),
+  getNookUrl: () => nook.url,
 }));
 vi.mock('@/organisms/AvatarWithFallback/AvatarWithFallback', () => ({ AvatarWithFallback: () => null }));
 const copied = vi.hoisted(() => vi.fn((_text: string) => Promise.resolve(true)));
@@ -165,6 +172,7 @@ describe('NetworkStats', () => {
     fake.homeservers = [];
     fake.statusListeners.clear();
     fake.changeListeners.clear();
+    nook.url = undefined;
     // The developer's sections, as a person who opened their fold once finds them
     window.localStorage.setItem(DEVELOPER_KEY, 'open');
   });
@@ -266,6 +274,40 @@ describe('NetworkStats', () => {
 
     await screen.findByTestId('network-people');
     for (const href of anchors()) expect(document.getElementById(href?.slice(1) ?? '')).not.toBeNull();
+  });
+
+  it('offers the deploy\u2019s Nook to a signed-in user, after Missing', async () => {
+    nook.url = 'https://nook.example.com';
+    fake.status = statusOf();
+    render(<NetworkStats />);
+    const anchors = () =>
+      Array.from(screen.getByTestId('network-section-nav').querySelectorAll('a'), (a) => a.getAttribute('href'));
+    expect(anchors()).toEqual([
+      '#what-works',
+      '#overview',
+      '#controls',
+      '#activity',
+      '#missing',
+      '#nook',
+      '#developer',
+    ]);
+
+    expect(await screen.findByTestId('network-nook-connect')).toBeTruthy();
+    expect(IndexerController.fetchNookWriter).toHaveBeenCalledOnce();
+  });
+
+  it('offers no Nook to a visitor, nor on a deploy without one', () => {
+    nook.url = 'https://nook.example.com';
+    fake.status = statusOf({ seed: null });
+    const { unmount } = render(<NetworkStats />);
+    expect(screen.queryByTestId('network-section-nook')).toBeNull();
+    unmount();
+
+    nook.url = undefined;
+    fake.status = statusOf();
+    render(<NetworkStats />);
+    expect(screen.queryByTestId('network-section-nook')).toBeNull();
+    expect(IndexerController.fetchNookWriter).not.toHaveBeenCalled();
   });
 
   it('keeps the developer fold closed until opened, then as the person left it', async () => {

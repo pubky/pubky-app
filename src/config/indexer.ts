@@ -64,3 +64,12 @@ export const INDEXER_HISTORY_CHOICES: readonly number[] = [7, 30, 90, 365];
 export const INDEXER_STORAGE_CHOICES_MB: ReadonlyArray<number | null> = [10, 25, 50, 100, null];
 
 export const INDEXER_DEFAULT_STORAGE_LIMIT_MB: number | null = 50;
+
+/**
+ * A Nook writes its delta as `d/nook-<name>` and names that writer in the `hot` it folds; the app takes a writer with
+ * this prefix for a Nook, whatever its name.
+ */
+const NOOK_WRITER_PREFIX = 'nook-';
+
+/** Whether `writer`, a delta's writer id, is a Nook's. */
+export const isNookWriter = (writer: string): boolean => writer.startsWith(NOOK_WRITER_PREFIX);

@@ -2,6 +2,8 @@ import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/in
 import type { SocialStats, Ties } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
+import { NookService } from '@/services/indexer/indexer.nook';
+import type { TNookStart } from '@/services/indexer/indexer.nook.types';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type {
   IndexerDiagnostics,
@@ -45,6 +47,14 @@ export class IndexerApplication {
 
   static async deleteSavedCopy(): Promise<void> {
     await IndexerService.deleteSavedCopy();
+  }
+
+  static async savedWriters(): Promise<string[] | null> {
+    return await IndexerService.savedWriters();
+  }
+
+  static async startNookEnrollment(nookUrl: string): Promise<TNookStart> {
+    return await NookService.startEnrollment(nookUrl);
   }
 
   static getStatus(): IndexerStatus | null {

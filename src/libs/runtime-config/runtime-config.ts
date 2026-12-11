@@ -226,7 +226,14 @@ export const getThirdPartyEmbeds = (): boolean => getRuntimeConfig().thirdPartyE
 export const getIndexerLegacyTree = (): boolean => getRuntimeConfig().indexerLegacyTree === true;
 
 /** Whether the local index's saved copy keeps posts' and profiles' data; kept unless set to false. */
-export const getIndexerSavedContent = (): boolean => getRuntimeConfig().indexerSavedContent !== false;
+/** Kept unless set off; unset, a deploy with a Nook keeps pointers alone, as the Nook writes them. */
+export const getIndexerSavedContent = (): boolean => {
+  const { indexerSavedContent, nookUrl } = getRuntimeConfig();
+  return indexerSavedContent ?? nookUrl === undefined;
+};
+
+/** The Nook users can enroll in, without a trailing slash; `undefined` when the deploy has none. */
+export const getNookUrl = (): string | undefined => getRuntimeConfig().nookUrl?.replace(/\/+$/, '');
 export const getModerationId = (): string | undefined => getRuntimeConfig().moderationId;
 export const getModeratedTags = (): string[] => getRuntimeConfig().moderatedTags;
 export const getExchangeRateApi = (): string => getRuntimeConfig().exchangeRateApi;

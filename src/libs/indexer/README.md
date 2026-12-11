@@ -231,7 +231,8 @@ them).
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
-- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. Versions:
+- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`.
+- `savedIndexWriters`: who keeps the folder, read from `hot` without loading the index: the writer that folded it, then the writers whose deltas it records folded; the app takes a `nook-` writer for a Nook, importing it from `savedIndex.layout.ts`. Types in `index.ts`. Versions:
   `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.

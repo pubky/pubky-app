@@ -3,6 +3,9 @@ import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
 import { NEXUS_API_VERSION } from '@/config/nexus';
 import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
 import { Env } from '@/libs/env/env';
+import { TimeoutErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import {
   type Activity,
   browserApis,
@@ -19,6 +22,7 @@ import {
   type ViewedStatus,
 } from '@/libs/indexer';
 import { createIdbStore } from '@/libs/indexer/idb';
+import { savedIndexWriters } from '@/libs/indexer/savedIndex.layout';
 import {
   createSocialDomain,
   createSocialIndexer,
@@ -70,6 +74,11 @@ const deleteDatabases = (owner: Pubky) =>
 const PUBLIC_PATH_PREFIX = '/pub/';
 
 const MB = 1024 * 1024;
+/**
+ * Longest the Network page waits for the saved copy's `hot` when it checks who keeps it: a few times a healthy read, so
+ * a homeserver that hangs leaves the Nook section offering to connect instead of checking forever.
+ */
+const SAVED_WRITERS_TIMEOUT_MS = 15_000;
 
 /** What the index reads under the device's settings: how far, how far back, and how much it keeps. */
 const crawlerOf = ({ hops, windowDays, storageLimitMb }: LocalIndexSettings) => ({
@@ -613,6 +622,40 @@ export class IndexerService {
       domain: createSocialDomain(getIndexerLegacyTree() ? legacySocialTree : undefined),
       seed: owner,
     });
+  }
+
+  /**
+   * Who keeps the signed-in user's saved copy, read from its `hot` in the account's storage now: the writer that folded
+   * it, then those whose deltas it records folded, a Nook among them once it folded. `null` when no account's index
+   * runs here. A read that fails rejects.
+   */
+  static async savedWriters(): Promise<string[] | null> {
+    const owner = this.running?.owner ?? null;
+    if (owner === null) return null;
+    const read = savedIndexWriters({
+      files: createIndexerTransport(owner).indexFiles,
+      domain: createSocialDomain(getIndexerLegacyTree() ? legacySocialTree : undefined),
+      seed: owner,
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            Err.timeout(TimeoutErrorCode.REQUEST_TIMEOUT, 'Reading the saved copy took too long', {
+              service: ErrorService.Homeserver,
+              operation: 'savedWriters',
+              context: { owner },
+            }),
+          ),
+        SAVED_WRITERS_TIMEOUT_MS,
+      );
+    });
+    try {
+      return await Promise.race([read, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**

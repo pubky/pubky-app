@@ -81,6 +81,22 @@
     "reloadSignIn": "Giriş QR kodunu yeniden yükle",
     "generatingQr": "QR kodu oluşturuluyor..."
   },
+  "NetworkNook": {
+    "sectionTitle": "Nook",
+    "sectionDescription": "Onayladığın bir sunucu kayıtlı kopyanı güncel tutar, böylece yeni bir cihaz ondan başlar.",
+    "about": "Nook, cihazların kapalıyken kayıtlı kopyanı güncel tutar, böylece yeni bir cihaz akışının şu anki halinden başlar.",
+    "checking": "Kayıtlı kopyan kontrol ediliyor.",
+    "on": "Nook açık",
+    "keeps": "Kayıtlı kopyanı {writer} tutuyor. Yeni bir cihaz ondan başlar, sonra değişenleri yakalar.",
+    "approve": "Kodu Pubky Ring ile tara ya da bağlantıyı bu telefonda aç ve onayla. Nook kopyanı kaydettiğinde bu bölüm “Nook açık” olur, genellikle bir dakika içinde.",
+    "lapsed": "Bağlantı zamanında onaylanmadı. Yeni bir bağlantı için koda dokun.",
+    "reload": "Yeni bir Nook bağlantısı al",
+    "openInRing": "Pubky Ring ile aç",
+    "busy": "Nook üzerinde onay bekleyen çok fazla kişi var. Birkaç dakika sonra tekrar dene.",
+    "unavailable": "Nook yanıt vermedi. Tekrar dene.",
+    "connect": "Nook bağla",
+    "tryAgain": "Tekrar dene"
+  },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "Bu koleksiyon yazarı tarafından silindi."
   },
