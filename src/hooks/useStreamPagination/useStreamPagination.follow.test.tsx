@@ -49,7 +49,8 @@ describe('useStreamPagination follow', () => {
 
     // p0 is newer than the feed's newest: the new-posts head shows it. p6 comes with the next page.
     expect(result.current.postIds).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
-    expect(StreamPostsController.keepNewerPosts).toHaveBeenCalledExactlyOnceWith({ streamId, postIds: ['p0'] });
+    // The row keeps all it read, so the next load paints the landed posts from the cache.
+    expect(StreamPostsController.keepNewerPosts).toHaveBeenCalledExactlyOnceWith({ streamId, postIds: NOW_HELD });
     expect(StreamPostsController.readStreamTop).toHaveBeenCalledOnce();
   });
 
