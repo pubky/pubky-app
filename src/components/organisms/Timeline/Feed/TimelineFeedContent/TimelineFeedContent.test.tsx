@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { IndexerController } from '@/controllers/indexer/indexer';
 import { TtlController } from '@/controllers/ttl/ttl';
 import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
@@ -1380,6 +1381,7 @@ describe('Visual layout variants', () => {
       resetRuntimeConfigForTests();
       mockIndexStatus.current = null;
       useAuthStore.setState({ ...authInitialState });
+      vi.restoreAllMocks();
     });
 
     it('prompts a visitor to join instead of a network feed when it is the only source', () => {
@@ -1465,6 +1467,37 @@ describe('Visual layout variants', () => {
 
       mockIndexStatus.current = runtimeStatusOf({ state: 'idle', firstSyncPending: false, asOf: 1 });
       rerender(cloneElement(home));
+
+      expect(resume).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a Home showing posts as loaded: posts a first read brings wait behind the new posts button', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      vi.mocked(useUnreadPosts).mockReturnValue({ unreadPostIds: ['author:new-post'], unreadCount: 1 });
+      mockIndexStatus.current = pendingStatus(true);
+
+      render(home);
+
+      expect(screen.getByTestId('new-posts-button')).toHaveTextContent('1 new posts');
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+      expect(screen.getByTestId('timeline-posts')).toHaveAttribute('data-post-ids', 'post1,post2,post3');
+    });
+
+    it('fills an empty Home as a first read brings posts, without a tap', async () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      const changes = new Set<() => void>();
+      vi.spyOn(IndexerController, 'subscribeLocalIndexChanges').mockImplementation((listener) => {
+        changes.add(listener);
+        return () => changes.delete(listener);
+      });
+      const resume = vi.fn(async () => {});
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, postIds: [], hasMore: false, resume });
+      mockIndexStatus.current = pendingStatus(true);
+
+      render(home);
+      await act(async () => changes.forEach((change) => change()));
 
       expect(resume).toHaveBeenCalledOnce();
     });
