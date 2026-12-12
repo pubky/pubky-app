@@ -5,6 +5,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
 import { UserNormalizer } from '@/pipes/user/user.normalizer';
 import { createInFlightByIdsQuery } from '@/services/nexus/nexus.by-ids';
+import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import type { NexusUser, NexusUserIdsStream, NexusUserWire } from '@/services/nexus/nexus.types';
 import {
   getNexusResponseStartedAt,
@@ -13,13 +14,16 @@ import {
   queryNexus,
 } from '@/services/nexus/nexus.utils';
 import { userStreamApi } from '@/services/nexus/stream/users/userStream.api';
-import type {
-  TFetchUserStreamParams,
-  TUserStreamBase,
-  TUserStreamInfluencersParams,
-  TUserStreamStarterPackParams,
-  TUserStreamUsersByIdsParams,
-  TUserStreamWithUserIdParams,
+import {
+  type TFetchUserStreamParams,
+  type TInvalidateFollowStreamsParams,
+  type TUserStreamBase,
+  type TUserStreamInfluencersParams,
+  type TUserStreamStarterPackParams,
+  type TUserStreamUsersByIdsParams,
+  type TUserStreamWithUserIdParams,
+  USER_STREAM_PREFIX,
+  UserStreamSource,
 } from '@/services/nexus/stream/users/userStream.types';
 import { createUserStreamParams } from '@/services/nexus/stream/users/userStream.utils';
 
@@ -31,6 +35,13 @@ const queryUsersByIds = createInFlightByIdsQuery<NexusUserWire>((user) => user.d
  * Handles fetching user stream data from Nexus API.
  */
 export class NexusUserStreamService {
+  /**
+   * Follow-graph stream keys (`${userId}:${source}`) whose next page-1 fetch must pass
+   * `force: true` to `queryNexus` so a response that was already in flight when the
+   * follow/unfollow completed cannot reset `isInvalidated` and serve stale data.
+   */
+  private static readonly forceNextPageOne = new Set<string>();
+
   /**
    * Fetches user IDs from Nexus API user stream endpoint
    *
@@ -74,7 +85,22 @@ export class NexusUserStreamService {
       }
     }
 
-    return await queryNexus<NexusUserIdsStream>({ url });
+    let force = false;
+    if (
+      (params.skip ?? 0) === 0 &&
+      (reach === UserStreamSource.FOLLOWING ||
+        reach === UserStreamSource.FOLLOWERS ||
+        reach === UserStreamSource.FRIENDS)
+    ) {
+      const userId = (apiParams as TUserStreamWithUserIdParams).user_id;
+      const key = `${userId}:${reach}`;
+      if (this.forceNextPageOne.has(key)) {
+        this.forceNextPageOne.delete(key);
+        force = true;
+      }
+    }
+
+    return await queryNexus<NexusUserIdsStream>(force ? { url, force: true } : { url });
   }
 
   /**
@@ -115,5 +141,41 @@ export class NexusUserStreamService {
       markNexusResponseStartedAt(users, startedAt);
     }
     return users;
+  }
+
+  /**
+   * Marks cached Nexus follow-graph stream queries stale so the next read
+   * revalidates instead of serving a pre-mutation response from `staleTime`.
+   */
+  static async invalidateFollowStreams({ follower, followee }: TInvalidateFollowStreamsParams): Promise<void> {
+    this.forceNextPageOne.add(`${follower}:${UserStreamSource.FOLLOWING}`);
+    this.forceNextPageOne.add(`${followee}:${UserStreamSource.FOLLOWERS}`);
+    this.forceNextPageOne.add(`${follower}:${UserStreamSource.FRIENDS}`);
+    this.forceNextPageOne.add(`${followee}:${UserStreamSource.FRIENDS}`);
+
+    await nexusQueryClient.invalidateQueries({
+      refetchType: 'none',
+      predicate: (query) => {
+        const [prefix, url] = query.queryKey;
+        if (prefix !== 'nexus' || typeof url !== 'string') return false;
+
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(url, 'http://nexus.local');
+        } catch {
+          return false;
+        }
+
+        if (!parsedUrl.pathname.endsWith(`/${USER_STREAM_PREFIX.USER_IDS}`)) return false;
+
+        const source = parsedUrl.searchParams.get('source');
+        const userId = parsedUrl.searchParams.get('user_id');
+
+        if (source === UserStreamSource.FOLLOWING) return userId === follower;
+        if (source === UserStreamSource.FOLLOWERS) return userId === followee;
+        if (source === UserStreamSource.FRIENDS) return userId === follower || userId === followee;
+        return false;
+      },
+    });
   }
 }

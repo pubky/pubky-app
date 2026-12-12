@@ -517,6 +517,35 @@ describe('NexusUserStreamService.fetch', () => {
     });
   });
 
+  it('forces the next page-1 fetch after invalidateFollowStreams and clears the flag afterwards', async () => {
+    const follower = 'force-follower' as Pubky;
+    const followee = 'force-followee' as Pubky;
+    const followingStream = buildUserCompositeId({ userId: follower, reach: 'following' });
+
+    await NexusUserStreamService.invalidateFollowStreams({ follower, followee });
+
+    // Page 2 does not consume the page-1 force flag
+    await NexusUserStreamService.fetch({
+      streamId: followingStream,
+      params: { skip: 10, limit: 10, viewer_id: follower },
+    });
+    expect(vi.mocked(queryNexus).mock.calls[0][0]).not.toHaveProperty('force');
+
+    // First page-1 fetch passes force: true
+    await NexusUserStreamService.fetch({
+      streamId: followingStream,
+      params: { skip: 0, limit: 10, viewer_id: follower },
+    });
+    expect(vi.mocked(queryNexus).mock.calls[1][0]).toMatchObject({ force: true });
+
+    // Subsequent page-1 fetch returns to normal caching
+    await NexusUserStreamService.fetch({
+      streamId: followingStream,
+      params: { skip: 0, limit: 10, viewer_id: follower },
+    });
+    expect(vi.mocked(queryNexus).mock.calls[2][0]).not.toHaveProperty('force');
+  });
+
   describe('URL structure validation', () => {
     it('should always start with v1/stream/users/ids?', () => {
       const url = userStreamApi.followers({

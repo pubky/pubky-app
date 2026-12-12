@@ -354,6 +354,12 @@ export class UserApplication {
       }
       throw toAppError(error, ErrorService.Homeserver, 'commitFollow');
     }
+
+    try {
+      await NexusUserStreamService.invalidateFollowStreams({ follower, followee });
+    } catch (error) {
+      Logger.warn('Failed to invalidate follow stream queries after sync', { follower, followee, error });
+    }
   }
 
   /**
