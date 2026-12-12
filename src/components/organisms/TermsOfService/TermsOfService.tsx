@@ -606,7 +606,6 @@ function getSections(t: ReturnType<typeof useTranslations>): LegalSection[] {
             <li>{t.rich('definitionsText21Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>{t.rich('definitionsText23Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>{t.rich('definitionsText25Rich', { b: (text) => <strong>{text}</strong> })}</li>
-            <li>{t.rich('definitionsText27Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>{t.rich('definitionsText29Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>{t.rich('definitionsText31Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>{t.rich('definitionsText33Rich', { b: (text) => <strong>{text}</strong> })}</li>
