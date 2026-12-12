@@ -81,7 +81,10 @@ describe('ProfileApplication.commitDelete', () => {
         V1_PROFILE,
       ].map(url),
     );
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 
@@ -94,12 +97,16 @@ describe('ProfileApplication.commitDelete', () => {
     expect(await remaining()).toEqual([]);
   });
 
-  it('lets an account that never wrote a tree delete without it', async () => {
+  it('skips absent trees and continues when the legacy profile is already gone', async () => {
     await seed([V1_PROFILE, '/pub/social/v1/follows/user1.json']);
 
     await ProfileApplication.commitDelete({ pubky });
 
     expect(deleted()).toEqual([url('/pub/social/v1/follows/user1.json'), url(LEGACY_PROFILE), url(V1_PROFILE)]);
+    expect(homeserver.spies.delete).toHaveBeenCalledWith(url(LEGACY_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 
@@ -151,7 +158,10 @@ describe('ProfileApplication.commitDelete', () => {
 
     // All attempts spent on the first file, then the flow aborts
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(3);
-    expect(homeserver.spies.delete).toHaveBeenCalledWith(url('/pub/social/v1/file1'), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenCalledWith(url('/pub/social/v1/file1'), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
   });
 
   it('retries a transient delete failure and completes the deletion', async () => {
@@ -165,26 +175,26 @@ describe('ProfileApplication.commitDelete', () => {
 
     // 2 files + 2 profiles + 1 retry for the transient failure
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(5);
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 
-  it('treats a 404 during delete as already removed and continues', async () => {
-    await seed([V1_PROFILE, '/pub/social/v1/file1', '/pub/social/v1/file2']);
-    const notFound = httpStatusCodeToError(
-      404,
-      'Not Found',
-      ErrorService.Homeserver,
-      'delete',
-      url('/pub/social/v1/file2'),
-    );
-    homeserver.spies.delete.mockRejectedValueOnce(notFound);
+  it('retries and propagates a credential refresh 404 without moving on to the profiles', async () => {
+    vi.useFakeTimers();
+    const file = '/pub/social/v1/file1';
+    await seed([V1_PROFILE, file]);
+    const notFound = httpStatusCodeToError(404, 'Grant not found', ErrorService.Homeserver, 'delete', url(file));
+    homeserver.spies.delete.mockRejectedValue(notFound);
 
-    await ProfileApplication.commitDelete({ pubky });
+    await Promise.all([
+      expect(ProfileApplication.commitDelete({ pubky })).rejects.toBe(notFound),
+      vi.runAllTimersAsync(),
+    ]);
 
-    // No retry for the missing file; remaining files still deleted
-    expect(homeserver.spies.delete).toHaveBeenCalledTimes(4);
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(deleted()).toEqual([url(file), url(file), url(file)]);
   });
 
   it('sorts files in reverse order before deletion, so a directory empties deepest first', async () => {
@@ -204,7 +214,10 @@ describe('ProfileApplication.commitDelete', () => {
     await ProfileApplication.commitDelete({ pubky });
 
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(602);
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 });

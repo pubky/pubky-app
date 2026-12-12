@@ -89,6 +89,11 @@ export type THomeserverRequestParams = {
    */
   notFoundAsNull?: boolean;
   /**
+   * DELETE only. Resolve without reporting an already absent file to Sentry.
+   * A 404 during credential refresh still rejects.
+   */
+  notFoundOk?: boolean;
+  /**
    * The fence of the read-check-write this write belongs to (`HomeserverService.createWriteFence`).
    * A fenced write makes one attempt: its body was built from a read, so
    * `retryHomeserverWriteAfterReread` retries it from that read instead of replaying it.
