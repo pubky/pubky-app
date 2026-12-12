@@ -130,6 +130,7 @@ vi.mock('@/hooks/usePostInput/usePostInput', async () => {
         serializeArticleForLock: mocks.serializeArticleForLock,
         getLatestArticle: () => mocks.latestArticle ?? { title: articleTitle, body: content },
         discardPendingArticle: () => {},
+        draftToLoad: null,
         isArticle,
         setIsArticle,
         handleArticleClick: vi.fn(),

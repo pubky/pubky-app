@@ -2,15 +2,16 @@
 
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { buildFile } from 'pubky-social-specs';
 import { ARTICLE_INLINE_SUPPORTED_FILE_TYPES, ARTICLE_INLINE_SUPPORTED_MIME_TYPES } from '@/config/attachmentMimeTypes';
 import { IMAGE_MAX_RAW_SIZE } from '@/config/images';
 import { ARTICLE_ATTACHMENT_MAX_FILES, ATTACHMENT_MAX_OTHER_SIZE } from '@/config/posts';
 import { FileController } from '@/controllers/file/file';
 import { getImageUploadSizeLimitLabelMb } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
+import { createStagedMediaUri } from '@/libs/post/articleInlineMedia';
 import type { Pubky } from '@/models/models.types';
 import { toast } from '@/molecules/Toaster/toast';
+import type { DraftInlineMedia } from '@/pipes/draft/draft.types';
 import {
   INLINE_MEDIA_UPLOAD_REJECTION_NAME,
   type InlineMediaLocalEntry,
@@ -27,19 +28,6 @@ function taggedRejection(message: string): Error {
 
 const MAX_IMAGE_SIZE_LABEL = getImageUploadSizeLimitLabelMb('raw');
 const MAX_OTHER_SIZE_LABEL = `${Math.round(ATTACHMENT_MAX_OTHER_SIZE / (1024 * 1024))}MB`;
-
-/**
- * A staged file is referenced by the author's media URI for the hash of 32
- * random bytes, named for the file's type: a canonical name, so the body
- * reads it as the author's media, and as long as the published name, so the
- * markdown-mode character count is the one the published article gives. A
- * homeserver file has that name only if its bytes hash to it, and the body is
- * rewritten to `attachment:{n}` at publish, so the placeholder never reaches
- * storage.
- */
-function createStagedUri(pubky: Pubky, file: File): string {
-  return buildFile(pubky, { bytes: crypto.getRandomValues(new Uint8Array(32)), type: file.type }).url;
-}
 
 /**
  * A session file. Staged: held locally, nothing on the homeserver yet. Uploaded:
@@ -215,9 +203,9 @@ export function useInlineMediaUpload({
             }
             const { entries } = getSession();
             for (const entry of batch) {
-              let uri = createStagedUri(pubky, entry.file);
+              let uri = createStagedMediaUri(pubky, entry.file.type);
               // 256 random bits per id: a repeat is next to impossible, and must still never replace a file
-              while (entries.has(uri)) uri = createStagedUri(pubky, entry.file);
+              while (entries.has(uri)) uri = createStagedMediaUri(pubky, entry.file.type);
               entries.set(uri, {
                 objectUrl: URL.createObjectURL(entry.file),
                 file: entry.file,
@@ -268,6 +256,19 @@ export function useInlineMediaUpload({
   const getMediaType = (uri: string): string | null => getSessionFile(uri)?.type ?? null;
 
   const getMediaName = (uri: string): string | null => getSessionFile(uri)?.name ?? null;
+
+  const getReferencedFiles = (body: string): DraftInlineMedia[] =>
+    [...getSession().entries].filter(([uri]) => body.includes(uri)).map(([uri, { file }]) => ({ uri, file }));
+
+  const restoreStagedFiles = (media: DraftInlineMedia[]) => {
+    if (!authorPubky) return;
+    discardedRef.current = false;
+    const { entries } = getSession();
+    for (const { uri, file } of media) {
+      if (entries.has(uri)) continue;
+      entries.set(uri, { objectUrl: URL.createObjectURL(file), file, status: 'staged', pubky: authorPubky });
+    }
+  };
 
   const registerSessionUpload = (uri: string, file: File) => {
     getSession().entries.set(uri, { objectUrl: URL.createObjectURL(file), file, status: 'uploaded', uploadedUri: uri });
@@ -361,5 +362,7 @@ export function useInlineMediaUpload({
     discardSession,
     setCommitting,
     buildLocalAttachmentEntries,
+    getReferencedFiles,
+    restoreStagedFiles,
   };
 }

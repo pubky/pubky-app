@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
 import { BootstrapApplication } from '@/application/bootstrap/bootstrap';
+import { DraftApplication } from '@/application/draft/draft';
 import { HomeserverEventApplication } from '@/application/homeserver-event/homeserver-event';
 import { NotificationApplication } from '@/application/notification/notification';
 import { SettingsApplication } from '@/application/settings/settings';
@@ -283,6 +284,17 @@ describe('AuthController restored session lifecycle', () => {
       expect(BootstrapApplication.initialize).not.toHaveBeenCalled();
     },
   );
+
+  it('fetches drafts in the background when a restore skips the bootstrap', async () => {
+    const fetchDrafts = vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
+    useAuthStore.setState({ hasProfile: true });
+    persistState();
+
+    await expect(AuthController.restorePersistedSession()).resolves.toBe(true);
+
+    expect(BootstrapApplication.initialize).not.toHaveBeenCalled();
+    expect(fetchDrafts).toHaveBeenCalledWith(pubkyA, { isCurrent: expect.any(Function) });
+  });
 
   it('ignores a late profile result after the same account receives a new session', async () => {
     const profile = deferred<unknown>();

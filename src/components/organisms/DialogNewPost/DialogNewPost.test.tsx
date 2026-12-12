@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogContent } from '@/atoms/Dialog/Dialog';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
+import { PostInput } from '@/organisms/PostInput/PostInput';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
 import { DialogNewPost } from './DialogNewPost';
 
@@ -57,7 +58,22 @@ vi.mock('@/atoms/Dialog/Dialog', () => {
   };
 });
 
+const mockDraftActions = vi.hoisted(() => ({ save: vi.fn(), discard: vi.fn() }));
+
 // Mock molecules
+vi.mock('@/molecules/DialogSaveDraft/DialogSaveDraft', () => ({
+  DialogSaveDraft: ({ open, onSave, onDiscard }: { open: boolean; onSave: () => void; onDiscard: () => void }) => (
+    <div data-testid="dialog-save-draft" data-open={open}>
+      <button data-testid="save-draft-save" onClick={onSave}>
+        Save
+      </button>
+      <button data-testid="save-draft-discard" onClick={onDiscard}>
+        Discard
+      </button>
+    </div>
+  ),
+}));
+
 vi.mock('@/molecules/DialogConfirmDiscard/DialogConfirmDiscard', () => {
   return {
     DialogConfirmDiscard: ({
@@ -88,10 +104,12 @@ vi.mock('@/molecules/DialogFullscreenToggle/DialogFullscreenToggle', () => ({
 }));
 
 // Mock organisms
-vi.mock('@/organisms/PostInput/PostInput', () => {
+vi.mock('@/organisms/PostInput/PostInput', async () => {
+  const { useImperativeHandle } = await import('react');
   return {
     PostInput: vi.fn(
       ({
+        draftActionsRef,
         variant,
         onSuccess,
         expanded,
@@ -111,34 +129,38 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
         onSubmittingChange?: (isSubmitting: boolean) => void;
         layoutOverride?: string;
         hideFullscreenToggle?: boolean;
-      }) => (
-        <div
-          data-testid="post-input"
-          data-variant={variant}
-          data-expanded={expanded}
-          data-layout-override={layoutOverride}
-          data-hide-fullscreen-toggle={String(hideFullscreenToggle)}
-        >
-          <button data-testid="mock-success-btn" onClick={() => onSuccess?.('author:post123')}>
-            Success
-          </button>
-          <button data-testid="mock-content-change-btn" onClick={() => onContentChange?.('test content', ['tag1'])}>
-            Change Content
-          </button>
-          <button data-testid="mock-article-mode-btn" onClick={() => onArticleModeChange?.(true)}>
-            Enable Article Mode
-          </button>
-          <button data-testid="mock-article-mode-off-btn" onClick={() => onArticleModeChange?.(false)}>
-            Disable Article Mode
-          </button>
-          <button data-testid="mock-lock-mode-btn" onClick={() => onLockModeChange?.(true)}>
-            Enable Lock Mode
-          </button>
-          <button data-testid="mock-submitting-btn" onClick={() => onSubmittingChange?.(true)}>
-            Start Submitting
-          </button>
-        </div>
-      ),
+        draftActionsRef?: React.Ref<typeof mockDraftActions>;
+      }) => {
+        useImperativeHandle(draftActionsRef, () => mockDraftActions);
+        return (
+          <div
+            data-testid="post-input"
+            data-variant={variant}
+            data-expanded={expanded}
+            data-layout-override={layoutOverride}
+            data-hide-fullscreen-toggle={String(hideFullscreenToggle)}
+          >
+            <button data-testid="mock-success-btn" onClick={() => onSuccess?.('author:post123')}>
+              Success
+            </button>
+            <button data-testid="mock-content-change-btn" onClick={() => onContentChange?.('test content', ['tag1'])}>
+              Change Content
+            </button>
+            <button data-testid="mock-article-mode-btn" onClick={() => onArticleModeChange?.(true)}>
+              Enable Article Mode
+            </button>
+            <button data-testid="mock-article-mode-off-btn" onClick={() => onArticleModeChange?.(false)}>
+              Disable Article Mode
+            </button>
+            <button data-testid="mock-lock-mode-btn" onClick={() => onLockModeChange?.(true)}>
+              Enable Lock Mode
+            </button>
+            <button data-testid="mock-submitting-btn" onClick={() => onSubmittingChange?.(true)}>
+              Start Submitting
+            </button>
+          </div>
+        );
+      },
     ),
   };
 });
@@ -189,6 +211,12 @@ describe('DialogNewPost', () => {
     expect(screen.getByTestId('dialog-content')).toBeInTheDocument();
     expect(screen.getByTestId('dialog-title')).toHaveTextContent('New Post');
     expect(screen.getByTestId('post-input')).toBeInTheDocument();
+  });
+
+  it('passes whether the dialog is open to the composer', () => {
+    render(<DialogNewPost open onOpenChangeAction={vi.fn()} />);
+
+    expect(vi.mocked(PostInput)).toHaveBeenLastCalledWith(expect.objectContaining({ active: true }), undefined);
   });
 
   it('uses inline post styling when rendered inside a List feed', () => {
@@ -331,5 +359,80 @@ describe('DialogNewPost', () => {
 
     const hasContentAfter = vi.mocked(useConfirmableDialog).mock.lastCall?.[0].hasContent;
     expect(hasContentAfter?.()).toBe(true); // now the captured draft must be guarded
+  });
+
+  it('offers to keep the post as a draft when it is closed', () => {
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(screen.getByTestId('dialog-save-draft')).toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-confirm-discard')).not.toBeInTheDocument();
+  });
+
+  it('only offers to discard a locked post, whose body the composer does not hold', () => {
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('mock-lock-mode-btn'));
+
+    expect(screen.getByTestId('dialog-confirm-discard')).toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-save-draft')).not.toBeInTheDocument();
+  });
+
+  it('saves the composer as a draft, then closes', async () => {
+    mockDraftActions.save.mockResolvedValue(true);
+    const handleDiscard = vi.fn();
+    vi.mocked(useConfirmableDialog).mockReturnValue({
+      showConfirmDialog: true,
+      setShowConfirmDialog: vi.fn(),
+      resetKey: 0,
+      handleContentChange: vi.fn(),
+      handleOpenChange: vi.fn(),
+      handleDiscard,
+    });
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('save-draft-save'));
+
+    expect(mockDraftActions.save).toHaveBeenCalledTimes(1);
+    expect(mockDraftActions.discard).not.toHaveBeenCalled();
+    await waitFor(() => expect(handleDiscard).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the composer open when the save fails', async () => {
+    mockDraftActions.save.mockResolvedValue(false);
+    const handleDiscard = vi.fn();
+    vi.mocked(useConfirmableDialog).mockReturnValue({
+      showConfirmDialog: true,
+      setShowConfirmDialog: vi.fn(),
+      resetKey: 0,
+      handleContentChange: vi.fn(),
+      handleOpenChange: vi.fn(),
+      handleDiscard,
+    });
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('save-draft-save'));
+
+    await waitFor(() => expect(mockDraftActions.save).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(handleDiscard).not.toHaveBeenCalled();
+  });
+
+  it('drops the autosave of a discarded post, then closes', () => {
+    const handleDiscard = vi.fn();
+    vi.mocked(useConfirmableDialog).mockReturnValue({
+      showConfirmDialog: true,
+      setShowConfirmDialog: vi.fn(),
+      resetKey: 0,
+      handleContentChange: vi.fn(),
+      handleOpenChange: vi.fn(),
+      handleDiscard,
+    });
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('save-draft-discard'));
+
+    expect(mockDraftActions.discard).toHaveBeenCalledTimes(1);
+    expect(mockDraftActions.save).not.toHaveBeenCalled();
+    expect(handleDiscard).toHaveBeenCalledTimes(1);
   });
 });

@@ -40,4 +40,5 @@ export interface PostInputExpandableSectionProps {
   leadingContent?: PostInputActionBarProps['leadingContent'];
   /** Passed through to the action bar: the browser fullscreen toggle. */
   fullscreen?: PostInputActionBarProps['fullscreen'];
+  draftsMenu?: PostInputActionBarProps['draftsMenu'];
 }

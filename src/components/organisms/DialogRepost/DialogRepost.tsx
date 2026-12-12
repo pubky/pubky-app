@@ -1,12 +1,14 @@
 'use client';
 
+import { useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
-import { DialogConfirmDiscard } from '@/molecules/DialogConfirmDiscard/DialogConfirmDiscard';
+import { DialogSaveDraft } from '@/molecules/DialogSaveDraft/DialogSaveDraft';
 import { POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { PostInput } from '../PostInput/PostInput';
+import type { PostInputDraftActions } from '../PostInput/PostInput.types';
 import type { DialogRepostProps } from './DialogRepost.types';
 
 export function DialogRepost({ postId, open, onOpenChangeAction, config }: DialogRepostProps) {
@@ -15,6 +17,7 @@ export function DialogRepost({ postId, open, onOpenChangeAction, config }: Dialo
     useConfirmableDialog({
       onClose: () => onOpenChangeAction(false),
     });
+  const draftActionsRef = useRef<PostInputDraftActions>(null);
 
   const title = config?.title ?? ui('repost');
 
@@ -43,14 +46,22 @@ export function DialogRepost({ postId, open, onOpenChangeAction, config }: Dialo
             showThreadConnector={false}
             expanded={true}
             onContentChange={handleContentChange}
+            draftActionsRef={draftActionsRef}
             layoutOverride="inline"
           />
         </Container>
         {/* Nested inside parent dialog to avoid mobile touch event issues with sibling portals */}
-        <DialogConfirmDiscard
+        <DialogSaveDraft
           open={showConfirmDialog}
           onOpenChange={() => setShowConfirmDialog(false)}
-          onConfirm={handleDiscard}
+          onSave={() => {
+            // A failed save keeps the composer open, so its work is not lost
+            void draftActionsRef.current?.save().then((saved) => saved && handleDiscard());
+          }}
+          onDiscard={() => {
+            void draftActionsRef.current?.discard();
+            handleDiscard();
+          }}
         />
       </DialogContent>
     </Dialog>

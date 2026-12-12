@@ -195,6 +195,19 @@
       ]
     },
     {
+      "path": "docs/adr/0031-composer-drafts.md",
+      "description": "ADR-0031: composer drafts; the autosave row stays local, saved drafts are private posts hydrated by a LIST",
+      "scope": [
+        "src/core/models/draft/**",
+        "src/core/pipes/draft/**",
+        "src/core/services/local/draft/**",
+        "src/core/application/draft/**",
+        "src/core/controllers/draft/**",
+        "src/hooks/useDraftAutosave/**",
+        "src/hooks/useDrafts/**"
+      ]
+    },
+    {
       "path": "docs/adr/0028-private-locally-owned-bookmarks.md",
       "description": "ADR-0028: bookmarks are private objects owned by the local table, hydrated by a LIST; every Nexus bookmark field is ignored",
       "scope": [

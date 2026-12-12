@@ -197,6 +197,19 @@
     "notReady": "Koneksi Bitkit Anda ke kreator ini belum siap. Biarkan Bitkit tetap terbuka.",
     "checkRequest": "Periksa permintaan pembayaran di Bitkit. Saat muncul, periksa detailnya dan konfirmasikan di sana."
   },
+  "DialogSaveDraft": {
+    "saveAsDraft": "Simpan postingan sebagai draf?",
+    "saveToSendLater": "Anda dapat menyimpan postingan Anda untuk dikirim nanti dari draf Anda.",
+    "discard": "Buang",
+    "save": "Simpan"
+  },
+  "DraftsMenu": {
+    "drafts": "Draf",
+    "noDrafts": "Belum ada draf",
+    "autosaved": "Disimpan otomatis",
+    "noText": "Tanpa teks",
+    "article": "Artikel"
+  },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Pilih emoji",
     "picker": "Pilih emoji"
@@ -2298,7 +2311,11 @@
     "rejectedMaxFiles": "Maksimal {maxFiles} file. Beberapa file tidak ditambahkan.",
     "rejectedType": "Jenis file tidak didukung ({count} file). Jenis yang didukung: {types}.",
     "rejectedImageSize": "{count} gambar melebihi batas {limit}.",
-    "rejectedFileSize": "{count} file melebihi batas {limit}."
+    "rejectedFileSize": "{count} file melebihi batas {limit}.",
+    "draftSaved": "Draf disimpan",
+    "draftNotSaved": "Draf tidak dapat disimpan",
+    "draftCannotBeLoaded": "Draf ini tidak dapat digunakan di sini",
+    "articleDraftsLoadInNewPost": "Draf artikel hanya dapat dibuka di postingan baru."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Terjadi kesalahan. Coba lagi."

@@ -197,6 +197,19 @@
     "notReady": "Bu içerik üreticisiyle Bitkit bağlantınız henüz hazır değil. Bitkit’i açık tutun.",
     "checkRequest": "Ödeme isteğini Bitkit’te kontrol edin. İstek göründüğünde inceleyip onaylayın."
   },
+  "DialogSaveDraft": {
+    "saveAsDraft": "Gönderi taslak olarak kaydedilsin mi?",
+    "saveToSendLater": "Gönderinizi daha sonra taslaklarınızdan göndermek için kaydedebilirsiniz.",
+    "discard": "Vazgeç",
+    "save": "Kaydet"
+  },
+  "DraftsMenu": {
+    "drafts": "Taslaklar",
+    "noDrafts": "Henüz taslak yok",
+    "autosaved": "Otomatik kaydedildi",
+    "noText": "Metin yok",
+    "article": "Makale"
+  },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Bir emoji seç",
     "picker": "Emoji seçici"
@@ -2298,7 +2311,11 @@
     "rejectedMaxFiles": "En fazla {maxFiles} dosyaya izin verilir. Bazı dosyalar eklenmedi.",
     "rejectedType": "{count} dosyanın türü desteklenmiyor. Desteklenen türler: {types}.",
     "rejectedImageSize": "{count} görsel {limit} sınırını aşıyor.",
-    "rejectedFileSize": "{count} dosya {limit} sınırını aşıyor."
+    "rejectedFileSize": "{count} dosya {limit} sınırını aşıyor.",
+    "draftSaved": "Taslak kaydedildi",
+    "draftNotSaved": "Taslak kaydedilemedi",
+    "draftCannotBeLoaded": "Bu taslak burada kullanılamaz",
+    "articleDraftsLoadInNewPost": "Makale taslakları yalnızca yeni bir gönderide açılabilir."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Bir sorun oluştu. Tekrar deneyin."

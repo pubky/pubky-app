@@ -4,6 +4,7 @@ import { validateCapabilities } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
 import { BootstrapApplication } from '@/application/bootstrap/bootstrap';
+import { DraftApplication } from '@/application/draft/draft';
 import { LocksApplication } from '@/application/locks/locks';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
@@ -160,6 +161,7 @@ beforeEach(() => {
     lastPolledTimestamp: undefined,
   });
   vi.spyOn(UserApplication, 'ensureModerationFollow').mockResolvedValue(undefined);
+  vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
   vi.mocked(clearDatabase).mockClear();
   useLocksAuthStore.getState().reset();
 });
