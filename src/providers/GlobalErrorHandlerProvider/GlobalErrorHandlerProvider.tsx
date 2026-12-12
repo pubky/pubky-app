@@ -4,7 +4,10 @@ import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload
 import { getErrorMessage } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
-import { BROWSER_INJECTED_ERROR_PATTERNS } from '@/libs/observability/sentry.constants';
+import {
+  BROWSER_INJECTED_ERROR_PATTERNS,
+  WEBASSEMBLY_MISSING_ERROR_PATTERN,
+} from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
 
 interface GlobalErrorHandlerProviderProps {
@@ -32,6 +35,8 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
       // ignore list also contains real app failures that still need a toast.
       const originalMessage = typeof error === 'string' ? error : message;
       if (BROWSER_INJECTED_ERROR_PATTERNS.some((pattern) => pattern.test(originalMessage))) return;
+      // The error boundary shows the unsupported-browser notice for this browser.
+      if (WEBASSEMBLY_MISSING_ERROR_PATTERN.test(originalMessage)) return;
 
       const now = Date.now();
       const toastKey = `${operation}:${message}`;

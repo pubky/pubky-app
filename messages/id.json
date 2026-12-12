@@ -129,6 +129,10 @@
     "tryAgain": "Coba lagi",
     "reloadPage": "Muat ulang halaman"
   },
+  "BrowserUnsupported": {
+    "thisBrowserCanTRunPubkyApp": "Browser ini tidak dapat menjalankan Pubky App",
+    "pubkyAppNeedsWebAssemblyWhichThisBrowser": "Pubky App memerlukan WebAssembly, yang dinonaktifkan atau tidak didukung di browser ini. Beberapa browser bawaan aplikasi dan mode privasi menonaktifkannya. Buka halaman ini di browser lain untuk melanjutkan."
+  },
   "DialogConfirmDelete": {
     "signIn": "Masuk",
     "delete": "Hapus",
