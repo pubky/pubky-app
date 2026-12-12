@@ -2,7 +2,13 @@ import type { Capabilities, Session } from '@synonymdev/pubky';
 import { validateCapabilities } from '@synonymdev/pubky';
 import type { PersistStorage } from 'zustand/middleware';
 import { AuthApplication } from '@/application/auth/auth';
-import { BootstrapApplication, type BootstrapProgressCallback } from '@/application/bootstrap/bootstrap';
+import {
+  BootstrapApplication,
+  type BootstrapIndexAnswer,
+  type BootstrapIndexAnswerCallback,
+  type BootstrapProgressCallback,
+} from '@/application/bootstrap/bootstrap';
+import { IndexerApplication } from '@/application/indexer/indexer';
 import { NotificationApplication } from '@/application/notification/notification';
 import { SettingsApplication } from '@/application/settings/settings';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
@@ -10,8 +16,10 @@ import { UserApplication } from '@/application/user/user';
 import { APP_CAPABILITIES, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
 import { getModerationId } from '@/config/moderation';
 import { getHomeserverCapabilities } from '@/config/network';
+import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
 import { LocksController } from '@/controllers/locks/locks';
+import { NotificationController } from '@/controllers/notification/notification';
 import { SocialMigrationController, type SocialMigrationEntry } from '@/controllers/social-migration/social-migration';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { NotificationCoordinator } from '@/coordinators/notifications/notifications';
@@ -40,6 +48,7 @@ import { Logger } from '@/libs/logger/logger';
 import { clearNotificationLastReadSyncCursorSessionStorage } from '@/libs/notification-last-read-sync/clear-cursor-session-storage';
 import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { clearThemePreference } from '@/libs/theme/clear-theme-preference';
+import { markPhase } from '@/libs/timing/timing';
 import { sleep } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import { LastReadNormalizer } from '@/pipes/lastRead/lastRead.normalizer';
@@ -614,35 +623,34 @@ export class AuthController {
     const url = LastReadNormalizer.buildUrl(pubky);
 
     // Progress callback to update signInStore from Controller layer (respecting architecture rules)
-    const onProgress: BootstrapProgressCallback = (step) => {
-      if (!isCurrent()) return;
-      switch (step) {
-        case 'bootstrapFetched':
-          signInStore.setBootstrapFetched(true); // Step 3 complete (60%)
-          break;
-        case 'dataPersisted':
-          signInStore.setDataPersisted(true); // Step 4 complete (80%)
-          break;
-        case 'homeserverSynced':
-          signInStore.setHomeserverSynced(true); // Step 5 complete (100%)
-          break;
-      }
+    const onProgress: BootstrapProgressCallback = () => {
+      if (isCurrent()) signInStore.setBootstrapFetched(true);
     };
 
     const localSettings = SettingsNormalizer.extractState(useSettingsStore.getState());
 
-    // Sync settings before bootstrap; failures fall back locally and suppress default-follow work for this session.
-    const { remoteSettings, succeeded: settingsSyncSucceeded } = await this.syncSettings(pubky, localSettings);
+    // Settings sync beside the bootstrap reads, which only need them to count notifications; a failure falls back
+    // locally and suppresses default-follow work for this session.
+    const settingsSync = this.syncSettings(pubky, localSettings).then((sync) => {
+      if (isCurrent()) signInStore.setHomeserverSynced(true);
+      return sync;
+    });
+    // Remote settings win if available, otherwise local
+    const enabledTypes = settingsSync.then(({ remoteSettings }) =>
+      NotificationNormalizer.toEnabledTypes((remoteSettings ?? localSettings).notifications),
+    );
 
-    // Resolve final preferences: remote settings win if available, otherwise use local
-    const preferences = (remoteSettings ?? localSettings).notifications;
-    const allowedTypes = NotificationNormalizer.toEnabledTypes(preferences);
-
-    if (!isCurrent()) return;
+    // The index's answer may land long after sign-in on a new device; it is taken in only once the state below is set.
+    let answered!: BootstrapIndexAnswerCallback;
+    const indexAnswer = new Promise<BootstrapIndexAnswer>((resolve) => {
+      answered = resolve;
+    });
     const notification = await BootstrapApplication.initialize(
-      { pubky, lastReadUrl: url, allowedTypes, isCurrent },
+      { pubky, lastReadUrl: url, allowedTypes: enabledTypes, isCurrent, onIndexAnswer: answered },
       onProgress,
     );
+    const { remoteSettings, succeeded: settingsSyncSucceeded } = await settingsSync;
+    const allowedTypes = await enabledTypes;
     if (!isCurrent()) return;
     // The last_read sync or a mark may have set a newer boundary for this session while bootstrap ran: never move it
     // back, recount instead. Only a value written after bootstrap started counts; the earlier one is dropped.
@@ -658,6 +666,9 @@ export class AuthController {
       state = { ...state, lastRead, unread };
     }
     useNotificationStore.getState().setState(state);
+    void indexAnswer
+      .then((answer) => NotificationController.adoptSummary({ ...answer, allowedTypes, isCurrent }))
+      .catch((error: unknown) => Logger.warn('Could not take in the notifications of the bootstrap answer', { error }));
 
     // Apply remote settings to store (store mutation stays in Controller layer)
     if (remoteSettings) {
@@ -794,6 +805,7 @@ export class AuthController {
         // One write: a session beside a `social-migration` status would read as the account for a tick.
         useAuthStore.setState({ session, restoreStatus: 'restoring', isRestoringSession: true });
         placed = true;
+        markPhase('gate passed');
       }
       await this.prepareAccount(generation);
       if (!this.isCurrentGeneration(generation)) throw createCanceledError();
@@ -805,6 +817,7 @@ export class AuthController {
         previous.needsAccountSync
       )
         await this.bootstrapProfile(session, generation);
+      markPhase('bootstrap done');
       if (this.isCurrentGeneration(generation) && useAuthStore.getState().session === session)
         useAuthStore.getState().setRestoreStatus('ready');
       return true;
@@ -1024,11 +1037,11 @@ export class AuthController {
 
   /**
    * Centralizes all local state cleanup: resets every Zustand store,
-   * IndexedDB, query cache, singletons, in-memory stream pagination queues, persisted localStorage keys,
-   * and the last_read-sync `sessionStorage` cursors.
+   * IndexedDB (the app's database and the account's local index), query cache, singletons, in-memory stream
+   * pagination queues, persisted localStorage keys, and the last_read-sync `sessionStorage` cursors.
    * Used after explicit logout. Failed restoration never clears account data.
    */
-  private static async cleanupLocalState(isCurrent: () => boolean, persist = true) {
+  private static async cleanupLocalState(isCurrent: () => boolean, persist = true, pubky: Pubky | null = null) {
     if (!isCurrent()) return;
     this.cancelModerationFollow();
     // The last_read SSE cursor lives in sessionStorage; clear before the next account might reuse the same tab.
@@ -1067,6 +1080,18 @@ export class AuthController {
       },
     );
     if (!isCurrent()) return;
+    // The local index is the account's data too: its database goes with the app's.
+    if (pubky && hasLocalIndexSource()) {
+      await this.bounded(
+        IndexerApplication.clear(pubky),
+        'clearLocalIndex',
+        LOGOUT_TIMEOUT_MS,
+        ErrorService.Local,
+      ).catch((error) => {
+        if (!isAppError(error)) toAppError(error, ErrorService.Local, 'clearLocalIndex');
+      });
+      if (!isCurrent()) return;
+    }
     // Skip post-migration resync — full cleanup resets all state
     useMigrationStore.getState().reset();
   }
@@ -1310,7 +1335,7 @@ export class AuthController {
               Logger.warn('Local sign-out completed; remote revocation could not be confirmed.');
           })
           .catch(() => {});
-      await this.cleanupLocalState(isCurrent, persisted);
+      await this.cleanupLocalState(isCurrent, persisted, snapshot.currentUserPubky);
       if (!isCurrent()) {
         await this.syncSessionFromStorage();
         throw createCanceledError();
@@ -1325,14 +1350,17 @@ export class AuthController {
 
   /**
    * Initializes the application bootstrap after profile creation.
-   * Waits for Nexus to index the user's profile.json, then bootstraps notifications and data.
+   * Waits for Nexus to index the user's profile.json, then bootstraps notifications and data. Without Nexus
+   * among the sources there is nothing to wait for: the profile write refreshes the local index itself.
    */
   static async bootstrapWithDelay() {
     const authStore = useAuthStore.getState();
     const pubky = authStore.selectCurrentUserPubky();
-    // Wait 5 seconds before bootstrap to let Nexus index the user
-    Logger.info(`Waiting 5 seconds to index ${pubky} profile.json in Nexus before bootstrap...`);
-    await sleep(5000);
+    if (hasNexusSource()) {
+      // Wait 5 seconds before bootstrap to let Nexus index the user
+      Logger.info(`Waiting 5 seconds to index ${pubky} profile.json in Nexus before bootstrap...`);
+      await sleep(5000);
+    }
     await this.hydrateMeImAlive({ pubky });
     authStore.setHasProfile(true);
   }

@@ -486,8 +486,11 @@ export function PostSavePicker({
     feedVariant === TIMELINE_FEED_VARIANT.COLLECTION && feedCollectionId
       ? saveTargets.collections.find((collection) => collection.id === feedCollectionId)
       : undefined;
-  const isSavedToLibrary = saveTargets.isBookmarked || saveTargets.collections.some((collection) => collection.isSaved);
-  const triggerIconState: SaveTriggerIconState = isSavedToLibrary ? 'saved' : hasCollections ? 'collected' : 'default';
+  const triggerIconState: SaveTriggerIconState = saveTargets.isSaved
+    ? 'saved'
+    : hasCollections
+      ? 'collected'
+      : 'default';
 
   // A collection feed renders its live membership, so a card the current target no
   // longer lists leaves the grid once this retention ends. While the picker is open or

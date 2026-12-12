@@ -7,6 +7,7 @@ import { PostController } from '@/controllers/post/post';
 import {
   useAuthoredCollections,
   useAuthoredCollectionsPagination,
+  useIsInOwnCollection,
 } from '@/hooks/useAuthoredCollections/useAuthoredCollections';
 import { useBookmark } from '@/hooks/useBookmark/useBookmark';
 import { usePostCollections } from '@/hooks/usePostCollections/usePostCollections';
@@ -32,12 +33,16 @@ type UsePostSaveTargetsOptions = {
    * Whether the picker is open. Drives collection pagination: the picker can
    * hold more collections than one page, so it loads more while open and stays
    * inert (no fetching, no scroll listener) while closed. Also gates the
-   * "Also in collections" list, which is fetched from Nexus only while open.
+   * "Also in collections" list, which is fetched from Nexus only while open, and
+   * the viewer's collection list, read from the first opening on. Omitted, the
+   * collection list is read at once.
    */
   isPickerOpen?: boolean;
 };
 
 type UsePostSaveTargetsResult = {
+  /** The viewer bookmarked the post or one of their cached collections holds it. */
+  isSaved: boolean;
   isBookmarked: boolean;
   isBookmarkLoading: boolean;
   isBookmarkToggling: boolean;
@@ -67,6 +72,10 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
   const pending = useRef(new Set<string>());
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const bookmark = useBookmark(postId, { active: options.isPickerOpen ?? true });
+  // The list stays read once the picker has opened: a toggle can still be settling after it closes,
+  // and the card's retention in a collection feed waits on it.
+  const [hasOpened, setHasOpened] = useState(options.isPickerOpen ?? true);
+  if (isPickerOpen && !hasOpened) setHasOpened(true);
   // Each completed toggle forces a fresh local read and stays busy until that read lands.
   // `pendingReads` maps a collection to the read version its last toggle waits for.
   const [localReads, setLocalReads] = useState({ version: 0, pendingReads: new Map<string, number>() });
@@ -74,7 +83,7 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
     collections,
     isLoading: isCollectionsLoading,
     readVersion,
-  } = useAuthoredCollections(Boolean(currentUserPubky), localReads.version);
+  } = useAuthoredCollections(hasOpened && Boolean(currentUserPubky), localReads.version);
   // `useAuthoredCollections` reads the whole cached stream, so it already renders
   // every page this driver persists: the picker list grows through the live read
   // rather than through a page-scoped list that would shrink back to one page.
@@ -109,6 +118,7 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
   // A collection may spell the post either way (an item added before its author migrated keeps
   // the 0.x spelling); a new collection curates it by its v1 reference.
   const postUris = postReferenceSpellings(pubky, id);
+  const isInOwnCollection = useIsInOwnCollection(postUris);
 
   const saveTargets: PostSaveCollectionTarget[] = collections.map((collection) => {
     const id = collection.details.id;
@@ -205,6 +215,7 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
   };
 
   return {
+    isSaved: bookmark.isBookmarked || isInOwnCollection,
     isBookmarked: bookmark.isBookmarked,
     isBookmarkLoading: bookmark.isLoading,
     isBookmarkToggling: bookmark.isToggling,

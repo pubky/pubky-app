@@ -1383,7 +1383,7 @@ describe('PostStreamApplication', () => {
       expectPostIds(result.nextPageIds.slice(3, 10), 4, 7);
     });
 
-    it('should fetch original posts for reposts when served from cache (full cache hit)', async () => {
+    it('starts loading the originals of reposts served from cache (full cache hit)', async () => {
       const repostAuthor = 'reposter-user';
       const originalAuthor = 'original-author';
       const originalPostId = 'original-post-123';
@@ -1440,12 +1440,14 @@ describe('PostStreamApplication', () => {
       // This is a full cache hit, so cacheMissPostIds should be empty for the stream posts
       expect(result.cacheMissPostIds).toEqual([]);
 
-      // Verify that the original post is fetched even though cacheMissPostIds is empty
-      // (the repost was served from cache, but its original post was missing)
-      expect(fetchByIdsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          post_ids: expect.arrayContaining([originalPostCompositeId]),
-        }),
+      // The original is asked for even though cacheMissPostIds is empty (the repost was served
+      // from cache, its original was not), behind the page
+      await vi.waitFor(() =>
+        expect(fetchByIdsSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            post_ids: expect.arrayContaining([originalPostCompositeId]),
+          }),
+        ),
       );
     });
   });
@@ -2028,7 +2030,7 @@ describe('PostStreamApplication', () => {
       expect(UserDetailsModel.findByIdsPreserveOrder).toHaveBeenCalled();
     });
 
-    it('should fetch original posts for reposts', async () => {
+    it('reports the page hydrated before the originals of its reposts answer, and still asks for them', async () => {
       const repostAuthor = 'reposter-user';
       const originalAuthor = 'original-author';
       const originalPostUri = `pubky://${originalAuthor}/pub/pubky.app/posts/original-post`;
@@ -2049,28 +2051,39 @@ describe('PostStreamApplication', () => {
       const mocks = setupDefaultMocks();
       mocks.getUserDetails.mockResolvedValue([{ id: repostAuthor } as UserDetailsModelSchema]);
 
-      // Mock post fetching service
+      // The original answers only when the test says so
+      const originalResponse = Promise.withResolvers<NexusPost[]>();
       const fetchPostsByIdsSpy = vi
         .spyOn(NexusPostStreamService, 'fetchByIds')
         .mockResolvedValueOnce([repostNexusPost]) // fetchMissingPostsFromNexus: posts
-        .mockResolvedValueOnce([originalNexusPost]); // fetchOriginalPostsByUris: original posts
+        .mockReturnValueOnce(originalResponse.promise); // fetchOriginalPostsByUris: original posts
 
       // Mock user fetching service for original post's author
       vi.spyOn(NexusUserStreamService, 'fetchByIds').mockResolvedValue([createMockNexusUser(originalAuthor)]);
 
       // Mock that original post is NOT in cache (needs to be fetched)
       vi.spyOn(LocalStreamPostsService, 'getNotPersistedPostsInCache').mockResolvedValueOnce([originalPostCompositeId]);
+      const persistSpy = mocks.persistPosts;
 
-      await PostStreamApplication.fetchMissingPostsFromNexus({
-        cacheMissPostIds: [`${repostAuthor}:repost-1`],
-        viewerId,
-      });
-
-      // Should have called fetchByIds to fetch original post
-      expect(fetchPostsByIdsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          post_ids: expect.arrayContaining([originalPostCompositeId]),
+      await expect(
+        PostStreamApplication.fetchMissingPostsFromNexus({
+          cacheMissPostIds: [`${repostAuthor}:repost-1`],
+          viewerId,
         }),
+      ).resolves.toBe(true);
+
+      await vi.waitFor(() =>
+        expect(fetchPostsByIdsSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            post_ids: expect.arrayContaining([originalPostCompositeId]),
+          }),
+        ),
+      );
+      expect(persistSpy).toHaveBeenCalledTimes(1);
+
+      originalResponse.resolve([originalNexusPost]);
+      await vi.waitFor(() =>
+        expect(persistSpy).toHaveBeenLastCalledWith(expect.objectContaining({ posts: [originalNexusPost] })),
       );
     });
 
@@ -2141,19 +2154,21 @@ describe('PostStreamApplication', () => {
       const mocks = setupDefaultMocks();
       mocks.getUserDetails.mockResolvedValue([{ id: repostAuthor } as UserDetailsModelSchema]);
 
-      vi.spyOn(NexusPostStreamService, 'fetchByIds')
+      const fetchPostsByIdsSpy = vi
+        .spyOn(NexusPostStreamService, 'fetchByIds')
         .mockResolvedValueOnce([repostNexusPost]) // fetchMissingPostsFromNexus: posts
         .mockRejectedValueOnce(new Error('Failed to fetch original posts')); // fetchOriginalPostsByUris fails
 
       vi.spyOn(LocalStreamPostsService, 'getNotPersistedPostsInCache').mockResolvedValueOnce([originalPostCompositeId]);
 
-      // Should not throw - error should be handled gracefully
+      // The page's own hydration succeeds; the failed original is left to its card
       await expect(
         PostStreamApplication.fetchMissingPostsFromNexus({
           cacheMissPostIds: [`${repostAuthor}:repost-1`],
           viewerId,
         }),
-      ).resolves.not.toThrow();
+      ).resolves.toBe(true);
+      await vi.waitFor(() => expect(fetchPostsByIdsSpy).toHaveBeenCalledTimes(2));
     });
 
     it('should handle multiple reposts with different original posts', async () => {
@@ -2201,10 +2216,12 @@ describe('PostStreamApplication', () => {
       });
 
       // Should have fetched both original posts
-      expect(fetchPostsByIdsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          post_ids: expect.arrayContaining([`${originalAuthor1}:original-1`, `${originalAuthor2}:original-2`]),
-        }),
+      await vi.waitFor(() =>
+        expect(fetchPostsByIdsSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            post_ids: expect.arrayContaining([`${originalAuthor1}:original-1`, `${originalAuthor2}:original-2`]),
+          }),
+        ),
       );
     });
   });
@@ -2338,7 +2355,7 @@ describe('PostStreamApplication', () => {
       expect(removeSpy).toHaveBeenCalledWith(streamId);
     });
 
-    it('should clear both streams when main stream cache is stale', async () => {
+    it('keeps an aged main row for the first paint, drops its unread row, and says it is aged', async () => {
       const now = BASE_TIMESTAMP + getStreamCacheMaxAgeMs() + 10;
       const staleTimestamp = now - getStreamCacheMaxAgeMs() - 1;
       vi.spyOn(Date, 'now').mockReturnValue(now);
@@ -2350,12 +2367,36 @@ describe('PostStreamApplication', () => {
       const unreadPostId = `${DEFAULT_AUTHOR}:unread-1`;
       await UnreadPostStreamModel.create(streamId, [unreadPostId]);
 
-      await PostStreamApplication.prepareStreamForInitialLoad({ streamId });
+      const aged = await PostStreamApplication.prepareStreamForInitialLoad({ streamId });
 
       const postStream = await PostStreamModel.findById(streamId);
       const unreadStream = await UnreadPostStreamModel.findById(streamId);
-      expect(postStream).toBeNull();
+      expect(aged).toBe(true);
+      expect(postStream?.stream).toEqual([mainPostId]);
       expect(unreadStream).toBeNull();
+    });
+
+    it('serves an aged cached row at once while its source has not answered', async () => {
+      const now = BASE_TIMESTAMP + getStreamCacheMaxAgeMs() + 10;
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      const postIds = [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`];
+      await createStreamWithPosts(postIds);
+      for (const [i, id] of postIds.entries()) await createPostDetailWithTimestamp(id, BASE_TIMESTAMP - i);
+      // A source that is not ready yet, as a local index still opening its store.
+      vi.spyOn(NexusPostStreamService, 'fetch').mockReturnValue(new Promise(() => undefined));
+
+      await PostStreamApplication.prepareStreamForInitialLoad({ streamId });
+      const page = PostStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        limit: 2,
+        streamHead: SKIP_FETCH_NEW_POSTS,
+        streamTail: 0,
+        viewerId: null,
+      });
+      const waited = new Promise<'waited'>((resolve) => setTimeout(() => resolve('waited'), 500));
+
+      const served = await Promise.race([page, waited]);
+      expect(served === 'waited' ? served : served.nextPageIds).toEqual(postIds);
     });
 
     it('never clears the bookmarks stream: it is the only copy of the bookmark order', async () => {
@@ -2703,6 +2744,109 @@ describe('PostStreamApplication', () => {
 
       expect(readUnreadStreamSpy).toHaveBeenCalledWith({ streamId: customStreamId });
       expect(result).toEqual(mockUnreadStream);
+    });
+  });
+
+  describe('revalidateStream', () => {
+    it('leaves the row as it is when the source holds the same top', async () => {
+      const postIds = [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`, `${DEFAULT_AUTHOR}:post-3`];
+      await createStreamWithPosts(postIds);
+      vi.spyOn(NexusPostStreamService, 'fetch').mockResolvedValue({
+        post_keys: postIds.slice(0, 2),
+        last_post_score: BASE_TIMESTAMP,
+      });
+
+      const landed = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+
+      expect(landed).toBe(false);
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual(postIds);
+    });
+
+    it('keeps the posts of the source top the row lacks for the new-posts head, details in place, leaving the row', async () => {
+      await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-old`]);
+      await UnreadPostStreamModel.create(streamId, [`${DEFAULT_AUTHOR}:unread-1`]);
+      vi.spyOn(NexusPostStreamService, 'fetch').mockResolvedValue(createMockNexusPostsKeyStream(2));
+      const hydrate = vi.spyOn(PostStreamApplication, 'fetchMissingPostsFromNexus').mockResolvedValue(true);
+
+      const landed = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+
+      expect(landed).toBe(true);
+      expect(hydrate).toHaveBeenCalledWith(
+        expect.objectContaining({ cacheMissPostIds: [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`] }),
+      );
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([`${DEFAULT_AUTHOR}:post-old`]);
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([
+        `${DEFAULT_AUTHOR}:post-1`,
+        `${DEFAULT_AUTHOR}:post-2`,
+        `${DEFAULT_AUTHOR}:unread-1`,
+      ]);
+    });
+
+    it('keeps what a head poll collected meanwhile, in order, whichever lands first', async () => {
+      await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-old`]);
+      vi.spyOn(PostStreamApplication, 'fetchMissingPostsFromNexus').mockResolvedValue(true);
+      let answer!: (page: NexusPostsKeyStream) => void;
+      vi.spyOn(NexusPostStreamService, 'fetch').mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+
+      const revalidation = PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+      // A head poll lands the newest post first.
+      await LocalStreamPostsService.persistUnreadNewStreamChunk({ streamId, stream: [`${DEFAULT_AUTHOR}:post-0`] });
+      answer({ post_keys: [`${DEFAULT_AUTHOR}:post-0`, `${DEFAULT_AUTHOR}:post-1`], last_post_score: null });
+      await revalidation;
+
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([`${DEFAULT_AUTHOR}:post-old`]);
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([
+        `${DEFAULT_AUTHOR}:post-0`,
+        `${DEFAULT_AUTHOR}:post-1`,
+      ]);
+    });
+  });
+
+  describe('keepNewerPosts', () => {
+    it('keeps for the new-posts head the posts above the feed its row does not hold yet', async () => {
+      await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-2`, `${DEFAULT_AUTHOR}:post-3`]);
+      await UnreadPostStreamModel.create(streamId, [`${DEFAULT_AUTHOR}:unread-1`]);
+
+      await PostStreamApplication.keepNewerPosts({
+        streamId,
+        postIds: [`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:unread-1`, `${DEFAULT_AUTHOR}:post-2`],
+      });
+
+      const unread = await PostStreamApplication.getUnreadStream({ streamId });
+      expect(unread!.stream).toEqual([`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:unread-1`]);
+    });
+
+    it('places a post older than the newest one its row holds in the row, never on the new-posts head', async () => {
+      const [newer, head, hole, tail] = ['new-0', 'post-1', 'post-2', 'post-3'].map((id) => `${DEFAULT_AUTHOR}:${id}`);
+      await Promise.all(
+        [newer, head, hole, tail].map((id, index) => createPostDetailWithTimestamp(id, BASE_TIMESTAMP - index)),
+      );
+      await createStreamWithPosts([head, tail]);
+
+      await PostStreamApplication.keepNewerPosts({ streamId, postIds: [newer, head, hole, tail] });
+
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([newer]);
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([head, hole, tail]);
+    });
+
+    it('makes the row of a stream it does not hold yet out of the posts read, with nothing on the new-posts head', async () => {
+      await createPostDetailWithTimestamp(`${DEFAULT_AUTHOR}:new-0`, BASE_TIMESTAMP + 2);
+      await createPostDetailWithTimestamp(`${DEFAULT_AUTHOR}:new-1`, BASE_TIMESTAMP + 1);
+      await PostStreamApplication.keepNewerPosts({
+        streamId,
+        postIds: [`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:new-1`],
+      });
+
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([
+        `${DEFAULT_AUTHOR}:new-0`,
+        `${DEFAULT_AUTHOR}:new-1`,
+      ]);
+      expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
     });
   });
 

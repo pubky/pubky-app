@@ -5,8 +5,10 @@ import { TagKind } from '@/application/tag/tag.types';
 import { Container } from '@/atoms/Container/Container';
 import { POST_TAGS_MAX_LENGTH, POST_TAGS_MAX_TOTAL_CHARS } from '@/config/tags';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
+import { useTagsArriving } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { cn } from '@/libs/utils/utils';
 import { ClickableTagsList } from '../ClickableTagsList/ClickableTagsList';
+import { NetworkTagsArriving } from '../Network/NetworkTagsArriving/NetworkTagsArriving';
 import { PostActionsBar } from '../PostActionsBar/PostActionsBar';
 import { PostTagsPanel } from '../PostTagsPanel/PostTagsPanel';
 
@@ -36,6 +38,7 @@ export function PostInlineTagsActions({
   // The tag button only reveals the tags. On mobile it must not focus the input and pop the soft
   // keyboard: the `[+]` add control owns autofocus.
   const isMobile = useIsMobile();
+  const arriving = useTagsArriving();
 
   return (
     <Container
@@ -72,6 +75,7 @@ export function PostInlineTagsActions({
           showInput={false}
           showAddButton={presentation !== 'cards'}
           addMode={true}
+          emptySlot={arriving ? <NetworkTagsArriving /> : undefined}
         />
       )}
       <PostActionsBar

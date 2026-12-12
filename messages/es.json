@@ -11,6 +11,7 @@
     "notifications": "Notificaciones",
     "appearance": "Apariencia",
     "privacySafety": "Privacidad y seguridad",
+    "network": "Red",
     "mutedUsers": "Usuarios silenciados",
     "help": "Ayuda",
     "language": "Idioma"
@@ -271,6 +272,7 @@
     "youAreTheAlgorithm": "Tú eres el algoritmo",
     "whoToFollow": "A quién seguir",
     "popularUsers": "Usuarios populares",
+    "activeUsers": "Usuarios activos",
     "description": "Sigue cuentas para personalizar tu cronología.\nMantente al día con los temas y las personas que te interesan."
   },
   "FriendsEmpty": {
@@ -278,6 +280,7 @@
     "noFriendsYet": "Aún no hay amigos",
     "whoToFollow": "A quién seguir",
     "popularUsers": "Usuarios populares",
+    "activeUsers": "Usuarios activos",
     "description": "Si sigues a alguien y te sigue también, aparecerá entre tus amigos.\nEmpieza a seguir a otras personas en Pubky. ¡Quizá también te sigan!"
   },
   "Header": {
@@ -545,6 +548,7 @@
     "tags": "Etiquetas",
     "users": "Usuarios",
     "hotTags": "Etiquetas populares",
+    "hotInYourNetwork": "Popular en tu red",
     "showAllResults": "Mostrar todos los resultados"
   },
   "HelpContent": {
@@ -830,6 +834,7 @@
     "failedToLoadCollectionsPleaseTryAgain": "Error al cargar las colecciones. Inténtalo de nuevo.",
     "noNewCollectionsFoundRightNowTryAgain": "No se encontraron colecciones nuevas en este momento. Inténtalo de nuevo más tarde.",
     "discoverCollections": "Descubrir colecciones",
+    "discoverInYourNetwork": "Descubrir en tu red",
     "noCollectionsToDiscoverRightNow": "No hay colecciones para descubrir en este momento.",
     "showMore": "Mostrar más"
   },
@@ -1177,6 +1182,7 @@
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Sigue a personas afines",
     "suggestedPeople": "Personas sugeridas",
+    "suggestedFromYourNetwork": "Sugeridas desde tu red",
     "suggestionsAreUnavailableRightNowYouCanStill": "Las sugerencias no están disponibles en este momento. Aun así puedes terminar y explorar.",
     "noSuggestionsYetYouCanStillFinishAnd": "Aún no hay sugerencias. Aun así puedes terminar y explorar.",
     "followingCompletedTotal": "Siguiendo {completed}/{total}",
@@ -1188,6 +1194,7 @@
   },
   "HotActiveUsers": {
     "activeUsers": "Usuarios activos",
+    "activeInYourNetwork": "Activos en tu red",
     "failedToLoadUsers": "Error al cargar usuarios",
     "noUsersToShow": "No hay usuarios para mostrar"
   },
@@ -1205,6 +1212,7 @@
   },
   "HotTagsCardsSection": {
     "hotTags": "Etiquetas populares",
+    "hotInYourNetwork": "Popular en tu red",
     "failedToLoadTags": "Error al cargar etiquetas",
     "noTagsToShow": "No hay etiquetas para mostrar"
   },
@@ -1334,6 +1342,7 @@
   "PostActionsBar": {
     "moreOptions": "Ver más opciones",
     "tag": "Etiquetar publicación ({count})",
+    "tagArriving": "Etiquetar publicación, las etiquetas siguen llegando",
     "reply": "Responder a la publicación ({count})",
     "repost": "Volver a publicar ({count})"
   },
@@ -1368,7 +1377,8 @@
     "thisActionCannotBeUndoneThePostAnd": "Esta acción no se puede deshacer. La publicación y su contenido bloqueado se eliminarán permanentemente. Los lectores que ya lo hayan desbloqueado conservarán su copia."
   },
   "PostNotFoundDiscoveryView": {
-    "trendingPosts": "Publicaciones en tendencia"
+    "trendingPosts": "Publicaciones en tendencia",
+    "trendingInYourNetwork": "Tendencias en tu red"
   },
   "PostPageBreadcrumb": {
     "unknown": "Desconocido"
@@ -1709,7 +1719,6 @@
     "importRecoveryForSignIn": "¿Tienes una frase de recuperación o un archivo cifrado? Importa la frase o el archivo en <ring>Pubky Ring</ring> para iniciar sesión de forma segura.",
     "profileChecked": "Verificando la cuenta",
     "bootstrapFetched": "Cargando tus datos",
-    "dataPersisted": "Preparando tu cronología",
     "homeserverSynced": "Sincronizando la configuración",
     "waitingForPubkyRing": "Esperando a Pubky Ring…",
     "tapToOpenPasskeys": "Toca para abrir las claves de acceso",
@@ -1746,8 +1755,10 @@
   "TagsOfInterestForm": {
     "tagsOfInterest": "Etiquetas de interés",
     "popularInterests": "Intereses populares",
+    "popularInYourNetwork": "Popular en tu red",
     "selectWhichTopicsYouFindInteresting": "Selecciona los temas que te interesan.",
     "popularInterestsAreUnavailableYouCanStillAdd": "Los intereses populares no están disponibles, pero puedes añadir los tuyos.",
+    "nothingPopularInYourNetworkYet": "Aún no hay nada popular en tu red. Añade los tuyos abajo.",
     "yourInterests": "Tus intereses",
     "addOtherTopicsYouLike": "Añade otros temas que te gusten.",
     "addTag": "agregar etiqueta",
@@ -1988,7 +1999,8 @@
   "WhoToFollow": {
     "noRecommendationsYet": "Todavía no hay recomendaciones",
     "weReStillLearningAboutYourInterests": "Aún estamos conociendo tus intereses.",
-    "followSomeUsersOrExploreTagsToGet": "Sigue a algunos usuarios o explora etiquetas para obtener recomendaciones personalizadas."
+    "followSomeUsersOrExploreTagsToGet": "Sigue a algunos usuarios o explora etiquetas para obtener recomendaciones personalizadas.",
+    "pasteTheirPubkyInSearch": "Pega su pubky en la búsqueda o abre un enlace de perfil que te hayan compartido."
   },
   "WhoToFollowSidebar": {
     "whoToFollow": "A quién seguir"
@@ -2041,7 +2053,8 @@
     "startUpdate": "Iniciar actualización"
   },
   "Hot": {
-    "trendingPosts": "Publicaciones en tendencia"
+    "trendingPosts": "Publicaciones en tendencia",
+    "trendingInYourNetwork": "Tendencias en tu red"
   },
   "Search": {
     "posts": "Publicaciones"
@@ -2227,7 +2240,7 @@
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Sin conexión",
-    "showingWhatSSavedOnThisDevice": "Mostrando lo que está guardado en este dispositivo.",
+    "showingWhatIsOnThisDevice": "Mostrando lo que hay en este dispositivo.",
     "backOnline": "Conexión restablecida"
   },
   "useNotificationPostContent": {

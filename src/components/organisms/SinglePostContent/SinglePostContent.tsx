@@ -10,6 +10,7 @@ import { getInteractionPostId } from '@/hooks/usePostHeaderVisibility/usePostHea
 import { useUnlockedContent } from '@/hooks/useUnlockedContent/useUnlockedContent';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { isPostDeleted } from '@/libs/utils/utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { FocusedLockProvider } from '@/organisms/LockedPostContent/FocusedLockContext';
 import { FocusedLockRecovery } from '@/organisms/LockedPostContent/FocusedLockRecovery';
@@ -104,6 +105,7 @@ export function SinglePostContent({ postId, postDetails }: SinglePostContentProp
             {isArticle && (
               <Typography className="text-2xl font-light text-muted-foreground">{ui('replies')}</Typography>
             )}
+            <CapabilityNote capability="replies" className="mt-4 ml-3" />
             <Container overrideDefaults className="ml-3">
               <ThreadTree key={displayedPostId} postId={displayedPostId} showQuickReply={canReply} />
             </Container>

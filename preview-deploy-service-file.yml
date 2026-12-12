@@ -46,48 +46,37 @@ spec:
         - name: pubky-app
           image: SHOULD_BE_UPDATED
           env:
-            # PR previews run against the staging homeserver, so the staging
-            # sign-in guard must be active (see isStagingHomeserverDeploy).
+            # This branch's preview runs against the production homeserver, so real accounts can try the local
+            # index on their own network. Signing in migrates the account to the v1 data layout. Put the staging
+            # values back before merging.
             - name: PUBKY_RUNTIME_ENV
-              value: "staging"
-            - name: PUBKY_RUNTIME_SHOP_URL
-              value: "https://shop.staging.pubky.app/marketplace"
+              value: "production"
             - name: PUBKY_RUNTIME_TESTNET
               value: "false"
             - name: PUBKY_RUNTIME_HOMESERVER
-              value: "ufibwbmed6jeq9k4p583go95wofakh9fwpp4k734trq79pd9u1uy"
+              value: "8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty"
             - name: PUBKY_RUNTIME_HOMESERVER_URL
-              value: "https://homeserver.staging.pubky.app"
-            - name: PUBKY_RUNTIME_NEXUS_URL
-              value: "https://nexus.staging.pubky.app"
-            - name: PUBKY_RUNTIME_CDN_URL
-              value: "https://nexus.staging.pubky.app/static"
+              value: "https://homeserver.pubky.app"
+            # No Nexus: the app builds its own index. Restore the two Nexus values and drop these two before
+            # merging. The older tree is read too, since most production accounts still keep their data there.
+            - name: PUBKY_RUNTIME_INDEXER_SOURCES
+              value: "local"
+            - name: PUBKY_RUNTIME_INDEXER_LEGACY_TREE
+              value: "true"
             - name: PUBKY_RUNTIME_HOMEGATE_URL
-              value: "https://homegate.staging.pubky.app"
+              value: "https://homegate.pubky.app"
             - name: PUBKY_RUNTIME_PKARR_RELAYS
               value: '["https://pkarr.pubky.app","https://pkarr.pubky.org"]'
             - name: PUBKY_RUNTIME_DEFAULT_HTTP_RELAY
-              value: "https://httprelay.staging.pubky.app/inbox"
-            - name: PUBKY_RUNTIME_LOCK_SERVER
-              value: "pubkysefcamkcucuoenhz33jixp6s6kxt8hpas7mm9m7a4cihhuwr6byo"
-            - name: PUBKY_RUNTIME_PAYKIT_SERVER_URL
-              value: "https://paykit.staging.pubky.app"
-            # Blocks locks in PR previews. Commas stay intact because this is the
-            # service env list, not a gcloud --set-env-vars string.
-            - name: PUBKY_RUNTIME_REGION_MODES
-              value: "EU=blocked,GB=blocked,US=blocked"
-            # Pubky Passport ("Continue with Google") signer for the staging homeserver above.
-            # Optional tier: unset disables the feature. Previews are HTTPS, so the hand-off works.
-            - name: PUBKY_RUNTIME_PASSPORT_URL
-              value: "https://passport.staging.pubky.app"
-            - name: PUBKY_RUNTIME_PASSPORT_APPLE
-              value: "true"
+              value: "https://httprelay.pubky.app/inbox"
+            # The Shop, Locks, Paykit and Passport values of this file were staging services, which a production
+            # account must not be sent to. Unset, each feature is off in this preview.
             # PUBKY_RUNTIME_MARKETPLACE_URL is deliberately unset: the staging marketplace service's CORS
             # allowlist does not include preview origins, so a sign-out revocation from a preview would be
             # blocked by the browser. Unset, sign-out only warns in the console and the Shop's marketplace
             # sessions expire on their own. Set it here once the service allows preview origins.
             - name: PUBKY_RUNTIME_MODERATION_ID
-              value: "nto4u7kkagk5hfjk4wgueemzy61nssic811hid1ty9u81uatmqzy"
+              value: "euarj183st16psbzusb44usk8i1k5foubnw7zt3n3j8h9zxg6hro"
             # Optional Sentry tier (DSNs are public client-side values, not secrets).
             # Mirrors the GitHub `SENTRY_DSN` repo variable.
             - name: PUBKY_RUNTIME_SENTRY_DSN

@@ -9,26 +9,53 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import type { AuthState } from '@/stores/auth/auth.types';
 import type { UseRequireAuthOptions, UseRequireAuthResult } from './useRequireAuth.types';
 
+/**
+ * What an owner's waits hang on: it ends when the owner unmounts, closes or changes route. Its signal is made only
+ * when an action waits, as aborting one costs and a feed drops cards with several owners each.
+ */
+class OwnerScope {
+  ended = false;
+  private controller: AbortController | null = null;
+
+  signal(): AbortSignal {
+    this.controller ??= new AbortController();
+    if (this.ended) this.controller.abort();
+    return this.controller.signal;
+  }
+
+  end() {
+    this.ended = true;
+    this.controller?.abort();
+  }
+}
+
 const canActAsAccount = (state: AuthState): boolean =>
   !state.isLoggingOut && state.currentUserPubky !== null && state.session !== null && state.restoreStatus === 'ready';
 
-/** Synchronous UI guards preserve browser activation; mutations await waitForAuth before changing data. */
+/** Whether this account has a ready session. */
+export function useIsAuthenticated(): boolean {
+  return useAuthStore(canActAsAccount);
+}
+
+/**
+ * Synchronous UI guards preserve browser activation; mutations await waitForAuth before changing data. Both read the
+ * session when called, so a restore ending does not render every post card again.
+ */
 export function useRequireAuth(active = true, options?: UseRequireAuthOptions): UseRequireAuthResult {
   const ui = useAsyncTranslations('useRequireAuth');
   const outlivesOwner = options?.outlivesOwner ?? false;
-  const isAuthenticated = useAuthStore(canActAsAccount);
   const account = useAuthStore((state) => state.currentUserPubky);
   const generation = useAuthStore((state) => state.generation);
   const pathname = usePathname();
-  const scope = useRef(new AbortController());
+  const scope = useRef<OwnerScope>(null);
   const waiting = useRef(new Set<string>());
   const [waitingCount, setWaitingCount] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
-    scope.current = controller;
-    if (!active) controller.abort();
-    return () => controller.abort();
+    const current = new OwnerScope();
+    scope.current = current;
+    if (!active) current.end();
+    return () => current.end();
   }, [pathname, active]);
 
   const requireAuth = <T,>(action: () => T): T | undefined => {
@@ -50,18 +77,18 @@ export function useRequireAuth(active = true, options?: UseRequireAuthOptions): 
   };
 
   const waitForAuth = async (actionKey = 'default'): Promise<boolean> => {
-    // The owner scope is aborted for good once this component unmounts
-    const controller = outlivesOwner ? new AbortController() : scope.current;
-    if (!active || controller.signal.aborted || waiting.current.has(actionKey)) return false;
+    // The owner scope ends for good once this component unmounts
+    const owner = outlivesOwner ? new OwnerScope() : scope.current;
+    if (!active || owner === null || owner.ended || waiting.current.has(actionKey)) return false;
     waiting.current.add(actionKey);
     setWaitingCount((count) => count + 1);
     const initial = useAuthStore.getState();
     try {
       if (initial.currentUserPubky !== account || initial.generation !== generation) return false;
-      const result = await (canActAsAccount(initial) ? 'ready' : AuthController.waitForSession(controller.signal));
+      const result = await (canActAsAccount(initial) ? 'ready' : AuthController.waitForSession(owner.signal()));
       const state = useAuthStore.getState();
       if (
-        controller.signal.aborted ||
+        owner.ended ||
         state.generation !== initial.generation ||
         state.currentUserPubky !== initial.currentUserPubky ||
         state.isLoggingOut
@@ -78,5 +105,5 @@ export function useRequireAuth(active = true, options?: UseRequireAuthOptions): 
     }
   };
 
-  return { isAuthenticated, requireAuth, waitForAuth, isWaiting: waitingCount > 0 };
+  return { requireAuth, waitForAuth, isWaiting: waitingCount > 0 };
 }

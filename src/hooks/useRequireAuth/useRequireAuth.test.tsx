@@ -7,7 +7,7 @@ import { authInitialState } from '@/stores/auth/auth.types';
 import { mockGrantReference, mockSession } from '@/test-utils/pubky';
 import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import spanish from '../../../messages/es.json';
-import { useRequireAuth } from './useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from './useRequireAuth';
 
 const navigation = vi.hoisted(() => ({ pathname: '/post/account/post' }));
 vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
@@ -46,6 +46,49 @@ describe('useRequireAuth', () => {
     const action = vi.fn(() => 'file picker opened');
     expect(result.current.requireAuth(action)).toBe('file picker opened');
     expect(action).toHaveBeenCalledOnce();
+  });
+
+  // Every post card guards its actions with this hook, so a render here is a render of every card
+  it('does not render its user again when the restore it waits for ends', () => {
+    restoring();
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useRequireAuth();
+    });
+    const before = renders;
+    act(() => ready());
+    expect(renders).toBe(before);
+  });
+
+  // A feed mounts and drops cards by the dozen, each guarding several actions, and aborting a signal costs
+  it('makes no abort signal until an action waits', () => {
+    const made = vi.fn();
+    vi.stubGlobal(
+      'AbortController',
+      class extends AbortController {
+        constructor() {
+          super();
+          made();
+        }
+      },
+    );
+    try {
+      const { rerender, unmount } = renderHook(() => useRequireAuth());
+      rerender();
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(made).not.toHaveBeenCalled();
+  });
+
+  it('tells whether the account can act once its restore ends', () => {
+    restoring();
+    const { result } = renderHook(() => useIsAuthenticated());
+    expect(result.current).toBe(false);
+    act(() => ready());
+    expect(result.current).toBe(true);
   });
 
   it('blocks synchronous controls during restore without opening sign-in', () => {

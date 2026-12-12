@@ -3,6 +3,8 @@
 import { Facehash, stringHash } from 'facehash';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useTagDayPalette } from '@/hooks/useTagDayPalette/useTagDayPalette';
+import { blinkOnScreen } from '@/libs/utils/blinkOnScreen';
+import { pauseMotionOffscreen } from '@/libs/utils/pauseMotionOffscreen';
 import { getTagPaletteStyle } from '@/libs/utils/tagPalette';
 import { cn } from '@/libs/utils/utils';
 import { FACEHASH_AVATAR_COLORS } from './FacehashAvatar.constants';
@@ -10,6 +12,15 @@ import type { FacehashAvatarProps } from './FacehashAvatar.types';
 
 /** Facehash paints its one colour with this; `.tag-palette` resolves it for the active theme */
 const THEMED_FILL = ['var(--tag-fill)'];
+
+function avatarMotion(element: HTMLDivElement | null) {
+  const resume = pauseMotionOffscreen(element);
+  const stopBlinking = blinkOnScreen(element);
+  return () => {
+    resume?.();
+    stopBlinking?.();
+  };
+}
 
 function isVisualRegressionTest(): boolean {
   return typeof globalThis !== 'undefined' && (globalThis as { __VRT__?: boolean }).__VRT__ === true;
@@ -31,11 +42,11 @@ export function FacehashAvatar({ seed, initial, className }: FacehashAvatarProps
 
   return (
     <Facehash
+      ref={freezeForVrt ? pauseMotionOffscreen : avatarMotion}
       name={seed}
       size="100%"
       showInitial={false}
       colors={THEMED_FILL}
-      enableBlink={!freezeForVrt}
       intensity3d={freezeForVrt ? 'none' : 'dramatic'}
       interactive={!freezeForVrt}
       style={getTagPaletteStyle({ nightFill: color, nightEdge: color, dayFill: day.background, day })}

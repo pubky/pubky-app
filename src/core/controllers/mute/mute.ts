@@ -1,6 +1,6 @@
 import { MuteApplication } from '@/application/mute/mute';
 import type { TMuteParams } from '@/controllers/mute/mute.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer, captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { HttpMethod } from '@/libs/http/http.types';
 import { stripPubkyPrefix } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
@@ -31,6 +31,6 @@ export class MuteController {
    * @returns Array of muted user pubkeys
    */
   static async fetchMutedUsers(pubky: Pubky): Promise<Pubky[]> {
-    return MuteApplication.fetchMutedUsers(pubky, { isCurrent: captureViewerSession() });
+    return MuteApplication.fetchMutedUsers(pubky, { isCurrent: captureViewer() });
   }
 }

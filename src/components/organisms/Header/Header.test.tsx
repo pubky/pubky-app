@@ -29,6 +29,9 @@ vi.mock('@/hooks/useAuthStatus/useAuthStatus', () => ({
 vi.mock('dexie-react-hooks', () => ({
   useLiveQuery: vi.fn((_queryFn, deps) => ({ query: deps[0], data: { name: 'Test User', image: 'test-image.jpg' } })),
 }));
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: () => ({ name: 'Test User', image: 'test-image.jpg' }),
+}));
 
 // Mock atoms, libs, config, and app
 vi.mock('@/atoms/Avatar/Avatar', () => {

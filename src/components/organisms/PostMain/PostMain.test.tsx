@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/PostThreadConnector.constants';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
+import { useElementHeight } from '@/hooks/useElementHeight/useElementHeight';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { usePostHeaderVisibility } from '@/hooks/usePostHeaderVisibility/usePostHeaderVisibility';
@@ -79,7 +80,7 @@ vi.mock('@/atoms/Container/Container', () => {
 
 vi.mock('@/atoms/PostThreadConnector/PostThreadConnector', () => {
   return {
-    PostThreadConnector: ({ height, variant }: { height: number; variant?: string }) => (
+    PostThreadConnector: ({ height, variant }: { height?: number; variant?: string }) => (
       <div data-testid="thread-connector" data-height={height} data-variant={variant}>
         ThreadConnector
       </div>
@@ -379,7 +380,6 @@ vi.mock('@/hooks/usePostHeaderVisibility/usePostHeaderVisibility', () => ({
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
   useTtlSubscription: vi.fn(() => ({
     ref: vi.fn(),
-    isVisible: false,
   })),
 }));
 
@@ -409,7 +409,8 @@ vi.mock('@/organisms/Timeline/PostReplies/PostReplies', () => ({
 
 vi.mock('@/hooks/usePostSaveTargets/usePostSaveTargets', () => ({ usePostSaveTargets: vi.fn() }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
-  useRequireAuth: () => ({ isAuthenticated: true, requireAuth: (action: () => unknown) => action() }),
+  useIsAuthenticated: () => true,
+  useRequireAuth: () => ({ requireAuth: (action: () => unknown) => action() }),
 }));
 
 describe('PostMain', () => {
@@ -421,7 +422,7 @@ describe('PostMain', () => {
     vi.clearAllMocks();
     mockPostHeader.mockClear();
     mockUseIsMobile.mockReturnValue(false);
-    vi.mocked(useTtlSubscription).mockReturnValue({ ref: vi.fn(), isVisible: false });
+    vi.mocked(useTtlSubscription).mockReturnValue({ ref: vi.fn() });
     vi.mocked(useRemoveDeletedPost).mockReturnValue({
       canRemove: false,
       isRemoving: false,
@@ -532,7 +533,9 @@ describe('PostMain', () => {
 
     const connector = screen.getByTestId('thread-connector');
     expect(connector).toBeInTheDocument();
-    expect(connector).toHaveAttribute('data-height', '150');
+    // The connector fills the card's height in CSS; measuring it re-rendered every card on each resize.
+    expect(connector).not.toHaveAttribute('data-height');
+    expect(useElementHeight).not.toHaveBeenCalled();
     expect(connector).toHaveAttribute('data-variant', POST_THREAD_CONNECTOR_VARIANTS.REGULAR);
   });
 
@@ -1144,7 +1147,6 @@ describe('PostMain', () => {
     const repostRef = vi.fn();
     vi.mocked(useTtlSubscription).mockImplementation(({ id }) => ({
       ref: id === 'author:original-1' ? originalRef : repostRef,
-      isVisible: false,
     }));
     render(<PostMain postId="me:simple-repost-1" />);
 

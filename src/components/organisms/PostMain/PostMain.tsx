@@ -8,7 +8,6 @@ import { PostThreadConnector } from '@/atoms/PostThreadConnector/PostThreadConne
 import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/PostThreadConnector.constants';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { useEffectiveTagsLayout } from '@/hooks/useEffectiveTagsLayout/useEffectiveTagsLayout';
-import { useElementHeight } from '@/hooks/useElementHeight/useElementHeight';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { usePostHeaderVisibility } from '@/hooks/usePostHeaderVisibility/usePostHeaderVisibility';
@@ -28,6 +27,7 @@ import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { RepostHeader } from '@/molecules/RepostHeader/RepostHeader';
 import { PostSavePicker } from '@/organisms/PostSavePicker/PostSavePicker';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
+import { NetworkPostMissing } from '../Network/NetworkPostMissing/NetworkPostMissing';
 import { PostActionsBar } from '../PostActionsBar/PostActionsBar';
 import { PostContent } from '../PostContent/PostContent';
 import { PostHeader } from '../PostHeader/PostHeader';
@@ -151,9 +151,6 @@ export function PostMain({
   const desktopTagsPanelRef = useRef<PostTagsPanelHandle>(null);
   const isMobile = useIsMobile();
 
-  // Get post height for thread connector
-  const { ref: cardRef, height: postHeight } = useElementHeight();
-
   // Subscribe to TTL coordinator based on viewport visibility
   const { ref: ttlRef } = useTtlSubscription({
     type: 'post',
@@ -188,16 +185,18 @@ export function PostMain({
       >
         {isReply && (
           <Container overrideDefaults className="absolute top-0 bottom-0 left-0 w-3">
-            <PostThreadConnector height={postHeight} variant={connectorVariant} />
+            <PostThreadConnector variant={connectorVariant} />
           </Container>
         )}
-        <Card ref={cardRef} className={cn('min-w-0 flex-1 gap-0 rounded-md py-0', className)}>
+        <Card className={cn('min-w-0 flex-1 gap-0 rounded-md py-0', className)}>
           {isMissing ? (
-            <RemovablePostUnavailable
-              postId={postId}
-              message={postUnavailableText('notFound')}
-              removeDataCy="post-missing-remove-btn"
-            />
+            <NetworkPostMissing postId={postId}>
+              <RemovablePostUnavailable
+                postId={postId}
+                message={postUnavailableText('notFound')}
+                removeDataCy="post-missing-remove-btn"
+              />
+            </NetworkPostMissing>
           ) : isDeleted ? (
             <RemovablePostUnavailable
               postId={postId}
@@ -214,8 +213,10 @@ export function PostMain({
                   indexedAt={postDetails ? new Date(postDetails.indexed_at) : null}
                 />
               )}
-              {isOriginalMissing ? (
-                <PostUnavailable message={postUnavailableText('notFound')} />
+              {isOriginalMissing && repostedPostId !== null ? (
+                <NetworkPostMissing postId={repostedPostId}>
+                  <PostUnavailable message={postUnavailableText('notFound')} />
+                </NetworkPostMissing>
               ) : isOriginalDeleted ? (
                 <PostUnavailable message={postUnavailableText('deleted')} />
               ) : isCollectionShare ? (

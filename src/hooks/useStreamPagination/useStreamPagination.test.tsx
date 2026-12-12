@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
+import { ClientErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
+import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { sortPostIdsByTimestamp } from '@/utils/sorting';
@@ -14,6 +18,7 @@ vi.mock('@/controllers/stream/posts/posts', () => ({
     getCachedLastPostTimestamp: vi.fn(),
     getOrFetchStreamSlice: vi.fn(),
     prepareStreamForInitialLoad: vi.fn(),
+    revalidateStream: vi.fn(),
   },
 }));
 vi.mock('@/models/post/details/postDetails', () => ({
@@ -33,7 +38,7 @@ describe('useStreamPagination', () => {
     vi.clearAllMocks();
 
     // Default mock implementations
-    vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValue(undefined);
+    vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValue(false);
     vi.mocked(StreamPostsController.getCachedLastPostTimestamp).mockResolvedValue(0);
     vi.mocked(StreamPostsController.getOrFetchStreamSlice).mockResolvedValue({
       nextPageIds: mockPostIds,
@@ -51,6 +56,44 @@ describe('useStreamPagination', () => {
     // Mock sortPostIdsByTimestamp to preserve input order by default
     // (simulates already-sorted posts)
     vi.mocked(sortPostIdsByTimestamp).mockImplementation(async (ids: string[]) => ids);
+  });
+
+  describe('aged cached rows', () => {
+    it('shows an aged row at once and keeps it, with the pages loaded below, once the source answers another top', async () => {
+      vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValueOnce(true);
+      vi.mocked(StreamPostsController.getOrFetchStreamSlice)
+        .mockResolvedValueOnce({ nextPageIds: ['aged1', 'aged2'], nextCursor: 10 })
+        .mockResolvedValueOnce({ nextPageIds: ['aged3', 'aged4'], nextCursor: 8 });
+      const revalidated = Promise.withResolvers<boolean>();
+      vi.mocked(StreamPostsController.revalidateStream).mockReturnValueOnce(revalidated.promise);
+
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId, limit: 2 }));
+
+      await waitFor(() => expect(result.current.postIds).toEqual(['aged1', 'aged2']));
+      expect(StreamPostsController.revalidateStream).toHaveBeenCalledWith({ streamId: mockStreamId, limit: 2 });
+      await act(async () => result.current.loadMore());
+      expect(result.current.postIds).toEqual(['aged1', 'aged2', 'aged3', 'aged4']);
+      const loadings: boolean[] = [];
+      await act(async () => revalidated.resolve(true));
+      loadings.push(result.current.loading);
+
+      // The source's new posts reach the new-posts head, which the feed shows above these.
+      expect(result.current.postIds).toEqual(['aged1', 'aged2', 'aged3', 'aged4']);
+      expect(loadings).toEqual([false]);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(2);
+      expect(StreamPostsController.revalidateStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the aged row when the source holds the same top', async () => {
+      vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValueOnce(true);
+      vi.mocked(StreamPostsController.revalidateStream).mockResolvedValueOnce(false);
+
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId }));
+
+      await waitFor(() => expect(StreamPostsController.revalidateStream).toHaveBeenCalledTimes(1));
+      expect(result.current.postIds).toEqual(mockPostIds);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('Cursor advances on empty-after-filter pages', () => {
@@ -481,6 +524,36 @@ describe('useStreamPagination', () => {
       });
     });
 
+    it('mounts an inert hook, one without a stream, in a single render', async () => {
+      let renders = 0;
+      renderHook(() => {
+        renders += 1;
+        return useStreamPagination({ streamId: undefined });
+      });
+      await act(async () => {});
+
+      expect(renders).toBe(1);
+      expect(StreamPostsController.getOrFetchStreamSlice).not.toHaveBeenCalled();
+    });
+
+    it('loads a stream from its start again after an inert stretch', async () => {
+      const { result, rerender } = renderHook(({ streamId }) => useStreamPagination({ streamId }), {
+        initialProps: { streamId: mockStreamId as PostStreamId | undefined },
+      });
+      await waitFor(() => expect(result.current.postIds).toEqual(mockPostIds));
+
+      rerender({ streamId: undefined });
+      expect(result.current.postIds).toEqual([]);
+      rerender({ streamId: mockStreamId });
+
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.postIds).toEqual(mockPostIds);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(StreamPostsController.getOrFetchStreamSlice).mock.calls[1][0]).toEqual(
+        vi.mocked(StreamPostsController.getOrFetchStreamSlice).mock.calls[0][0],
+      );
+    });
+
     it('should accept resetOnStreamChange parameter', () => {
       const { result } = renderHook(() =>
         useStreamPagination({
@@ -591,8 +664,45 @@ describe('useStreamPagination', () => {
       });
 
       expect(result.current.error).toBe('An unknown error occurred.');
+      expect(result.current.unavailable).toBeNull();
       expect(result.current.hasMore).toBe(false);
       expect(result.current.postIds).toEqual([]);
+    });
+
+    it('names the feature the local index cannot offer, with no error', async () => {
+      vi.mocked(StreamPostsController.getOrFetchStreamSlice).mockRejectedValue(
+        Err.client(ClientErrorCode.UNPROCESSABLE, 'The local index cannot answer this read', {
+          service: ErrorService.Nexus,
+          operation: NEXUS_LOCAL_INDEX_OPERATION,
+          context: { statusCode: 422, capability: 'feed.wot' },
+        }),
+      );
+
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId }));
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(result.current.unavailable).toBe('feed.wot');
+      expect(result.current.error).toBeNull();
+      expect(result.current.hasMore).toBe(false);
+    });
+  });
+
+  describe('Feed actions', () => {
+    // A feed hands these to every card through its context, so a new identity re-renders every card
+    it('keeps the actions a feed hands to its cards while its posts load', async () => {
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId }));
+      const before = result.current;
+
+      await waitFor(() => expect(result.current.postIds).toEqual(mockPostIds));
+      await act(async () => result.current.loadMore());
+
+      expect(result.current.prependPosts).toBe(before.prependPosts);
+      expect(result.current.prependOptimisticPosts).toBe(before.prependOptimisticPosts);
+      expect(result.current.removePosts).toBe(before.removePosts);
+      expect(result.current.removePostsOptimistically).toBe(before.removePostsOptimistically);
     });
   });
 

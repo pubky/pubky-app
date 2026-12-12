@@ -27,6 +27,7 @@ export function useProfileStats(userId: string, options?: UseProfileStatsOptions
 
   // Fetch user counts using local-first pattern — replaces manual useLiveQuery + buggy useEffect
   const { data: userCounts, isLoading } = useLocalFirstQuery<NexusUserCounts>({
+    key: ['user.counts', userId],
     queryFn: () => UserController.getCounts({ userId }),
     fetchFn: () => UserController.fetchCounts({ userId }),
     deps: [userId, enabled],

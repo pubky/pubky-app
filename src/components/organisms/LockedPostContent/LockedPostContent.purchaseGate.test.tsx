@@ -51,7 +51,8 @@ vi.mock('@/hooks/usePaidUnlockAvailability/usePaidUnlockAvailability', () => ({
 }));
 vi.mock('@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade', () => ({ useSessionNeedsUpgrade: () => false }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
-  useRequireAuth: () => ({ isAuthenticated: true, waitForAuth: async () => true }),
+  useIsAuthenticated: () => true,
+  useRequireAuth: () => ({ waitForAuth: async () => true }),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/home' }));
 vi.mock('@/hooks/useLockFile/useLockFile', () => ({

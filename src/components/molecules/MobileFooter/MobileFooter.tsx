@@ -13,6 +13,7 @@ import { FileController } from '@/controllers/file/file';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible/useKeyboardVisible';
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
+import { HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { GuestLanguageMenu } from '@/molecules/Header/GuestLanguageMenu';
@@ -68,7 +69,8 @@ export function MobileFooter({ className }: MobileFooterProps) {
       icon: Flame,
       label: ui('hot'),
     },
-    { href: APP_ROUTES.SHOP, icon: Store, label: ui('shop') },
+    // The Shop is proxied by the app server.
+    ...(HAS_APP_SERVER ? [{ href: APP_ROUTES.SHOP, icon: Store, label: ui('shop') }] : []),
     {
       href: APP_ROUTES.COLLECTIONS,
       activePrefix: APP_ROUTES.COLLECTIONS,

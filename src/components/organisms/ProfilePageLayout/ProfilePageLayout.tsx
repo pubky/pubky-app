@@ -4,12 +4,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { PROFILE_PAGE_TYPES } from '@/app/profile/types';
 import { Container } from '@/atoms/Container/Container';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
+import { useNetworkCounts } from '@/hooks/useNetworkCounts/useNetworkCounts';
 import { AvatarZoomModal } from '@/molecules/AvatarZoomModal/AvatarZoomModal';
 import { MobileFooter } from '@/molecules/MobileFooter/MobileFooter';
 import { MobileHeader } from '@/molecules/MobileHeader/MobileHeader';
 import { ProfilePageFilterBar } from '@/molecules/ProfilePageFilterBar/ProfilePageFilterBar';
 import { ProfilePageLayoutWrapper } from '@/molecules/ProfilePageLayoutWrapper/ProfilePageLayoutWrapper';
 import { ProfilePageMobileMenu } from '@/molecules/ProfilePageMobileMenu/ProfilePageMobileMenu';
+import { NetworkProfileNote } from '../Network/NetworkProfileNote/NetworkProfileNote';
 import { ProfilePageHeader } from '../ProfilePageHeader/ProfilePageHeader';
 import { ProfilePageSidebar } from '../ProfilePageSidebar/ProfilePageSidebar';
 import { ProfilePageLayoutProps } from './ProfilePageLayout.types';
@@ -58,6 +60,7 @@ export function ProfilePageLayout({
 }: ProfilePageLayoutProps) {
   const [isAvatarZoomOpen, setIsAvatarZoomOpen] = useState(false);
   const isMobile = useIsMobile();
+  const networkCounts = useNetworkCounts(userId);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const postsFeedRef = useRef<HTMLDivElement>(null);
   const lastAutoScrolledPostsKeyRef = useRef<string | null>(null);
@@ -151,6 +154,7 @@ export function ProfilePageLayout({
               isOwnProfile={isOwnProfile}
               userId={userId}
               stats={stats}
+              note={<NetworkProfileNote user={userId} />}
             />
           )}
         </Container>
@@ -162,6 +166,7 @@ export function ProfilePageLayout({
             stats={stats}
             unlockedCount={unlockedCount}
             isOwnProfile={isOwnProfile}
+            networkCounts={networkCounts}
           />
 
           <Container data-cy="profile-tab-content" overrideDefaults={true} className="min-w-0 flex-1">

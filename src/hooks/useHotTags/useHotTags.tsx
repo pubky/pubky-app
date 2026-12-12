@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { hasLocalIndexSource } from '@/config/nexus';
 import { HotController } from '@/controllers/hot/hot';
+import { useAfterLocalIndexChanges } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { type NexusHotTag, UserStreamTimeframe } from '@/services/nexus/nexus.types';
@@ -44,8 +46,25 @@ export function useHotTags({
   const [rawTags, setRawTags] = useState<NexusHotTag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [failure, setFailure] = useState<{ message?: string } | null>(null);
+  // Only the latest read of the tags lands, so a slow first read never covers a fresher one
+  const readRef = useRef(0);
+
+  const apply = useCallback(
+    (hotTags: NexusHotTag[]) => {
+      setRawTags(hotTags);
+      // Transform NexusHotTag to HotTag format
+      const transformedTags: HotTag[] = hotTags.map((tag) => ({
+        name: tag.label,
+        count: tag.tagged_count,
+      }));
+      setTags(transformedTags);
+      Logger.debug('[useHotTags] Fetched hot tags', { count: transformedTags.length, reach, timeframe });
+    },
+    [reach, timeframe],
+  );
 
   const fetchTags = useCallback(async () => {
+    const read = ++readRef.current;
     setIsLoading(true);
     setFailure(null);
 
@@ -55,18 +74,7 @@ export function useHotTags({
         timeframe,
         limit,
       });
-
-      // Store raw tags
-      setRawTags(hotTags);
-
-      // Transform NexusHotTag to HotTag format
-      const transformedTags: HotTag[] = hotTags.map((tag) => ({
-        name: tag.label,
-        count: tag.tagged_count,
-      }));
-
-      setTags(transformedTags);
-      Logger.debug('[useHotTags] Fetched hot tags', { count: transformedTags.length, reach, timeframe });
+      if (read === readRef.current) apply(hotTags);
     } catch (err) {
       setFailure(isAppError(err) ? { message: err.message } : {});
       setRawTags([]);
@@ -74,11 +82,19 @@ export function useHotTags({
     } finally {
       setIsLoading(false);
     }
-  }, [limit, reach, timeframe]);
+  }, [apply, limit, reach, timeframe]);
 
   useEffect(() => {
     void fetchTags();
   }, [fetchTags]);
+
+  // The local index ranks the tags it holds, so tags it reads later change the answer the cache kept
+  const refreshTags = useCallback(async () => {
+    const read = ++readRef.current;
+    const hotTags = await HotController.refresh({ reach, timeframe, limit });
+    if (hotTags !== null && read === readRef.current) apply(hotTags);
+  }, [apply, limit, reach, timeframe]);
+  useAfterLocalIndexChanges(hasLocalIndexSource(), refreshTags);
 
   return {
     tags,

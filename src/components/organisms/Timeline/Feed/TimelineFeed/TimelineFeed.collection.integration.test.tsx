@@ -337,7 +337,7 @@ describe('collection feed with local membership', () => {
     expect(screen.queryByText('No saved posts')).not.toBeInTheDocument();
   });
 
-  it('retries instead of erroring when a restored session cuts the batch hydration short', async () => {
+  it('keeps the page when the same viewer restores the session while its batch hydration runs', async () => {
     useAuthStore.setState({ session: null, restoreStatus: 'restoring' });
     const cold = `${AUTHOR}:0000000000010`;
     const collectionId = await PostController.commitCreateCollection({
@@ -359,13 +359,12 @@ describe('collection feed with local membership', () => {
     showFeed(collectionId);
     expect(await screen.findByTestId(cold)).toBeInTheDocument();
     expect(byIds).toHaveBeenCalledWith(expect.objectContaining({ post_ids: [cold] }));
-    // The mounted picker's count can also hydrate this cold post. Count stream pages
-    // to verify the session-discarded page was retried independently of that read.
+    // The answer belongs to the viewer, not to the session object: one stream page serves it, none is asked again.
     expect(
       vi
         .mocked(NexusPostStreamService.fetch)
         .mock.calls.filter(([request]) => request.invokeEndpoint === StreamSource.COLLECTION),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument();
   });
 

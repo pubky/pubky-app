@@ -1,5 +1,6 @@
 'use client';
 
+import { servableReach, useReachGates } from '@/hooks/useReachGates/useReachGates';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { REACH } from '@/stores/home/home.types';
@@ -12,7 +13,9 @@ export function useSearchReach() {
   const storedReach = useSearchStore((state) => state.reach);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { requireAuth } = useRequireAuth();
-  const reach = currentUserPubky ? storedReach : REACH.ALL;
+  const gates = useReachGates();
+  // A reach the device's setting cannot serve reads as All, as its filter shows
+  const reach = currentUserPubky ? servableReach(storedReach, gates) : REACH.ALL;
 
   const setReach = (nextReach: SearchReach) => {
     const apply = () => {

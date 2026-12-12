@@ -81,6 +81,11 @@ export class LocalProfileService {
     await UserCountsModel.upsert(UserCountsModel.toSchema([userId, userCounts]));
   }
 
+  /** Upserts the counts of many users in one write. */
+  static async upsertBulkCounts(counts: ReadonlyArray<[Pubky, NexusUserCounts]>): Promise<void> {
+    await UserCountsModel.bulkSave([...counts]);
+  }
+
   /**
    * Stores a profile the user just published as a pending local edit, creating the row when it
    * is missing. An existing row keeps its known Nexus revision and badge tier.

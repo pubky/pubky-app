@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Plus } from 'lucide-react';
-import { APP_ROUTES, isLegalRoute } from '@/app/routes';
+import { APP_ROUTES, isLegalRoute, SETTINGS_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { useAuthStatus } from '@/hooks/useAuthStatus/useAuthStatus';
 import { useFabAction } from '@/hooks/useFabAction/useFabAction';
@@ -37,6 +37,7 @@ import { useContextualBannerStore } from '@/stores/contextualBanner/contextualBa
  *   e.g. the tags step)
  * - Hidden on Shop routes, which provide their own commerce actions
  * - Hidden on the Terms of Service and Privacy Policy pages, where it would cover the text
+ * - Hidden on the Network page, where it would cover its figures and rows
  * - Hidden while a collection is in reorder mode (reorder mode is for
  *   reordering, not adding posts; the flag bridges from the page via the
  *   `collectionReorder` store since the FAB lives outside the page tree)
@@ -63,6 +64,8 @@ export function Fab() {
   const isOnboardingRoute = pathname?.startsWith('/onboarding') ?? false;
   const isShopRoute = pathname === APP_ROUTES.SHOP || pathname?.startsWith(`${APP_ROUTES.SHOP}/`);
   const isLegalPage = isLegalRoute(pathname);
+  const isNetworkPage =
+    pathname === SETTINGS_ROUTES.NETWORK || (pathname?.startsWith(`${SETTINGS_ROUTES.NETWORK}/`) ?? false);
   // Show FAB for authenticated users OR unauthenticated users on public explore routes
   const shouldShow = isFullyAuthenticated || isPublicExploreRoute;
   const isReplacedByGuestBanner = !isFullyAuthenticated && isContextualBannerVisible;
@@ -73,6 +76,7 @@ export function Fab() {
     isOnboardingRoute ||
     isShopRoute ||
     isLegalPage ||
+    isNetworkPage ||
     isReplacedByGuestBanner
   ) {
     return null;

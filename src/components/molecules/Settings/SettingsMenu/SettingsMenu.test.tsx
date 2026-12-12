@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { SettingsMenu } from './SettingsMenu';
 
 describe('SettingsMenu', () => {
@@ -23,5 +24,21 @@ describe('SettingsMenu', () => {
     expect(screen.getByText('Privacy & Safety')).toBeInTheDocument();
     expect(screen.getByText('Muted Users')).toBeInTheDocument();
     expect(screen.getByText('Help')).toBeInTheDocument();
+  });
+
+  it('lists Network only while the local index is a source', () => {
+    const { unmount } = render(<SettingsMenu />);
+    expect(screen.queryByText('Network')).not.toBeInTheDocument();
+    unmount();
+
+    process.env.PUBKY_RUNTIME_INDEXER_SOURCES = 'local';
+    resetRuntimeConfigForTests();
+    try {
+      render(<SettingsMenu />);
+      expect(screen.getByText('Network')).toBeInTheDocument();
+    } finally {
+      delete process.env.PUBKY_RUNTIME_INDEXER_SOURCES;
+      resetRuntimeConfigForTests();
+    }
   });
 });

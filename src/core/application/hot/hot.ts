@@ -6,7 +6,6 @@ import type { Pubky } from '@/models/models.types';
 import { LocalHotService } from '@/services/local/hot/hot';
 import { NexusHotService } from '@/services/nexus/hot/hot';
 import { type NexusHotTag, UserStreamTimeframe } from '@/services/nexus/nexus.types';
-import type { TTagHotParams } from '@/services/nexus/tag/tag.types';
 
 const TOP_TAGS_TO_FETCH_USERS = 3;
 
@@ -62,8 +61,8 @@ export class HotApplication {
         // Apply limit if specified
         const tags = params.limit ? cached.tags.slice(0, params.limit) : cached.tags;
 
-        // Optionally refresh cache in background (fire and forget)
-        this.refreshCacheInBackground(id, params, viewerId, isCurrent);
+        // Refresh the cache in the background (fire and forget)
+        void this.refresh({ viewerId, ...params }, isCurrent);
 
         // Fetch missing tagger users
         await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
@@ -100,36 +99,41 @@ export class HotApplication {
   }
 
   /**
-   * Refreshes cache in background without blocking the response
-   * This ensures users get cached data quickly while keeping cache fresh
-   * Persists users first, then hot tags to prevent race conditions
+   * Fetches hot tags past the cache and stores them, for a caller that knows the source has changed since the cache
+   * was written; `getOrFetch` runs it in the background on a cache hit. Persists users first, then hot tags, to
+   * prevent race conditions. Resolves to the fresh tags, `null` when the fetch failed or the viewer changed.
    *
-   * @private
-   * @param id - Composite ID (timeframe:reach)
    * @param params - Parameters for fetching hot tags
-   * @param viewerId - Signed-in viewer for tagger relationship data
+   * @param params.viewerId - Signed-in viewer for tagger relationship data
    */
-  private static async refreshCacheInBackground(
-    id: string,
-    params: TTagHotParams,
-    viewerId?: Pubky | null,
+  static async refresh(
+    { viewerId, ...params }: THotGetOrFetchParams,
     isCurrent?: () => boolean,
-  ) {
+  ): Promise<NexusHotTag[] | null> {
+    const id = buildHotTagsId(params.timeframe || UserStreamTimeframe.THIS_MONTH, params.reach || 'all');
     try {
       // Strip limit so the full tag set is fetched and cached, preventing cache pollution
       // when different consumers request different limits for the same cache entry.
-      const { limit: _limit, ...fetchParams } = params;
+      const { limit, ...fetchParams } = params;
 
-      // Fetch and persist users first, then persist hot tags (blocking within this background task)
+      // Fetch and persist users first, then persist hot tags
       // This prevents excessive rerender where liveQuery triggers before users are cached
       const tags = await NexusHotService.fetch(fetchParams);
       if (tags.length > 0) {
         const taggersReady = await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
-        if (!taggersReady || (isCurrent && !isCurrent())) return;
-        await LocalHotService.upsert(id, tags);
+        if (isCurrent && !isCurrent()) return null;
+        // Tags whose taggers could not load are still shown, but not cached
+        if (taggersReady) {
+          await LocalHotService.upsert(id, tags).catch((error) =>
+            Logger.warn('Could not cache hot tags', { id, error }),
+          );
+        }
+        if (isCurrent && !isCurrent()) return null;
       }
+      return limit ? tags.slice(0, limit) : tags;
     } catch (error) {
-      Logger.error('Failed to refresh cache in background', { id, error });
+      Logger.error('Failed to refresh hot tags', { id, error });
+      return null;
     }
   }
 

@@ -81,7 +81,11 @@ const RadioGroupItem = React.forwardRef<React.ComponentRef<typeof RadioGroupPrim
               as="span"
               id={titleId}
               overrideDefaults
-              className="text-base leading-none font-medium text-foreground"
+              // A box's title can wrap in a narrow column: its lines keep their spacing.
+              className={cn(
+                'text-base font-medium text-foreground',
+                variant === 'box' ? 'leading-snug' : 'leading-none',
+              )}
             >
               {label}
             </Typography>

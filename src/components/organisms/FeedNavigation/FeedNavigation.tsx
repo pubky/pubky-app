@@ -19,7 +19,7 @@ import {
 import { FeedController } from '@/controllers/feed/feed';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { Logger } from '@/libs/logger/logger';
 import { preloadLucideIcons } from '@/libs/lucide/lucideIcons';
@@ -83,7 +83,8 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   const ui = useTranslations('FeedNavigation');
   const reachText = useTranslations('FilterReach');
   const pathname = usePathname();
-  const { isAuthenticated, requireAuth } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
+  const { requireAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   // Hides with the MobileHeader it sticks below. Every shell that renders this strip

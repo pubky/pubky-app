@@ -6,9 +6,11 @@ import { useTranslations } from 'next-intl';
 import { type FilterBarPageType, PROFILE_PAGE_TYPES } from '@/app/profile/types';
 import { Container } from '@/atoms/Container/Container';
 import { FilterItem, FilterItemIcon, FilterItemLabel } from '@/atoms/Filter/Filter';
+import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { Typography } from '@/atoms/Typography/Typography';
 import { LAYOUT_DIMENSIONS } from '@/config/layoutDimensions';
+import { type Capability, withCapabilityTag } from '@/hooks/useCapability/useCapability';
 import type { ProfileStats } from '@/hooks/useProfileStats/useProfileStats.types';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useStickyWhenFits } from '@/hooks/useStickyWhenFits/useStickyWhenFits';
@@ -28,6 +30,8 @@ export interface ProfilePageFilterBarItem {
   showCount?: boolean;
   /** Whether this item should only be shown for own profile */
   ownProfileOnly?: boolean;
+  /** The count is of what reaches the user's network when the local index answers it, rather than of everyone. */
+  networkCount?: boolean;
 }
 export interface ProfilePageFilterBarProps {
   items?: ProfilePageFilterBarItem[];
@@ -41,6 +45,11 @@ export interface ProfilePageFilterBarProps {
   onPageChangeAction: (page: FilterBarPageType) => void;
   /** Whether this is the logged-in user's own profile */
   isOwnProfile?: boolean;
+  /**
+   * How the counts over the network fare for this person while the local index answers: tagged for a member, left out
+   * for someone outside the network, whose count this device cannot know.
+   */
+  networkCounts?: Capability | null;
 }
 
 // Item configuration - single source of truth for filter items
@@ -55,6 +64,8 @@ const FILTER_ITEMS_CONFIG: Array<{
   statKey?: keyof ProfileStats;
   /** Whether this item should only be shown for own profile */
   ownProfileOnly?: boolean;
+  /** Counts reverse edges, which the local index sees only from the user's network */
+  networkCount?: boolean;
 }> = [
   {
     icon: Bell,
@@ -84,6 +95,7 @@ const FILTER_ITEMS_CONFIG: Array<{
     label: 'followers',
     pageType: PROFILE_PAGE_TYPES.FOLLOWERS,
     statKey: 'followers',
+    networkCount: true,
   },
   {
     icon: UsersRound2,
@@ -98,6 +110,7 @@ const FILTER_ITEMS_CONFIG: Array<{
     label: 'friends',
     pageType: PROFILE_PAGE_TYPES.FRIENDS,
     statKey: 'friends',
+    networkCount: true,
   },
   {
     icon: Tag,
@@ -105,6 +118,7 @@ const FILTER_ITEMS_CONFIG: Array<{
     label: 'tagged',
     pageType: PROFILE_PAGE_TYPES.UNIQUE_TAGS,
     statKey: 'uniqueTags',
+    networkCount: true,
   },
   {
     icon: Library,
@@ -154,6 +168,7 @@ export const getDefaultItems = ({
       showCount: isUnlocked ? unlockedCount !== null : config.statKey !== undefined,
       count: isUnlocked ? (unlockedCount ?? undefined) : statCount,
       ownProfileOnly: config.ownProfileOnly,
+      networkCount: config.networkCount,
     };
   });
 };
@@ -164,9 +179,12 @@ export function ProfilePageFilterBar({
   activePage,
   onPageChangeAction,
   isOwnProfile = true,
+  networkCounts = null,
 }: ProfilePageFilterBarProps) {
   const navigation = useTranslations('ProfileNavigation');
   const { requireAuth } = useRequireAuth();
+  const scopeHint = networkCounts?.tag;
+  const countsUnknown = networkCounts?.class === 'unavailable';
 
   // Use provided items or generate default items with stats
   const filterItems = React.useMemo(() => {
@@ -206,14 +224,22 @@ export function ProfilePageFilterBar({
         {filterItems.map((item, index) => {
           const Icon = item.icon;
           const isActive = item.pageType === activePage;
-          const showCount = item.showCount !== false;
+          // A count this device cannot know shows no number rather than a zero
+          const showCount = item.showCount !== false && !(item.networkCount && countsUnknown);
           const isLoading = showCount && item.count === undefined;
+          const countHint = item.networkCount ? scopeHint : undefined;
+          const label = items ? item.label : navigation(item.label);
           return (
             <FilterItem
               key={index}
               isSelected={isActive}
               onClick={() => handleItemClick(item.pageType)}
               className="w-full items-start justify-between px-0 py-1"
+              aria-label={
+                countHint && showCount && !isLoading
+                  ? withCapabilityTag(`${label} ${item.count}`, countHint)
+                  : undefined
+              }
             >
               <Container
                 data-cy={`profile-filter-item-${item.id}`}
@@ -221,19 +247,21 @@ export function ProfilePageFilterBar({
                 className="flex items-center gap-2"
               >
                 <FilterItemIcon icon={Icon} />
-                <FilterItemLabel>{items ? item.label : navigation(item.label)}</FilterItemLabel>
+                <FilterItemLabel>{label}</FilterItemLabel>
               </Container>
               {showCount &&
                 (isLoading ? (
                   <Spinner size="sm" className="size-4" />
                 ) : (
-                  <Typography
-                    data-cy={`profile-filter-item-${item.id}-count`}
-                    as="span"
-                    className={`text-base font-medium ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}
-                  >
-                    {item.count}
-                  </Typography>
+                  <HintTooltip hint={countHint}>
+                    <Typography
+                      data-cy={`profile-filter-item-${item.id}-count`}
+                      as="span"
+                      className={`text-base font-medium ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}
+                    >
+                      {item.count}
+                    </Typography>
+                  </HintTooltip>
                 ))}
             </FilterItem>
           );

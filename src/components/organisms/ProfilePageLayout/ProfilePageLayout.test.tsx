@@ -114,6 +114,8 @@ vi.mock('@/molecules/ProfilePageMobileMenu/ProfilePageMobileMenu', async () => {
 
 const mockIsMobile = vi.hoisted(() => vi.fn(() => false));
 
+vi.mock('@/hooks/useNetworkCounts/useNetworkCounts', () => ({ useNetworkCounts: () => null }));
+
 vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({
   useIsMobile: () => mockIsMobile(),
 }));

@@ -9,8 +9,10 @@ import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
 import { resolveResumeAnchor } from '@/controllers/stream/posts/posts.utils';
 import { isAppError } from '@/libs/error/error.utils';
+import type { CapabilityId } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import { isCollectionItemsStream, isSkipPaginatedStream } from '@/models/stream/post/postStream.types';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import { sortPostIdsByTimestamp } from '@/utils/sorting';
 import type { UseStreamPaginationOptions, UseStreamPaginationResult } from './useStreamPagination.types';
 
@@ -81,6 +83,9 @@ export function useStreamPagination({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
+  /** The fetch generation of the last initial load that painted an aged cached row. */
+  const [agedLoad, setAgedLoad] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const postIdsRef = useRef<string[]>([]);
@@ -128,13 +133,14 @@ export function useStreamPagination({
    * until a visible post arrives, the stream ends, or a round makes no progress at all.
    */
   const fetchStreamSlice = useCallback(
-    async (isInitialLoad: boolean) => {
+    async (isInitialLoad: boolean, quiet = false) => {
       // Inert hook (no `streamId`): nothing to paginate, so never load and never
       // touch the loading flags the derived return masks anyway.
       if (!streamId) return;
 
-      setLoadingState(isInitialLoad, true);
+      if (!quiet) setLoadingState(isInitialLoad, true);
       setError(null);
+      setUnavailable(null);
       const generationAtRequest = fetchGenerationRef.current;
       const isStale = () => fetchGenerationRef.current !== generationAtRequest;
 
@@ -144,6 +150,7 @@ export function useStreamPagination({
         // state writes below only land after this call completes.
         let anchor = lastPostId;
         let cursor = streamTail;
+        let aged = false;
 
         if (isInitialLoad) {
           // Prepare stream for initial load: clear stale cache, merge unread posts, clear unread stream.
@@ -152,7 +159,7 @@ export function useStreamPagination({
           // before the replacement page arrives, so a failed fetch would leave the caller
           // with nothing to render. The load below stays additive either way.
           if (!preserveCachedStream) {
-            await StreamPostsController.prepareStreamForInitialLoad({ streamId });
+            aged = await StreamPostsController.prepareStreamForInitialLoad({ streamId });
           }
 
           const cachedLastPostTimestamp = await StreamPostsController.getCachedLastPostTimestamp({ streamId });
@@ -246,20 +253,23 @@ export function useStreamPagination({
         setStreamTail(cursor);
         if (anchor !== undefined) setLastPostId(anchor);
         setHasMore(!reachedEnd);
+        if (aged) setAgedLoad(generationAtRequest);
       } catch (err) {
         // AppErrors are logged by their factory; anything else is logged here, even when stale.
         if (!isAppError(err)) Logger.error('Failed to fetch stream slice:', err);
         // A stale failure belongs to a discarded request: surfacing it (error banner,
         // hasMore=false, onError) would poison the fresh stream's state.
         if (isStale()) return;
-        const errorMessage = isAppError(err) ? err.message : ui('anUnknownErrorOccurred');
-        setError(errorMessage);
+        // A feature the local index cannot offer here is no failure: the feed has nothing, and says why
+        const capability = unavailableCapability(err);
+        if (capability !== null) setUnavailable(capability);
+        else setError(isAppError(err) ? err.message : ui('anUnknownErrorOccurred'));
         setHasMore(false);
         onError?.(err);
       } finally {
         // The fresh stream's fetch owns the loading flags now; `clearState` or the
         // initial-load effect already reset `loadingMore`, so a skipped write here cannot strand it.
-        if (!isStale()) {
+        if (!isStale() && !quiet) {
           setLoadingState(isInitialLoad, false);
         }
       }
@@ -292,6 +302,7 @@ export function useStreamPagination({
     committedRemovalsRef.current = 0;
     setHasMore(true);
     setError(null);
+    setUnavailable(null);
     // An in-flight loadMore just became stale and will skip its own finally-clear;
     // without this reset the stuck flag would permanently block `loadMore`.
     setLoadingMore(false);
@@ -310,6 +321,16 @@ export function useStreamPagination({
     await fetchStreamSlice(true);
   }, [clearState, fetchStreamSlice, streamId]);
 
+  // An aged cached row paints first, whatever the source's speed; what the source's top holds beyond it reaches the
+  // new-posts head, as a head poll's posts do, leaving the posts shown and the pages loaded as they are.
+  useEffect(() => {
+    if (agedLoad === null || !streamId) return;
+    StreamPostsController.revalidateStream({ streamId, limit }).catch((err: unknown) => {
+      if (!isAppError(err)) Logger.error('Failed to revalidate the cached stream:', err);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one revalidation per aged load
+  }, [agedLoad]);
+
   /**
    * Load more function - fetches next page
    */
@@ -317,6 +338,18 @@ export function useStreamPagination({
     if (loadingMore || !hasMore) return;
     await fetchStreamSlice(false);
   }, [loadingMore, hasMore, fetchStreamSlice]);
+
+  // One quiet read at a time: a second would ask from the same tail and append the same page.
+  const resumingRef = useRef(false);
+  const resume = useCallback(async () => {
+    if (loading || loadingMore || resumingRef.current) return;
+    resumingRef.current = true;
+    try {
+      await fetchStreamSlice(false, true);
+    } finally {
+      resumingRef.current = false;
+    }
+  }, [loading, loadingMore, fetchStreamSlice]);
 
   /**
    * Add post(s) to the timeline, sorted by timestamp
@@ -371,11 +404,33 @@ export function useStreamPagination({
   }, []);
 
   /**
+   * Takes in what the source holds now within what the feed shows: posts that landed after they loaded and sort
+   * between the newest shown and the last one are placed in order, and below the last once the stream said it ended.
+   * Newer ones go to the new-posts head, which shows them without moving the reader. This is the one read of the
+   * stream's top a local index change makes.
+   */
+  const follow = useCallback(async () => {
+    const shown = postIdsRef.current;
+    if (!streamId || shown.length === 0) return;
+    const generationAtRequest = fetchGenerationRef.current;
+    const top = await StreamPostsController.readStreamTop({ streamId, limit: shown.length + limit });
+    if (fetchGenerationRef.current !== generationAtRequest) return;
+    const shownSet = new Set(postIdsRef.current);
+    const head = top.findIndex((id) => shownSet.has(id));
+    if (head === -1) return;
+    const tail = top.lastIndexOf(postIdsRef.current[postIdsRef.current.length - 1]);
+    const reach = tail === -1 || !hasMore ? top.length : tail;
+    const landed = top.slice(head, reach).filter((id) => !shownSet.has(id));
+    await StreamPostsController.keepNewerPosts({ streamId, postIds: top.slice(0, head) });
+    if (landed.length > 0) await prependPosts(landed);
+  }, [streamId, limit, hasMore, prependPosts]);
+
+  /**
    * Show membership-ordered posts at the top without changing pagination state.
    * Bookmarks and single collections have their own membership order, which can
    * differ from the post's `indexed_at` timestamp used by regular timelines.
    */
-  const prependOptimisticPosts = (postIds: string | string[]) => {
+  const prependOptimisticPosts = useCallback((postIds: string | string[]) => {
     const idsToAdd = Array.isArray(postIds) ? postIds : [postIds];
     const revealedState = revealPostIds(
       idsToAdd,
@@ -407,7 +462,7 @@ export function useStreamPagination({
     );
     optimisticPostIdsRef.current = displayedState.optimisticPostIds;
     setPostIds(displayedState.displayedPostIds);
-  };
+  }, []);
 
   /**
    * Remove post(s) from the timeline
@@ -432,76 +487,75 @@ export function useStreamPagination({
     setPostIds(displayedState.displayedPostIds);
   }, []);
 
-  const removePostsOptimistically = (postIds: string | string[]) => {
-    if (!streamId) {
-      return { commit: () => {}, rollback: () => {} };
-    }
-
-    const existingPostIds = new Set([...postIdsRef.current, ...optimisticPostIdsRef.current]);
-    const idsToRemove = [...new Set(Array.isArray(postIds) ? postIds : [postIds])].filter((id) =>
-      existingPostIds.has(id),
-    );
-    const removalStreamId = streamId;
-    idsToRemove.forEach((id) => {
-      hiddenPostCountsRef.current.set(id, (hiddenPostCountsRef.current.get(id) ?? 0) + 1);
-    });
-    const updateDisplayedPosts = () => {
-      const displayedState = resolveDisplayedPostIds(
-        postIdsRef.current,
-        optimisticPostIdsRef.current,
-        new Set(hiddenPostCountsRef.current.keys()),
-      );
-      optimisticPostIdsRef.current = displayedState.optimisticPostIds;
-      setPostIds(displayedState.displayedPostIds);
-    };
-    updateDisplayedPosts();
-
-    let hasFinalized = false;
-    const finalize = (shouldCommit: boolean) => {
-      if (hasFinalized || activeStreamIdRef.current !== removalStreamId) return;
-      hasFinalized = true;
-
-      decrementHiddenPostCounts(hiddenPostCountsRef.current, idsToRemove);
-      if (shouldCommit) {
-        const idsToRemoveSet = new Set(idsToRemove);
-        if (isSkipPaginatedStream(removalStreamId)) {
-          // Skip streams resume from a consumed-raw-rows offset. A committed
-          // removal deletes one of those rows server-side, shifting every
-          // later index down — so drop the removed stream rows from the
-          // offset too, or the next loadMore skips one live row per removal
-          // once the backend reindexes the shorter list. Membership is
-          // checked at commit time: rows refetched after a refresh are
-          // already recounted in the new offset, and optimistic prepends
-          // never counted toward it.
-          const removedStreamRowCount = postIdsRef.current.filter((id) => idsToRemoveSet.has(id)).length;
-          if (removedStreamRowCount > 0) {
-            // Also tallied in committedRemovalsRef so an in-flight fetch can
-            // re-apply this decrement to the absolute cursor it writes back.
-            committedRemovalsRef.current += removedStreamRowCount;
-            setStreamTail((tail) => Math.max(0, tail - removedStreamRowCount));
-          }
-        }
-        optimisticPostIdsRef.current = optimisticPostIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
-        postIdsRef.current = postIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
+  const removePostsOptimistically = useCallback(
+    (postIds: string | string[]) => {
+      if (!streamId) {
+        return { commit: () => {}, rollback: () => {} };
       }
-      updateDisplayedPosts();
-    };
 
-    return {
-      commit: () => finalize(true),
-      rollback: () => finalize(false),
-    };
-  };
+      const existingPostIds = new Set([...postIdsRef.current, ...optimisticPostIdsRef.current]);
+      const idsToRemove = [...new Set(Array.isArray(postIds) ? postIds : [postIds])].filter((id) =>
+        existingPostIds.has(id),
+      );
+      const removalStreamId = streamId;
+      idsToRemove.forEach((id) => {
+        hiddenPostCountsRef.current.set(id, (hiddenPostCountsRef.current.get(id) ?? 0) + 1);
+      });
+      const updateDisplayedPosts = () => {
+        const displayedState = resolveDisplayedPostIds(
+          postIdsRef.current,
+          optimisticPostIdsRef.current,
+          new Set(hiddenPostCountsRef.current.keys()),
+        );
+        optimisticPostIdsRef.current = displayedState.optimisticPostIds;
+        setPostIds(displayedState.displayedPostIds);
+      };
+      updateDisplayedPosts();
+
+      let hasFinalized = false;
+      const finalize = (shouldCommit: boolean) => {
+        if (hasFinalized || activeStreamIdRef.current !== removalStreamId) return;
+        hasFinalized = true;
+
+        decrementHiddenPostCounts(hiddenPostCountsRef.current, idsToRemove);
+        if (shouldCommit) {
+          const idsToRemoveSet = new Set(idsToRemove);
+          if (isSkipPaginatedStream(removalStreamId)) {
+            // Skip streams resume from a consumed-raw-rows offset. A committed
+            // removal deletes one of those rows server-side, shifting every
+            // later index down — so drop the removed stream rows from the
+            // offset too, or the next loadMore skips one live row per removal
+            // once the backend reindexes the shorter list. Membership is
+            // checked at commit time: rows refetched after a refresh are
+            // already recounted in the new offset, and optimistic prepends
+            // never counted toward it.
+            const removedStreamRowCount = postIdsRef.current.filter((id) => idsToRemoveSet.has(id)).length;
+            if (removedStreamRowCount > 0) {
+              // Also tallied in committedRemovalsRef so an in-flight fetch can
+              // re-apply this decrement to the absolute cursor it writes back.
+              committedRemovalsRef.current += removedStreamRowCount;
+              setStreamTail((tail) => Math.max(0, tail - removedStreamRowCount));
+            }
+          }
+          optimisticPostIdsRef.current = optimisticPostIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
+          postIdsRef.current = postIdsRef.current.filter((id) => !idsToRemoveSet.has(id));
+        }
+        updateDisplayedPosts();
+      };
+
+      return {
+        commit: () => finalize(true),
+        rollback: () => finalize(false),
+      };
+    },
+    [streamId],
+  );
 
   // Initial load and reset when streamId changes
   useEffect(() => {
-    if (!streamId) {
-      // Inert: no stream to load. `clearState` still invalidates an in-flight
-      // load from a previously active stream so its late response cannot land
-      // on the next one.
-      clearState();
-      return;
-    }
+    // Inert: nothing to load or clear. Leaving a stream already made its loads stale (the cleanup below), and the
+    // next stream resets on its own, so a closed consumer mounted once per card sets no state.
+    if (!streamId) return;
 
     if (resetOnStreamChange) {
       clearState();
@@ -527,9 +581,12 @@ export function useStreamPagination({
       loading: false,
       loadingMore: false,
       error: null,
+      unavailable: null,
       hasMore: false,
       loadMore: async () => {},
       refresh: async () => {},
+      resume: async () => {},
+      follow: async () => {},
       prependPosts: async () => {},
       prependOptimisticPosts: () => {},
       removePosts: () => {},
@@ -542,9 +599,12 @@ export function useStreamPagination({
     loading,
     loadingMore,
     error,
+    unavailable,
     hasMore,
     loadMore,
     refresh,
+    resume,
+    follow,
     prependPosts,
     prependOptimisticPosts,
     removePosts,

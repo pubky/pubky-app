@@ -11,6 +11,7 @@
     "notifications": "Bildirimler",
     "appearance": "Görünüm",
     "privacySafety": "Gizlilik ve güvenlik",
+    "network": "Ağ",
     "mutedUsers": "Sessize alınan kullanıcılar",
     "help": "Yardım",
     "language": "Dil"
@@ -271,6 +272,7 @@
     "youAreTheAlgorithm": "Algoritma sizsiniz",
     "whoToFollow": "Kimi takip etmeli?",
     "popularUsers": "Popüler Kullanıcılar",
+    "activeUsers": "Aktif kullanıcılar",
     "description": "Akışınızı kişiselleştirmek için hesapları takip edin.\nİlginizi çeken konuları ve kişileri takipte kalın."
   },
   "FriendsEmpty": {
@@ -278,6 +280,7 @@
     "noFriendsYet": "Henüz arkadaş yok",
     "whoToFollow": "Kimi takip etmeli?",
     "popularUsers": "Popüler Kullanıcılar",
+    "activeUsers": "Aktif kullanıcılar",
     "description": "Takip ettiğiniz biri sizi de takip ederse arkadaş olursunuz.\nPubky'de insanları takip etmeye başlayın. Belki onlar da sizi takip eder!"
   },
   "Header": {
@@ -545,6 +548,7 @@
     "tags": "Etiketler",
     "users": "Kullanıcılar",
     "hotTags": "Popüler etiketler",
+    "hotInYourNetwork": "Ağınızda popüler",
     "showAllResults": "Tüm sonuçları göster"
   },
   "HelpContent": {
@@ -830,6 +834,7 @@
     "failedToLoadCollectionsPleaseTryAgain": "Koleksiyonlar yüklenemedi. Lütfen tekrar deneyin.",
     "noNewCollectionsFoundRightNowTryAgain": "Şu anda yeni koleksiyonlar bulunamıyor. Daha sonra tekrar deneyin.",
     "discoverCollections": "Koleksiyonları Keşfet",
+    "discoverInYourNetwork": "Ağınızda Keşfet",
     "noCollectionsToDiscoverRightNow": "Şu anda keşfedilecek koleksiyon yok.",
     "showMore": "Daha fazla göster"
   },
@@ -1177,6 +1182,7 @@
   "FollowBestMatchesForm": {
     "followYourBestMatches": "En iyi eşleşmelerinizi izleyin",
     "suggestedPeople": "Önerilen kişiler",
+    "suggestedFromYourNetwork": "Ağınızdan önerilenler",
     "suggestionsAreUnavailableRightNowYouCanStill": "Öneriler şu anda mevcut değil. Hâlâ bitirebilir ve keşfedebilirsiniz.",
     "noSuggestionsYetYouCanStillFinishAnd": "Henüz öneri yok. Hâlâ bitirebilir ve keşfedebilirsiniz.",
     "followingCompletedTotal": "{completed}/{total} kişi takipte",
@@ -1188,6 +1194,7 @@
   },
   "HotActiveUsers": {
     "activeUsers": "Aktif kullanıcılar",
+    "activeInYourNetwork": "Ağınızda aktif olanlar",
     "failedToLoadUsers": "Kullanıcılar yüklenemedi",
     "noUsersToShow": "Gösterilecek kullanıcı yok"
   },
@@ -1205,6 +1212,7 @@
   },
   "HotTagsCardsSection": {
     "hotTags": "Popüler etiketler",
+    "hotInYourNetwork": "Ağınızda popüler",
     "failedToLoadTags": "Etiketler yüklenemedi",
     "noTagsToShow": "Gösterilecek etiket yok"
   },
@@ -1334,6 +1342,7 @@
   "PostActionsBar": {
     "moreOptions": "Daha fazla seçenek",
     "tag": "Gönderiyi etiketle ({count})",
+    "tagArriving": "Gönderiyi etiketle, etiketler hâlâ geliyor",
     "reply": "Gönderiyi yanıtla ({count})",
     "repost": "Yeniden paylaş ({count})"
   },
@@ -1368,7 +1377,8 @@
     "thisActionCannotBeUndoneThePostAnd": "Bu işlem geri alınamaz. Gönderi ve kilitli içeriği kalıcı olarak silinecektir. İçeriği daha önce açmış olan okuyucular kendi kopyalarını tutmaya devam eder."
   },
   "PostNotFoundDiscoveryView": {
-    "trendingPosts": "Öne çıkan gönderiler"
+    "trendingPosts": "Öne çıkan gönderiler",
+    "trendingInYourNetwork": "Ağınızda öne çıkanlar"
   },
   "PostPageBreadcrumb": {
     "unknown": "Bilinmiyor"
@@ -1709,7 +1719,6 @@
     "importRecoveryForSignIn": "Kurtarma ifadeniz veya şifrelenmiş bir dosyanız mı var? Güvenli bir şekilde oturum açmak için ifadeyi veya dosyayı <ring>Pubky Ring</ring> uygulamasına aktarın.",
     "profileChecked": "Hesap doğrulanıyor",
     "bootstrapFetched": "Verileriniz yükleniyor",
-    "dataPersisted": "Akışınız hazırlanıyor",
     "homeserverSynced": "Ayarlar eşitleniyor",
     "waitingForPubkyRing": "Pubky Ring bekleniyor…",
     "tapToOpenPasskeys": "Geçiş anahtarlarını açmak için dokunun",
@@ -1746,8 +1755,10 @@
   "TagsOfInterestForm": {
     "tagsOfInterest": "İlgi alanı etiketleri",
     "popularInterests": "Popüler ilgi alanları",
+    "popularInYourNetwork": "Ağınızda popüler",
     "selectWhichTopicsYouFindInteresting": "İlginizi çeken konuları seçin.",
     "popularInterestsAreUnavailableYouCanStillAdd": "Popüler ilgi alanları şu anda gösterilemiyor. Kendi ilgi alanlarınızı yine de ekleyebilirsiniz.",
+    "nothingPopularInYourNetworkYet": "Ağınızda henüz popüler bir şey yok. Kendi ilgi alanlarınızı aşağıya ekleyin.",
     "yourInterests": "İlgi alanlarınız",
     "addOtherTopicsYouLike": "Hoşunuza giden başka konuları da ekleyin.",
     "addTag": "etiket ekle",
@@ -1988,7 +1999,8 @@
   "WhoToFollow": {
     "noRecommendationsYet": "Henüz öneri yok",
     "weReStillLearningAboutYourInterests": "İlgi alanlarınızı tanımaya çalışıyoruz.",
-    "followSomeUsersOrExploreTagsToGet": "Size özel öneriler almak için birkaç kişiyi takip edin veya etiketleri keşfedin."
+    "followSomeUsersOrExploreTagsToGet": "Size özel öneriler almak için birkaç kişiyi takip edin veya etiketleri keşfedin.",
+    "pasteTheirPubkyInSearch": "Pubky’sini aramaya yapıştırın veya paylaştığı bir profil bağlantısını açın."
   },
   "WhoToFollowSidebar": {
     "whoToFollow": "Kimi takip etmeli?"
@@ -2041,7 +2053,8 @@
     "startUpdate": "Güncellemeyi başlat"
   },
   "Hot": {
-    "trendingPosts": "Öne çıkan gönderiler"
+    "trendingPosts": "Öne çıkan gönderiler",
+    "trendingInYourNetwork": "Ağınızda öne çıkanlar"
   },
   "Search": {
     "posts": "Gönderiler"
@@ -2227,7 +2240,7 @@
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Çevrimdışısınız",
-    "showingWhatSSavedOnThisDevice": "Bu cihazda kayıtlı içerikler gösteriliyor.",
+    "showingWhatIsOnThisDevice": "Bu cihazdakiler gösteriliyor.",
     "backOnline": "Yeniden çevrimiçisiniz"
   },
   "useNotificationPostContent": {

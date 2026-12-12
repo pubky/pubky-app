@@ -516,7 +516,7 @@ export class LocalStreamPostsService {
    * Creates the stream when it does not exist yet. Otherwise merges the incoming
    * IDs with the existing stream and removes duplicates before saving.
    *
-   * A descending Nexus page (`tailCursor` given) is appended in stream order and the
+   * A descending Nexus page (`tailCursor` given) is merged in stream order (`mergeInStreamOrder`) and the
    * row's resume cursor advances to the deepest page fetched. Re-sorting such a page by
    * `indexed_at` would float edited and deleted posts above the raw resume anchor —
    * Nexus keeps them at their original position — and the next round would re-walk
@@ -579,16 +579,14 @@ export class LocalStreamPostsService {
       return postStream.stream;
     }
 
-    // Combine existing and new posts
-    const combinedStream = [...postStream.stream, ...newPostsToAdd];
-
     if (!normalizesByTimestamp) {
-      await PostStreamModel.upsert(streamId, combinedStream, nextTailCursor);
-      return combinedStream;
+      const mergedStream = this.mergeInStreamOrder(postStream.stream, stream);
+      await PostStreamModel.upsert(streamId, mergedStream, nextTailCursor);
+      return mergedStream;
     }
 
     // Sort by timestamp (indexed_at) in descending order (most recent first)
-    const sortedStream = await sortPostIdsByTimestamp(combinedStream);
+    const sortedStream = await sortPostIdsByTimestamp([...postStream.stream, ...newPostsToAdd]);
 
     await PostStreamModel.upsert(streamId, sortedStream, nextTailCursor);
     return sortedStream;
@@ -618,6 +616,30 @@ export class LocalStreamPostsService {
       if (rowIds.has(stream[index])) return stream.slice(index + 1);
     }
     return stream;
+  }
+
+  /**
+   * `row` with the ids of `page` it lacks, placed as the page lists them. A page is a run of the stream: an id it lists
+   * after one the row holds sits below that one, and ids it lists before the first one the row holds sit above it. A
+   * page sharing no id with the row continues it below the tail. A page read from the top while another walker built
+   * the row thus keeps a post that landed inside it at its place in the stream.
+   */
+  private static mergeInStreamOrder(row: string[], page: string[]): string[] {
+    const merged = [...row];
+    const held = new Set(row);
+    const firstHeld = page.find((id) => held.has(id));
+    let insertAt = firstHeld === undefined ? merged.length : merged.indexOf(firstHeld);
+    for (const id of page) {
+      if (held.has(id)) {
+        // The deepest held id so far: an edited post the row and the page order differently must not pull ids up.
+        insertAt = Math.max(insertAt, merged.indexOf(id) + 1);
+        continue;
+      }
+      merged.splice(insertAt, 0, id);
+      held.add(id);
+      insertAt += 1;
+    }
+    return merged;
   }
 
   /** The deeper (smaller) of two Nexus resume cursors; pages only ever extend a stream downward. */

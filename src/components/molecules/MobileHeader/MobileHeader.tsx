@@ -12,6 +12,7 @@ import {
 import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
 import { cn } from '@/libs/utils/utils';
+import { NetworkMonitor } from '@/organisms/Network/NetworkMonitor/NetworkMonitor';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { Logo } from '../Logo/Logo';
@@ -89,27 +90,31 @@ export function MobileHeader({
 
         <Logo />
 
-        {/* Right icon - always Lightbulb; action depends on auth */}
-        {showRightButton ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-12 shrink-0"
-            onClick={() => {
-              if (!isAuthenticated) {
-                setShowSignInDialog(true);
-                return;
-              }
-              onRightIconClick?.();
-            }}
-            aria-label={rightButtonLabel}
-            data-cy="mobile-header-right-btn"
-          >
-            <Lightbulb className="size-6" />
-          </Button>
-        ) : (
-          <SideSlot />
-        )}
+        {/* In the row beside the right button: a whole touch target with its figure, covering nothing below */}
+        <Container overrideDefaults className="flex min-w-0 shrink items-center gap-1">
+          <NetworkMonitor placement="mobile" />
+          {/* Right icon - always Lightbulb; action depends on auth */}
+          {showRightButton ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-12 shrink-0"
+              onClick={() => {
+                if (!isAuthenticated) {
+                  setShowSignInDialog(true);
+                  return;
+                }
+                onRightIconClick?.();
+              }}
+              aria-label={rightButtonLabel}
+              data-cy="mobile-header-right-btn"
+            >
+              <Lightbulb className="size-6" />
+            </Button>
+          ) : (
+            <SideSlot />
+          )}
+        </Container>
       </Container>
     </Container>
   );

@@ -1,3 +1,4 @@
+import type { CapabilityId } from '@/libs/indexer/social';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 
 export interface UseStreamPaginationOptions {
@@ -19,9 +20,10 @@ export interface UseStreamPaginationOptions {
   resetOnStreamChange?: boolean;
   /**
    * Keep the cached stream row on the initial load instead of letting
-   * `prepareStreamForInitialLoad` drop it as expired.
+   * `prepareStreamForInitialLoad` drop it (invalidated, or a head without details), or
+   * revalidate it when aged.
    *
-   * A feed's own first load may reset an expired cache: that surface renders from the
+   * A feed's own first load may reset its cache: that surface renders from the
    * pagination result, so the refetched page replaces what was dropped. A consumer that
    * paginates a stream *another* surface owns and renders from a local-first read of the
    * shared row must not: the reset deletes the row before the replacement page arrives,
@@ -70,6 +72,10 @@ export interface UseStreamPaginationResult {
    */
   error: string | null;
   /**
+   * The feature the local index cannot offer for this stream, when that is why it has nothing; never an error
+   */
+  unavailable: CapabilityId | null;
+  /**
    * Whether there are more posts to load
    */
   hasMore: boolean;
@@ -81,6 +87,17 @@ export interface UseStreamPaginationResult {
    * Function to manually trigger a refresh
    */
   refresh: () => Promise<void>;
+  /**
+   * Asks again below the last post after the stream said it ended, without a loading state: for a source whose end can
+   * move, such as a local index still reading the network. A no-op while a load runs.
+   */
+  resume: () => Promise<void>;
+  /**
+   * Takes in posts the source holds now that sort inside what the feed shows, in place, and below its last post once the
+   * stream ended: for a source that keeps bringing posts, such as a local index. Newer posts are left to the new-posts
+   * head.
+   */
+  follow: () => Promise<void>;
   /**
    * Function to add post(s) to the timeline, sorted by timestamp
    * @param postIds - A single post ID or array of post IDs to add

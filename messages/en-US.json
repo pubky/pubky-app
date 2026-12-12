@@ -11,6 +11,7 @@
     "notifications": "Notifications",
     "appearance": "Appearance",
     "privacySafety": "Privacy & Safety",
+    "network": "Network",
     "mutedUsers": "Muted Users",
     "help": "Help",
     "language": "Language"
@@ -271,6 +272,7 @@
     "youAreTheAlgorithm": "You are the algorithm",
     "whoToFollow": "Who to Follow",
     "popularUsers": "Popular Users",
+    "activeUsers": "Active users",
     "description": "Following account is a simple way to curate your timeline.\nStay updated on the topics and people that interest you."
   },
   "FriendsEmpty": {
@@ -278,6 +280,7 @@
     "noFriendsYet": "No friends yet",
     "whoToFollow": "Who to Follow",
     "popularUsers": "Popular Users",
+    "activeUsers": "Active users",
     "description": "Follow someone, and if they follow you back, you'll become friends!\nStart following Pubky users, you never know who might follow you back!"
   },
   "Header": {
@@ -545,6 +548,7 @@
     "tags": "Tags",
     "users": "Users",
     "hotTags": "Hot tags",
+    "hotInYourNetwork": "Hot in your network",
     "showAllResults": "Show all results"
   },
   "HelpContent": {
@@ -830,6 +834,7 @@
     "failedToLoadCollectionsPleaseTryAgain": "Failed to load collections. Please try again.",
     "noNewCollectionsFoundRightNowTryAgain": "No new collections found right now. Try again later.",
     "discoverCollections": "Discover Collections",
+    "discoverInYourNetwork": "Discover in your network",
     "noCollectionsToDiscoverRightNow": "No collections to discover right now.",
     "showMore": "Show more"
   },
@@ -1177,6 +1182,7 @@
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Follow your best matches",
     "suggestedPeople": "Suggested people",
+    "suggestedFromYourNetwork": "Suggested from your network",
     "suggestionsAreUnavailableRightNowYouCanStill": "Suggestions are unavailable right now. You can still finish and explore.",
     "noSuggestionsYetYouCanStillFinishAnd": "No suggestions yet. You can still finish and explore.",
     "followingCompletedTotal": "Following {completed}/{total}",
@@ -1188,6 +1194,7 @@
   },
   "HotActiveUsers": {
     "activeUsers": "Active users",
+    "activeInYourNetwork": "Active in your network",
     "failedToLoadUsers": "Failed to load users",
     "noUsersToShow": "No users to show"
   },
@@ -1205,6 +1212,7 @@
   },
   "HotTagsCardsSection": {
     "hotTags": "Hot tags",
+    "hotInYourNetwork": "Hot in your network",
     "failedToLoadTags": "Failed to load tags",
     "noTagsToShow": "No tags to show"
   },
@@ -1334,6 +1342,7 @@
   "PostActionsBar": {
     "moreOptions": "More options",
     "tag": "Tag post ({count})",
+    "tagArriving": "Tag post, tags still arriving",
     "reply": "Reply to post ({count})",
     "repost": "Repost ({count})"
   },
@@ -1368,7 +1377,8 @@
     "thisActionCannotBeUndoneThePostAnd": "This action cannot be undone. The post and its locked content will be permanently deleted. Readers who already unlocked it keep their copy."
   },
   "PostNotFoundDiscoveryView": {
-    "trendingPosts": "Trending posts"
+    "trendingPosts": "Trending posts",
+    "trendingInYourNetwork": "Trending in your network"
   },
   "PostPageBreadcrumb": {
     "unknown": "Unknown"
@@ -1709,7 +1719,6 @@
     "importRecoveryForSignIn": "Have a recovery phrase or encrypted file? Import it into <ring>Pubky Ring</ring> to sign in securely.",
     "profileChecked": "Verifying account",
     "bootstrapFetched": "Loading your data",
-    "dataPersisted": "Building your feed",
     "homeserverSynced": "Syncing settings",
     "waitingForPubkyRing": "Waiting for Pubky Ring...",
     "tapToOpenPasskeys": "Tap to open passkeys",
@@ -1746,8 +1755,10 @@
   "TagsOfInterestForm": {
     "tagsOfInterest": "Tags of interest",
     "popularInterests": "Popular interests",
+    "popularInYourNetwork": "Popular in your network",
     "selectWhichTopicsYouFindInteresting": "Select which topics you find interesting.",
     "popularInterestsAreUnavailableYouCanStillAdd": "Popular interests are unavailable. You can still add your own.",
+    "nothingPopularInYourNetworkYet": "Nothing popular in your network yet. Add your own below.",
     "yourInterests": "Your interests",
     "addOtherTopicsYouLike": "Add other topics you like.",
     "addTag": "add tag",
@@ -1988,7 +1999,8 @@
   "WhoToFollow": {
     "noRecommendationsYet": "No recommendations yet",
     "weReStillLearningAboutYourInterests": "We're still learning about your interests.",
-    "followSomeUsersOrExploreTagsToGet": "Follow some users or explore tags to get personalized recommendations."
+    "followSomeUsersOrExploreTagsToGet": "Follow some users or explore tags to get personalized recommendations.",
+    "pasteTheirPubkyInSearch": "Paste their pubky in search, or open a profile link they shared."
   },
   "WhoToFollowSidebar": {
     "whoToFollow": "Who to follow"
@@ -2041,7 +2053,8 @@
     "startUpdate": "Start update"
   },
   "Hot": {
-    "trendingPosts": "Trending posts"
+    "trendingPosts": "Trending posts",
+    "trendingInYourNetwork": "Trending in your network"
   },
   "Search": {
     "posts": "Posts"
@@ -2227,7 +2240,7 @@
   },
   "useNetworkStatusToasts": {
     "youReOffline": "You're offline",
-    "showingWhatSSavedOnThisDevice": "Showing what's saved on this device.",
+    "showingWhatIsOnThisDevice": "Showing what is on this device.",
     "backOnline": "Back online"
   },
   "useNotificationPostContent": {

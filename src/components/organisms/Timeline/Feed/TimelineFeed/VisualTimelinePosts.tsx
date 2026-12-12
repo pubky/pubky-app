@@ -492,6 +492,7 @@ export function VisualTimelinePosts({
   trailingSlot,
   hiddenItemsNotice,
   showEndMessage = true,
+  endMessage,
   showUnavailablePosts = false,
 }: VisualTimelinePostsProps) {
   const { navigateToPost } = usePostNavigation();
@@ -604,7 +605,11 @@ export function VisualTimelinePosts({
 
             {error && postIds.length > 0 && <TimelineError message={error} />}
 
-            {showEndMessage && !hasMore && !loadingMore && rows.length > 0 && <TimelineEndMessage />}
+            {showEndMessage &&
+              !hasMore &&
+              !loadingMore &&
+              rows.length > 0 &&
+              (endMessage !== undefined ? endMessage : <TimelineEndMessage />)}
 
             {hasMore && isStalled && !loadingMore && <TimelineLoadMore onLoadMore={resumeAutoLoad} />}
 

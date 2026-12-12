@@ -1,9 +1,11 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useIsTouchDevice } from '@/hooks/useIsTouchDevice/useIsTouchDevice';
+import { useOverlayOpen } from '@/hooks/useOverlayOpen/useOverlayOpen';
 import { cn } from '@/libs/utils/utils';
+import { OverlayTriggerChild } from '../OverlayTriggerChild/OverlayTriggerChild';
 import { DEFAULT_HOVER_CLOSE_DELAY } from './Popover.constants';
 import type { PopoverContextType, PopoverProps } from './Popover.types';
 
@@ -11,6 +13,7 @@ const PopoverContext = createContext<PopoverContextType>({});
 
 function Popover({
   open,
+  defaultOpen,
   onOpenChange,
   hover = false,
   hoverDelay = 0,
@@ -18,13 +21,12 @@ function Popover({
   children,
   ...props
 }: PopoverProps) {
-  const [internalOpen, setInternalOpen] = useState(false);
+  const root = useOverlayOpen({ open, defaultOpen, onOpenChange });
   const openTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTouchDevice = useIsTouchDevice();
-  const isControlled = open !== undefined;
-  const isOpen = isControlled ? open : internalOpen;
-  const handleOpenChange = isControlled ? onOpenChange : setInternalOpen;
+  const isOpen = root.open;
+  const handleOpenChange = root.onOpenChange;
 
   // Disable hover on touch devices
   const effectiveHover = hover && !isTouchDevice;
@@ -61,10 +63,10 @@ function Popover({
 
       if (hoverDelay > 0) {
         openTimeoutRef.current = setTimeout(() => {
-          handleOpenChange?.(true);
+          handleOpenChange(true);
         }, hoverDelay);
       } else {
-        handleOpenChange?.(true);
+        handleOpenChange(true);
       }
     }
   };
@@ -80,10 +82,10 @@ function Popover({
       // Add a small delay before closing to allow mouse to move to content
       if (hoverCloseDelay > 0) {
         closeTimeoutRef.current = setTimeout(() => {
-          handleOpenChange?.(false);
+          handleOpenChange(false);
         }, hoverCloseDelay);
       } else {
-        handleOpenChange?.(false);
+        handleOpenChange(false);
       }
     }
   };
@@ -98,6 +100,7 @@ function Popover({
     <PopoverContext.Provider
       value={{
         hover: effectiveHover,
+        opened: root.opened,
         onMouseEnter: effectiveHover ? handleMouseEnter : undefined,
         onMouseLeave: effectiveHover ? handleMouseLeave : undefined,
       }}
@@ -117,11 +120,18 @@ function Popover({
 
 function PopoverTrigger({
   asChild,
+  children,
+  ref,
   onMouseEnter: propOnMouseEnter,
   onMouseLeave: propOnMouseLeave,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  const { onMouseEnter: contextOnMouseEnter, onMouseLeave: contextOnMouseLeave, hover } = useContext(PopoverContext);
+  const {
+    onMouseEnter: contextOnMouseEnter,
+    onMouseLeave: contextOnMouseLeave,
+    hover,
+    opened = true,
+  } = useContext(PopoverContext);
 
   const handleMouseEnter = (e: React.MouseEvent<HTMLButtonElement>) => {
     contextOnMouseEnter?.();
@@ -146,12 +156,16 @@ function PopoverTrigger({
       data-slot="popover-trigger"
       data-testid="popover-trigger"
       data-as-child={asChild ? 'true' : 'false'}
-      asChild={asChild}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onFocus={handleFocus}
       {...props}
-    />
+      asChild
+    >
+      <OverlayTriggerChild opened={opened} callerRef={ref}>
+        {asChild ? children : <button type="button">{children}</button>}
+      </OverlayTriggerChild>
+    </PopoverPrimitive.Trigger>
   );
 }
 
@@ -165,7 +179,12 @@ function PopoverContent({
   onCloseAutoFocus: propOnCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
-  const { hover, onMouseEnter: contextOnMouseEnter, onMouseLeave: contextOnMouseLeave } = useContext(PopoverContext);
+  const {
+    hover,
+    opened = true,
+    onMouseEnter: contextOnMouseEnter,
+    onMouseLeave: contextOnMouseLeave,
+  } = useContext(PopoverContext);
 
   const handleMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
     contextOnMouseEnter?.();
@@ -190,6 +209,7 @@ function PopoverContent({
     if (hover) e.preventDefault();
   };
 
+  if (!opened && !props.forceMount) return null;
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

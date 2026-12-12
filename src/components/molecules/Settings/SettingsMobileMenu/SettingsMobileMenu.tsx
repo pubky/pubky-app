@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { hasLocalIndexSource } from '@/config/nexus';
 import { MobileTabBar } from '../../MobileTabBar/MobileTabBar';
 import type { MobileTabBarItem } from '../../MobileTabBar/MobileTabBar.types';
 import { SETTINGS_MOBILE_ITEMS } from './SettingsMobileMenu.constants';
@@ -26,11 +27,13 @@ export function SettingsMobileMenu() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.map((item) => ({
+  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.filter(
+    (item) => !item.localIndexOnly || hasLocalIndexSource(),
+  ).map((item) => ({
     key: item.path,
     icon: item.icon,
     label: t(item.id),
-    isActive: pathname === item.path,
+    isActive: pathname === item.path || (pathname?.startsWith(`${item.path}/`) ?? false),
     onSelect: () => router.push(item.path),
     dataCy: `settings-mobile-tab-${item.id}`,
   }));

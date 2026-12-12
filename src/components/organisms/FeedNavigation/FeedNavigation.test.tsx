@@ -190,8 +190,8 @@ vi.mock('@/hooks/useHideOnScroll/useHideOnScroll', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => mockIsAuthenticated,
   useRequireAuth: () => ({
-    isAuthenticated: mockIsAuthenticated,
     requireAuth: mockRequireAuth,
   }),
 }));

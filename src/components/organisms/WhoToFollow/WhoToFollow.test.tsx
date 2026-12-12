@@ -14,6 +14,15 @@ vi.mock('@/stores/auth/auth.store', () => ({
     return selector ? selector(state) : state;
   }),
 }));
+vi.mock('@/hooks/useFollowingCount/useFollowingCount', () => ({
+  useFollowingCount: () => ({ followingCount: 0, isLoading: false }),
+}));
+
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useLocalIndexFirstRead: () => false,
+  useLocalIndexOwnMissing: () => null,
+}));
+
 vi.mock('@/models/stream/user/userStream.types', () => ({
   UserStreamTypes: {
     RECOMMENDED: 'recommended',
@@ -27,6 +36,7 @@ const mockUseUserStream = vi.fn(() => ({
   isLoading: false,
   isLoadingMore: false,
   error: null,
+  unavailable: null,
   refetch: vi.fn(),
 }));
 
@@ -147,6 +157,7 @@ const mockLoadingResult = {
   isLoading: true,
   isLoadingMore: false,
   error: null,
+  unavailable: null,
   refetch: vi.fn(),
 };
 
@@ -156,6 +167,7 @@ const mockUsersResult = {
   isLoading: false,
   isLoadingMore: false,
   error: null,
+  unavailable: null,
   refetch: vi.fn(),
 };
 

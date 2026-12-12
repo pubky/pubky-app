@@ -13,6 +13,7 @@ import { useSearchPeople } from '@/hooks/useSearchPeople/useSearchPeople';
 import { useSearchReach } from '@/hooks/useSearchReach/useSearchReach';
 import { toast } from '@/molecules/Toaster/toast';
 import { UserListItem } from '@/organisms/UserListItem/UserListItem';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import type { NexusSearchReach } from '@/services/nexus/search/search.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { SearchPersonCardSkeleton } from './SearchPeople.skeleton';
@@ -55,7 +56,9 @@ function SearchPeopleContent({ tags, reach }: { tags: string[]; reach?: NexusSea
 
   const { users, loading, loadingMore, hasMore, loadMore } = useSearchPeople(tags, {
     reach,
-    onError: () => {
+    onError: (error) => {
+      // A search the local index cannot offer here is no failure: the section is left out
+      if (unavailableCapability(error) !== null) return;
       toast({
         variant: 'error',
         description: ui('failedToLoadPeoplePleaseTryAgain'),

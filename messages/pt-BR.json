@@ -11,6 +11,7 @@
     "notifications": "Notificações",
     "appearance": "Aparência",
     "privacySafety": "Privacidade e segurança",
+    "network": "Rede",
     "mutedUsers": "Usuários silenciados",
     "help": "Ajuda",
     "language": "Idioma"
@@ -271,6 +272,7 @@
     "youAreTheAlgorithm": "Você é o algoritmo",
     "whoToFollow": "Quem seguir",
     "popularUsers": "Usuários populares",
+    "activeUsers": "Usuários ativos",
     "description": "Siga contas para personalizar sua linha do tempo.\nAcompanhe as novidades dos assuntos e das pessoas que interessam a você."
   },
   "FriendsEmpty": {
@@ -278,6 +280,7 @@
     "noFriendsYet": "Ainda não há amigos",
     "whoToFollow": "Quem seguir",
     "popularUsers": "Usuários populares",
+    "activeUsers": "Usuários ativos",
     "description": "Quando você e outra pessoa se seguem, vocês se tornam amigos.\nComece a seguir pessoas no Pubky. Quem sabe elas também sigam você?"
   },
   "Header": {
@@ -545,6 +548,7 @@
     "tags": "Tags",
     "users": "Usuários",
     "hotTags": "Tags em alta",
+    "hotInYourNetwork": "Em alta na sua rede",
     "showAllResults": "Mostrar todos os resultados"
   },
   "HelpContent": {
@@ -830,6 +834,7 @@
     "failedToLoadCollectionsPleaseTryAgain": "Falha ao carregar as coleções. Tente novamente.",
     "noNewCollectionsFoundRightNowTryAgain": "Nenhuma coleção nova encontrada no momento. Tente novamente mais tarde.",
     "discoverCollections": "Descobrir coleções",
+    "discoverInYourNetwork": "Descobrir na sua rede",
     "noCollectionsToDiscoverRightNow": "Sem coleções para descobrir no momento.",
     "showMore": "Mostrar mais"
   },
@@ -1177,6 +1182,7 @@
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Siga as pessoas com interesses parecidos com os seus",
     "suggestedPeople": "Pessoas sugeridas",
+    "suggestedFromYourNetwork": "Sugeridas da sua rede",
     "suggestionsAreUnavailableRightNowYouCanStill": "As sugestões estão indisponíveis no momento. Você ainda pode finalizar e explorar.",
     "noSuggestionsYetYouCanStillFinishAnd": "Ainda não há sugestões. Você ainda pode finalizar e explorar.",
     "followingCompletedTotal": "Seguindo {completed}/{total}",
@@ -1188,6 +1194,7 @@
   },
   "HotActiveUsers": {
     "activeUsers": "Usuários ativos",
+    "activeInYourNetwork": "Ativos na sua rede",
     "failedToLoadUsers": "Não foi possível carregar os usuários",
     "noUsersToShow": "Nenhum usuário para mostrar"
   },
@@ -1205,6 +1212,7 @@
   },
   "HotTagsCardsSection": {
     "hotTags": "Tags em alta",
+    "hotInYourNetwork": "Em alta na sua rede",
     "failedToLoadTags": "Não foi possível carregar as tags",
     "noTagsToShow": "Nenhuma tag para mostrar"
   },
@@ -1334,6 +1342,7 @@
   "PostActionsBar": {
     "moreOptions": "Mais opções",
     "tag": "Adicionar tag à publicação ({count})",
+    "tagArriving": "Adicionar tag à publicação, as tags ainda estão chegando",
     "reply": "Responder à publicação ({count})",
     "repost": "Republicar ({count})"
   },
@@ -1368,7 +1377,8 @@
     "thisActionCannotBeUndoneThePostAnd": "Esta ação não pode ser desfeita. O post e seu conteúdo bloqueado serão permanentemente excluídos. Os leitores que já o desbloquearam mantêm sua cópia."
   },
   "PostNotFoundDiscoveryView": {
-    "trendingPosts": "Publicações em alta"
+    "trendingPosts": "Publicações em alta",
+    "trendingInYourNetwork": "Em alta na sua rede"
   },
   "PostPageBreadcrumb": {
     "unknown": "Desconhecido"
@@ -1709,7 +1719,6 @@
     "importRecoveryForSignIn": "Tem uma frase de recuperação ou um arquivo criptografado? Importe a frase ou o arquivo no <ring>Pubky Ring</ring> para entrar com segurança.",
     "profileChecked": "Verificando conta",
     "bootstrapFetched": "Carregando seus dados",
-    "dataPersisted": "Preparando seu feed",
     "homeserverSynced": "Sincronizando configurações",
     "waitingForPubkyRing": "Aguardando o Pubky Ring…",
     "tapToOpenPasskeys": "Toque para abrir as chaves de acesso",
@@ -1746,8 +1755,10 @@
   "TagsOfInterestForm": {
     "tagsOfInterest": "Tags de interesse",
     "popularInterests": "Interesses populares",
+    "popularInYourNetwork": "Em alta na sua rede",
     "selectWhichTopicsYouFindInteresting": "Selecione os tópicos que você achar interessantes.",
     "popularInterestsAreUnavailableYouCanStillAdd": "Os interesses populares estão indisponíveis. Você ainda pode adicionar seus próprios temas.",
+    "nothingPopularInYourNetworkYet": "Ainda não há nada em alta na sua rede. Adicione os seus abaixo.",
     "yourInterests": "Seus interesses",
     "addOtherTopicsYouLike": "Adicione outros temas de que você gosta.",
     "addTag": "adicionar tag",
@@ -1988,7 +1999,8 @@
   "WhoToFollow": {
     "noRecommendationsYet": "Nenhuma recomendação ainda",
     "weReStillLearningAboutYourInterests": "Ainda estamos aprendendo sobre seus interesses.",
-    "followSomeUsersOrExploreTagsToGet": "Siga usuários ou explore tags para receber recomendações personalizadas."
+    "followSomeUsersOrExploreTagsToGet": "Siga usuários ou explore tags para receber recomendações personalizadas.",
+    "pasteTheirPubkyInSearch": "Cole a pubky da pessoa na busca ou abra um link de perfil que ela compartilhou."
   },
   "WhoToFollowSidebar": {
     "whoToFollow": "Quem seguir"
@@ -2041,7 +2053,8 @@
     "startUpdate": "Iniciar atualização"
   },
   "Hot": {
-    "trendingPosts": "Publicações em alta"
+    "trendingPosts": "Publicações em alta",
+    "trendingInYourNetwork": "Em alta na sua rede"
   },
   "Search": {
     "posts": "Publicações"
@@ -2227,7 +2240,7 @@
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Você está sem conexão",
-    "showingWhatSSavedOnThisDevice": "Exibindo o conteúdo salvo neste dispositivo.",
+    "showingWhatIsOnThisDevice": "Exibindo o que está neste dispositivo.",
     "backOnline": "Conexão restabelecida"
   },
   "useNotificationPostContent": {

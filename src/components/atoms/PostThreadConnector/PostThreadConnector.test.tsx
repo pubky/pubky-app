@@ -77,10 +77,11 @@ describe('PostThreadConnector', () => {
       expect(connector).toHaveStyle({ transition: 'height 200ms ease' });
     });
 
-    it('uses default height when height is 0', () => {
-      const { container } = render(<PostThreadConnector height={0} data-testid="connector" />);
-      const connector = container.querySelector('[data-testid="connector"]');
-      expect(connector).toHaveStyle({ height: '96px' });
+    it('fills its container when given no height, so a card needs no measuring', () => {
+      const { container } = render(<PostThreadConnector data-testid="connector" />);
+      const connector = container.querySelector('[data-testid="connector"]') as HTMLElement;
+      expect(connector).toHaveClass('h-full');
+      expect(connector.style.height).toBe('');
     });
   });
 });

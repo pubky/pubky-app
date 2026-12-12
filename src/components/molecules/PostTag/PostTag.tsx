@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Tag } from '@/atoms/Tag/Tag';
 import { Toggle } from '@/atoms/Toggle/Toggle';
+import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useTagDayPalette } from '@/hooks/useTagDayPalette/useTagDayPalette';
 import { getTagPaletteStyle } from '@/libs/utils/tagPalette';
 import { cn, generateRandomColor } from '@/libs/utils/utils';
@@ -31,6 +32,8 @@ export function PostTag({
   const tagColor = color || generateRandomColor(label);
   const backgroundGradient = `linear-gradient(90deg, ${TAG_OVERLAY} 0%, ${TAG_OVERLAY} 100%), linear-gradient(90deg, ${tagColor} 0%, ${tagColor} 100%)`;
   const day = useTagDayPalette(tagColor);
+  // The local index counts the taggers the user's network reaches
+  const scopeHint = useCapabilityTag('counts');
   const paletteStyle = getTagPaletteStyle({
     nightFill: backgroundGradient,
     nightEdge: tagColor,
@@ -74,7 +77,7 @@ export function PostTag({
       }}
       aria-label={
         count !== undefined
-          ? ui('labelTagCountPosts', { label: String(label), count: String(count) })
+          ? withCapabilityTag(ui('labelTagCountPosts', { label: String(label), count: String(count) }), scopeHint)
           : ui('labelTag', { label: String(label) })
       }
     >
@@ -82,6 +85,7 @@ export function PostTag({
         name={label}
         count={count}
         countDataCy="post-tag-count"
+        countHint={scopeHint}
         className="px-0"
         style={{ backgroundColor: 'transparent', border: 'none', boxShadow: 'none' }}
       />

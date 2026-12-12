@@ -1,5 +1,5 @@
 import { TtlApplication } from '@/application/ttl/ttl';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import type { Pubky } from '@/models/models.types';
 import type { TagEntity } from '@/services/local/tag/tag-cache';
 
@@ -20,14 +20,14 @@ export class TtlController {
     ttlMs: number;
     viewerId?: Pubky;
   }): Promise<void> {
-    await TtlApplication.refreshStaleTags({ ...params, isCurrent: captureViewerSession() });
+    await TtlApplication.refreshStaleTags({ ...params, isCurrent: captureViewer() });
   }
 
   static async forceRefreshPostsByIds(params: { postIds: string[]; viewerId?: Pubky }): Promise<void> {
-    return await TtlApplication.forceRefreshPostsByIds({ ...params, isCurrent: captureViewerSession() });
+    return await TtlApplication.forceRefreshPostsByIds({ ...params, isCurrent: captureViewer() });
   }
 
   static async forceRefreshUsersByIds(params: { userIds: Pubky[]; viewerId?: Pubky }): Promise<Pubky[]> {
-    return await TtlApplication.forceRefreshUsersByIds({ ...params, isCurrent: captureViewerSession() });
+    return await TtlApplication.forceRefreshUsersByIds({ ...params, isCurrent: captureViewer() });
   }
 }

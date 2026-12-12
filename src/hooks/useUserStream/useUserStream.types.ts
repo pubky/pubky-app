@@ -1,3 +1,4 @@
+import type { CapabilityId } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 
@@ -69,6 +70,8 @@ export interface UseUserStreamResult {
   isLoadingMore: boolean;
   /** Error message if fetch failed */
   error: string | null;
+  /** The feature the local index cannot offer here, when that is why the list is empty; never an error */
+  unavailable: CapabilityId | null;
   /** Re-fetch the users */
   refetch: () => Promise<void>;
 }

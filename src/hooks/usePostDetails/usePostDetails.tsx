@@ -20,6 +20,7 @@ export function usePostDetails(
   const enabled = isLocalFirstQueryEnabled(compositeId, options?.enabled);
 
   const { data, isLoading } = useLocalFirstQuery<EnrichedPostDetails>({
+    key: ['post.details', compositeId],
     queryFn: () => PostController.getDetails({ compositeId: compositeId! }),
     fetchFn: () => PostController.fetch({ compositeId: compositeId! }),
     deps: [compositeId, enabled],

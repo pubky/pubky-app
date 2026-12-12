@@ -208,7 +208,6 @@ describe('ContentLayout', () => {
       </ContentLayout>,
     );
 
-    // Sidebar is hidden on mobile (< lg) so we check it's in the DOM but with hidden class
     const sidebarElements = screen.queryAllByText('Left Sidebar');
     expect(sidebarElements.length).toBeGreaterThan(0);
   });
@@ -236,7 +235,6 @@ describe('ContentLayout', () => {
       </ContentLayout>,
     );
 
-    // Sidebar is hidden on mobile (< lg) so we check it's in the DOM but with hidden class
     const sidebarElements = screen.queryAllByText('Right Sidebar');
     expect(sidebarElements.length).toBeGreaterThan(0);
   });
@@ -249,6 +247,33 @@ describe('ContentLayout', () => {
     );
 
     expect(screen.queryByTestId('right-sidebar')).not.toBeInTheDocument();
+  });
+
+  it('keeps a mounted sidebar hidden below lg by its classes, before a resize to a phone is heard', () => {
+    render(
+      <ContentLayout showLeftSidebar={true} leftSidebarContent={<div>Left Sidebar</div>}>
+        <div>Test Content</div>
+      </ContentLayout>,
+    );
+
+    expect(screen.getByText('Left Sidebar').parentElement).toHaveClass('hidden', 'lg:flex');
+  });
+
+  it('mounts neither sidebar below lg, where the layout does not show them', () => {
+    mockUseIsMobile.mockImplementation((options) => options?.breakpoint !== 'md');
+    try {
+      render(
+        <ContentLayout leftSidebarContent={<div>Left Sidebar</div>} rightSidebarContent={<div>Right Sidebar</div>}>
+          <div>Test Content</div>
+        </ContentLayout>,
+      );
+
+      expect(screen.getByText('Test Content')).toBeInTheDocument();
+      expect(screen.queryByText('Left Sidebar')).not.toBeInTheDocument();
+      expect(screen.queryByText('Right Sidebar')).not.toBeInTheDocument();
+    } finally {
+      mockUseIsMobile.mockImplementation(() => false);
+    }
   });
 
   it('renders right sidebar components in right drawer', () => {

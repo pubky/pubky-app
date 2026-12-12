@@ -11,6 +11,7 @@
     "notifications": "Notifikasi",
     "appearance": "Tampilan",
     "privacySafety": "Privasi dan keamanan",
+    "network": "Jaringan",
     "mutedUsers": "Pengguna yang dibisukan",
     "help": "Bantuan",
     "language": "Bahasa"
@@ -271,6 +272,7 @@
     "youAreTheAlgorithm": "Anda adalah algoritmanya",
     "whoToFollow": "Saran untuk diikuti",
     "popularUsers": "Pengguna populer",
+    "activeUsers": "Pengguna aktif",
     "description": "Ikuti akun untuk mengatur apa yang muncul di linimasa Anda.\nDapatkan kabar terbaru tentang topik dan orang yang Anda minati."
   },
   "FriendsEmpty": {
@@ -278,6 +280,7 @@
     "noFriendsYet": "Belum ada teman",
     "whoToFollow": "Saran untuk diikuti",
     "popularUsers": "Pengguna populer",
+    "activeUsers": "Pengguna aktif",
     "description": "Jika Anda dan pengguna lain saling mengikuti, Anda menjadi teman.\nMulailah mengikuti orang lain di Pubky. Siapa tahu mereka juga akan mengikuti Anda!"
   },
   "Header": {
@@ -545,6 +548,7 @@
     "tags": "Tag",
     "users": "Pengguna",
     "hotTags": "Tag populer",
+    "hotInYourNetwork": "Populer di jaringan Anda",
     "showAllResults": "Tampilkan semua hasil"
   },
   "HelpContent": {
@@ -830,6 +834,7 @@
     "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
     "noNewCollectionsFoundRightNowTryAgain": "Tidak ada koleksi baru yang ditemukan sekarang. Coba lagi nanti.",
     "discoverCollections": "Temukan koleksi",
+    "discoverInYourNetwork": "Temukan di jaringan Anda",
     "noCollectionsToDiscoverRightNow": "Belum ada koleksi yang bisa ditemukan.",
     "showMore": "Tampilkan lebih banyak"
   },
@@ -1177,6 +1182,7 @@
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Ikuti orang yang sesuai dengan minat Anda",
     "suggestedPeople": "Orang yang disarankan",
+    "suggestedFromYourNetwork": "Disarankan dari jaringan Anda",
     "suggestionsAreUnavailableRightNowYouCanStill": "Saran sedang tidak tersedia. Anda tetap dapat menyelesaikan langkah ini dan menjelajahi Pubky.",
     "noSuggestionsYetYouCanStillFinishAnd": "Belum ada saran. Anda tetap dapat menyelesaikan langkah ini dan menjelajahi Pubky.",
     "followingCompletedTotal": "Mengikuti {completed}/{total}",
@@ -1188,6 +1194,7 @@
   },
   "HotActiveUsers": {
     "activeUsers": "Pengguna aktif",
+    "activeInYourNetwork": "Aktif di jaringan Anda",
     "failedToLoadUsers": "Gagal memuat pengguna",
     "noUsersToShow": "Tak ada pengguna yang ditampilkan"
   },
@@ -1205,6 +1212,7 @@
   },
   "HotTagsCardsSection": {
     "hotTags": "Tag populer",
+    "hotInYourNetwork": "Populer di jaringan Anda",
     "failedToLoadTags": "Gagal memuat tag",
     "noTagsToShow": "Tak ada tag untuk ditampilkan"
   },
@@ -1334,6 +1342,7 @@
   "PostActionsBar": {
     "moreOptions": "Opsi lainnya",
     "tag": "Beri tag pada postingan ({count})",
+    "tagArriving": "Beri tag pada postingan, tag masih berdatangan",
     "reply": "Balas postingan ({count})",
     "repost": "Posting ulang ({count})"
   },
@@ -1368,7 +1377,8 @@
     "thisActionCannotBeUndoneThePostAnd": "Tindakan ini tidak dapat dibatalkan. Postingan dan konten terkuncinya akan dihapus secara permanen. Pembaca yang sudah membukanya tetap memiliki salinan mereka."
   },
   "PostNotFoundDiscoveryView": {
-    "trendingPosts": "Postingan populer"
+    "trendingPosts": "Postingan populer",
+    "trendingInYourNetwork": "Populer di jaringan Anda"
   },
   "PostPageBreadcrumb": {
     "unknown": "Tidak diketahui"
@@ -1709,7 +1719,6 @@
     "importRecoveryForSignIn": "Punya frasa pemulihan atau file terenkripsi? Impor frasa atau file tersebut ke <ring>Pubky Ring</ring> agar Anda dapat masuk dengan aman.",
     "profileChecked": "Memverifikasi akun",
     "bootstrapFetched": "Memuat data Anda",
-    "dataPersisted": "Menyiapkan linimasa Anda",
     "homeserverSynced": "Menyinkronkan pengaturan",
     "waitingForPubkyRing": "Menunggu Pubky Ring…",
     "tapToOpenPasskeys": "Ketuk untuk membuka kunci sandi",
@@ -1746,8 +1755,10 @@
   "TagsOfInterestForm": {
     "tagsOfInterest": "Tag sesuai minat",
     "popularInterests": "Minat populer",
+    "popularInYourNetwork": "Populer di jaringan Anda",
     "selectWhichTopicsYouFindInteresting": "Pilih topik yang Anda minati.",
     "popularInterestsAreUnavailableYouCanStillAdd": "Minat populer tidak tersedia. Anda tetap dapat menambahkan topik yang Anda minati.",
+    "nothingPopularInYourNetworkYet": "Belum ada yang populer di jaringan Anda. Tambahkan minat Anda sendiri di bawah.",
     "yourInterests": "Minat Anda",
     "addOtherTopicsYouLike": "Tambahkan topik lain yang Anda sukai.",
     "addTag": "tambah tag",
@@ -1988,7 +1999,8 @@
   "WhoToFollow": {
     "noRecommendationsYet": "Belum ada rekomendasi",
     "weReStillLearningAboutYourInterests": "Kami masih mempelajari minat Anda.",
-    "followSomeUsersOrExploreTagsToGet": "Ikuti beberapa pengguna atau jelajahi tag untuk mendapatkan rekomendasi sesuai minat Anda."
+    "followSomeUsersOrExploreTagsToGet": "Ikuti beberapa pengguna atau jelajahi tag untuk mendapatkan rekomendasi sesuai minat Anda.",
+    "pasteTheirPubkyInSearch": "Tempel pubky mereka di pencarian, atau buka tautan profil yang mereka bagikan."
   },
   "WhoToFollowSidebar": {
     "whoToFollow": "Saran untuk diikuti"
@@ -2041,7 +2053,8 @@
     "startUpdate": "Mulai pembaruan"
   },
   "Hot": {
-    "trendingPosts": "Postingan populer"
+    "trendingPosts": "Postingan populer",
+    "trendingInYourNetwork": "Populer di jaringan Anda"
   },
   "Search": {
     "posts": "Postingan"
@@ -2227,7 +2240,7 @@
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Anda sedang offline",
-    "showingWhatSSavedOnThisDevice": "Menampilkan data yang tersimpan di perangkat ini.",
+    "showingWhatIsOnThisDevice": "Menampilkan apa yang ada di perangkat ini.",
     "backOnline": "Kembali online"
   },
   "useNotificationPostContent": {

@@ -108,8 +108,8 @@ vi.mock('@/hooks/usePurchaseResume/usePurchaseResume', () => ({
   },
 }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => authMocks.isAuthenticated,
   useRequireAuth: () => ({
-    isAuthenticated: authMocks.isAuthenticated,
     requireAuth: authMocks.requireAuth,
     waitForAuth: authMocks.waitForAuth,
   }),

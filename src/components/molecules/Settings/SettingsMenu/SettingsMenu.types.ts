@@ -3,4 +3,6 @@ export interface SettingsMenuItem {
   /** Stable identifier used for React keys and data-cy hooks. */
   id: string;
   path: string;
+  /** Listed only while the local index answers reads. */
+  localIndexOnly?: boolean;
 }

@@ -7,6 +7,7 @@ import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Tag } from '@/atoms/Tag/Tag';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useHotTags } from '@/hooks/useHotTags/useHotTags';
 import { SidebarSection } from '@/molecules/SidebarSection/SidebarSection';
 import { MAX_TAGS } from './HotTags.constants';
@@ -26,6 +27,7 @@ export function HotTags({ className }: HotTagsProps) {
   const ui = useTranslations('HotTags');
   const router = useRouter();
   const { tags, isLoading } = useHotTags();
+  const rankings = useCapability('rankings');
   const displayTags = tags.slice(0, MAX_TAGS);
   const handleTagClick = (tagName: string) => {
     router.push(`${APP_ROUTES.SEARCH}?tags=${encodeURIComponent(tagName)}`);
@@ -33,9 +35,12 @@ export function HotTags({ className }: HotTagsProps) {
   const handleSeeAll = () => {
     router.push(APP_ROUTES.HOT);
   };
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (rankings?.class === 'unavailable') return null;
   return (
     <SidebarSection
       title={ui('hotTags')}
+      hint={rankings?.tag}
       footerIcon={TagIcon}
       footerText={ui('exploreAll')}
       onFooterClick={handleSeeAll}

@@ -19,17 +19,12 @@ const mockMocks = vi.hoisted(() => {
   };
 });
 
-// Mock dexie-react-hooks
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: vi.fn((queryFn, _deps, _defaultValue) => {
-    // Execute the query function to return mock data
-    if (queryFn) {
-      void queryFn();
-    }
-    return mockMocks.mockUserDetails.current === undefined
-      ? undefined
-      : { query: _deps[0], data: mockMocks.mockUserDetails.current };
-  }),
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
+    return mockMocks.mockUserDetails.current;
+  },
 }));
 
 // Mock controllers and services

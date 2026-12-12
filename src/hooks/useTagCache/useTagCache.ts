@@ -1,16 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslations } from 'next-intl';
 import { TagCacheController } from '@/controllers/tag/tag-cache';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { findTagMutation, getTagMembership } from '@/models/shared/tag/tag.utils';
 import { toast } from '@/molecules/Toaster/toast';
 
-async function readTagCache(kind: 'post' | 'user', id: string | null | undefined) {
-  if (!id) return null;
+async function readTagCache(kind: 'post' | 'user', id: string) {
   try {
     const cached = await TagCacheController.get({ kind, id });
     if (!cached?.mutations) return cached;
@@ -33,11 +32,14 @@ export function useTagCache(kind: 'post' | 'user', id: string | null | undefined
   const key = `${kind}:${id ?? ''}:${viewerId ?? ''}`;
   const currentKey = useRef<string | null>(key);
   const pendingPage = useRef<string | null>(null);
-  const [initial, setInitial] = useState<{ key: string; pending: boolean }>({ key, pending: !!id });
+  // The key whose fill this mount saw settle: a key is pending from its first render until then.
+  const [settled, setSettled] = useState<string | null>(null);
   const [loadingPage, setLoadingPage] = useState<string | null>(null);
-  const observedRecord = useLiveQuery(() => readTagCache(kind, id), [id, kind]);
-  // Dexie keeps the previous result until the new query emits after an ID change.
-  const cached = observedRecord && observedRecord.id !== id ? undefined : observedRecord;
+  // Every row, panel and profile showing an entity shares one read of its record.
+  const observed = useSharedLiveQuery(id ? JSON.stringify(['tag.cache', kind, id]) : null, () =>
+    readTagCache(kind, id!),
+  );
+  const cached = id ? observed : null;
   // Project during render so retained observations cannot show a previous viewer's selection.
   const record = cached
     ? {
@@ -58,14 +60,13 @@ export function useTagCache(kind: 'post' | 'user', id: string | null | undefined
   useEffect(() => {
     currentKey.current = key;
     let active = true;
-    setInitial({ key, pending: !!id });
     if (id) {
       void TagCacheController.getOrFetch({ kind, id, viewerId: viewerId ?? undefined })
         .catch(() => {
           /* Retain local data offline; retry on revisit or a TTL tick. */
         })
         .finally(() => {
-          if (active) setInitial({ key, pending: false });
+          if (active) setSettled(key);
         });
     }
     return () => {
@@ -94,7 +95,7 @@ export function useTagCache(kind: 'post' | 'user', id: string | null | undefined
 
   return {
     record,
-    isLoading: !!id && (record === undefined || (unfilled && (initial.key !== key || initial.pending))),
+    isLoading: !!id && (record === undefined || (unfilled && settled !== key)),
     isLoadingMore: loadingPage === key,
     loadMore,
   };
