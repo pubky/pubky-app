@@ -3,6 +3,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_ROUTES } from '@/app/routes';
 import { DEFAULT_CUSTOM_FEED_ICON } from '@/config/feed';
+import { useSeedCustomResourceFeed } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
 import { getResourceKindsTypes, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
@@ -41,6 +42,10 @@ vi.mock('@/controllers/feed/feed', () => ({
 }));
 
 vi.mock('@/molecules/Toaster/toast');
+// The seeder of a feed's page asks the index only for types the app's own lists do not have: none here
+vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({
+  useResourceSearch: () => ({ typeFacets: null, loading: false }),
+}));
 
 // Whether a Pinakes is configured, and whether it serves My network (`wot_2`)
 const reachSet = vi.hoisted(() => ({ served: false, configured: true }));
@@ -684,6 +689,55 @@ describe('useCustomFeedForm', () => {
         [CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES]: 'MusicGroup,MusicPlaylist,MusicRecording',
         [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: null,
       });
+    });
+
+    it('saves the stored types and filters on a rename after a press on the feed’s own tab dropped them', async () => {
+      const filters = { when: 'week', near: '47.37,8.54', radius: '25', place: 'Zürich Altstadt' };
+      const feed = createFeed({ target: 'resources', resource_types: ['Event'], resource_filters: filters });
+      const path = `${APP_ROUTES.FEED}/${feed.id}`;
+      /** Opens `path` as the page's URL, as Next reports it. */
+      const open = (url: string) => {
+        window.history.replaceState(null, '', url);
+        mocks.pathname = window.location.pathname;
+        mocks.search = window.location.search;
+      };
+      /** Next takes the address bar in, as it does a `history.replaceState`. */
+      const reportUrl = () => {
+        mocks.search = window.location.search;
+      };
+      const renameAndSave = async () => {
+        const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+        await act(async () => {
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.NAME, 'Renamed');
+          await result.current.submit();
+        });
+        expect(mocks.commitUpdate).toHaveBeenLastCalledWith({
+          feedId: feed.id,
+          changes: expect.objectContaining({ name: 'Renamed', resource_types: ['Event'], resource_filters: filters }),
+        });
+      };
+      mocks.commitUpdate.mockResolvedValue({ ...feed, name: 'Renamed' });
+
+      // The feed's page, seeded and ready
+      open(path);
+      const page = renderHook(() => useSeedCustomResourceFeed(feed));
+      reportUrl();
+      page.rerender();
+      expect(useCustomResourceFeedStore.getState().readyFeedId).toBe(feed.id);
+
+      // Its own tab opens the bare path on the mounted page: Edit saves the feed as stored, not the bare URL
+      act(() => open(path));
+      page.rerender();
+      expect(mocks.search).toBe('');
+      await renameAndSave();
+
+      // Seeded again: the same
+      reportUrl();
+      page.rerender();
+      expect(useCustomResourceFeedStore.getState().readyFeedId).toBe(feed.id);
+      await renameAndSave();
+      expect(mocks.commitUpdate).toHaveBeenCalledTimes(2);
+      window.history.replaceState(null, '', '/');
     });
 
     it('leaves a post feed’s edit alone, and saves no filters on a post feed', async () => {
