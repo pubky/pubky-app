@@ -13,6 +13,7 @@ import {
 } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import {
   parseResourceSearchFilters,
+  RESOURCE_SEARCH_PARAMS,
   toResourceFeedFilters,
 } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import type { FeedModelSchema, TFeedResourceFilters } from '@/models/feed/feed.schema';
@@ -172,12 +173,14 @@ export function withPageResourceFilters(
   const kind = filters.kind ? getResourceKind(filters.kind) : null;
   const types = filters.types.length > 0 ? filters.types : (kind?.types ?? []);
   const sort = filters.sort === 'activity' ? 'popularity' : filters.sort === 'recent' ? 'recent' : values.sort;
-  // No Kind picked is every type, but for a feed's types no Kind stands for, which the panel keeps; More
-  // kinds' All types is every type too, less the kinds' (its `exclude_types` filter)
+  // No Kind picked is every type, but for a feed's types no Kind stands for, which the panel keeps
+  // unless All kinds was picked over a Kind the feed opened under (kept as an empty Kind); More kinds'
+  // All types is every type too, less the kinds' (its `exclude_types` filter)
+  const isEveryKindPicked = params.get(RESOURCE_SEARCH_PARAMS.kind) === '';
   const resourceTypes =
     types.length > 0
       ? toResourceFeedTypesValue(types)
-      : filters.kind === RESOURCE_MORE_KINDS
+      : filters.kind === RESOURCE_MORE_KINDS || isEveryKindPicked
         ? CUSTOM_FEED_RESOURCE_TYPES_ALL
         : getTypesWithoutKind(values.resource_types);
   // The stored filters while the page reads as them, of the same types: a value the panel spells

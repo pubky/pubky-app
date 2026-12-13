@@ -556,6 +556,49 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       });
     });
 
+    it('lists every kind once All kinds is picked on the panel, not the saved type again', () => {
+      answerTypes({
+        typeFacets: [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }],
+        loading: false,
+      });
+      open('/feed/feed-5');
+      const page = renderHook(() => {
+        useSeedCustomResourceFeed(business);
+        const { feed, isReady } = useCustomResourceFeed(business);
+        return {
+          isReady,
+          feed,
+          filters: useResourceSearchFilters(),
+          query: useSearchResourceQuery({ feed: feed ?? undefined }).query,
+        };
+      });
+      reportUrl();
+      page.rerender();
+      expect(page.result.current.query).toMatchObject({ types: ['BusinessEvent'] });
+
+      const { filters, setFilters } = page.result.current.filters;
+      act(() => setFilters(pickResourceKind(filters, null)));
+      reportUrl();
+      page.rerender();
+      // The Kind the feed opened under is kept as empty: All kinds was picked, it is not a feed no Kind stands for
+      expect(addressBar().get('kind')).toBe('');
+      expect(page.result.current.isReady).toBe(true);
+      expect(page.result.current.feed).not.toHaveProperty('types');
+      expect(page.result.current.query).not.toHaveProperty('types');
+      expect(page.result.current.query).toMatchObject({ input: { kind: 'tags', tags: ['concert'] } });
+
+      // Saved from there, the feed is one of every type
+      const edited = withPageResourceFilters(
+        {
+          ...customFeedFormDefaults,
+          resource_types: 'BusinessEvent',
+          resource_filters: business.resource_filters ?? null,
+        },
+        new URLSearchParams(window.location.search),
+      );
+      expect(edited.resource_types).toBe('all');
+    });
+
     it('stays the feed’s own types under no Kind when the index cannot say their kind', () => {
       // The read failed, or the index has no link of the type any more
       const { result, rerender } = renderBusiness();

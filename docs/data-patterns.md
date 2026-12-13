@@ -1282,7 +1282,9 @@ The feed stores types, not the Kind they were picked under: the app's own lists 
 (`BusinessEvent` under Events) the feed first asks the index for the type's path (`useResourceTypesKind`:
 `getResourceTypesQuery`, `getResourceTypesKind`; one small read), so it opens under that Kind with the kind's filters
 and order. When the index cannot say, the types stay the feed's own under no Kind and a filter of a kind's own is not
-applied. The dialog knows such a type's kind the same way (the Kind its own page shows it under, else the same read
+applied. All kinds picked on the panel over a Kind the feed opened under stays in the URL as an empty Kind and lists
+every kind (`useCustomResourceFeed`, and Edit feed then saves every type); only a URL that never had a Kind lists the
+feed's own types under no Kind. The dialog knows such a type's kind the same way (the Kind its own page shows it under, else the same read
 while it is open), so changing its Type within that kind keeps the kind's filters (`keepFeedResourceFilters`).
 Until the filters are there, and while the list's code (`SearchResourceResults`) loads, the feed shows the timeline's
 loading rows: `CustomResourceTimelineFeed` renders its children (the composer) once, above one `Suspense` for the
