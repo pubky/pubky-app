@@ -106,6 +106,18 @@ describe('mergeCollectionItems', () => {
     expect(order(mergeCollectionItems([idA], [linkOne, uriA, tag, linkOne]))).toEqual([linkOne, idA]);
   });
 
+  it('anchors on a post’s first place when the envelope lists it in both spellings, as the feed orders it', () => {
+    const v1UriA = 'pubky://author_a/pub/social/v1/posts/post_a';
+    // The feed, the reorder view and the next write keep the first copy: the link was saved after idB.
+    expect(order(mergeCollectionItems([idA, idB], [uriA, uriB, v1UriA, linkOne]))).toEqual([idA, idB, linkOne]);
+    expect(order(mergeCollectionItems([idA, idB], [uriA, linkOne, uriB, v1UriA, linkTwo]))).toEqual([
+      idA,
+      linkOne,
+      idB,
+      linkTwo,
+    ]);
+  });
+
   it('is the posts alone for a collection of posts', () => {
     expect(mergeCollectionItems([idA, idB], [uriA, uriB])).toEqual([
       { postId: idA, index: 0 },
