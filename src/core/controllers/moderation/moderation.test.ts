@@ -14,6 +14,7 @@ vi.mock('@/application/moderation/moderation', () => ({
     setUnBlur: vi.fn(),
     syncResource: vi.fn(),
     revealResource: vi.fn(),
+    copyResourceReveal: vi.fn(),
     getResourceRecord: vi.fn(),
     enrichPostsWithModeration: vi.fn(),
     enrichUsersWithModeration: vi.fn(),
@@ -75,6 +76,16 @@ describe('ModerationController', () => {
       await ModerationController.revealResource('https://example.com/a.jpg', 'https://example.com/a', false);
 
       expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false);
+    });
+  });
+
+  describe('copyResourceReveal', () => {
+    it('should call ModerationApplication.copyResourceReveal with both links', async () => {
+      const spy = vi.spyOn(ModerationApplication, 'copyResourceReveal').mockResolvedValue(undefined);
+
+      await ModerationController.copyResourceReveal('https://example.com/a.jpg', 'https://example.com/a');
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a');
     });
   });
 

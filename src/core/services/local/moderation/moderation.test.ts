@@ -399,4 +399,42 @@ describe('LocalModerationService', () => {
       expect(await ModerationModel.table.count()).toBe(1);
     });
   });
+
+  describe('copyResourceReveal', () => {
+    const uri = 'https://example.com/a.jpg';
+    const own = 'https://example.com/a';
+    const scope = toModerationResourceScope(uri);
+
+    it('should keep a stored reveal under the other link, written or un-blurred there', async () => {
+      await LocalModerationService.revealResource(uri);
+
+      await LocalModerationService.copyResourceReveal(uri, own);
+      expect(await ModerationModel.table.get(own)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+
+      await LocalModerationService.syncResource(own, false, toModerationResourceScope(own));
+      await LocalModerationService.syncResource(own, true, toModerationResourceScope(own));
+      await LocalModerationService.copyResourceReveal(uri, own);
+      expect(await ModerationModel.table.get(own)).toMatchObject({ is_blurred: false });
+    });
+
+    it('should write nothing once a read removed the reveal it copies', async () => {
+      await LocalModerationService.syncResource(uri, true, scope);
+      await LocalModerationService.revealResource(uri);
+      await LocalModerationService.syncResource(uri, false, scope);
+
+      await LocalModerationService.copyResourceReveal(uri, own);
+
+      expect(await ModerationModel.table.count()).toBe(0);
+    });
+
+    it('should write nothing from a blurred record or a record of another type', async () => {
+      await LocalModerationService.syncResource(uri, true, scope);
+      await ModerationModel.upsert({ id: 'post-1', type: ModerationType.POST, is_blurred: false, created_at: 1 });
+
+      await LocalModerationService.copyResourceReveal(uri, own);
+      await LocalModerationService.copyResourceReveal('post-1', own);
+
+      expect(await ModerationModel.table.get(own)).toBeUndefined();
+    });
+  });
 });

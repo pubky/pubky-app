@@ -151,18 +151,20 @@ export function useResourceModeration(
   }, [uri, ownLink, isCleared, needsRemoval, scopeKey]);
 
   // A reveal made on the resource's own link is kept on this one too: a card that reads this link
-  // alone (a link in a post's text) follows it.
-  const needsReveal = isRevealedOnOwn && record?.is_blurred === true;
+  // alone (a link in a post's text) follows it. Not where this read removes the record with its label,
+  // and only while the reveal copied is still stored (checked in the copy's write): a reveal removed
+  // with the label never comes back through the other link.
+  const needsReveal = isRevealedOnOwn && record?.is_blurred === true && !needsRemoval;
   useEffect(() => {
-    if (uri && needsReveal) ModerationController.revealResource(uri).catch(() => {});
-  }, [uri, needsReveal]);
+    if (uri && ownLink && needsReveal) ModerationController.copyResourceReveal(ownLink, uri).catch(() => {});
+  }, [uri, ownLink, needsReveal]);
   // And the other way: a reveal made on this link before the resource's own link was known (its card
-  // not read yet) is kept on the own link too, so the resource's page follows it.
+  // not read yet) is kept on the own link too, so the resource's page follows it; on the same terms.
   const needsOwnReveal =
-    ownLink !== null && stored?.own === ownLink && !isRevealedOnOwn && record?.is_blurred === false;
+    ownLink !== null && stored?.own === ownLink && !isRevealedOnOwn && record?.is_blurred === false && !needsRemoval;
   useEffect(() => {
-    if (ownLink && needsOwnReveal) ModerationController.revealResource(ownLink).catch(() => {});
-  }, [ownLink, needsOwnReveal]);
+    if (uri && ownLink && needsOwnReveal) ModerationController.copyResourceReveal(uri, ownLink).catch(() => {});
+  }, [uri, ownLink, needsOwnReveal]);
 
   const reveal = () => {
     if (!uri) return;

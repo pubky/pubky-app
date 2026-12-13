@@ -94,19 +94,7 @@ export class LocalModerationService {
     try {
       await db.transaction('rw', [ModerationModel.table], async () => {
         if (!isModerated && !(await ModerationModel.findById(id))) return;
-        for (const link of new Set(own ? [id, own] : [id])) {
-          const record = await ModerationModel.findById(link);
-          if (record) {
-            await ModerationModel.update(link, { is_blurred: false });
-          } else {
-            await ModerationModel.create({
-              id: link,
-              type: ModerationType.RESOURCE,
-              is_blurred: false,
-              created_at: Date.now(),
-            });
-          }
-        }
+        for (const link of new Set(own ? [id, own] : [id])) await LocalModerationService.writeReveal(link);
       });
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to reveal resource', {
@@ -114,6 +102,45 @@ export class LocalModerationService {
         operation: 'revealResource',
         context: { id },
         cause: error,
+      });
+    }
+  }
+
+  /**
+   * Keeps the viewer's reveal of a resource, stored under one of its links (`from`), under another (`to`)
+   * as `revealResource` writes it, so the cards and the page that read `to` follow it. Written only while
+   * `from` still holds a revealed resource record, read in the same transaction: a read that removed it
+   * (the tag gone) meanwhile leaves nothing to copy, so a tag set again later is not met by a copy of the
+   * reveal of the one before.
+   */
+  static async copyResourceReveal(from: string, to: string): Promise<void> {
+    try {
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        const source = await ModerationModel.findById(from);
+        if (source?.type !== ModerationType.RESOURCE || source.is_blurred) return;
+        await LocalModerationService.writeReveal(to);
+      });
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to copy resource reveal', {
+        service: ErrorService.Local,
+        operation: 'copyResourceReveal',
+        context: { from, to },
+        cause: error,
+      });
+    }
+  }
+
+  /** One link's reveal, inside the caller's transaction: its record un-blurred, or written revealed. */
+  private static async writeReveal(link: string): Promise<void> {
+    const record = await ModerationModel.findById(link);
+    if (record) {
+      await ModerationModel.update(link, { is_blurred: false });
+    } else {
+      await ModerationModel.create({
+        id: link,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: Date.now(),
       });
     }
   }

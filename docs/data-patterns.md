@@ -622,7 +622,9 @@ as gone (on a read that covers the record, or with the record already removed), 
 card too, still mounted, as it does every other; a read that still carries the label keeps the reveal.
 A tap on a card blurred by the stored record alone (its own read without the label, cut or failed) writes its reveal
 only while that record is stored: one a covering read removed between the tap and the write leaves nothing to reveal,
-so no revealed record is left to meet a label set again.
+so no revealed record is left to meet a label set again. The same holds for a reveal kept on the other link
+(`copyResourceReveal`): it is not copied by a read that removes the record with its label, and is written only while
+the reveal it copies is still stored, read in the copy's own transaction.
 
 Every other resource surface reads the same answer from the footer's tags (`useResourceLinkModeration` on
 `getResourceTarget`'s link and spellings, `spellingsByUri` on the resource page, as its footer), once on screen and
