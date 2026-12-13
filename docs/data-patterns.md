@@ -968,7 +968,13 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   TileJSON read again past the cache, at most once a minute per copy, before it is refused (the set's tiles asked
   while that read runs wait for it, so none of them is answered 404 before the set is noted; when that read cannot
   be made now, the host failing or paused or the budget spent, they are answered 502 or 503, uncached, not 404,
-  until a later minute's read), Natural Earth relief to zoom 6, the styles' Noto Sans font ranges, the sprites; any
+  until a later minute's read); a set older than the first one an instance saw named may have been named just before
+  the instance started, which it cannot know for its first two days: the first such set asked in a copy is taken as
+  that one and served for those two days (first come, first served: the instance cannot tell it from a made-up one,
+  and asking the host for each would cost a read for every made-up name, so a made-up address costs one more set a
+  copy at most), any other is answered 503, uncached, never a 404 the CDN would keep (the real set too, when a
+  made-up one was asked first), and after the two days it is a 404 as on an instance that saw every set named;
+  Natural Earth relief to zoom 6, the styles' Noto Sans font ranges, the sprites; any
   other path is a 400 with nothing read), no redirect, 2 MB and 8 s per file, each served as its pattern's type
   (a PNG only when its bytes are one) with nosniff, sandbox and same-origin headers, the app naming itself
   (`PubkyApp/<version>`). Files are kept a day (a style an hour, the TileJSON ten minutes, as long as browsers

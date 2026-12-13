@@ -167,9 +167,106 @@ describe('MapTileApplication', () => {
     await expect(MapTileApplication.fetchFile(tile(5, '20991231_000002_pt'))).resolves.toBeNull();
     expect(tileJsonReads()).toBe(4);
 
-    // An older unknown set is refused with no read at all.
-    await expect(MapTileApplication.fetchFile(tile(6, '20200101_000000_pt'))).resolves.toBeNull();
+    // An older set never has the TileJSON read again: no TileJSON names an older set later.
+    await MapTileApplication.fetchFile(tile(6, '20200101_000000_pt'));
     expect(tileJsonReads()).toBe(4);
+  });
+
+  describe('a set older than the first one this instance saw named', () => {
+    const EARLIER = '20261108_080022_pt';
+    const tileJsonReads = () =>
+      vi.mocked(NextJsMapTileService.fetch).mock.calls.filter(([request]) => request.path === 'planet').length;
+    const readsOf = (tileset: string) => tileReads().filter(([request]) => request.path.includes(tileset)).length;
+
+    it('is served on a fresh instance as the one named before it started, for two days: no TileJSON names it again', async () => {
+      vi.useFakeTimers();
+      host(BYTES);
+      // The instance starts after OpenFreeMap published a set: its TileJSON only ever names that one here.
+      await expect(MapTileApplication.fetchFile(tile(1))).resolves.toBe(BYTES);
+
+      // A browser or the CDN still holds the TileJSON from before, and asks the earlier set's tiles.
+      await expect(MapTileApplication.fetchFile(tile(2, EARLIER))).resolves.toBe(BYTES);
+      await expect(MapTileApplication.fetchFile(tile(3, EARLIER))).resolves.toBe(BYTES);
+      expect(readsOf(EARLIER)).toBe(2);
+      expect(tileJsonReads()).toBe(1);
+
+      // Two days after the instance first knew the copy, it would have seen the set named: as on any instance.
+      vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+      await expect(MapTileApplication.fetchFile(tile(4, EARLIER))).resolves.toBeNull();
+      expect(readsOf(EARLIER)).toBe(2);
+    });
+
+    it('is answered busy, never missing and with no read, when it is not the one taken, until the instance can tell', async () => {
+      vi.useFakeTimers();
+      host(BYTES);
+      await MapTileApplication.fetchFile(tile(1));
+      await expect(MapTileApplication.fetchFile(tile(2, EARLIER))).resolves.toBe(BYTES);
+
+      // One set a copy: a made-up older address costs no read, and its answer is not one to cache.
+      await expect(MapTileApplication.fetchFile(tile(3, '20200101_000000_pt'))).resolves.toBe(MAP_TILE_BUSY);
+      await expect(MapTileApplication.fetchFile(tile(4, '00000000_000000_pt'))).resolves.toBe(MAP_TILE_BUSY);
+      expect(readsOf('20200101_000000_pt') + readsOf('00000000_000000_pt')).toBe(0);
+      // The set taken and the current one are served as before.
+      await expect(MapTileApplication.fetchFile(tile(5, EARLIER))).resolves.toBe(BYTES);
+      await expect(MapTileApplication.fetchFile(tile(6))).resolves.toBe(BYTES);
+
+      vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+      await expect(MapTileApplication.fetchFile(tile(3, '20200101_000000_pt'))).resolves.toBeNull();
+      expect(readsOf('20200101_000000_pt')).toBe(0);
+    });
+
+    it('is missing, with no read, on an instance that has known the copy for two days', async () => {
+      vi.useFakeTimers();
+      host(BYTES);
+      await MapTileApplication.fetchFile(tile(1));
+      vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+
+      await expect(MapTileApplication.fetchFile(tile(2, EARLIER))).resolves.toBeNull();
+      await expect(MapTileApplication.fetchFile(tile(3, '12345678_123456_pt'))).resolves.toBeNull();
+      expect(tileReads()).toHaveLength(1);
+    });
+
+    it('is one for each copy: the backup copy’s earlier set is served beside the planet’s', async () => {
+      const BACKUP_SET = '20261122_124456_pt';
+      vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) =>
+        request.path === 'planet'
+          ? TILE_JSON
+          : request.path === 'backup_planet'
+            ? new TextEncoder().encode(
+                JSON.stringify({
+                  tiles: [`https://tiles.openfreemap.org/backup_planet/${BACKUP_SET}/{z}/{x}/{y}.pbf`],
+                }),
+              )
+            : BYTES,
+      );
+      const backupTile = (set: string) => toMapTileRequest(`backup_planet/${set}/10/536/358.pbf`)!;
+      await MapTileApplication.fetchFile(tile(1));
+      await MapTileApplication.fetchFile(backupTile(BACKUP_SET));
+
+      await expect(MapTileApplication.fetchFile(tile(2, EARLIER))).resolves.toBe(BYTES);
+      await expect(MapTileApplication.fetchFile(backupTile(EARLIER))).resolves.toBe(BYTES);
+      await expect(MapTileApplication.fetchFile(backupTile('20261101_000000_pt'))).resolves.toBe(MAP_TILE_BUSY);
+    });
+
+    it('is never a set dated after that first one: one no TileJSON named between two it did stays missing', async () => {
+      vi.useFakeTimers();
+      const NEW_SET = '20261122_080022_pt';
+      let current = TILESET;
+      vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) =>
+        request.path === 'planet'
+          ? new TextEncoder().encode(
+              JSON.stringify({ tiles: [`https://tiles.openfreemap.org/planet/${current}/{z}/{x}/{y}.pbf`] }),
+            )
+          : BYTES,
+      );
+      await MapTileApplication.fetchFile(tile(1));
+      current = NEW_SET;
+      vi.advanceTimersByTime(MAP_TILEJSON_TTL_MS + 1);
+      await expect(MapTileApplication.fetchFile(tile(2, NEW_SET))).resolves.toBe(BYTES);
+
+      await expect(MapTileApplication.fetchFile(tile(3, '20261118_000000_pt'))).resolves.toBeNull();
+      expect(readsOf('20261118_000000_pt')).toBe(0);
+    });
   });
 
   it('serves every tile of a newer set asked at once, the TileJSON read again once and shared', async () => {
@@ -383,13 +480,5 @@ describe('MapTileApplication', () => {
       await expect(MapTileApplication.fetchFile(tileIn('backup_planet', BACKUP_SET))).resolves.toBe(BYTES);
       expect(reads('backup_planet')).toBe(2);
     });
-  });
-
-  it('serves no tile of a set the TileJSON does not name now, reading none', async () => {
-    host(BYTES);
-
-    await expect(MapTileApplication.fetchFile(tile(358, '12345678_123456_pt'))).resolves.toBeNull();
-    await expect(MapTileApplication.fetchFile(tile(358, '00000000_000000_pt'))).resolves.toBeNull();
-    expect(tileReads()).toHaveLength(0);
   });
 });
