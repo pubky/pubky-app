@@ -37,15 +37,19 @@ interface ResourceOtherDatesListProps {
  * named by one read of the feed's card. "Show more dates" shows the next ones. The section shows its
  * skeleton rows while the dates are read, and when they could not be, says so with "Try again";
  * nothing for an event with no feed or a series with no other coming date. Past dates are never
- * listed: the feed's dates are read from now on.
+ * listed: the feed's dates are read from now on. When no date of a read is left to list (each
+ * started by now, or is this date) and the feed has more, the section stays, with no rows and no
+ * count, for its "Show more dates": the next dates are read from there.
  */
 export function ResourceOtherDatesList({ card, isAnchor = false, locale }: ResourceOtherDatesListProps) {
   const ui = useTranslations('ResourceOtherDatesList');
   const dates = useEventDates(card, { enabled: getResourceFamily(card) === ResourceFamily.EVENT });
-  const { feed, sameName, others, isLoading, isError, retry } = dates;
+  const { feed, sameName, others, isLoading, isError, hasMore, retry } = dates;
   // The feed's name, for its other events only
   const { data: feedCard, isLoading: isFeedLoading } = usePinakesCard(others.length > 0 ? feed?.uri : null);
-  const isShown = Boolean(feed) && (isLoading || isError || sameName.length > 0);
+  // No date left to list in either section, and more to read: the one way to the next dates stays
+  const isOnlyMore = hasMore && sameName.length === 0 && others.length === 0;
+  const isShown = Boolean(feed) && (isLoading || isError || sameName.length > 0 || isOnlyMore);
   useScrollToAnchor(isShown && !isLoading);
   if (!feed) return null;
   const feedName = feedCard?.name?.trim() || getDisplayLink(feed.uri);
@@ -129,7 +133,7 @@ function DatesSection({
     <ResourceSection
       id={id}
       title={title}
-      count={isLoading || message ? undefined : `${rows.length}${hasMore ? '+' : ''}`}
+      count={isLoading || message || rows.length === 0 ? undefined : `${rows.length}${hasMore ? '+' : ''}`}
       message={isLoading ? null : message}
       loadingRows={isLoading ? EVENT_DATES_PAGE_SIZE : 0}
       footer={isLoading ? undefined : footer}

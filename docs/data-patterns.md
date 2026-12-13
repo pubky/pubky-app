@@ -1041,7 +1041,8 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   dates · N" (`N+` when the feed has more than one read, and the next day after its own), linked to its page's
   `#other-dates` (`OTHER_DATES_ANCHOR`); the page lists them under Other dates, the feed's dates of the same name
   (`splitFeedDates`), and the feed's other events under "More from <feed>" (`ResourceOtherDatesList`), and scrolls to
-  the section once the dates are read when the address carries the anchor.
+  the section once the dates are read when the address carries the anchor. When a read leaves no date to list in
+  either section and the feed has more, Other dates stays without rows, for its "Show more dates".
 - The results map groups pins in the browser over the rows read so far (`clusterMapPoints`), at most
   `MAP_RESULTS_MAX` of them, and says how many rows it shows and how many have no location; it never searches the
   area in view. A press on a pin that selects scrolls its cards up into view, never so far that the pin goes under
