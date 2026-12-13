@@ -38,6 +38,12 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { useSearchStore } from '@/stores/search/search.store';
 
 /**
+ * What a custom feed saved that its page's filter panel has no control for (the types it leaves out
+ * beside the types it lists), as the search sends it: applied as saved, beside what the panel picks.
+ */
+export type TResourceFeedKept = Partial<Pick<TResourceQuery, 'excludeTypes'>>;
+
+/**
  * A feed's external resources searched with the same filters (Home's External resources): every
  * resource, or the feed's tags, in its reach, its sort the order without one picked.
  */
@@ -56,6 +62,11 @@ export type TResourceFeedSearch = {
    * Pinakes no source applies them, so the feed is not available rather than a list of every resource.
    */
   needsIndex?: boolean;
+  /**
+   * A custom feed's saved filters the panel has no control for, while its page still reads as the feed
+   * (`useCustomResourceFeed`): only Pinakes applies them, as it does the feed's types.
+   */
+  kept?: TResourceFeedKept;
 };
 
 interface UseSearchResourceQueryOptions {
@@ -396,6 +407,8 @@ export function useSearchResourceQuery({
     !filters.kind &&
     filters.types.length === 0 &&
     !feed?.types?.length &&
+    !feed?.excludeTypes?.length &&
+    !feed?.kept &&
     !kindFilters.from &&
     !kindFilters.to &&
     !kindFilters.near &&
@@ -435,6 +448,8 @@ export function useSearchResourceQuery({
   // A feed's own types where no Kind stands for them, while the panel picks none
   const feedTypes = feed?.types && filters.kind === null ? feed.types : [];
   const queryTypes = Array.isArray(types) && types.length > 0 ? types : feedTypes;
+  // What a custom feed saved beside what the panel can pick, as saved
+  const kept = feed?.kept ?? {};
   return {
     query: isFeedUnanswerable
       ? null
@@ -443,7 +458,7 @@ export function useSearchResourceQuery({
         : base && isExcludedTypes(types)
           ? { ...base, excludeTypes: types.exclude, ...kindFilters }
           : base && Array.isArray(types)
-            ? { ...base, ...(queryTypes.length > 0 ? { types: [...queryTypes] } : {}), ...kindFilters }
+            ? { ...base, ...(queryTypes.length > 0 ? { types: [...queryTypes] } : {}), ...kindFilters, ...kept }
             : null,
     isPending: !isFeedUnanswerable && base !== null && types === 'pending',
     kindsFailed: isFeedUnanswerable || (base !== null && types === 'failed'),

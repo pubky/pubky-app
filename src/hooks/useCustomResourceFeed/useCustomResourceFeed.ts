@@ -11,9 +11,11 @@ import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { getResourceTypesKind, getResourceTypesQuery } from '@/pipes/resource/resource.search';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import {
+  getKeptFeedFilters,
   hasUnlistedType,
   mergeFeedResourceParams,
   toFeedResourceParams,
+  toKeptFeedQuery,
   toKindAndTypes,
 } from './useCustomResourceFeed.utils';
 
@@ -90,12 +92,31 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
 } {
   const seeded = useCustomResourceFeedStore((state) => state.readyFeedId);
   const isDropped = useIsFeedSearchDropped(customFeed?.id);
-  const isEveryKindPicked = useSearchParams().get(RESOURCE_SEARCH_PARAMS.kind) === '';
+  const source = useCustomResourceFeedStore((state) => state.readyFeedSource);
+  const searchParams = useSearchParams();
+  const isEveryKindPicked = searchParams.get(RESOURCE_SEARCH_PARAMS.kind) === '';
   if (customFeed?.target !== 'resources') return { feed: null, isReady: false };
+  const isReady = seeded === customFeed.id && !isDropped;
   const { types, ...search } = toCustomResourceFeedSearch(customFeed);
+  // What the feed saved that the panel has no control for, while the page's Kind and Type are the feed's
+  const kept =
+    isReady && source
+      ? toKeptFeedQuery(
+          getKeptFeedFilters(
+            customFeed.resource_types,
+            customFeed.resource_filters,
+            new URLSearchParams(source.search),
+            searchParams,
+          ),
+        )
+      : {};
   return {
-    feed: types && !isEveryKindPicked ? { ...search, types } : search,
-    isReady: seeded === customFeed.id && !isDropped,
+    feed: {
+      ...search,
+      ...(types && !isEveryKindPicked ? { types } : {}),
+      ...(Object.keys(kept).length > 0 ? { kept } : {}),
+    },
+    isReady,
   };
 }
 
@@ -154,12 +175,12 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const isDropped = useIsFeedSearchDropped(feed.id);
 
   useEffect(() => {
-    const source = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
+    const stored = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
     // Seeded already, unless a navigation on the page dropped what was seeded: then it is seeded again
     if ((id === feed.id && !isDropped) || pending?.feedId === feed.id) return;
     // Without Pinakes none of them applies (`useSearchResourceQuery` reads none): none is written, ready at once
     if (!isPinakesConfigured()) {
-      ready(feed.id, [], sort, source);
+      ready(feed.id, [], sort, { ...stored, search: '' });
       return;
     }
     // Nothing is written until the index said the kind of the types it is asked for
@@ -172,8 +193,9 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if (target !== new URLSearchParams(window.location.search).toString()) replaceSearch(target);
     // Ready at once only when Next already reports them (a link with every one, a remount)
     const written = merged.toString();
-    if (holdsParams(searchParams, written)) ready(feed.id, [...saved.keys()], sort, source);
-    else write(feed.id, written, [...saved.keys()]);
+    if (holdsParams(searchParams, written)) {
+      ready(feed.id, [...saved.keys()], sort, { ...stored, search: saved.toString() });
+    } else write(feed.id, written, [...saved.keys()]);
   }, [
     id,
     isDropped,
@@ -196,8 +218,8 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   useEffect(() => {
     if (id !== feed.id && isWritten) {
       const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort);
-      const source = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
-      ready(feed.id, [...saved.keys()], sort, source);
+      const stored = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
+      ready(feed.id, [...saved.keys()], sort, { ...stored, search: saved.toString() });
     }
   }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, reach, indexKind, ready]);
 

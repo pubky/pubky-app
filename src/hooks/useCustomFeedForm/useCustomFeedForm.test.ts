@@ -282,7 +282,7 @@ describe('useCustomFeedForm', () => {
       useHomeStore.setState({ reach: REACH.FOLLOWING });
       useCustomResourceFeedStore
         .getState()
-        .ready(feed.id, [], feed.sort, { reach: feed.reach, types: null, filters: null });
+        .ready(feed.id, [], feed.sort, { reach: feed.reach, types: null, filters: null, search: '' });
       const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       expect(result.current.form.getValues()).toMatchObject({
         [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
@@ -293,7 +293,7 @@ describe('useCustomFeedForm', () => {
       const own = createFeed({ target: 'resources', reach: 'all', tags: ['music'] });
       useCustomResourceFeedStore
         .getState()
-        .ready(own.id, [], own.sort, { reach: 'following', types: null, filters: null });
+        .ready(own.id, [], own.sort, { reach: 'following', types: null, filters: null, search: '' });
       mocks.pathname = `${APP_ROUTES.FEED}/${own.id}`;
       const edited = renderHook(() => useCustomFeedForm({ mode: 'edit', feed: own, open: true }));
       expect(edited.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
@@ -308,6 +308,7 @@ describe('useCustomFeedForm', () => {
           reach: source.reach,
           types: source.resource_types ?? null,
           filters: source.resource_filters ?? null,
+          search: '',
         });
         return renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       };

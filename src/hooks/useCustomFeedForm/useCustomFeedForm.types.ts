@@ -6,9 +6,11 @@ import { DEFAULT_CUSTOM_FEED_ICON } from '@/config/feed';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { isPinakesReachSetServed, RESOURCE_MORE_KINDS } from '@/config/pinakes';
 import {
+  getKeptFeedFilters,
   getResourceKindOrder,
   parseFeedResourceFilters,
   toFeedResourceFilters,
+  toFeedResourceParams,
   toKindAndTypes,
 } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import {
@@ -194,15 +196,22 @@ export function withPageResourceFilters(
   // Without an order picked the page lists in the kind's own where it has one (Upcoming, Nearest), which
   // the feed saves: one without a saved order lists in its own sort
   const shown = filters.sort === null ? { ...filters, sort: getResourceKindOrder(filters) } : filters;
-  const pageFilters = keepExclusion(toFeedResourceFilters(shown));
   const storedTypes =
     values.resource_types === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : values.resource_types.split(',');
+  // What the feed saved that the panel has no control for stays with it while the page's Kind and Type
+  // are the ones the feed opens under (`getKeptFeedFilters`): the types it leaves out beside its own
+  const seeded = toFeedResourceParams(storedTypes, values.resource_filters, filters.kind, values.sort);
+  const kept = getKeptFeedFilters(storedTypes, values.resource_filters, seeded, params);
+  const withKept = (f: TFeedResourceFilters | null) => (Object.keys(kept).length > 0 ? { ...f, ...kept } : f);
+  const pageFilters = withKept(keepExclusion(toFeedResourceFilters(shown)));
   const isStored =
     resourceTypes === values.resource_types &&
     isEqual(
       pageFilters,
-      keepExclusion(
-        toFeedResourceFilters(parseFeedResourceFilters(storedTypes, values.resource_filters, filters.kind)),
+      withKept(
+        keepExclusion(
+          toFeedResourceFilters(parseFeedResourceFilters(storedTypes, values.resource_filters, filters.kind)),
+        ),
       ),
     );
   return {

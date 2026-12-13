@@ -9,6 +9,11 @@ export type TReadyFeedSource = {
   types: readonly string[] | null;
   /** Its saved filters as stored: the URL says More kinds, not which types the feed leaves out. `null` for none. */
   filters: TFeedResourceFilters | null;
+  /**
+   * The URL parameters its types and filters were written as (`toFeedResourceParams`), empty for none:
+   * a saved filter the panel has no control for applies while the page's Kind and Type are still these.
+   */
+  search: string;
 };
 
 interface CustomResourceFeedState {
