@@ -1072,6 +1072,40 @@ describe('PlayerHost', () => {
       ).toBeInTheDocument();
     });
 
+    it('leaves that episode playing beside its own blurred card while the row that started it is still on the page', () => {
+      const page = (withEpisodeCard: boolean) => (
+        <PlayerHost>
+          <ResourceModerationProvider key="show" value={{ status: 'clear', reveal: () => {} }}>
+            <Episodes testId="show" />
+          </ResourceModerationProvider>
+          {withEpisodeCard ? <EpisodeCard key="episode" status="blurred" /> : null}
+        </PlayerHost>
+      );
+      const { rerender } = render(page(false));
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      fireEvent.play(audio);
+
+      // The episode's own card, blurred, comes to the same page (another post in the feed).
+      rerender(page(true));
+
+      // The frame is still its row's: the blurred card is given none, so it holds and closes nothing.
+      expect(audios()).toEqual([audio]);
+      expect(getPagePlayer()).not.toBeNull();
+      const episodeCard = screen.getByTestId('episode-card');
+      expect(within(episodeCard).getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+      expect(within(episodeCard).queryByTestId('player-dock-slot')).toBeNull();
+
+      // That row gone (the page left), the blurred card would be given the frame: it closes it.
+      rerender(
+        <PlayerHost>
+          <EpisodeCard key="episode" status="blurred" />
+        </PlayerHost>,
+      );
+      expect(audios()).toEqual([]);
+      expect(getPagePlayer()).toBeNull();
+    });
+
     it('stays in its card once paused there, and stops a service’s player when it starts', () => {
       const page = (away: boolean) => (
         <PlayerHost>

@@ -671,6 +671,10 @@ card that read no label does not play on over, or docked beside, the resource pa
 the same moderation let play (`moderatedBy`: the card's resource, the show for an episode's row), and a player of the
 resource its own moderation is read for, whoever started it: another card of a blurred show closes what the show's
 row started, and an episode's blurred card or page closes the episode also when an unlabelled show's row started it.
+Both hold once the card that started it is gone or hidden, which is when another card is given its frame
+(`usePlaysElsewhere`): while that card is still laid out on the page (an unlabelled show's row scrolled away, its
+episode in the dock) the playing frame stays that card's, so the episode's own blurred card on the same page takes no
+frame and closes nothing, and the episode plays on in the dock beside it until that row is gone, or Close.
 What a blurred show's row leaves playing is an episode started from the episode's own card, whose moderation is the
 episode's: the row takes no frame of it and shows its reveal alone. A frame in the dock
 with no card of its resource on the page plays on until Close: nothing there reads its tags. Only `blurred` unloads,
