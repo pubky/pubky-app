@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { getResourceKindsTypes, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import {
+  getResourceKindOrder,
   hasUnlistedType,
   keepFeedResourceFilters,
   mergeFeedResourceParams,
@@ -46,6 +47,28 @@ describe('a resources feed’s saved filters and the URL', () => {
     expect(
       toFeedResourceParams(null, { from: '2026-11-01', to: '2026-11-30', closed: 'yes', rows: 'links' }).toString(),
     ).toBe('when=dates&from=2026-11-01&to=2026-11-30&closed=1&rows=links');
+  });
+
+  it('writes the feed’s own sort as the order where the kind would list in its own, without a saved order', () => {
+    const filters = (search: string) => parseResourceSearchFilters(new URLSearchParams(search));
+    // Events list soonest first (not past ones), Places around a point the nearest first
+    expect(getResourceKindOrder(filters('kind=event'))).toBe('upcoming');
+    expect(getResourceKindOrder(filters('kind=event&when=past'))).toBeNull();
+    expect(getResourceKindOrder(filters('kind=place&near=47.37,8.54'))).toBe('distance');
+    expect(getResourceKindOrder(filters('kind=place'))).toBeNull();
+    expect(getResourceKindOrder(filters('kind=music&near=47.37,8.54'))).toBeNull();
+
+    expect(toFeedResourceParams(EVENT_TYPES, null, null, 'recent').toString()).toBe('kind=event&sort=recent');
+    expect(toFeedResourceParams(EVENT_TYPES, { when: 'week' }, null, 'popularity').toString()).toBe(
+      'kind=event&when=week&sort=popular',
+    );
+    expect(toFeedResourceParams(['Place'], { near: '47.37,8.54' }, null, 'recent').get('sort')).toBe('recent');
+    // A saved order stands in place of the sort; elsewhere the page lists in the feed's sort by itself
+    expect(toFeedResourceParams(EVENT_TYPES, { sort: 'upcoming' }, null, 'recent').get('sort')).toBe('upcoming');
+    expect(toFeedResourceParams(EVENT_TYPES, { sort: 'trending' }, null, 'recent').get('sort')).toBe('trending');
+    expect(toFeedResourceParams(EVENT_TYPES, { when: 'past' }, null, 'recent').has('sort')).toBe(false);
+    expect(toFeedResourceParams(['MusicAlbum'], null, null, 'popularity').has('sort')).toBe(false);
+    expect(toFeedResourceParams(null, null, null, 'popularity').toString()).toBe('');
   });
 
   it('opens types the app’s lists do not have under the kind known for them, with that kind’s filters', () => {

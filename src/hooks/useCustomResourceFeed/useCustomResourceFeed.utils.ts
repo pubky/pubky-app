@@ -1,4 +1,4 @@
-import { limits } from 'pubky-social-specs';
+import { type KnownFeedSort, limits } from 'pubky-social-specs';
 import {
   RESOURCE_FEED_SUB_KINDS,
   RESOURCE_KINDS,
@@ -16,13 +16,17 @@ import {
   type TResourceSearchFilters,
   writeResourceSearchFilters,
 } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
-import { getResourceSearchSorts } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
+import {
+  getResourceSearchDefaultSort,
+  getResourceSearchSorts,
+} from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { TFeedResourceFilterName, TFeedResourceFilters } from '@/models/feed/feed.schema';
 import {
   getResourceKindsTypes,
   parseResourceIdentifier,
   RESOURCE_SEARCH_TRENDING_WINDOW,
   toResourceFeedTypesValue,
+  toResourceSearchSort,
   type TResourceSearchSort,
 } from '@/pipes/resource/resource.search';
 
@@ -60,14 +64,29 @@ export const hasUnlistedType = (types: readonly string[]): boolean =>
   );
 
 /**
+ * The order a kind lists in of its own, which a page shows without an order picked: Upcoming for Events
+ * (not past ones), Nearest for Places around a point. `null` where the list is in the feed's own sort.
+ */
+export function getResourceKindOrder(filters: TResourceSearchFilters): TResourceSearchSort | null {
+  const hasPoint = filters.near !== null && getResourceKindSections(filters.kind).includes('where');
+  const sorts = getResourceSearchSorts(null, filters.kind, { hasPoint, isPast: filters.when === 'past' });
+  const order = getResourceSearchDefaultSort(sorts, filters.kind);
+  return order === 'upcoming' || order === 'distance' ? order : null;
+}
+
+/**
  * The URL parameters of a saved resources feed: its types as the Kind and Type filters (a feed of every
  * type that leaves some out, `exclude_types`, is More kinds; `knownKind` as for `toKindAndTypes`), and
- * its saved filters as the panel spells them, so a feed opens with the filters it was saved with.
+ * its saved filters as the panel spells them, so a feed opens with the filters it was saved with. A
+ * saved order stands in place of the feed's own `sort`; without one the feed lists in its own sort,
+ * which is written as the order where the kind would otherwise list in its own (`getResourceKindOrder`):
+ * Events saved in Recent open in Recent, not in Upcoming.
  */
 export function toFeedResourceParams(
   types: readonly string[] | null | undefined,
   filters: TFeedResourceFilters | null | undefined,
   knownKind: string | null = null,
+  sort: KnownFeedSort | null = null,
 ): URLSearchParams {
   const params = new URLSearchParams();
   const set = (name: string, value: string | null | undefined) => {
@@ -94,6 +113,9 @@ export function toFeedResourceParams(
   set(RESOURCE_SEARCH_PARAMS.sort, f.sort);
   set(RESOURCE_SEARCH_PARAMS.window, f.window);
   set(RESOURCE_SEARCH_PARAMS.collapse, f.rows);
+  if (!f.sort && sort && getResourceKindOrder(parseResourceSearchFilters(params))) {
+    return writeResourceSearchFilters(params, { sort: toResourceSearchSort(sort) });
+  }
   return params;
 }
 
