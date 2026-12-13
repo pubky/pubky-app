@@ -217,13 +217,37 @@ describe('SearchFeedFilters', () => {
 
   it('keeps them under Visual when the last one is reset, while the page still lists External resources', () => {
     mocks.isVisualActive = true;
+    mocks.searchParams = new URLSearchParams('tags=bitcoin&kind=music');
     // The filters opened the tab, and no feed is mounted under the page's list to turn it into All
     mocks.homeState.content = 'resources';
-    render(<SearchFeedFilters variant="sidebar" />);
+    const { rerender } = render(<SearchFeedFilters variant="sidebar" />);
 
+    // All kinds: the URL has no filter left
+    mocks.searchParams = new URLSearchParams('tags=bitcoin');
+    rerender(<SearchFeedFilters variant="sidebar" />);
     expect(screen.getByTestId('search-resource-filters')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'My network' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('filter-sort-radiogroup')).not.toBeInTheDocument();
+
+    // Another search is not that one: its posts' filters, as the page shows its posts
+    mocks.searchParams = new URLSearchParams('q=nostr');
+    rerender(<SearchFeedFilters variant="sidebar" />);
+    expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'My network' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a tag search', 'tags=bitcoin'],
+    ['a full-text search', 'q=nostr'],
+  ])('shows the post filters of %s under Visual with no filter, whatever Content is stored', (_name, search) => {
+    mocks.isVisualActive = true;
+    // Stored by an earlier search, or picked in a layout that has the tab: not this search's
+    mocks.homeState.content = 'resources';
+    mocks.searchParams = new URLSearchParams(search);
+    render(<SearchFeedFilters variant="sidebar" />);
+
+    expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'My network' })).toBeInTheDocument();
   });
 
   it('shows the post filters of a tag search under Visual without External resources filters', () => {

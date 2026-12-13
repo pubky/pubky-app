@@ -13,6 +13,7 @@ import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useResourceFiltersTab } from '@/hooks/useResourceFiltersTab/useResourceFiltersTab';
 import { useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
+import { useVisualResourceSearch } from '@/hooks/useVisualResourceSearch/useVisualResourceSearch';
 import { SearchEmptyState } from '@/molecules/SearchEmptyState/SearchEmptyState';
 import { TimelineLoading } from '@/molecules/Timeline/TimelineLoading';
 import { SearchCollections } from '@/organisms/Collections/SearchCollections/SearchCollections';
@@ -61,7 +62,8 @@ const SearchResourceResults = dynamic(
  * The External resources tab's filters live in the URL: a search shared with them opens that tab,
  * and leaving the tab for another Content drops them, so a reload stays where the viewer went. Under
  * the Visual layout, which has no such tab, a search with them lists its external resources in columns,
- * and goes on listing them when the last one is reset, until another Content is picked.
+ * and goes on listing them when the last one is reset, until another Content is picked, another
+ * search starts or the page is left (`useVisualResourceSearch`).
  * Filters alone, with no text or tags (`/search?by=<pubky>`: the links one user shared; `?in=`: a
  * collection's), are an External resources search of their own; not without Pinakes, where such a URL
  * shows the empty state, as the page without a search.
@@ -79,7 +81,7 @@ export function Search() {
   const isMobile = useIsMobile();
   const content = useHomeStore((state) => state.content);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
-  const { hasFilters, isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
+  const { isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
   // Only Pinakes searches by filters alone: without it they search nothing and open no tab
   // (`useResourceFiltersTab`), so the page is the one without a search
   const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
@@ -91,11 +93,11 @@ export function Search() {
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
 
   // Visual has no External resources tab (its feed shows posts), so a search whose URL carries the
-  // tab's filters is listed by the page there, as a link search is. No feed is mounted meanwhile to
-  // turn the tab into All, so the Content stays External resources and keeps the list when the last
-  // filter is reset, as the tab stays in another layout
-  const isVisualResourceSearch =
-    isVisualActive && isPinakesConfigured() && (hasFilters || content === CONTENT.RESOURCES);
+  // tab's filters is listed by the page there, as a link search is, and that search still is when its
+  // last filter is reset, as the tab stays in another layout. A stored External resources Content alone
+  // lists nothing: the feed shows the posts and turns it into All. The filter panel reads the same hook;
+  // the page going away ends its search
+  const isVisualResourceSearch = useVisualResourceSearch({ forgetOnUnmount: true });
 
   // A search shared with External resources filters opens that tab; leaving it drops them
   useResourceFiltersTab();
