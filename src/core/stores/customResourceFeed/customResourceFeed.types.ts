@@ -1,9 +1,14 @@
 import type { KnownFeedReach, KnownFeedSort } from 'pubky-social-specs';
+import type { TFeedResourceFilters } from '@/models/feed/feed.schema';
 
 /** What the open feed saved that its page's URL does not hold, and a feed created on its page starts with. */
 export type TReadyFeedSource = {
   /** Its reach: the reach its page lists in. */
   reach: KnownFeedReach;
+  /** Its types as stored: types of several kinds have no Kind in the URL. `null` for every type. */
+  types: readonly string[] | null;
+  /** Its saved filters as stored: the URL says More kinds, not which types the feed leaves out. `null` for none. */
+  filters: TFeedResourceFilters | null;
 };
 
 interface CustomResourceFeedState {

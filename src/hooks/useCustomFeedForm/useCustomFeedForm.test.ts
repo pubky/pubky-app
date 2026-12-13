@@ -280,7 +280,9 @@ describe('useCustomFeedForm', () => {
       mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
       // Home's own reach is not this page's
       useHomeStore.setState({ reach: REACH.FOLLOWING });
-      useCustomResourceFeedStore.getState().ready(feed.id, [], feed.sort, { reach: feed.reach });
+      useCustomResourceFeedStore
+        .getState()
+        .ready(feed.id, [], feed.sort, { reach: feed.reach, types: null, filters: null });
       const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       expect(result.current.form.getValues()).toMatchObject({
         [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
@@ -289,10 +291,75 @@ describe('useCustomFeedForm', () => {
       });
 
       const own = createFeed({ target: 'resources', reach: 'all', tags: ['music'] });
-      useCustomResourceFeedStore.getState().ready(own.id, [], own.sort, { reach: 'following' });
+      useCustomResourceFeedStore
+        .getState()
+        .ready(own.id, [], own.sort, { reach: 'following', types: null, filters: null });
       mocks.pathname = `${APP_ROUTES.FEED}/${own.id}`;
       const edited = renderHook(() => useCustomFeedForm({ mode: 'edit', feed: own, open: true }));
       expect(edited.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
+    });
+
+    describe('a feed created on a custom resources feed’s page whose URL cannot say all the feed saved', () => {
+      /** The source feed's page, ready, with `search` in its URL. */
+      const onPageOf = (source: FeedModelSchema, search: string) => {
+        mocks.pathname = `${APP_ROUTES.FEED}/${source.id}`;
+        mocks.search = search;
+        useCustomResourceFeedStore.getState().ready(source.id, [], source.sort, {
+          reach: source.reach,
+          types: source.resource_types ?? null,
+          filters: source.resource_filters ?? null,
+        });
+        return renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      };
+
+      it('starts with the types of several kinds the page lists, which no Kind stands for', async () => {
+        mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
+        const source = createFeed({ target: 'resources', resource_types: ['Book', 'Event'], tags: ['music'] });
+        const { result } = onPageOf(source, '');
+
+        expect(result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES)).toBe('Book,Event');
+        await fillValidForm(result.current.form);
+        await act(async () => {
+          await result.current.submit();
+        });
+        expect(mocks.commitCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ target: 'resources', resource_types: ['Book', 'Event'] }),
+        );
+
+        // A Kind picked on the page is what the page lists then
+        const picked = onPageOf(source, 'kind=place');
+        expect(picked.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES)).toBe('Place');
+      });
+
+      it('starts with the types the source feed leaves out, not the app’s own More kinds list', () => {
+        const source = createFeed({
+          target: 'resources',
+          resource_types: null,
+          resource_filters: { exclude_types: 'Article,Event' },
+        });
+        const { result } = onPageOf(source, 'kind=more');
+
+        expect(result.current.form.getValues()).toMatchObject({
+          [CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES]: CUSTOM_FEED_RESOURCE_TYPES_ALL,
+          [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: { exclude_types: 'Article,Event' },
+        });
+
+        // All kinds picked on the page: every type, none left out
+        const allKinds = onPageOf(source, 'kind=');
+        expect(allKinds.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toBeNull();
+      });
+
+      it('takes nothing of the source feed without Pinakes, where no type or filter applies', () => {
+        reachSet.configured = false;
+        const source = createFeed({ target: 'resources', resource_types: ['Book', 'Event'], reach: 'friends' });
+        const { result } = onPageOf(source, '');
+
+        expect(result.current.form.getValues()).toMatchObject({
+          [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
+          [CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES]: CUSTOM_FEED_RESOURCE_TYPES_ALL,
+          [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: null,
+        });
+      });
     });
 
     it('starts a feed created on a custom resources feed’s page as one, with no filter in the URL', async () => {
