@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_FIT_MAX_ZOOM, MAP_FIT_PADDING_PX } from '@/config/maps';
 import { clusterMapPoints, getPointsBounds } from './resource.cluster';
 
 const ZURICH_CAFE = { id: 'cafe', point: { lat: 47.3708689, lon: 8.5418241 } };
@@ -7,6 +8,24 @@ const BERLIN = { id: 'berlin', point: { lat: 52.5173885, lon: 13.3951309 } };
 
 const FIJI_EAST = { id: 'taveuni', point: { lat: -16.85, lon: 179.95 } };
 const FIJI_WEST = { id: 'across', point: { lat: -16.8, lon: -179.95 } };
+
+/** The side of MapLibre's world at zoom 0, in screen pixels. */
+const WORLD_PX = 512;
+/** Degrees of longitude that are `px` screen pixels of the map at `zoom`. */
+const lonOf = (px: number, zoom: number) => (px / (WORLD_PX * 2 ** zoom)) * 360;
+/** A point on the equator, `px` screen pixels east of 8.54° on the map at `zoom`. */
+const eastOf = (id: string, px: number, zoom: number) => ({ id, point: { lat: 0, lon: 8.54 + lonOf(px, zoom) } });
+/**
+ * The zoom a map of `width` × `height` px takes to fit a box, as MapLibre's `fitBounds` does with the
+ * app's padding: the box fills the room left on its tighter side, no closer than `MAP_FIT_MAX_ZOOM`.
+ */
+function fitZoom([west, south, east, north]: readonly number[], width: number, height: number): number {
+  const y = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+  const across = ((east - west) / 360) * WORLD_PX;
+  const down = (y(south) - y(north)) * WORLD_PX;
+  const room = Math.min((width - 2 * MAP_FIT_PADDING_PX) / across, (height - 2 * MAP_FIT_PADDING_PX) / down);
+  return Math.min(Math.log2(room), MAP_FIT_MAX_ZOOM);
+}
 
 describe('getPointsBounds', () => {
   it('is the box of the points: west, south, east, north', () => {
@@ -85,10 +104,44 @@ describe('clusterMapPoints', () => {
     expect(new Set(first).size).toBe(2);
   });
 
-  it('floors a fractional zoom, as the map’s tiles do, and has no pins without points', () => {
-    expect(clusterMapPoints([ZURICH_CAFE, ZURICH_CHURCH], 5.9)).toEqual(
-      clusterMapPoints([ZURICH_CAFE, ZURICH_CHURCH], 5),
-    );
+  it('has no pins without points', () => {
     expect(clusterMapPoints([], 5)).toEqual([]);
   });
+
+  it('measures nearness in the map’s own screen pixels: a 512 px world at zoom 0', () => {
+    const here = eastOf('here', 0, 10);
+
+    // 60 px apart on screen are two pins, 30 px one
+    expect(clusterMapPoints([here, eastOf('far', 60, 10)], 10)).toHaveLength(2);
+    expect(clusterMapPoints([here, eastOf('near', 30, 10)], 10)).toHaveLength(1);
+  });
+
+  it('counts a fraction of a zoom, as the map draws it: the same points part between two whole zooms', () => {
+    // 35 px apart at zoom 10 are about 49 px apart at zoom 10.5
+    const points = [eastOf('here', 0, 10), eastOf('there', 35, 10)];
+
+    expect(clusterMapPoints(points, 10)).toHaveLength(1);
+    expect(clusterMapPoints(points, 10.5)).toHaveLength(2);
+  });
+
+  // A phone's map of results (`h-80`), and spans whose fitted zooms have every fraction of a zoom
+  it.each(Array.from({ length: 10 }, (_, step) => 0.02 * 2 ** (step / 10)))(
+    'parts a group once the map has fitted its area, so a press on its pin never fits the same group again (%f°)',
+    (span) => {
+      // The first result lies between the two others: every one joins its pin
+      const points = [
+        { id: 'middle', point: { lat: 47.37, lon: 8.54 } },
+        { id: 'west', point: { lat: 47.37, lon: 8.54 - span / 2 } },
+        { id: 'east', point: { lat: 47.37, lon: 8.54 + span / 2 } },
+      ];
+      const [group, ...rest] = clusterMapPoints(points, 9);
+      expect(rest).toEqual([]);
+      expect(group.bounds).not.toBeNull();
+
+      const fitted = fitZoom(group.bounds!, 343, 320);
+
+      expect(fitted).toBeLessThan(MAP_FIT_MAX_ZOOM);
+      expect(clusterMapPoints(points, fitted).map((cluster) => cluster.ids)).toEqual([['middle'], ['west'], ['east']]);
+    },
+  );
 });
