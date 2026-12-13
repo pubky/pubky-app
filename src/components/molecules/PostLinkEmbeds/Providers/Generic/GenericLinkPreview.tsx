@@ -5,6 +5,7 @@ import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
+import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
@@ -49,10 +50,11 @@ function BarePreview(props: BarePreviewProps) {
 }
 
 function BarePreviewRead({ url, isComposing, isOnScreen }: BarePreviewProps & { isOnScreen: boolean }) {
+  const isRecent = useIsRecentPost();
   // In the composer the link is still being typed: the debounced resolve, never one per keystroke.
   const { data, isLoading, isResolving } = usePinakesCard(
     url,
-    isComposing ? { resolve: true } : { recheck: isOnScreen, resolveOnView: isOnScreen },
+    isComposing ? { resolve: true } : { recheck: isOnScreen, recent: isRecent, resolveOnView: isOnScreen },
   );
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);

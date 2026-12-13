@@ -45,8 +45,10 @@ the card that wrote. A link shown by several cards is still read once per round:
 through module state keyed by link, and the tags' answer is the one shared answer every card of the link follows.
 
 A link with no card yet (404) is re-read only in a post indexed in the last five minutes (`isRecentlyIndexed`), or
-once Pinakes was asked to read it in the page load: Pinakes reads a link seconds after its post, so in an older post
-its 404 stands. A `pending` card is re-read wherever it shows.
+while Pinakes is reading it, or has read it, on request in the page load (the composer's or the resource page's
+resolve, or a read on view Pinakes answered with a card; an ask on view it refused or was too busy for re-reads
+nothing): Pinakes reads a link seconds after its post, so in an older post its 404 stands. A `pending` card is
+re-read wherever it shows.
 
 ### Scheduled reads
 

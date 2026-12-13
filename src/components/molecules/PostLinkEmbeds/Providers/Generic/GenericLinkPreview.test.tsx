@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { RecentPostProvider } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
@@ -47,9 +48,20 @@ describe('GenericLinkPreview', () => {
     givenCard(CARD);
     render(<GenericLinkPreview url={URL} />);
 
-    expect(usePinakesCard).toHaveBeenCalledWith(URL, { recheck: true, resolveOnView: true });
+    expect(usePinakesCard).toHaveBeenCalledWith(URL, { recheck: true, recent: false, resolveOnView: true });
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent('Quels sont les grands problèmes');
     expect(screen.queryByTestId('generic-website-preview')).not.toBeInTheDocument();
+  });
+
+  it('re-reads such a link Pinakes does not know in a post indexed in the last few minutes', () => {
+    givenCard(null);
+    render(
+      <RecentPostProvider indexedAt={Date.now()}>
+        <GenericLinkPreview url={URL} />
+      </RecentPostProvider>,
+    );
+
+    expect(usePinakesCard).toHaveBeenCalledWith(URL, { recheck: true, recent: true, resolveOnView: true });
   });
 
   it('holds the card’s skeleton while Pinakes reads it, then keeps the preview when it makes no card', () => {

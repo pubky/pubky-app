@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, onTestF
 import { getResourceRoute } from '@/app/routes';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { RecentPostProvider } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { getPagePlayer } from '@/molecules/ResourcePlayer/useResourcePlayer';
@@ -135,7 +136,18 @@ describe('NativeEmbedResource', () => {
     mockCard(VIDEO_ALONE);
     render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
 
-    expect(usePinakesCard).toHaveBeenCalledWith(VIDEO_URL, { recheck: true, resolveOnView: true });
+    expect(usePinakesCard).toHaveBeenCalledWith(VIDEO_URL, { recheck: true, recent: false, resolveOnView: true });
+  });
+
+  it('re-reads a link Pinakes does not know in a post indexed in the last few minutes', () => {
+    mockCard(null);
+    render(
+      <RecentPostProvider indexedAt={Date.now()}>
+        <NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />
+      </RecentPostProvider>,
+    );
+
+    expect(usePinakesCard).toHaveBeenCalledWith(VIDEO_URL, { recheck: true, recent: true, resolveOnView: true });
   });
 
   it('holds the skeleton while Pinakes reads a link it did not know on view, loading nothing', () => {
@@ -165,7 +177,7 @@ describe('NativeEmbedResource', () => {
     viewport.isVisible = false;
     rerender(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
     expect(screen.getByTestId('resource-link-card')).toBeInTheDocument();
-    expect(usePinakesCard).toHaveBeenLastCalledWith(VIDEO_URL, { recheck: false, resolveOnView: true });
+    expect(usePinakesCard).toHaveBeenLastCalledWith(VIDEO_URL, { recheck: false, recent: false, resolveOnView: true });
     expect(embed).not.toHaveBeenCalled();
   });
 
