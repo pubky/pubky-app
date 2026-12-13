@@ -658,6 +658,53 @@ describe('ResourceCard', () => {
       expect(screen.queryByRole('heading')).not.toBeInTheDocument();
     });
 
+    it.each(['default', 'large'] as const)(
+      'draws a post that is its quote alone in its network’s look with the quoted post’s box (the %s card)',
+      (size) => {
+        const uri = 'https://bsky.app/profile/alice.example/post/3k';
+        const post: TPinakesResourceDetail = {
+          ...ARTICLE,
+          uri,
+          type: 'SocialMediaPosting',
+          type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+          name: 'Post by Alice Example',
+          description: null,
+          post: {
+            network: 'bluesky',
+            url: uri,
+            author: { name: 'Alice Example', handle: 'alice.example' },
+            text: '',
+            media: [],
+            quoted: {
+              network: 'bluesky',
+              url: 'https://bsky.app/profile/bob.example/post/2a',
+              author: { name: 'Bob Example', handle: 'bob.example' },
+              text: 'the quoted one',
+              media: [{ kind: 'photo', url: 'https://cdn.example/q.jpg', width: 4, height: 3 }],
+            },
+          },
+        };
+        render(<ResourceCard card={post} href={uri} size={size} asPost />);
+
+        expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', 'bluesky');
+        const quoted = screen.getByTestId('resource-card-post-quoted');
+        expect(quoted).toHaveTextContent('Bob Example');
+        expect(within(quoted).getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted one');
+        expect(within(quoted).getByTestId('resource-card-post-media')).toBeInTheDocument();
+        // The outer post has no text: the look draws no title, and the card's name is not drawn as the post.
+        expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+        if (size === 'large') {
+          // The page keeps its one heading, the card's name, for screen readers.
+          const headings = screen.getAllByRole('heading', { level: 2 });
+          expect(headings).toHaveLength(1);
+          expect(headings[0]).toHaveTextContent('Post by Alice Example');
+          expect(headings[0]).toHaveClass('sr-only');
+        } else {
+          expect(screen.queryByText('Post by Alice Example')).not.toBeInTheDocument();
+        }
+      },
+    );
+
     it('shows no card image beside a sensitive post in the app’s post look', () => {
       const post: TPinakesResourceDetail = {
         ...ARTICLE,

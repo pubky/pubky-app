@@ -86,6 +86,14 @@ describe('ResourcePostSkeleton', () => {
     expect(screen.queryByTestId('resource-card-post-loading-text')).not.toBeInTheDocument();
   });
 
+  it('holds the quoted post’s box alone for a post that is its quote alone: no text lines, no media box', () => {
+    render(<ResourcePostSkeleton post={postOf('bluesky', { text: '', quoted: QUOTED })} />);
+
+    expect(screen.getByTestId('resource-card-post-loading-quoted')).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-post-loading-text')).not.toBeInTheDocument();
+    expect(media()).not.toBeInTheDocument();
+  });
+
   it('holds no box for the media and the quoted post behind a content warning, as the look shows neither', () => {
     render(
       <ResourcePostSkeleton
