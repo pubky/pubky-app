@@ -1240,50 +1240,53 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
 
 ## The App's Own Players: Picture-in-Picture and the Media Session
 
-The app's own `<audio>` and `<video>` elements (post attachments, the app's audio player for podcast episodes and
-audio files, `ResourceAudioControls`, also in the dock) use the browser's media session: the lock screen, the
-system's media notification, headset and media keys (`src/libs/utils/mediaSession.ts`). One media owns it at a time,
-the one that started last, as the page plays one media at a time (`reportMediaStart`, and the `Audio` and `Video`
-atoms' `useMediaSession`). Its owner writes the actions play, pause, stop, seek back and forward (the app's audio
-player's own 15 s and 30 s, else 10 s and 30 s), seek to, and previous/next track only where its list gives a queue
-(`setMediaQueue`), and its position on every time update (none for a stream of unknown length). The `metadata`
-(title, who it is by, what it is from, covers) is written only for a player that names it (`mediaSession`: the app's
-audio player, a media file link, a post's video, a post's own attachments). A post's own audio or video attachment
-(in the grid, the List tiles, the lightbox, the carousel, an article's inline player) is named by its file's name
-alone, with no author and no cover (`getAttachmentMediaSession`), and the article composer's preview names its files
-as the published article does. A file without a name, an unlocked post's media, a v1 file named by its address
-alone, the post composer's attachment previews, the editor's inline players and an article's media on another site
-name none, so the session shows no title for them. A name that is not the file's own is marked `isNameGenerated` on
-its attachment, and the mark decides, never the name's spelling (a file really named `attachment-0` keeps its
-title): `toUnlockedMedia` marks the `attachment-<n>` it makes up, as a lock keeps no file names, and a name that
-equals the `{hash}.{ext}` of the file's v1 address is marked where a file row becomes an attachment
-(`isNameFromAddress`), as Nexus keeps no metadata for v1 media and a file this device did not upload is named from
-its URI (`FileNormalizer.toV1FileDetails`). The published v1 post does keep each attachment's name
-(`PostNormalizer.to`), but Nexus serves a post's attachments as URIs alone, so a reader has no name for the file
-without reading the post from the homeserver. The name a v1 file was uploaded under (its row on the uploading
-device) and a 0.x file's name from Nexus are the file's own and are shown.
-Its player closing or unmounting, `stop`, or a service's own player starting
-(a YouTube, Vimeo, SoundCloud or Spotify frame) clears metadata, actions and position, and the service's frame keeps
-its own session untouched. A muted video takes nothing. Covers are only addresses of the app's image route
-(`/api/image?…`); any other is dropped, so the browser fetches no third-party artwork for the session. The route
-serves one size, so each cover is given once, without `sizes`.
+The app's own `<audio>` and `<video>` elements (post attachments, the app's audio player for podcast episodes and audio
+files, `ResourceAudioControls`, also in the dock) use the browser's media session: the lock screen, the system's media
+notification, headset and media keys (`src/libs/utils/mediaSession.ts`). One media owns it at a time, the one that
+started last, as the page plays one media at a time (`reportMediaStart`, and the `Audio` and `Video` atoms'
+`useMediaSession`). Its owner writes the actions play, pause, stop, seek back and forward (the app's audio player's own
+15 s and 30 s, else 10 s and 30 s), seek to, and previous/next track only where its list gives a queue
+(`setMediaQueue`), and its position on every time update (none for a stream of unknown length). The `metadata` (title,
+who it is by, what it is from, covers) is written only for a player that names it (`mediaSession`: the app's audio
+player, a media file link, a post's video, a post's own attachments, a pubky.app file card's file). A post's own audio
+or video attachment (in the grid, the List tiles, the lightbox, the carousel, an article's inline player) is named by
+its file's name alone, with no author and no cover (`getAttachmentMediaSession`), and the article composer's preview
+names its files as the published article does. A pubky.app file card (`ResourceFileCard`) plays its video or audio
+through the same attachment parts (`PostAttachmentsImagesAndVideos`, `PostAttachmentsAudios`), so the session names it
+the same way: the file's name alone, not its owner (a card whose file has no name passes on its heading, "File", and
+that is the title). A file without a name, an unlocked post's media, a v1 file named by its address alone, the post
+composer's attachment previews, the editor's inline players and an article's media on another site name none, so the
+session shows no title for them. A name that is not the file's own is marked `isNameGenerated` on its attachment, and
+the mark decides, never the name's spelling (a file really named `attachment-0` keeps its title): `toUnlockedMedia`
+marks the `attachment-<n>` it makes up, as a lock keeps no file names, and a name that equals the `{hash}.{ext}` of the
+file's v1 address is marked where a file row becomes an attachment (`isNameFromAddress`), as Nexus keeps no metadata for
+v1 media and a file this device did not upload is named from its URI (`FileNormalizer.toV1FileDetails`). The published
+v1 post does keep each attachment's name (`PostNormalizer.to`), but Nexus serves a post's attachments as URIs alone, so
+a reader has no name for the file without reading the post from the homeserver. The name a v1 file was uploaded under
+(its row on the uploading device) and a 0.x file's name from Nexus are the file's own and are shown. Its player closing
+or unmounting, `stop`, or a service's own player starting (a YouTube, Vimeo, SoundCloud or Spotify frame) clears
+metadata, actions and position, and the service's frame keeps its own session untouched. A muted video takes nothing.
+Covers are only addresses of the app's image route (`/api/image?…`); any other is dropped, so the browser fetches no
+third-party artwork for the session. The route serves one size, so each cover is given once, without `sizes`.
 
 A video that offers picture-in-picture (the `VideoWithPictureInPicture` molecule, the `Video` atom in a box with
 `PictureInPictureButton`: post attachments in the grid, in the List layout's tiles on a post's own page and in the
-lightbox; a feed row's thumbnail opens the lightbox) shows the app's
-control in its corner once it has played, where the browser supports `document.pictureInPictureEnabled` (Chromium,
-Safari; Firefox has no such API and keeps its own toggle). The control keeps one name, "Picture in picture", and is
-pressed while the video is in its window (`aria-pressed`, and the brand fill instead of the plain one, as the app's
-toggles switch their `variant`), also when the browser's own control put it there. A press asks
-for the window (`requestPictureInPicture`) and a second press brings the video back; the window's own close and the
-video's own pause leave it as the browser does, and `disablePictureInPicture` is never set, so the browser's own
-button (Safari's controls, iOS) keeps working. A video in its window is not paused when its post scrolls off screen
-(`usePauseMediaOutsideViewport`) or its place asks for a pause (`Video`'s `pauseVideo`: the lightbox opened over a
-grid video, another slide shown, a thumbnail off screen). That pause is only put off: a video that leaves its window
-while the reason still holds (the browser's "Back to tab" brings it back playing) is paused then, on its
-`leavepictureinpicture`; one that leaves it on screen, with nothing asking for a pause, plays on. In its window it
-still stops when other media starts, and its window closes when its element leaves the page (the lightbox closed).
-There is no Document Picture-in-Picture: the app opens no window of its own.
+lightbox, and a pubky.app file card's video, which the same grid draws; a feed row's thumbnail opens the lightbox) shows
+the app's control in its corner once it has played, where the browser supports `document.pictureInPictureEnabled`
+(Chromium, Safari; Firefox has no such API and keeps its own toggle). The control keeps one name, "Picture in picture",
+and is pressed while the video is in its window (`aria-pressed`, and the brand fill instead of the plain one, as the
+app's toggles switch their `variant`), also when the browser's own control put it there. A press asks for the window
+(`requestPictureInPicture`) and a second press brings the video back; the window's own close and the video's own pause
+leave it as the browser does, and `disablePictureInPicture` is never set, so the browser's own button (Safari's
+controls, iOS) keeps working. A video in its window is not paused when its post scrolls off screen
+(`usePauseMediaOutsideViewport`) or its place asks for a pause (`Video`'s `pauseVideo`: the lightbox opened over a grid
+video, another slide shown). That pause is only put off: a video that leaves its window while the reason still holds
+(the browser's "Back to tab" brings it back playing) is paused then, on its `leavepictureinpicture`; one that leaves it
+on screen, with nothing asking for a pause, plays on. In its window it still stops when other media starts, and its
+window closes when its element leaves the page (the lightbox closed). A feed's video thumbnail is not kept playing this
+way: the Visual layout's tile (a muted preview without controls, which has no control of the app's) is paused off screen
+by its own effect (`VisualTileVideo`), in a window the browser's own control opened too, and the List layout's row
+thumbnail never plays. There is no Document Picture-in-Picture: the app opens no window of its own.
 
 External resources: a post's video in the app's player (`XPostVideo`: an X post's MP4, another network's video
 file) offers the same control over its frame, which allows `picture-in-picture`; the press in the page reaches the
