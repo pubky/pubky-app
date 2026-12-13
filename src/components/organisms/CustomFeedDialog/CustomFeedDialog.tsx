@@ -49,7 +49,8 @@ import {
   CUSTOM_FEED_RESOURCE_TYPES_ALL,
   type CustomFeedFormContent,
   type CustomFeedFormReach,
-  getCustomFeedResourceReaches,
+  getCustomFeedResourceReachOptions,
+  getCustomFeedResourceSortOptions,
 } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { useResourceTypesKind } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
 import {
@@ -135,6 +136,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const layout = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.LAYOUT });
   const content = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.CONTENT });
   const reach = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.REACH });
+  const sort = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.SORT });
   const domainTags = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.DOMAIN_TAGS }) ?? [];
   const resourceFilters = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS }) ?? null;
   const resourceTypes = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES });
@@ -145,6 +147,13 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   // offered, as the search's own panel is not (`SearchResourceFilters`). A feed of external resources is
   // then one of every type, listed from the stream; what a feed saved before stays as saved.
   const hasIndexFilters = isResources && isPinakesConfigured();
+  // The reaches and sorts a feed of external resources is offered: what its source lists in (without
+  // Pinakes the stream's All and Recent alone), with what the feed being edited was saved with
+  const savedResourceFeed = props.mode === 'edit' && props.feed.target === 'resources' ? props.feed : null;
+  const resourceReaches = getCustomFeedResourceReachOptions(savedResourceFeed?.reach);
+  const resourceSorts = getCustomFeedResourceSortOptions(savedResourceFeed?.sort);
+  const isOtherResourceReach = !resourceReaches.includes(reach);
+  const isOtherResourceSort = !resourceSorts.includes(sort);
   // The kind of types the app's own lists do not have (a sub-kind only the index lists): the Kind the
   // feed's own page shows them under, else what the index says of them, read while the dialog is open
   const { kind: indexKind } = useResourceTypesKind(
@@ -188,7 +197,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
     const { labelKey, icon } = REACH_FILTER_META[metaKey];
     return [{ value, label: reachText(labelKey), icon }];
   });
-  const sortFilters = [
+  const sortFilters: { value: KnownFeedSort; label: string; icon: ComponentType }[] = [
     {
       value: 'recent',
       label: sortText('recent'),
@@ -331,14 +340,18 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
   // External resources are searched in the network reaches, with no profile tags: choosing them
   // moves a Me or Tagged-as reach (and My network where Pinakes serves none) to All, and the dialog
-  // does not list those.
+  // does not list those. Without Pinakes the stream lists everyone's, the latest first: any other reach
+  // moves to All and Popularity to Recent.
   const handleContentChange = (value: string, onChange: (next: CustomFeedFormContent) => void) => {
     onChange(
       value === CUSTOM_FEED_CONTENT_ALL || value === CUSTOM_FEED_CONTENT_RESOURCES ? value : (value as KnownPostKind),
     );
     if (value !== CUSTOM_FEED_CONTENT_RESOURCES) return;
-    if (!getCustomFeedResourceReaches().includes(reach)) {
+    if (isOtherResourceReach) {
       form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, 'all', { shouldValidate: true, shouldDirty: true });
+    }
+    if (isOtherResourceSort) {
+      form.setValue(CUSTOM_FEED_FORM_FIELDS.SORT, 'recent', { shouldValidate: true, shouldDirty: true });
     }
     form.setValue(CUSTOM_FEED_FORM_FIELDS.DOMAIN_TAGS, [], { shouldValidate: true });
   };
@@ -350,13 +363,16 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const hasDomainTags = domainTags.length > 0;
   useEffect(() => {
     if (!isResources) return;
-    if (!getCustomFeedResourceReaches().includes(reach)) {
+    if (isOtherResourceReach) {
       form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, 'all', { shouldValidate: true, shouldDirty: true });
+    }
+    if (isOtherResourceSort) {
+      form.setValue(CUSTOM_FEED_FORM_FIELDS.SORT, 'recent', { shouldValidate: true, shouldDirty: true });
     }
     if (hasDomainTags) {
       form.setValue(CUSTOM_FEED_FORM_FIELDS.DOMAIN_TAGS, [], { shouldValidate: true, shouldDirty: true });
     }
-  }, [isResources, reach, hasDomainTags, form]);
+  }, [isResources, isOtherResourceReach, isOtherResourceSort, hasDomainTags, form]);
 
   const handleDomainTagAdd = (tag: string) => {
     // The fold the feed stores (ASCII letters only), so the label shown is the one the filter will hold.
@@ -492,8 +508,8 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                     )}
                     {reachFilters
                       // A feed of external resources lists the reaches Pinakes searches in (All,
-                      // Following, Friends, and My network where it serves it)
-                      .filter((r) => !isResources || getCustomFeedResourceReaches().includes(r.value))
+                      // Following, Friends, and My network where it serves it); without Pinakes, All
+                      .filter((r) => !isResources || resourceReaches.includes(r.value))
                       .map((r) => (
                         <SelectItem key={r.value} value={String(r.value)} data-cy="custom-feed-select-option">
                           <r.icon /> {r.label}
@@ -523,11 +539,13 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   </SelectTrigger>
 
                   <SelectContent data-cy="custom-feed-select-options">
-                    {sortFilters.map((r) => (
-                      <SelectItem key={r.value} value={String(r.value)} data-cy="custom-feed-select-option">
-                        <r.icon /> {r.label}
-                      </SelectItem>
-                    ))}
+                    {(isResources ? sortFilters.filter((r) => resourceSorts.includes(r.value)) : sortFilters).map(
+                      (r) => (
+                        <SelectItem key={r.value} value={String(r.value)} data-cy="custom-feed-select-option">
+                          <r.icon /> {r.label}
+                        </SelectItem>
+                      ),
+                    )}
                   </SelectContent>
                 </Select>
               )}

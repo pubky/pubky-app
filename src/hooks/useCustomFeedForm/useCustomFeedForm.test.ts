@@ -299,6 +299,44 @@ describe('useCustomFeedForm', () => {
       expect(edited.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
     });
 
+    it('saves a feed created without Pinakes as the stream lists it: from everyone, the latest first', async () => {
+      reachSet.configured = false;
+      mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      await fillValidForm(result.current.form);
+      await act(async () => {
+        result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.CONTENT, CUSTOM_FEED_CONTENT_RESOURCES);
+        result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, 'friends');
+        result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.SORT, 'popularity');
+        await result.current.submit();
+      });
+      expect(mocks.commitCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ target: 'resources', reach: 'all', sort: 'recent' }),
+      );
+
+      // One edited there keeps what it was saved with; a post feed is saved as picked
+      const feed = createFeed({ target: 'resources', reach: 'friends', sort: 'popularity' });
+      mocks.commitUpdate.mockResolvedValue(feed);
+      const edited = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+      await act(async () => {
+        await edited.result.current.submit();
+      });
+      expect(mocks.commitUpdate).toHaveBeenCalledWith({
+        feedId: feed.id,
+        changes: expect.objectContaining({ reach: 'friends', sort: 'popularity' }),
+      });
+      const posts = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      await fillValidForm(posts.result.current.form);
+      await act(async () => {
+        posts.result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, 'friends');
+        posts.result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.SORT, 'popularity');
+        await posts.result.current.submit();
+      });
+      expect(mocks.commitCreate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ target: 'posts', reach: 'friends', sort: 'popularity' }),
+      );
+    });
+
     describe('a feed created on a custom resources feed’s page whose URL cannot say all the feed saved', () => {
       /** The source feed's page, ready, with `search` in its URL. */
       const onPageOf = (source: FeedModelSchema, search: string) => {

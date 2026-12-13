@@ -1305,7 +1305,11 @@ available (`needsIndex`: what it saved is what it lists, so nothing is dropped a
 tags alone lists from the Nexus stream; no saved filter is put into the URL there (none applies) and the feed is
 ready at once (`useSeedCustomResourceFeed`). The dialog then offers All types only: it shows no Type and no saved
 filter (`CustomFeedDialog`), a feed created there takes no filter from the page (`useCustomFeedForm`), and one saved
-with a type or a filter keeps it when edited. This needs a `pubky-social-specs` build with the feed target
+with a type or a filter keeps it when edited. Reach and Sort follow the same source: the stream lists everyone's, the
+latest tagged first, so the dialog offers a feed of external resources All and Recent alone there
+(`getCustomFeedResourceReachOptions`, `getCustomFeedResourceSortOptions`), a new one is saved as that, and the feed's
+own filters show All (`CustomFeedFilters`, as Home's do). A feed saved with another reach or sort keeps it when
+edited there (still listed, so a rename does not rewrite what a deployment with Pinakes lists it by). This needs a `pubky-social-specs` build with the feed target
 (`KnownFeedTarget`, `feedResourceTypes`): `package.json` pins a git commit, the released `1.0.0-rc.2` having none.
 
 ## The App's Own Players: Picture-in-Picture and the Media Session
