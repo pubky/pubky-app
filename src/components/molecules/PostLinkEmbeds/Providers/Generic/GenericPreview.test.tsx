@@ -184,6 +184,28 @@ describe('GenericPreview, a link that is an image file', () => {
     expect(status).toHaveTextContent('Image could not be loaded');
   });
 
+  it('closes the pressed image when the link becomes another image file: that file waits for its own Show', () => {
+    const OTHER = 'https://other.example.org/photos/second.png';
+    pinakes.configured = false;
+    mockUseOgMetadata.mockImplementation((url: string) => ({
+      metadata: { url, title: null, image: null, type: 'image' },
+      isLoading: false,
+      error: null,
+    }));
+    const { container, rerender } = render(<GenericPreview url={FILE} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show photo.jpg from files.example.com' }));
+    expect(screen.getByTestId('image-file-pressed')).toHaveAttribute('src', FILE);
+
+    rerender(<GenericPreview url={OTHER} />);
+
+    expect(screen.queryByTestId('image-file-pressed')).not.toBeInTheDocument();
+    expect(container.querySelector(`[src="${OTHER}"]`)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show second.png from other.example.org' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  });
+
   it('says nothing when the viewer closes the image', () => {
     pinakes.configured = false;
     render(<GenericPreview url={FILE} />);
@@ -226,6 +248,30 @@ describe('GenericPreview, a link that is a video or audio file', () => {
       fireEvent.click(screen.getByRole('button', { name: `Close ${name}` }));
       expect(container.querySelector('video, audio')).toBeNull();
       expect(screen.getByRole('button', { name: `Play ${name} on cdn.example.com` })).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ['video', 'https://cdn.example.com/clip.mp4', 'https://media.example.org/second.webm'],
+    ['audio', 'https://cdn.example.com/song.mp3', 'https://media.example.org/second.ogg'],
+  ] as const)(
+    'closes the open %s player when the link becomes another file: that file waits for its own Play',
+    (type, first, second) => {
+      mockUseOgMetadata.mockImplementation((url: string) => ({
+        metadata: { url, title: null, image: null, type },
+        isLoading: false,
+        error: null,
+      }));
+      const { container, rerender } = render(<GenericPreview url={first} />);
+      fireEvent.click(screen.getByRole('button', { name: `Play ${first.split('/').pop()} on cdn.example.com` }));
+      expect(container.querySelector(type)).toHaveAttribute('src', first);
+
+      rerender(<GenericPreview url={second} />);
+
+      expect(container.querySelector('video, audio')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: `Play ${second.split('/').pop()} on media.example.org` }),
+      ).toHaveAttribute('aria-expanded', 'false');
     },
   );
 });

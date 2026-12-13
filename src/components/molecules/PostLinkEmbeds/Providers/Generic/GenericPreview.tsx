@@ -41,8 +41,9 @@ export function GenericPreview({ url }: GenericPreviewProps) {
     return null;
   }
   const { url: displayUrl, title, image, type } = metadata;
-  if (type === 'image') return <ImageFilePreview url={url} />;
-  if (type === 'video' || type === 'audio') return <MediaPreview url={url} type={type} />;
+  // Keyed by the link: another file (the composer's Switch) starts closed and waits for its own press.
+  if (type === 'image') return <ImageFilePreview key={url} url={url} />;
+  if (type === 'video' || type === 'audio') return <MediaPreview key={url} url={url} type={type} />;
   return (
     <Link data-testid="generic-website-preview" href={url}>
       <Container className="justify-between gap-6 rounded-md bg-embed p-6 lg:flex-row @max-xl/grid:flex-col!">
