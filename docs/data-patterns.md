@@ -1269,6 +1269,9 @@ A feed created on Home's External resources or on a saved feed's page takes the 
 starts in the order and the reach the page lists them in, which no URL parameter holds: Home's own sort and reach, or
 the open feed's (`readyFeedSort` and `readyFeedSource` in the `customResourceFeed` store); an order the URL picks
 replaces the page's, and a reach the resource search has none for (Me, Tagged as) is everyone's, as on the page.
+On a saved feed's page the new feed also starts with that feed's types and filters as stored, since its URL cannot
+say all of them (types of several kinds have no Kind, More kinds does not say which types the feed leaves out); a
+Kind or a filter picked on the page still replaces them.
 A feed lists in its own `sort` unless it saved an order in its place (`filters.sort`: `trending`, `upcoming`,
 `nearest`). Events and Places around a point list in an order of their kind without one picked (Upcoming, Nearest;
 `getResourceKindOrder`), so both directions say it: a feed saved while its page listed in the kind's order saves that

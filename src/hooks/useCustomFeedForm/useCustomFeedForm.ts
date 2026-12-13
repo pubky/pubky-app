@@ -17,7 +17,9 @@ import {
 import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
+import { toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
+import type { TReadyFeedSource } from '@/stores/customResourceFeed/customResourceFeed.types';
 import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT, REACH } from '@/stores/home/home.types';
 import { homeReachToPubkyReach, homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
@@ -61,6 +63,11 @@ type TPageResourceList = {
   sort: KnownFeedSort | null;
   /** The reach: Home's own, or the reach of the feed on screen; one the resource search has none for lists everyone's. */
   reach: KnownFeedReach | null;
+  /**
+   * The types and filters the feed on screen saved, as stored: its page lists them also where its URL
+   * cannot say them (types of several kinds, the types a feed of More kinds leaves out).
+   */
+  source: Pick<TReadyFeedSource, 'types' | 'filters'> | null;
 };
 
 /** The reach a feed of external resources keeps of `reach`: itself where it is searched in, else everyone's. */
@@ -69,8 +76,9 @@ const toResourceFeedReach = (reach: KnownFeedReach | undefined): KnownFeedReach 
 
 /**
  * The form's values: the feed's (a new one's defaults), with the page's External resources filters
- * (`pageSearch`). A new feed that takes them starts in the reach and the order the page lists them in
- * (`page`), an order the URL picks replacing the page's own: it opens as the page it was saved on.
+ * (`pageSearch`). A new feed that takes them starts in the reach and the order the page lists them in,
+ * and with the types and filters the feed on screen saved (`page`), under what the URL picks: an order,
+ * a Kind or a filter picked on the page replaces the page's own, so it opens as the page it was saved on.
  */
 function getFormValues(
   feed: FeedModelSchema | undefined,
@@ -84,6 +92,10 @@ function getFormValues(
         ...customFeedFormDefaults,
         sort: page.sort ?? customFeedFormDefaults.sort,
         reach: page.reach ?? customFeedFormDefaults.reach,
+        resource_types: page.source?.types?.length
+          ? toResourceFeedTypesValue(page.source.types)
+          : customFeedFormDefaults.resource_types,
+        resource_filters: page.source?.filters ?? customFeedFormDefaults.resource_filters,
       };
   return withPageResourceFilters(values, new URLSearchParams(pageSearch));
 }
@@ -154,17 +166,17 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   const homeReach = useHomeStore((state) =>
     state.taggedAsActive && state.profileTags.length > 0 && state.reach === REACH.NETWORK ? REACH.ALL : state.reach,
   );
-  const readyFeedReach = useCustomResourceFeedStore((state) => state.readyFeedSource?.reach);
+  const readyFeedSource = useCustomResourceFeedStore((state) => state.readyFeedSource);
+  // What the feed on screen saved besides (`TReadyFeedSource`); without Pinakes none of it applies
+  const pageSource = canFilter && pathname === `${APP_ROUTES.FEED}/${readyFeedId}` ? readyFeedSource : null;
   const pageReach = !canFilter
     ? null
     : pathname === APP_ROUTES.HOME
       ? toResourceFeedReach(homeReachToPubkyReach(homeReach))
-      : pathname === `${APP_ROUTES.FEED}/${readyFeedId}`
-        ? toResourceFeedReach(readyFeedReach)
-        : null;
+      : toResourceFeedReach(pageSource?.reach);
 
   const form = useLocalizedForm<CustomFeedFormData>(customFeedFormSchema, {
-    defaultValues: getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach }),
+    defaultValues: getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach, source: pageSource }),
     mode: 'onChange',
   });
 
@@ -178,8 +190,8 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   // `defaultValues` and this effect never runs for it.
   useEffect(() => {
     if (open) return;
-    form.reset(getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach }));
-  }, [open, feed, form, pageFilters, pageSort, pageReach]);
+    form.reset(getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach, source: pageSource }));
+  }, [open, feed, form, pageFilters, pageSort, pageReach, pageSource]);
 
   const submit = async (): Promise<boolean> => {
     if (inFlightRef.current) return false;

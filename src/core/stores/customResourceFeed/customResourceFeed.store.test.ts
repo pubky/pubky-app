@@ -45,16 +45,17 @@ describe('useCustomResourceFeedStore', () => {
   it('keeps what else the ready feed saved outside the URL until another feed is written or the page is left', () => {
     const { write, ready, reset } = useCustomResourceFeedStore.getState();
     expect(useCustomResourceFeedStore.getState().readyFeedSource).toBeNull();
-    ready('feed-1', [], 'recent', { reach: 'friends' });
-    expect(useCustomResourceFeedStore.getState().readyFeedSource).toEqual({ reach: 'friends' });
+    const source = { reach: 'friends', types: ['Book', 'Event'], filters: { rows: 'links' } } as const;
+    ready('feed-1', [], 'recent', source);
+    expect(useCustomResourceFeedStore.getState().readyFeedSource).toEqual(source);
     // None given: none kept from the feed before
     ready('feed-2');
     expect(useCustomResourceFeedStore.getState().readyFeedSource).toBeNull();
 
-    ready('feed-1', [], 'recent', { reach: 'following' });
+    ready('feed-1', [], 'recent', source);
     write('feed-2', 'when=week');
     expect(useCustomResourceFeedStore.getState().readyFeedSource).toBeNull();
-    ready('feed-2', ['when'], 'popularity', { reach: 'all' });
+    ready('feed-2', ['when'], 'popularity', { ...source, reach: 'all' });
     reset();
     expect(useCustomResourceFeedStore.getState().readyFeedSource).toBeNull();
   });
