@@ -561,6 +561,8 @@ describe('SearchInput', () => {
     describe.each([
       ['long', 'https://alice:hunter2@example.com/private/report'],
       ['short', 'https://alice:pw@a.io'],
+      // No link word by word, a post search as a text: the browser's parser reads the password `p%20w`
+      ['spaced', 'https://alice:p w@example.com'],
     ])('a %s link with a username and password', (_length, link) => {
       const renderWith = (inputValue: string) => {
         const setInputValue = vi.fn();

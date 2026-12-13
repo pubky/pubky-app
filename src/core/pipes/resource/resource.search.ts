@@ -158,12 +158,27 @@ export function hasLinkStart(text: string): boolean {
   return LINK_START.test(text.replace(/[\t\n\r]/g, ''));
 }
 
+/** Whether the browser's URL parser reads `text`, as one address, with a username or password. */
+function hasParsedCredentials(text: string): boolean {
+  try {
+    const { username, password } = new URL(text.trim());
+    return username !== '' || password !== '';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether a text holds a link that carries a username or password (`https://user:password@…`), also
  * where the rest of it does not parse (`<https://user@host>`) or it sits inside another link
- * (`https://host/?u=https://user@…`): such a text is never sent.
+ * (`https://host/?u=https://user@…`): such a text is never sent. A text that is one address is read
+ * as the browser's parser reads it too, which takes a space into a username or password
+ * (`https://alice:p w@host` has the password `p%20w`) where the words below end the link. By the same
+ * reading a text that starts with a link with no `/`, `?` or `#` and later has an `@` is refused
+ * (`https://host thanks @alice`: the parser's username is `host%20thanks%20`).
  */
 export function hasCredentialLink(text: string): boolean {
+  if (hasParsedCredentials(text)) return true;
   // A browser drops tabs and line breaks inside a link (`https://ali<tab>ce:pw@…` is `alice:pw@…`)
   return text
     .replace(/[\t\n\r]/g, '')
