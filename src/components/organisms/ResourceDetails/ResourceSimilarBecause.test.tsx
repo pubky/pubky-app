@@ -35,7 +35,8 @@ vi.mock('@/molecules/WhoTaggedExpandedList/WhoTaggedExpandedList', () => ({
   ),
 }));
 
-// A row of a real related search (candidate Pinakes, seed: the Bitcoin article).
+// A row of `search.related.because.json`: a related search put together by hand for the tests, not a
+// capture (no instance serves `because` yet); its three taggers are made-up keys. See the fixtures' README.
 const ROW: TPinakesCard = relatedFixture.items[0];
 const BECAUSE = ROW.because!;
 const [A, B, C] = BECAUSE.taggers;
