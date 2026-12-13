@@ -88,7 +88,7 @@ describe('usePinakesCard', () => {
       // A mocked Pinakes that reads the link six seconds after it was published.
       mocks.fetchCardByUri.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue(videoFixture);
 
-      const { result } = renderHook(() => usePinakesCard(URI, { recheck: true }));
+      const { result } = renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
       await advance(0);
       expect(result.current).toEqual({ data: null, isLoading: false, isError: false });
 
@@ -108,7 +108,7 @@ describe('usePinakesCard', () => {
     it('waits 2, 4, 8, 16 then 30 s between re-reads and stops after about two minutes', async () => {
       mocks.fetchCardByUri.mockResolvedValue(null);
 
-      renderHook(() => usePinakesCard(URI, { recheck: true }));
+      renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
       await advance(0);
       const calls = () => mocks.fetchCardByUri.mock.calls.length;
       await advance(1_999);
@@ -124,7 +124,7 @@ describe('usePinakesCard', () => {
     it('pauses while the card is off screen and goes on when it is back', async () => {
       mocks.fetchCardByUri.mockResolvedValue(null);
 
-      const { rerender } = renderHook(({ active }) => usePinakesCard(URI, { recheck: active }), {
+      const { rerender } = renderHook(({ active }) => usePinakesCard(URI, { recheck: active, recent: true }), {
         initialProps: { active: false },
       });
       await advance(30_000);
@@ -140,8 +140,8 @@ describe('usePinakesCard', () => {
       const freshReads = () => mocks.fetchCardByUri.mock.calls.filter(([params]) => params.fresh).length;
 
       // A post and its repost, mounted together.
-      renderHook(() => usePinakesCard(URI, { recheck: true }));
-      renderHook(() => usePinakesCard(URI, { recheck: true }));
+      renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
+      renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
       await advance(0);
       const startedAt = Date.now();
       let lastReadAt = startedAt;
@@ -162,9 +162,9 @@ describe('usePinakesCard', () => {
         return null;
       });
 
-      renderHook(() => usePinakesCard(URI, { recheck: true }));
+      renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
       await advance(3_000);
-      renderHook(() => usePinakesCard(URI, { recheck: true }));
+      renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
       for (let i = 0; i < 300; i++) await advance(1_000);
 
       expect(freshReadTimes.length).toBeLessThanOrEqual(7);
@@ -175,7 +175,7 @@ describe('usePinakesCard', () => {
       mocks.fetchCardByUri.mockResolvedValue(null);
 
       for (let i = 0; i < 3; i++) {
-        const { unmount } = renderHook(() => usePinakesCard(URI, { recheck: true }));
+        const { unmount } = renderHook(() => usePinakesCard(URI, { recheck: true, recent: true }));
         for (let s = 0; s < 6; s++) await advance(30_000);
         unmount();
       }
@@ -183,10 +183,49 @@ describe('usePinakesCard', () => {
       expect(mocks.fetchCardByUri.mock.calls.filter(([params]) => params.fresh)).toHaveLength(7);
     });
 
+    it('reads a link Pinakes does not know only once in an older post', async () => {
+      mocks.fetchCardByUri.mockResolvedValue(null);
+
+      renderHook(() => usePinakesCard(URI, { recheck: true }));
+      for (let i = 0; i < 6; i++) await advance(30_000);
+
+      expect(mocks.fetchCardByUri.mock.calls).toEqual([[{ uri: URI }]]);
+    });
+
+    it('reads a card Pinakes is still reading again, also in an older post', async () => {
+      mocks.fetchCardByUri
+        .mockResolvedValueOnce({ ...videoFixture, uri: URI, status: PinakesStatus.PENDING })
+        .mockResolvedValue({ ...videoFixture, uri: URI });
+
+      const { result } = renderHook(() => usePinakesCard(URI, { recheck: true }));
+      await advance(0);
+      await advance(2_000);
+
+      expect(mocks.fetchCardByUri).toHaveBeenLastCalledWith({ uri: URI, fresh: true });
+      expect(result.current.data).toEqual({ ...videoFixture, uri: URI });
+    });
+
+    it('reads a link Pinakes does not know again in an older post once Pinakes was asked to read it', async () => {
+      mocks.fetchCardByUri.mockResolvedValue(null);
+      mocks.resolveCard.mockResolvedValue({ ...videoFixture, uri: URI, status: PinakesStatus.PENDING });
+      // Its resource page had Pinakes read the link, which answered it is reading it.
+      const page = renderHook(() => usePinakesCard(URI, { resolve: true }));
+      await advance(0);
+      await advance(PINAKES_RESOLVE_DEBOUNCE_MS);
+      await advance(0);
+      page.unmount();
+
+      renderHook(() => usePinakesCard(URI, { recheck: true }));
+      await advance(0);
+      await advance(2_000);
+
+      expect(mocks.fetchCardByUri).toHaveBeenLastCalledWith({ uri: URI, fresh: true });
+    });
+
     it('does not read a known card again', async () => {
       mocks.fetchCardByUri.mockResolvedValue(videoFixture);
 
-      renderHook(() => usePinakesCard(videoFixture.uri, { recheck: true }));
+      renderHook(() => usePinakesCard(videoFixture.uri, { recheck: true, recent: true }));
       await advance(60_000);
 
       expect(mocks.fetchCardByUri).toHaveBeenCalledTimes(1);

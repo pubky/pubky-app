@@ -63,8 +63,9 @@ export interface GenericResourcePreviewProps {
  * URI that is not web, such as `isbn:`, renders nothing); a direct media file keeps it too: its file's
  * card, the file loading on its press.
  *
- * A link Pinakes does not know yet (a post published seconds ago) is read again while the preview
- * is on screen (`usePinakesCard`'s `recheck`), and its card replaces the link's own preview in the
+ * A link Pinakes does not know yet in a post indexed in the last few minutes (`RecentPostContext`),
+ * or a card Pinakes is still reading, is read again while the preview is on screen
+ * (`usePinakesCard`'s `recheck`), and its card replaces the link's own preview in the
  * same box once Pinakes has read it, with no loading state in between. In the composer, Pinakes is
  * asked to read such a link right away (`resolve`) instead of re-reading it, so the published post
  * shows its card at once, and still has its own re-reads if Pinakes had not read it yet. While that

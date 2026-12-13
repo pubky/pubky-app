@@ -116,7 +116,7 @@ export function PostContentBase({
       >
         {hasContent && <PostText content={postDetails.content} className={textClassName} />}
         {showLinkPreview && (hasContent || shownEmbedUrl) && (
-          <PostLinkEmbeds content={postDetails.content} url={shownEmbedUrl} />
+          <PostLinkEmbeds content={postDetails.content} url={shownEmbedUrl} indexedAt={postDetails.indexed_at} />
         )}
       </PostAttachments>
     );
@@ -131,6 +131,7 @@ export function PostContentBase({
         textClassName={textClassName}
         embedUrl={shownEmbedUrl}
         showLinkPreview={showLinkPreview}
+        indexedAt={postDetails.indexed_at}
         {...(mediaVariant !== 'default' ? { mediaVariant } : {})}
       />
     </Container>

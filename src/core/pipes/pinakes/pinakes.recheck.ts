@@ -30,3 +30,18 @@ export function getRecheckDelay(attempt: number): number | null {
     waited += delay;
   }
 }
+
+/**
+ * How recently a post must have been indexed for a link in it that Pinakes does not know (404) to be
+ * read again: Pinakes reads a link seconds after the post that references it, so in an older post
+ * "no card" is the answer, and re-reading it would only spend Pinakes' per-IP budget.
+ */
+export const PINAKES_RECHECK_RECENT_MS = 5 * 60 * 1000;
+
+/**
+ * Whether a post indexed at `indexedAt` (ms) was indexed in the last `PINAKES_RECHECK_RECENT_MS`
+ * at `now`; one dated ahead of `now` (another clock) counts as recent, no post as not.
+ */
+export function isRecentlyIndexed(indexedAt: number | undefined, now: number): boolean {
+  return indexedAt !== undefined && now - indexedAt < PINAKES_RECHECK_RECENT_MS;
+}

@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
   getHttpUrl,
@@ -42,13 +43,16 @@ export function ResourcePreview({
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
   // The composer has Pinakes read the link (`resolve`) and never re-reads it: a link's re-reads are
-  // once per page load, kept for the post once it is published.
+  // once per page load, kept for the post once it is published. A link Pinakes does not know is
+  // re-read only in a post indexed in the last few minutes (`recent`).
+  const isRecent = useIsRecentPost();
   const {
     data: card,
     isLoading,
     isResolving,
   } = usePinakesCard(url, {
     recheck: isOnScreen && !isComposing,
+    recent: isRecent,
     resolve: isComposing,
   });
   // While Pinakes reads a link it did not know (the composer's resolve, which a post just published

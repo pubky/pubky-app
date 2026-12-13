@@ -15,16 +15,20 @@ export const PINAKES_RESOLVE_DEBOUNCE_MS = 800;
 
 export interface UsePinakesCardOptions {
   /**
-   * Reads "no card" (404) and a `pending` card again, 2 s, 4 s, 8 s ... apart for about two minutes,
-   * while `true` (the card is on screen): a link in a post that was just published is read by
-   * Pinakes seconds later. The answer shown stays until a better one arrives. The schedule is the
-   * link's, once per page load, shared by all its previews.
-   *
-   * Pass it only for a post indexed in the last few minutes: each unknown link costs up to eight
-   * reads, and a feed of older posts would spend Pinakes' per-IP budget on links it will not read.
-   * With `resolve`, a 404 is left to the resolve and only a `pending` card is re-read.
+   * Reads a `pending` card again, 2 s, 4 s, 8 s ... apart for about two minutes, while `true` (the
+   * card is on screen), and "no card" (404) too for a link that is `recent` or that Pinakes was asked
+   * to read in this page load (`resolve`): Pinakes reads a link seconds after its post. The answer
+   * shown stays until a better one arrives. The schedule is the link's, once per page load, shared
+   * by all its previews. With `resolve`, a 404 is left to the resolve and only a `pending` card is
+   * re-read.
    */
   recheck?: boolean;
+  /**
+   * The link is in a post indexed in the last few minutes (`isRecentlyIndexed`): only then is a link
+   * Pinakes does not know re-read on `recheck`, as each costs up to eight reads, and a feed of older
+   * posts would spend Pinakes' per-IP budget on links it will not read.
+   */
+  recent?: boolean;
   /**
    * Asks Pinakes to read a link it does not know (`POST /v1/resolve`), once per link, after it has
    * stayed as written for `PINAKES_RESOLVE_DEBOUNCE_MS`: for a link being written into a post, or
@@ -159,7 +163,7 @@ function useResolvedCard(uri: string | null, ask: boolean): { card: TPinakesReso
  */
 export function usePinakesCard(
   uri: string | null | undefined,
-  { recheck = false, resolve = false }: UsePinakesCardOptions = {},
+  { recheck = false, recent = false, resolve = false }: UsePinakesCardOptions = {},
 ): UsePinakesQueryResult<TPinakesResourceDetail> & { isResolving?: boolean } {
   const enabled = Boolean(uri) && isPinakesConfigured() && getAppLinkReference(uri ?? '') === null;
   const read = usePinakesQuery({
@@ -168,8 +172,12 @@ export function usePinakesCard(
     enabled,
     recheck: {
       active: recheck,
-      // With `resolve`, a link Pinakes does not know is read by the resolve, not re-read here too.
-      delay: (card, count) => (isUnsettledCard(card) && !(resolve && card === null) ? getRecheckDelay(count) : null),
+      // With `resolve`, a link Pinakes does not know is read by the resolve, not re-read here too; else
+      // it is re-read only in a recent post, or once Pinakes was asked to read it (`resolving`).
+      delay: (card, count) =>
+        isUnsettledCard(card) && (card != null || (!resolve && (recent || resolving.has(uri!))))
+          ? getRecheckDelay(count)
+          : null,
       // Shared by every preview of the link (see `rechecks`).
       fetchFn: () => recheckOnce(uri!),
     },
