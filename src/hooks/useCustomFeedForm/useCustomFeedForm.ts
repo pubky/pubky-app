@@ -216,9 +216,14 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
         } = data;
         const isResources = formContent === CUSTOM_FEED_CONTENT_RESOURCES;
         const target: KnownFeedTarget = isResources ? 'resources' : 'posts';
+        // Without Pinakes only Nexus' resource stream lists a feed of external resources, from everyone
+        // and the latest first: a new one is saved as what it lists (the dialog offers nothing else); one
+        // edited there keeps the reach and sort it was saved with
+        const isStreamOnly = isResources && mode === 'create' && !canFilter;
         const changes = {
           ...rest,
-          reach: formReach === TAGGED_AS_FILTER_KEY ? 'wot' : formReach,
+          ...(isStreamOnly ? { sort: 'recent' as const } : {}),
+          reach: isStreamOnly ? 'all' : formReach === TAGGED_AS_FILTER_KEY ? 'wot' : formReach,
           content: formContent === CUSTOM_FEED_CONTENT_ALL || isResources ? null : formContent,
           target,
           resource_types: isResources && formTypes !== CUSTOM_FEED_RESOURCE_TYPES_ALL ? formTypes.split(',') : null,

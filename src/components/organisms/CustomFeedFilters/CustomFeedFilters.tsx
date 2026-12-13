@@ -34,6 +34,12 @@ const RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK: readonly ReachFilterValue[] = [
   REACH.NETWORK,
   ...RESOURCE_HIDDEN_REACHES,
 ];
+/** Without Pinakes, Nexus' resource stream lists everyone's: All is the one reach. */
+const RESOURCE_HIDDEN_REACHES_WITHOUT_PINAKES: readonly ReachFilterValue[] = [
+  REACH.FOLLOWING,
+  REACH.FRIENDS,
+  ...RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK,
+];
 
 interface CustomFeedFiltersProps {
   variant: 'sidebar' | 'drawer';
@@ -60,14 +66,18 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
         : undefined;
   const isResourceFeed = customFeed?.target === 'resources';
   // A reach another client stored that the resource search has none for, Tagged as included, reads as
-  // everyone's
+  // everyone's; so does every reach without Pinakes, where the stream lists the feed from everyone
   const resourceReach =
-    isResourceFeed && customFeed && (reach === TAGGED_AS_FILTER_KEY || toResourceSearchReach(customFeed.reach) === null)
+    isResourceFeed &&
+    customFeed &&
+    (!isPinakesConfigured() || reach === TAGGED_AS_FILTER_KEY || toResourceSearchReach(customFeed.reach) === null)
       ? REACH.ALL
       : reach;
   const resourceHiddenReaches = isPinakesReachSetServed()
     ? RESOURCE_HIDDEN_REACHES
-    : RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK;
+    : isPinakesConfigured()
+      ? RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK
+      : RESOURCE_HIDDEN_REACHES_WITHOUT_PINAKES;
   const sort = customFeed?.sort !== undefined ? pubkySortToHomeSort(customFeed.sort) : undefined;
   const layout = customFeed?.layout !== undefined ? pubkyLayoutToHomeLayout(customFeed.layout) : undefined;
   const content = isResourceFeed

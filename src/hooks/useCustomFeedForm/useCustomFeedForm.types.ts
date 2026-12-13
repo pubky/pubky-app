@@ -1,10 +1,10 @@
 import { isEqual } from 'lodash-es';
-import type { KnownFeedReach } from 'pubky-social-specs';
+import type { KnownFeedReach, KnownFeedSort } from 'pubky-social-specs';
 import { feedLayouts, feedReaches, feedSorts, postKinds } from 'pubky-social-specs';
 import { z } from 'zod';
 import { DEFAULT_CUSTOM_FEED_ICON } from '@/config/feed';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
-import { isPinakesReachSetServed, RESOURCE_MORE_KINDS } from '@/config/pinakes';
+import { isPinakesConfigured, isPinakesReachSetServed, RESOURCE_MORE_KINDS } from '@/config/pinakes';
 import {
   getKeptFeedFilters,
   getResourceKindOrder,
@@ -55,6 +55,26 @@ export const CUSTOM_FEED_FORM_FIELDS = {
  */
 export function getCustomFeedResourceReaches(): readonly string[] {
   return isPinakesReachSetServed() ? ['all', 'wot', 'following', 'friends'] : ['all', 'following', 'friends'];
+}
+
+/**
+ * The reaches the dialog offers a feed of external resources: the ones its source lists in. Without
+ * Pinakes only Nexus' resource stream answers, from everyone, so All is the one reach. The reach an
+ * edited feed was saved with (`held`) stays offered where a feed can hold it, so an edit there does not
+ * rewrite what a deployment with Pinakes lists it by.
+ */
+export function getCustomFeedResourceReachOptions(held?: string | null): readonly string[] {
+  const reaches = getCustomFeedResourceReaches();
+  if (isPinakesConfigured()) return reaches;
+  return held && held !== 'all' && reaches.includes(held) ? ['all', held] : ['all'];
+}
+
+/**
+ * The sorts the dialog offers a feed of external resources: Recent and Popularity, and without Pinakes
+ * the stream's own order alone, Recent (with the sort an edited feed was saved with, `held`).
+ */
+export function getCustomFeedResourceSortOptions(held?: KnownFeedSort | null): readonly KnownFeedSort[] {
+  return isPinakesConfigured() || held === 'popularity' ? ['recent', 'popularity'] : ['recent'];
 }
 
 /**

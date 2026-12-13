@@ -441,6 +441,7 @@ describe('CustomFeedFilters', () => {
     });
 
     it('shows External resources as its content and its tags as plain tags', () => {
+      reachSet.configured = true;
       mockUseCustomFeed.mockReturnValue(resourceFeed('following'));
       render(<CustomFeedFilters variant="sidebar" />);
 
@@ -451,7 +452,20 @@ describe('CustomFeedFilters', () => {
       expect(screen.getAllByTestId('filter-layout')[0]).toHaveAttribute('data-show-visual', 'false');
     });
 
+    it('shows the one reach the stream lists in without Pinakes, whatever reach the feed saved', () => {
+      mockUseCustomFeed.mockReturnValue(resourceFeed('friends'));
+      render(<CustomFeedFilters variant="sidebar" />);
+
+      // Nexus' resource stream lists everyone's: Friends is not what this feed lists here
+      expect(screen.getByTestId('filter-reach')).toHaveAttribute('data-selected-tab', 'all');
+      expect(screen.getByTestId('filter-reach')).toHaveAttribute(
+        'data-hidden-tabs',
+        'following,friends,network,tagged_as,me',
+      );
+    });
+
     it('shows a My network feed as My network where Pinakes serves it, Tagged as as All', () => {
+      reachSet.configured = true;
       reachSet.served = true;
       mockUseCustomFeed.mockReturnValue(resourceFeed('wot'));
       const { unmount } = render(<CustomFeedFilters variant="sidebar" />);
