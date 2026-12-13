@@ -254,6 +254,45 @@ describe('ResourceController.fetchSearchPage', () => {
     report.mockRestore();
   });
 
+  it.each([
+    ['a row without `refs`', { items: [card('https://example.com/a'), { id: 'b', uri: 'https://example.com/b' }] }],
+    ['a row that is no card', { items: [null] }],
+    ['tags that are no list', { items: [card('https://example.com/a')], facets: { tags: {} } }],
+  ])(
+    'takes a page Pinakes answered with %s as a failed read: reported once, then the stream or the failure',
+    async (_name, body) => {
+      const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      mocks.search.mockResolvedValue({ cursor: null, reach_truncated: false, ...body });
+      mocks.stream.mockResolvedValue({ uris: ['https://example.com/latest'], reachedEnd: true });
+
+      // The stream stands in where it can carry the query, as for any failed first page
+      await expect(
+        ResourceController.fetchSearchPage({ query: recentTags(), limit: 10, facets: true }),
+      ).resolves.toMatchObject({ source: 'nexus', uris: ['https://example.com/latest'] });
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith(
+        '[pinakes:searchResources]',
+        'Failed to search external resources',
+        undefined,
+      );
+
+      // Where it cannot, the list gets the search's own failure (and its Try again), not a thrown TypeError
+      const failed = ResourceController.fetchSearchPage({
+        query: recentTags({ sort: 'activity' }),
+        limit: 10,
+        facets: true,
+      });
+      await expect(failed).rejects.toSatisfy(isAppError);
+      await expect(failed).rejects.toMatchObject({
+        service: ErrorService.Pinakes,
+        operation: 'searchResources',
+        code: ServerErrorCode.UNKNOWN_ERROR,
+        message: 'Failed to search external resources',
+      });
+      report.mockRestore();
+    },
+  );
+
   it('gives the list a fixed sentence for a failure that is no AppError, never the thrown message', async () => {
     const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     mocks.search.mockRejectedValue(new TypeError("Cannot read properties of undefined (reading 'map')"));
