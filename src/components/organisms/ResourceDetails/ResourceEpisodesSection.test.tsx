@@ -56,7 +56,8 @@ const episode = (n: number): TPinakesEpisode => ({
   uri: `https://lexfridman.com/episode-${n}/`,
   name: `#${n} – Episode ${n}`,
   guid: `g${n}`,
-  published: '2026-11-10T23:52:44Z',
+  // A day without a time: read in UTC, so the rows show the same date in every time zone
+  published: '2026-11-10',
   stream: { url: `https://media.example.com/${n}.mp3`, type: 'audio/mpeg', duration_s: 10875, preview: false },
 });
 
