@@ -63,7 +63,9 @@ export function useReorderCollection({
     enterSnapshotRef.current = uris;
     setDraftItems(uris);
     useCollectionReorderStore.getState().enter(compositeCollectionId);
-    void StreamPostsController.fetchMissingPostsByUris({ uris }).catch((error) => {
+    // The posts only: a resource item is no post, whatever its path (`draftEntries`).
+    const postUris = uris.filter((uri) => !isResourceItemUri(uri));
+    void StreamPostsController.fetchMissingPostsByUris({ uris: postUris }).catch((error) => {
       Logger.warn('[useReorderCollection] Failed to warm post cache for reorder', { compositeCollectionId, error });
     });
   };
