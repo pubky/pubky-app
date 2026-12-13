@@ -516,7 +516,8 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   the envelope's `items`, in the List and Cards layouts: `CollectionItems` hands the envelope's order and the item's
   renderer (`ResourceItem`) to the feed's renderers (`TimelineInterleavedItemsProvider`), which merge it with the
   posts the feed shows (`mergeCollectionItems`: such an item follows the nearest shown post saved before it, so a
-  muted or not yet hydrated post moves nothing else; the posts keep the membership projection's order). The items
+  muted or not yet hydrated post moves nothing else, and a post the envelope lists in both spellings counts at its
+  first place, as the feed orders it; the posts keep the membership projection's order). The items
   appear with the feed's posts, after its loading state, and stay when the posts' stream fails. The Visual layout
   shows media posts only: its notice says such items are hidden. What counts is the layout the feed draws
   (`resolveFeedLayout`): a phone draws a Visual collection as Cards, with its links among the posts and no notice.
