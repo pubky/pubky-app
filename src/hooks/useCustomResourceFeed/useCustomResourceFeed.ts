@@ -148,19 +148,20 @@ export function useResourceTypesKind(
  * Puts a custom feed's saved types and filters in its page's URL once it opens, under what the URL
  * already sets (a shared link's filters win, and one it holds as empty stays cleared), then marks it
  * ready (`useCustomResourceFeed`) with the parameters the feed saved, which the panel then keeps as
- * empty when cleared, and with its own sort, reach, types and filters as stored, which a feed created on
- * its page starts with (`TReadyFeedSource`). Leaving
- * the page forgets it, so the feed opens as saved the next time; so does a navigation on its page that
- * drops them from the URL (a press on the feed's own tab, `useIsFeedSearchDropped`): they are written
- * again, and nothing is searched until they are. Without Pinakes the URL is left as it is and the feed
- * is ready at once: none of them applies there.
+ * empty when cleared, and with its own sort, reach, types and filters as stored, which a feed created
+ * on its page starts with (`TReadyFeedSource`). Leaving the page forgets it, so the feed opens as
+ * saved the next time; so does a navigation on its page that drops them from the URL (a press on the
+ * feed's own tab, `useIsFeedSearchDropped`): they are written again, and nothing is searched until
+ * they are. Without Pinakes the URL is left as it is and the feed is ready at once: none of them
+ * applies there.
  *
  * Types the app's own lists do not have (a sub-kind the Type filter found in the index, `BusinessEvent`
  * under Events) are first asked of the index (`useResourceTypesKind`): its type paths say their kind,
  * so the feed opens under the Kind it was saved on, with that kind's filters and order. When the index
  * cannot say (the read failed, it has no link of them, they are of several kinds) they stay the feed's
- * own types under no Kind, and a filter of a kind's own is not applied. A feed whose every type the
- * lists have, in one kind or in several (another client's), asks nothing and is ready without a read.
+ * own types under no Kind, and a filter of a kind's own is not shown on the panel: the feed keeps and
+ * applies it (`getKeptFeedFilters`). A feed whose every type the lists have, in one kind or in several
+ * (another client's), asks nothing and is ready without a read.
  */
 export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const searchParams = useSearchParams();
