@@ -117,7 +117,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     });
   });
 
-  it('is ready with the feed’s own sort, which a feed created on its page starts with', () => {
+  it('is ready with the feed’s own sort and reach, which a feed created on its page starts with', () => {
     const popular: FeedModelSchema = { ...FEED, sort: 'popularity' };
     open('/feed/feed-1');
     const { rerender } = renderPage(popular);
@@ -125,7 +125,11 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
 
     reportUrl();
     rerender();
-    expect(useCustomResourceFeedStore.getState()).toMatchObject({ readyFeedId: 'feed-1', readyFeedSort: 'popularity' });
+    expect(useCustomResourceFeedStore.getState()).toMatchObject({
+      readyFeedId: 'feed-1',
+      readyFeedSort: 'popularity',
+      readyFeedSource: { reach: 'following' },
+    });
   });
 
   it('is ready however Next spells the URL it reports', () => {

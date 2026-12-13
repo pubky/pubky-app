@@ -1,4 +1,10 @@
-import type { KnownFeedSort } from 'pubky-social-specs';
+import type { KnownFeedReach, KnownFeedSort } from 'pubky-social-specs';
+
+/** What the open feed saved that its page's URL does not hold, and a feed created on its page starts with. */
+export type TReadyFeedSource = {
+  /** Its reach: the reach its page lists in. */
+  reach: KnownFeedReach;
+};
 
 interface CustomResourceFeedState {
   /**
@@ -21,6 +27,8 @@ interface CustomResourceFeedState {
    * page. A feed created on its page starts with it (`useCustomFeedForm`).
    */
   readyFeedSort: KnownFeedSort | null;
+  /** What else the open feed saved that its page's URL does not hold (`TReadyFeedSource`); `null` on any other page. */
+  readyFeedSource: TReadyFeedSource | null;
 }
 
 interface CustomResourceFeedActions {
@@ -31,9 +39,14 @@ interface CustomResourceFeedActions {
   write: (feedId: string, search: string, savedParams?: readonly string[]) => void;
   /**
    * The URL holds the feed's saved filters; `savedParams` as for `write`, `sort` the feed's own sort
-   * (none by default).
+   * and `source` what else it saved outside the URL (none by default).
    */
-  ready: (feedId: string, savedParams?: readonly string[], sort?: KnownFeedSort | null) => void;
+  ready: (
+    feedId: string,
+    savedParams?: readonly string[],
+    sort?: KnownFeedSort | null,
+    source?: TReadyFeedSource | null,
+  ) => void;
   /** No feed's filters are in the URL (its page left). */
   reset: () => void;
 }
@@ -45,6 +58,7 @@ export const customResourceFeedInitialState: CustomResourceFeedState = {
   pending: null,
   savedParams: [],
   readyFeedSort: null,
+  readyFeedSource: null,
 };
 
 export enum CustomResourceFeedActionTypes {
