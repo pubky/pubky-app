@@ -207,15 +207,14 @@ export function ResourcePlayerFrame({
   // has loaded (the player docks while it loads) no longer hears it. Its card's state only adds `slow`.
   // Per round and address: a frame sent to another address in place has not loaded that one yet.
   const ownLoadKey = `${round}|${target.src}`;
-  const [ownLoad, setOwnLoad] = useState<string | null>(null);
   // A file that fails says so itself too, the same way: its page is offered at once (`slow`), as its
-  // card's clock would after a while, also for a card that is gone and tells nothing more.
-  const [ownError, setOwnError] = useState<string | null>(null);
-  const load: PlayerLoadState =
-    round !== loadedRound ? 'loading' : ownLoad === ownLoadKey ? 'ready' : ownError === ownLoadKey ? 'slow' : givenLoad;
+  // card's clock would after a while, also for a card that is gone and tells nothing more. The latest
+  // of its load and its error wins: a file that fails while it plays, or loads again after a failure.
+  const [own, setOwn] = useState<{ key: string; state: PlayerLoadState } | null>(null);
+  const load: PlayerLoadState = round !== loadedRound ? 'loading' : own?.key === ownLoadKey ? own.state : givenLoad;
   const markLoaded = () => {
     setLoadedRound(round);
-    setOwnLoad(ownLoadKey);
+    setOwn({ key: ownLoadKey, state: 'ready' });
   };
   useFramePress(
     regionRef,
@@ -318,7 +317,7 @@ export function ResourcePlayerFrame({
             // A file that fails keeps the controls (its time at 0:00), not a loading state that never ends.
             onError={() => {
               setLoadedRound(round);
-              setOwnError(ownLoadKey);
+              setOwn({ key: ownLoadKey, state: 'slow' });
             }}
           />
         ) : (
