@@ -6,6 +6,7 @@ import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
+import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
 import { getMenuAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
@@ -136,11 +137,12 @@ function NativeEmbedChoice({
 }: NativeEmbedResourceProps & { isOnScreen: boolean; isLaidOut: boolean }) {
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
+  const isRecent = useIsRecentPost();
   // A link Pinakes does not know is sent to be read once its box is near the screen (`resolveOnView`),
   // so it shows its card instead of waiting for a press.
   const { data, isLoading, isResolving } = usePinakesCard(
     url,
-    isComposing ? { resolve: true } : { recheck: isOnScreen, resolveOnView: true },
+    isComposing ? { resolve: true } : { recheck: isOnScreen, recent: isRecent, resolveOnView: true },
   );
   // In the composer a link Pinakes did not know is being read (`resolve`), and a post just published
   // waits for that read too, as does any link read on view: wait for it, so no platform embed loads only

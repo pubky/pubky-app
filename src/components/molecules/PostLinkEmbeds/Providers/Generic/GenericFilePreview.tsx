@@ -30,8 +30,10 @@ import { useSlowRead } from './useSlowRead';
 
 /**
  * A link straight to an image file, with nothing asked from its host: Pinakes is asked to read the
- * link once it is on screen (`usePinakesCard`'s `resolveOnView`), which makes an image's card whose
- * image is the file, and the image shows from the app's image route as any card's
+ * link once it is on screen (`usePinakesCard`'s `resolveOnView`; its card read again while on
+ * screen, `recheck`, a link it does not know only in a recent post, while Pinakes reads it on
+ * request, or once it answered that ask with a card), which makes an image's card whose image is
+ * the file, and the image shows from the app's image route as any card's
  * (`?uri=<link>&src=<image>`), asked once more after a failed answer. With no card (Pinakes unset
  * or not reading it), a card whose image is another one (`isFileImage`: a page's preview image is not
  * the file), or an image the route cannot serve, the link shows as a finished card with

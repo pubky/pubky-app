@@ -274,7 +274,7 @@ describe('PostLinkEmbeds', () => {
       render(<PostLinkEmbeds content={`Listen ${VIDEO.uri}`} />);
 
       // Re-read while on screen, and sent to be read once near the screen when Pinakes does not know it.
-      expect(usePinakesCard).toHaveBeenCalledWith(VIDEO.uri, { recheck: true, resolveOnView: true });
+      expect(usePinakesCard).toHaveBeenCalledWith(VIDEO.uri, { recheck: true, recent: false, resolveOnView: true });
       const facade = within(screen.getByTestId('resource-embed-frame')).getByTestId('player-facade');
       expect(facade).toHaveTextContent(VIDEO.name!);
       expect(document.querySelector('iframe')).toBeNull();
@@ -287,6 +287,13 @@ describe('PostLinkEmbeds', () => {
       expect(document.querySelectorAll('iframe')).toHaveLength(1);
       expect(screen.getByTestId('resource-player-frame').getAttribute('src')).toContain('autoplay=1');
       expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+    });
+
+    it('re-reads a YouTube link Pinakes does not know in the text of a post indexed in the last few minutes', () => {
+      givenCard(VIDEO);
+      render(<PostLinkEmbeds content={`Listen ${VIDEO.uri}`} indexedAt={Date.now()} />);
+
+      expect(usePinakesCard).toHaveBeenCalledWith(VIDEO.uri, { recheck: true, recent: true, resolveOnView: true });
     });
 
     it('shows an X link’s post from its card’s data at once, nothing from X, no press', () => {

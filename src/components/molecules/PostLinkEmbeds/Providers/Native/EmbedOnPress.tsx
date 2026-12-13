@@ -7,6 +7,7 @@ import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
+import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { isPlayerRemoved } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
@@ -64,11 +65,12 @@ export function EmbedOnPress(props: EmbedOnPressProps) {
 }
 
 function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOnScreen: boolean }) {
+  const isRecent = useIsRecentPost();
   // The box is near the screen (it is only mounted then): a link Pinakes does not know is read now.
   // With Pinakes unset nothing is asked of it. Only outside the composer is it re-read while on screen.
   const { data, isLoading, isResolving } = usePinakesCard(
     isPinakesConfigured() ? props.link : null,
-    props.isComposing ? { resolve: true } : { recheck: isOnScreen, resolveOnView: true },
+    props.isComposing ? { resolve: true } : { recheck: isOnScreen, recent: isRecent, resolveOnView: true },
   );
   const card = getNativeEmbedCard(data);
   const isReading = isLoading || (Boolean(isResolving) && !card);
