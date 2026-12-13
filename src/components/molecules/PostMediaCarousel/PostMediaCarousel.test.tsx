@@ -150,7 +150,7 @@ describe('PostMediaCarousel', () => {
       // An unlocked file's name is made up: the session's actions, no title
       const unlocked = render(
         <PostMediaCarousel
-          media={[{ ...media[0], name: 'attachment-0', type: 'video/mp4' }, media[1]]}
+          media={[{ ...media[0], name: 'attachment-0', type: 'video/mp4', isNameGenerated: true }, media[1]]}
           onOpenPreview={vi.fn()}
           isPreviewOpen={false}
         />,
@@ -159,6 +159,18 @@ describe('PostMediaCarousel', () => {
       expect(session.playbackState).not.toBe('none');
       expect(session.metadata).toBeNull();
       unlocked.unmount();
+
+      // A file that is named as an unlocked one is keeps its name
+      const namesake = render(
+        <PostMediaCarousel
+          media={[{ ...media[0], name: 'attachment-0', type: 'video/mp4' }, media[1]]}
+          onOpenPreview={vi.fn()}
+          isPreviewOpen={false}
+        />,
+      );
+      fireEvent.play(screen.getByTestId('video'));
+      expect(session.metadata).toMatchObject({ title: 'attachment-0' });
+      namesake.unmount();
     } finally {
       delete (navigator as { mediaSession?: unknown }).mediaSession;
     }

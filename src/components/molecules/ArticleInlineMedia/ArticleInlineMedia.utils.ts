@@ -9,14 +9,17 @@ import type { ArticleInlineMediaProps, ResolvedArticleMedia } from './ArticleInl
 const IMAGE: ResolvedArticleMedia = { kind: 'image' };
 const UNSUPPORTED: ResolvedArticleMedia = { kind: 'unsupported' };
 
-function fromEntry(type: string, url: string, name: string | undefined): ResolvedArticleMedia {
+/** What names an entry: its file's name, and whether the app made that name up. */
+type EntryName = Pick<AttachmentConstructed, 'name' | 'isNameGenerated'>;
+
+function fromEntry(type: string, url: string, { name, isNameGenerated }: EntryName): ResolvedArticleMedia {
   const kind = getInlineMediaKindFromMime(type);
   if (kind === 'image') return IMAGE;
   // A type the reader has no player for (another client's attachment) gets its placeholder without
   // a request: the image path would pull the whole original through `<img>` before failing. An
   // empty type says nothing and keeps the image behaviour.
   if (!kind) return type.trim() ? UNSUPPORTED : IMAGE;
-  return { kind, url, name, external: false };
+  return { kind, url, name, ...(isNameGenerated ? { isNameGenerated } : {}), external: false };
 }
 
 /**
@@ -45,7 +48,7 @@ export function resolveArticleMedia(
   if ('localAttachments' in params) {
     if (index === null) return resolveDirect(trimmed);
     const entry = getAttachmentAtSlot(params.localAttachments, index);
-    if (entry) return fromEntry(entry.type, entry.urls.main, entry.name);
+    if (entry) return fromEntry(entry.type, entry.urls.main, entry);
     // Unlocked bytes still downloading: hold the slot's space rather than show it as lost. A pending
     // image is `ArticleInlineImage`'s to hold, as every image slot is.
     const pending = getAttachmentAtSlot(params.pendingAttachments, index);
@@ -60,12 +63,12 @@ export function resolveArticleMedia(
     const aligned =
       params.localStoreAttachments?.length === params.attachments.length ? params.localStoreAttachments : undefined;
     const localEntry = aligned?.[index];
-    if (localEntry) return fromEntry(localEntry.type, localEntry.urls.main, localEntry.name);
+    if (localEntry) return fromEntry(localEntry.type, localEntry.urls.main, localEntry);
 
     const file = params.files.find((candidate) => candidate.uri === uri);
     if (file) {
       const url = pubkyUriToCdnUrl(uri, FileVariant.MAIN);
-      return url ? fromEntry(file.content_type, url, file.name) : IMAGE;
+      return url ? fromEntry(file.content_type, url, file) : IMAGE;
     }
 
     return params.metadataSettled ? IMAGE : { kind: 'loading' };
