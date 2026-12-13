@@ -10,8 +10,11 @@ import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customRe
 import { useCustomResourceFeed, useSeedCustomResourceFeed } from './useCustomResourceFeed';
 
 // The URL Next reports: the address bar's once Next has taken a `history.replaceState` in (`reportUrl`)
-const nav = vi.hoisted(() => ({ search: '' }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(nav.search) }));
+const nav = vi.hoisted(() => ({ search: '', pathname: '/' }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(nav.search),
+  usePathname: () => nav.pathname,
+}));
 // The feed's row is the caller's: the hooks never read the table for it again
 const readFeedRow = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useCustomFeed/useCustomFeed', () => ({ useCustomFeed: readFeedRow }));
@@ -61,6 +64,7 @@ const RECIPES: FeedModelSchema = {
 const open = (path: string) => {
   window.history.replaceState(null, '', path);
   nav.search = window.location.search;
+  nav.pathname = window.location.pathname;
 };
 /** Next takes the address bar in, as it does a `history.replaceState`. */
 const reportUrl = () => {
@@ -181,19 +185,70 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
 
   it('leaves the filters the viewer cleared cleared, and seeds them again when the feed opens again', () => {
     open('/feed/feed-1');
-    const { result, rerender, unmount } = renderPage();
+    const page = renderFeedPage();
+    reportUrl();
+    page.rerender();
+    expect(page.result.current.isReady).toBe(true);
+
+    // The panel keeps each saved one it clears as an empty parameter
+    act(() => page.result.current.filters.clearFilters());
+    reportUrl();
+    page.rerender();
+    expect(window.location.search).toBe('?kind=&when=&near=&place=&radius=');
+    expect(page.result.current.isReady).toBe(true);
+
+    page.unmount();
+    open('/feed/feed-1');
+    renderPage();
+    expect(addressBar().get('when')).toBe('week');
+  });
+
+  it('seeds the saved filters again when a navigation on the same feed drops them (a press on its own tab)', () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 12, 10), toFake: ['Date'] });
+    open('/feed/feed-1');
+    const page = renderFeedPage();
+    reportUrl();
+    page.rerender();
+    expect(page.result.current.isReady).toBe(true);
+    // A filter the viewer cleared, kept as empty
+    act(() => page.result.current.filters.setFilters({ when: 'upcoming' }));
+    reportUrl();
+    page.rerender();
+    expect(addressBar().get('when')).toBe('');
+
+    // The feed's own tab links to its bare path: Next keeps the page mounted and reports no search
+    act(() => open('/feed/feed-1'));
+    page.rerender();
+    // The feed opened again: its saved filters are written again, and nothing is searched without them
+    expect(window.location.search).toBe('?kind=event&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25');
+    expect(page.result.current.isReady).toBe(false);
+
+    reportUrl();
+    page.rerender();
+    expect(page.result.current.isReady).toBe(true);
+    expect(useCustomResourceFeedStore.getState()).toMatchObject({
+      readyFeedId: 'feed-1',
+      savedParams: ['kind', 'when', 'near', 'radius', 'place'],
+    });
+    expect(page.result.current.query).toMatchObject({
+      types: ['Event'],
+      ...getResourceEventRange('week', new Date()),
+      near: { lat: 47.37, lon: 8.54 },
+      radiusKm: 25,
+    });
+  });
+
+  it('leaves the URL of a post opened over the feed alone: its page stays mounted under another path', () => {
+    open('/feed/feed-1');
+    const { result, rerender } = renderPage();
     reportUrl();
     rerender();
     expect(result.current.isReady).toBe(true);
 
-    act(() => open('/feed/feed-1'));
+    act(() => open('/post/author/post-1'));
     rerender();
-    expect(window.location.search).toBe('');
+    expect(window.location.pathname + window.location.search).toBe('/post/author/post-1');
     expect(result.current.isReady).toBe(true);
-
-    unmount();
-    renderPage();
-    expect(addressBar().get('when')).toBe('week');
   });
 
   it('keeps a saved filter the viewer set back to its default cleared on a reload, and a value set again', () => {

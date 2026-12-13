@@ -1251,6 +1251,10 @@ with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first p
 the page's URL as search filters (`useSeedCustomResourceFeed`, `toFeedResourceParams`; what the URL already sets wins)
 and searches once they are there (`useCustomResourceFeed`'s `isReady`, the `customResourceFeed` store); the panel
 (`CustomFeedFilters`) then changes the URL only, and Edit feed saves what the page shows (`withPageResourceFilters`).
+The panel keeps a saved filter it clears as an empty parameter, so a URL on the feed's page with none of them left
+was not cleared by the viewer: a navigation dropped them (a press on the feed's own tab opens its bare path while the
+page stays mounted). The feed is then seeded again and searches nothing meanwhile, so neither the list nor Edit feed
+ever reads the bare URL as the feed.
 A feed created on Home's External resources or on a saved feed's page takes the page's filters the same way, and
 starts in the order the page lists them in, which no URL parameter holds: Home's own sort, or the open feed's
 (`readyFeedSort` in the `customResourceFeed` store); an order the URL picks replaces it.

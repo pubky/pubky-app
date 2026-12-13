@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { APP_ROUTES } from '@/app/routes';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import type { TResourceFeedSearch } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
@@ -51,18 +52,40 @@ export function toCustomResourceFeedSearch(feed: FeedModelSchema): TResourceFeed
 }
 
 /**
+ * Whether a navigation on a ready feed's own page dropped its saved types and filters from the URL: a
+ * press on the feed's own tab opens its bare path, and Next keeps the page mounted. The panel keeps a
+ * saved one it clears as an empty parameter (`savedParams`), so none of them left is never the viewer's
+ * doing: the feed was opened again. Not under a post opened over the feed, whose URL is the post's.
+ */
+function useIsFeedSearchDropped(feedId: string | undefined): boolean {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const readyFeedId = useCustomResourceFeedStore((state) => state.readyFeedId);
+  const savedParams = useCustomResourceFeedStore((state) => state.savedParams);
+  return (
+    feedId !== undefined &&
+    readyFeedId === feedId &&
+    pathname === `${APP_ROUTES.FEED}/${feedId}` &&
+    savedParams.length > 0 &&
+    !savedParams.some((name) => searchParams.has(name))
+  );
+}
+
+/**
  * A custom feed of external resources (`customFeed`: the row its caller reads, `useCustomFeed`, so the
  * table is read once for it), as a feed search, and whether its page's URL holds its saved types and
  * filters yet (`isReady`): until then nothing is searched, so a feed opens with the filters it was
- * saved with and never reads the index without them. `null` on a post feed, and without a row.
+ * saved with and never reads the index without them; not either once a navigation dropped them, until
+ * they are written again (`useSeedCustomResourceFeed`). `null` on a post feed, and without a row.
  */
 export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): {
   feed: TResourceFeedSearch | null;
   isReady: boolean;
 } {
   const seeded = useCustomResourceFeedStore((state) => state.readyFeedId);
+  const isDropped = useIsFeedSearchDropped(customFeed?.id);
   if (customFeed?.target !== 'resources') return { feed: null, isReady: false };
-  return { feed: toCustomResourceFeedSearch(customFeed), isReady: seeded === customFeed.id };
+  return { feed: toCustomResourceFeedSearch(customFeed), isReady: seeded === customFeed.id && !isDropped };
 }
 
 /**
@@ -70,8 +93,10 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
  * already sets (a shared link's filters win, and one it holds as empty stays cleared), then marks it
  * ready (`useCustomResourceFeed`) with the parameters the feed saved, which the panel then keeps as
  * empty when cleared, and with its own sort, which a feed created on its page starts with. Leaving
- * the page forgets it, so the feed opens as saved the next time. Without Pinakes the URL is left as
- * it is and the feed is ready at once: none of them applies there.
+ * the page forgets it, so the feed opens as saved the next time; so does a navigation on its page that
+ * drops them from the URL (a press on the feed's own tab, `useIsFeedSearchDropped`): they are written
+ * again, and nothing is searched until they are. Without Pinakes the URL is left as it is and the feed
+ * is ready at once: none of them applies there.
  *
  * Types the app's own lists do not have (a sub-kind the Type filter found in the index, `BusinessEvent`
  * under Events) are first asked of the index (`getResourceTypesQuery`): its type paths say their kind,
@@ -98,9 +123,11 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const isReadingKind = unlisted !== null && index.loading;
   const indexKind =
     unlisted && index.typeFacets ? (getResourceTypesKind(unlisted, index.typeFacets)?.id ?? null) : null;
+  const isDropped = useIsFeedSearchDropped(feed.id);
 
   useEffect(() => {
-    if (id === feed.id || pending?.feedId === feed.id) return;
+    // Seeded already, unless a navigation on the page dropped what was seeded: then it is seeded again
+    if ((id === feed.id && !isDropped) || pending?.feedId === feed.id) return;
     // Without Pinakes none of them applies (`useSearchResourceQuery` reads none): none is written, ready at once
     if (!isPinakesConfigured()) {
       ready(feed.id, [], sort);
@@ -120,6 +147,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     else write(feed.id, written, [...saved.keys()]);
   }, [
     id,
+    isDropped,
     pending,
     feed.id,
     resourceTypes,
