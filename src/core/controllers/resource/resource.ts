@@ -135,13 +135,20 @@ export class ResourceController {
   }): Promise<TResourceSearchPage> {
     if (cursor?.source === 'nexus') return this.fetchStreamPage(query, cursor.skip, limit);
     const canStreamAnswer = isNexusRepresentable(latestOnFailure ? { ...query, sort: 'recent' } : query);
+    const searched = query.input.kind === 'tags' ? query.input.tags : [];
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
+    let uris: string[] = [];
+    let relatedTags: string[] = [];
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
+      // Each row and tag is read here: a page with one that is not as specified (a row without `refs`)
+      // is a failed read too, never an error thrown past this handler
+      uris = page ? page.items.map(getResourceSearchRowUri) : [];
+      relatedTags = page && facets ? getRelatedResourceTags(page.facets?.tags ?? [], searched) : [];
     } catch (error) {
-      // An AppError was reported by its factory; anything else (a body that is no search page) is
-      // reported here, once, before the stream may stand in. Its own message is for the report (it
-      // is the cause): the list shows this fixed one. A later page keeps its own source.
+      // An AppError was reported by its factory; anything else (a body that is no search page, a row
+      // that is no card) is reported here, once, before the stream may stand in. Its own message is
+      // for the report (it is the cause): the list shows this fixed one. A later page keeps its own source.
       const failure = isAppError(error)
         ? error
         : Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Failed to search external resources', {
@@ -157,16 +164,15 @@ export class ResourceController {
       if (cursor) return { source: 'pinakes', uris: [], next: null };
       return canStreamAnswer ? this.fetchStreamPage(query, 0, limit) : { source: 'unavailable', uris: [], next: null };
     }
-    const searched = query.input.kind === 'tags' ? query.input.tags : [];
     return {
       source: 'pinakes',
-      uris: page.items.map(getResourceSearchRowUri),
+      uris,
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
       ...(facets
         ? {
             typeFacets: page.facets?.type ?? [],
-            relatedTags: getRelatedResourceTags(page.facets?.tags ?? [], searched),
+            relatedTags,
             ...(query.extraFacets?.includes('host') ? { hostFacets: page.facets?.host ?? [] } : {}),
             ...(query.extraFacets?.includes('category') ? { categoryFacets: page.facets?.category ?? [] } : {}),
           }
