@@ -95,17 +95,22 @@ vi.mock('@/molecules/Toaster/toast');
 // The saved services' names: Pinakes' host facet of a search on them
 const resourceSearch = vi.hoisted(() => ({
   hostFacets: null as { host: string; site: string; count: number }[] | null,
+  // The index's types with their paths, for a search of types (a feed's types the app's lists do not have)
+  typeFacets: null as { type: string; type_path: string[]; count: number }[] | null,
   loading: false,
   queries: [] as unknown[],
 }));
 vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({
-  useResourceSearch: (query: unknown) => {
+  useResourceSearch: (query: { types?: string[] } | null) => {
+    // A search of types is the read of their kind, not of the services' names
+    if (query?.types) return { typeFacets: resourceSearch.typeFacets, loading: false };
     resourceSearch.queries.push(query);
     return { hostFacets: query ? resourceSearch.hostFacets : null, loading: !!query && resourceSearch.loading };
   },
 }));
 beforeEach(() => {
   resourceSearch.hostFacets = null;
+  resourceSearch.typeFacets = null;
   resourceSearch.loading = false;
   resourceSearch.queries = [];
 });
@@ -1511,6 +1516,63 @@ describe('CustomFeedDialog', () => {
           }),
         }),
       );
+    });
+
+    it('keeps a kind’s filters when the Type moves off a sub-kind only the index lists', async () => {
+      // Business events are in none of the app's lists: the index's type path says they are Events
+      resourceSearch.typeFacets = [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }];
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['BusinessEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+
+      // Another sub-kind of Events: When is still the kind's own
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      await waitFor(() =>
+        expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'MusicEvent'),
+      );
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({
+            resource_types: ['MusicEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+          }),
+        }),
+      );
+    });
+
+    it('drops them when the index cannot say the kind of such a type, as for a Type of another kind', async () => {
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['BusinessEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      await waitFor(() => expect(screen.queryByTestId('resource-filter-row-when')).not.toBeInTheDocument());
+      expect(screen.getByTestId('resource-filter-row-rows')).toBeInTheDocument();
     });
 
     it('names the saved services, read with them from Pinakes while the dialog is open', () => {

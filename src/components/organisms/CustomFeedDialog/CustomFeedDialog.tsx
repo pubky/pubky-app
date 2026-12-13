@@ -51,6 +51,7 @@ import {
   type CustomFeedFormReach,
   getCustomFeedResourceReaches,
 } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
+import { useResourceTypesKind } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
 import {
   keepFeedResourceFilters,
   removeFeedResourceFilter,
@@ -126,7 +127,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const [isLayoutTooltipOpen, setIsLayoutTooltipOpen] = useState(false);
   // Read `feed` off `props` rather than destructuring it: the props union ties
   // `feed` to `mode`, and destructuring erases that link for TS.
-  const { form, loading, submit, deleteFeed } = useCustomFeedForm(
+  const { form, loading, submit, deleteFeed, pageKind } = useCustomFeedForm(
     props.mode === 'edit' ? { mode: 'edit', feed: props.feed, open } : { mode: 'create', open },
   );
 
@@ -136,6 +137,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const reach = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.REACH });
   const domainTags = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.DOMAIN_TAGS }) ?? [];
   const resourceFilters = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS }) ?? null;
+  const resourceTypes = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES });
 
   const isTaggedAsReach = reach === TAGGED_AS_FILTER_KEY;
   const isResources = content === CUSTOM_FEED_CONTENT_RESOURCES;
@@ -143,6 +145,13 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   // offered, as the search's own panel is not (`SearchResourceFilters`). A feed of external resources is
   // then one of every type, listed from the stream; what a feed saved before stays as saved.
   const hasIndexFilters = isResources && isPinakesConfigured();
+  // The kind of types the app's own lists do not have (a sub-kind only the index lists): the Kind the
+  // feed's own page shows them under, else what the index says of them, read while the dialog is open
+  const { kind: indexKind } = useResourceTypesKind(
+    resourceTypes === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : resourceTypes.split(','),
+    open && hasIndexFilters && pageKind === null,
+  );
+  const typesKind = pageKind ?? indexKind;
   // The saved services' names, as the Service filter shows them: Pinakes names each host's service
   const savedHosts = resourceFilters?.host ? resourceFilters.host.split(',') : [];
   const servicesQuery = open && hasIndexFilters && savedHosts.length > 0 ? getResourceServicesQuery(savedHosts) : null;
@@ -645,7 +654,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                       option === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : option.split(',');
                     form.setValue(
                       CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS,
-                      keepFeedResourceFilters(resourceFilters, toTypes(value), toTypes(next)),
+                      keepFeedResourceFilters(resourceFilters, toTypes(value), toTypes(next), typesKind),
                       { shouldValidate: true, shouldDirty: true },
                     );
                     field.onChange(next);

@@ -448,6 +448,22 @@ describe('useCustomFeedForm', () => {
       });
     });
 
+    it('says the Kind its page shows the feed’s types under, and none off that page', () => {
+      const feed = createFeed({
+        target: 'resources',
+        resource_types: ['BusinessEvent'],
+        resource_filters: { when: 'week', sort: 'upcoming' },
+      });
+      mocks.search = 'kind=event&type=BusinessEvent&when=week&sort=upcoming';
+      useCustomResourceFeedStore.getState().ready(feed.id);
+      const elsewhere = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+      expect(elsewhere.result.current.pageKind).toBeNull();
+
+      mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+      const onPage = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+      expect(onPage.result.current.pageKind).toBe('event');
+    });
+
     it('keeps the stored filters on a rename while the page shows them, values the panel spells otherwise included', async () => {
       // Another client's: a radius the panel has no option for, and the default Trending window
       const filters = {

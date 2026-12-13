@@ -89,6 +89,28 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
 }
 
 /**
+ * The kind the index gives types the app's own lists do not have (a sub-kind the Type filter found in
+ * the index, `BusinessEvent` under Events): its type paths say it (`getResourceTypesQuery`,
+ * `getResourceTypesKind`; one small read). Asked only for such types, with Pinakes, while `enabled`:
+ * types the lists have, in one kind or in several, ask nothing. `kind` is `null` when the index cannot
+ * say (the read failed, it has no link of them, they are of several kinds).
+ */
+export function useResourceTypesKind(
+  types: readonly string[] | null | undefined,
+  enabled = true,
+): { kind: string | null; isReading: boolean } {
+  const unlisted =
+    enabled && isPinakesConfigured() && types?.length && !toKindAndTypes(types) && hasUnlistedType(types)
+      ? types
+      : null;
+  const index = useResourceSearch(unlisted ? getResourceTypesQuery(unlisted) : null, { limit: 1, facets: true });
+  return {
+    kind: unlisted && index.typeFacets ? (getResourceTypesKind(unlisted, index.typeFacets)?.id ?? null) : null,
+    isReading: unlisted !== null && index.loading,
+  };
+}
+
+/**
  * Puts a custom feed's saved types and filters in its page's URL once it opens, under what the URL
  * already sets (a shared link's filters win, and one it holds as empty stays cleared), then marks it
  * ready (`useCustomResourceFeed`) with the parameters the feed saved, which the panel then keeps as
@@ -99,7 +121,7 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
  * is ready at once: none of them applies there.
  *
  * Types the app's own lists do not have (a sub-kind the Type filter found in the index, `BusinessEvent`
- * under Events) are first asked of the index (`getResourceTypesQuery`): its type paths say their kind,
+ * under Events) are first asked of the index (`useResourceTypesKind`): its type paths say their kind,
  * so the feed opens under the Kind it was saved on, with that kind's filters and order. When the index
  * cannot say (the read failed, it has no link of them, they are of several kinds) they stay the feed's
  * own types under no Kind, and a filter of a kind's own is not applied. A feed whose every type the
@@ -115,14 +137,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const resourceTypes = feed.resource_types;
   const resourceFilters = feed.resource_filters;
   const sort = feed.sort;
-  const unlisted =
-    isPinakesConfigured() && resourceTypes?.length && !toKindAndTypes(resourceTypes) && hasUnlistedType(resourceTypes)
-      ? resourceTypes
-      : null;
-  const index = useResourceSearch(unlisted ? getResourceTypesQuery(unlisted) : null, { limit: 1, facets: true });
-  const isReadingKind = unlisted !== null && index.loading;
-  const indexKind =
-    unlisted && index.typeFacets ? (getResourceTypesKind(unlisted, index.typeFacets)?.id ?? null) : null;
+  const { kind: indexKind, isReading: isReadingKind } = useResourceTypesKind(resourceTypes);
   const isDropped = useIsFeedSearchDropped(feed.id);
 
   useEffect(() => {

@@ -221,19 +221,20 @@ export const parseFeedResourceFilters = (
 /**
  * The saved filters that still apply once the feed's types are `types`: a filter of a kind's own
  * (When, Where, a Service…) goes when the new types are no longer that kind, as picking a kind on
- * Search drops them.
+ * Search drops them. `knownKind` as for `toKindAndTypes`: the kind of the types it moves from when the
+ * app's own lists do not have them, so a sub-kind only the index lists keeps its kind's filters too.
  */
 export function keepFeedResourceFilters(
   filters: TFeedResourceFilters | null,
   from: readonly string[] | null,
   to: readonly string[] | null,
+  knownKind: string | null = null,
 ): TFeedResourceFilters | null {
   if (!filters) return null;
-  const before = parseFeedResourceFilters(from, filters);
+  const saved = toFeedResourceParams(from, filters, knownKind);
   const kind = toKindAndTypes(to)?.kind ?? null;
-  const patch = pickResourceKind(before, kind);
-  const after = parseResourceSearchFilters(writeResourceSearchFilters(toFeedResourceParams(from, filters), patch));
-  return toFeedResourceFilters(after);
+  const patch = pickResourceKind(parseResourceSearchFilters(saved), kind);
+  return toFeedResourceFilters(parseResourceSearchFilters(writeResourceSearchFilters(saved, patch)));
 }
 
 /**

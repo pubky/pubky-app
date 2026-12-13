@@ -10,7 +10,10 @@ import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { FeedController } from '@/controllers/feed/feed';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { hasResourceFeedFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
+import {
+  hasResourceFeedFilters,
+  parseResourceSearchFilters,
+} from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
@@ -43,6 +46,12 @@ type UseCustomFeedFormResult = {
   submit: () => Promise<boolean>;
   /** Delete the feed being edited. Resolves `false` in create mode. */
   deleteFeed: () => Promise<boolean>;
+  /**
+   * The Kind the page shows the form's types under, where the form took the page's filters (a feed of
+   * external resources edited on its own page, a feed created on a page of them); `null` elsewhere and
+   * under no Kind. Types the app's own lists do not have are of it (`keepFeedResourceFilters`).
+   */
+  pageKind: string | null;
 };
 
 /**
@@ -264,5 +273,6 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
     loading,
     submit,
     deleteFeed,
+    pageKind: pageFilters ? parseResourceSearchFilters(new URLSearchParams(pageFilters)).kind : null,
   };
 }
