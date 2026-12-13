@@ -568,7 +568,11 @@ when the list arrives. Each settled card returned in `/v1/search` (`items`) is p
 search that renders it, with nothing in its place meanwhile (it shows only with rows to list); that is also without
 Pinakes, where a tag search lists the stream's resources. A search of a link or an identifier alone loads the list under
 every Content, never the section. The filter panel's External resources sections (`SearchResourceFilters`) load only
-with Pinakes configured, once External resources is picked or a link or an identifier is searched. So a feed of posts,
+with Pinakes configured, once External resources is picked or a link or an identifier is searched; on a saved feed's
+page (`CustomFeedFilters`, in the feeds layout) only for a feed of external resources. The feed dialog, which is in every
+feed page's first load, reads a saved filter with the panel's option tables and row from modules of their own
+(`SearchResourceFilters.constants`, `SearchResourceKindFilters.constants`, `SearchResourceRemovableRow`), not from the
+panel's. So a feed of posts,
 `/search` without a search and a tag or text search of another Content fetch none of this. `PlayerHost` stays in the
 root layout (ADR-0033): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which

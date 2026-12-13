@@ -1,35 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import {
-  BookOpen,
-  Briefcase,
-  CalendarClock,
-  CalendarDays,
-  ChefHat,
-  Clock,
-  Code,
-  Film,
-  Flame,
-  GraduationCap,
-  Layers,
-  LayoutGrid,
-  List,
-  LocateFixed,
-  MapPin,
-  Music,
-  Newspaper,
-  Package,
-  Podcast,
-  Scale,
-  ScrollText,
-  Shapes,
-  SquareAsterisk,
-  Tag,
-  Tags,
-  TextSearch,
-  TrendingUp,
-} from 'lucide-react';
+import { Clock, LayoutGrid, Shapes, Tag, Tags } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -41,7 +13,7 @@ import {
   FilterList,
   FilterRoot,
 } from '@/atoms/Filter/Filter';
-import { isPinakesConfigured, RESOURCE_KINDS, RESOURCE_MORE_KINDS, RESOURCE_TRENDING_WINDOWS } from '@/config/pinakes';
+import { isPinakesConfigured, RESOURCE_KINDS, RESOURCE_TRENDING_WINDOWS } from '@/config/pinakes';
 import { toKindAndTypes } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import { pickResourceKind, useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
@@ -51,6 +23,12 @@ import {
 } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import { FilterRadioGroup } from '@/molecules/Filters/FilterRadioGroup/FilterRadioGroup';
 import type { FilterListItem } from '@/molecules/Filters/Filters.types';
+import {
+  KIND_ICONS,
+  ROWS_ITEMS,
+  SORT_ITEMS,
+  WINDOW_LABELS,
+} from '@/organisms/SearchResources/SearchResourceFilters.constants';
 import { SearchResourceKindFilters } from '@/organisms/SearchResources/SearchResourceKindFilters';
 import { getResourceTypePluralWords } from '@/pipes/resource/resource.labels';
 import {
@@ -61,18 +39,6 @@ import {
   type TResourceSearchSort,
   type TResourceTrendingWindow,
 } from '@/pipes/resource/resource.search';
-import type { SearchResourceFilters as Messages } from '../../../../messages/en-US.json';
-
-type TSearchResourceFiltersKey = keyof typeof Messages;
-
-/**
- * Says a label of the tables below in the viewer's language: `useTranslations('SearchResourceFilters')`
- * where the option is shown, `englishTranslations('SearchResourceFilters')` in a test.
- */
-export type TSearchResourceFiltersTranslator = (key: TSearchResourceFiltersKey) => string;
-
-/** An option of the panel: its icon, and the `SearchResourceFilters` message that names it. */
-type TResourceFilterOption = { labelKey: TSearchResourceFiltersKey; icon: FilterListItem['icon'] };
 
 /**
  * A search without its services, extra facets or `boost` (on Reach=All): a lightweight `limit=1`
@@ -87,44 +53,6 @@ function withoutHostsForFacets(query: TResourceQuery): TResourceQuery {
 
 /** The Kind row that clears the kind. */
 const EVERY_KIND = 'all';
-
-export const KIND_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  music: Music,
-  video: Film,
-  podcast: Podcast,
-  event: CalendarDays,
-  place: MapPin,
-  book: BookOpen,
-  paper: ScrollText,
-  article: Newspaper,
-  software: Code,
-  learning: GraduationCap,
-  law: Scale,
-  job: Briefcase,
-  recipe: ChefHat,
-  product: Package,
-  [RESOURCE_MORE_KINDS]: Shapes,
-};
-
-export const SORT_ITEMS: Record<TResourceSearchSort, TResourceFilterOption> = {
-  relevance: { labelKey: 'relevance', icon: TextSearch },
-  activity: { labelKey: 'popular', icon: Flame },
-  trending: { labelKey: 'trending', icon: TrendingUp },
-  recent: { labelKey: 'recent', icon: SquareAsterisk },
-  upcoming: { labelKey: 'upcoming', icon: CalendarClock },
-  distance: { labelKey: 'nearest', icon: LocateFixed },
-};
-
-export const WINDOW_LABELS: Record<TResourceTrendingWindow, TSearchResourceFiltersKey> = {
-  '24h': 'last24Hours',
-  '7d': 'last7Days',
-  '30d': 'last30Days',
-};
-
-export const ROWS_ITEMS: ({ key: 'group' | 'links' } & TResourceFilterOption)[] = [
-  { key: 'group', labelKey: 'onePerThing', icon: Layers },
-  { key: 'links', labelKey: 'everyLink', icon: List },
-];
 
 /**
  * Type: the picked kind's sub-kinds (Songs, Albums, Cafés…) with their links, in the panel's own

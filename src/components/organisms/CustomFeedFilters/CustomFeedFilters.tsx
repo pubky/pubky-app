@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { Shapes } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
@@ -14,7 +15,6 @@ import { FilterRadioGroup } from '@/molecules/Filters/FilterRadioGroup/FilterRad
 import { FilterReach } from '@/molecules/Filters/FilterReach/FilterReach';
 import { FilterSort } from '@/molecules/Filters/FilterSort/FilterSort';
 import { PostTag } from '@/molecules/PostTag/PostTag';
-import { SearchResourceFilters } from '@/organisms/SearchResources/SearchResourceFilters';
 import { getResourceTypesLabel, toResourceSearchReach } from '@/pipes/resource/resource.search';
 import { type ReachFilterValue } from '@/stores/home/home.types';
 import { CONTENT, REACH } from '@/stores/home/home.types';
@@ -24,6 +24,17 @@ import {
   pubkyReachToHomeReach,
   pubkySortToHomeSort,
 } from '@/utils/pubky-app-spec-feed-mappers';
+
+/**
+ * The External resources filters are shown only for a feed of external resources with Pinakes configured
+ * (Nexus' resource stream takes no filter), so their code loads on demand, as on Home and Search: this
+ * panel is in the feeds layout, and a feed of posts or an app without Pinakes never fetches it. Nothing
+ * holds their place: the panel's own sections stay where they are.
+ */
+const SearchResourceFilters = dynamic(
+  () => import('@/organisms/SearchResources/SearchResourceFilters').then((module) => module.SearchResourceFilters),
+  { loading: () => null },
+);
 
 /**
  * The reaches a feed of external resources has no counterpart for: not listed (it reads as All). My
@@ -133,7 +144,7 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
           testId="custom-feed-resource-types"
         />
       )}
-      {resourceFeed && isResourceFeedReady && <SearchResourceFilters feed={resourceFeed} />}
+      {resourceFeed && isResourceFeedReady && isPinakesConfigured() && <SearchResourceFilters feed={resourceFeed} />}
 
       {customFeed?.domain_tags.length ? (
         <Container overrideDefaults className="flex flex-col gap-2" data-testid="custom-feed-profile-tags">
