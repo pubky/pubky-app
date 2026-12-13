@@ -101,4 +101,21 @@ describe('SearchStore', () => {
       expect(state.activeTags).toEqual(['pubky']);
     });
   });
+
+  describe('retryLinkCard', () => {
+    it('counts the retries of one link for the session, never in storage, and starts over with another', () => {
+      const store = useSearchStore.getState();
+      store.retryLinkCard('https://example.com/a');
+      store.retryLinkCard('https://example.com/a');
+      expect(useSearchStore.getState().linkCardRetries).toEqual({ url: 'https://example.com/a', count: 2 });
+      const stored = useSearchStore.persist.getOptions().partialize?.(useSearchStore.getState());
+      expect(stored).not.toHaveProperty('linkCardRetries');
+
+      store.retryLinkCard('https://example.com/b');
+      expect(useSearchStore.getState().linkCardRetries).toEqual({ url: 'https://example.com/b', count: 1 });
+
+      store.reset();
+      expect(useSearchStore.getState().linkCardRetries).toEqual({ url: '', count: 0 });
+    });
+  });
 });

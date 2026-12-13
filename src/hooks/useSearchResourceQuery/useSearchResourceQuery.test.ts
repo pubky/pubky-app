@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UseResourceSearchResult } from '@/hooks/useResourceSearch/useResourceSearch';
 import {
@@ -14,6 +14,7 @@ import {
 import type { TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { REACH } from '@/stores/home/home.types';
+import { useSearchStore } from '@/stores/search/search.store';
 import {
   canNarrowTags,
   getResourceSearchDefaultSort,
@@ -24,7 +25,12 @@ import {
 const mocks = vi.hoisted(() => ({
   criteria: vi.fn((): SearchCriteria => ({ mode: 'tags', tags: ['music'] })),
   reach: { value: 'all' as string },
-  card: vi.fn((_uri: string | null) => ({ data: undefined as { id: string } | undefined })),
+  card: vi.fn(
+    (_uri: string | null): { data: { id: string } | null | undefined; isLoading?: boolean; isError?: boolean } => ({
+      data: undefined,
+    }),
+  ),
+  fetchCard: vi.fn(),
   filters: { value: {} as Partial<TResourceSearchFilters> },
   kinds: vi.fn(),
 }));
@@ -41,6 +47,7 @@ vi.mock('@/config/pinakes', async (importOriginal) => ({
 }));
 vi.mock('@/hooks/useSearchReach/useSearchReach', () => ({ useSearchReach: () => ({ reach: mocks.reach.value }) }));
 vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({ usePinakesCard: mocks.card }));
+vi.mock('@/controllers/pinakes/pinakes', () => ({ PinakesController: { fetchCardByUri: mocks.fetchCard } }));
 vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({ useResourceSearch: mocks.kinds }));
 vi.mock('@/hooks/useResourceSearchFilters/useResourceSearchFilters', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useResourceSearchFilters/useResourceSearchFilters')>()),
@@ -142,6 +149,91 @@ describe('useSearchResourceQuery', () => {
     mocks.card.mockReturnValue({ data: { id: 'card1' } });
     rerender();
     expect(result.current.query?.input).toEqual({ kind: 'related', id: 'card1' });
+  });
+
+  describe('the card read of a searched link', () => {
+    const url = 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq';
+    beforeEach(() => {
+      mocks.fetchCard.mockReset();
+      // (the retries of a link are the session's)
+      useSearchStore.getState().reset();
+      mocks.criteria.mockReturnValue({ mode: 'resource', query: url, input: { kind: 'url', url } });
+    });
+
+    it('is pending while the card is read, and settled for a link Pinakes does not know', () => {
+      mocks.card.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+      expect(run()).toMatchObject({ url, query: null, card: { pending: true, failed: false, unavailable: false } });
+
+      mocks.card.mockReturnValue({ data: null, isLoading: false, isError: false });
+      expect(run()).toMatchObject({ url, query: null, card: { pending: false, failed: false, unavailable: false } });
+    });
+
+    it('carries a failed read, and Try again reads the card again until what is related can be searched', async () => {
+      mocks.card.mockReturnValue({ data: null, isLoading: false, isError: true });
+      const { result } = renderHook(() => useSearchResourceQuery());
+      expect(result.current).toMatchObject({
+        url,
+        query: null,
+        card: { pending: false, failed: true, unavailable: false },
+      });
+      expect(mocks.fetchCard).not.toHaveBeenCalled();
+
+      // Failed again: the failure stands, with its retry
+      mocks.fetchCard.mockRejectedValueOnce(new Error('down'));
+      act(() => result.current.card.retry());
+      expect(result.current.card).toMatchObject({ pending: true, failed: false, retries: 1 });
+      await waitFor(() => expect(result.current.card).toMatchObject({ pending: false, failed: true }));
+      expect(mocks.fetchCard).toHaveBeenLastCalledWith({ uri: url });
+      expect(result.current.query).toBeNull();
+
+      mocks.fetchCard.mockResolvedValueOnce({ id: 'card1' });
+      act(() => result.current.card.retry());
+      await waitFor(() => expect(result.current.query?.input).toEqual({ kind: 'related', id: 'card1' }));
+      expect(mocks.fetchCard).toHaveBeenCalledTimes(2);
+      expect(result.current.card).toMatchObject({ pending: false, failed: false, unavailable: false });
+    });
+
+    it('reads the card again in every copy of the search with one Try again: the list’s and the filter panel’s', async () => {
+      mocks.card.mockReturnValue({ data: null, isLoading: false, isError: true });
+      mocks.fetchCard.mockResolvedValue({ id: 'card1' });
+      // As `SearchResourceResults` and `SearchResourceFilters` each ask, on one page
+      const list = renderHook(() => useSearchResourceQuery({ withKinds: true }));
+      const panel = renderHook(() => useSearchResourceQuery({ withKinds: true }));
+      expect(panel.result.current).toMatchObject({ query: null, card: { failed: true } });
+      mocks.kinds.mockClear();
+
+      act(() => list.result.current.card.retry());
+      await waitFor(() => expect(list.result.current.query?.input).toEqual({ kind: 'related', id: 'card1' }));
+
+      // The panel's Kind list counts the same search: its kinds are read too
+      await waitFor(() => expect(panel.result.current.query?.input).toEqual({ kind: 'related', id: 'card1' }));
+      expect(panel.result.current.card).toMatchObject({ pending: false, failed: false, retries: 1 });
+      expect(mocks.kinds.mock.calls.filter(([kinds]) => kinds?.input.kind === 'related').length).toBeGreaterThanOrEqual(
+        2,
+      );
+    });
+
+    it('starts over with another link: its own first read, not a retry', async () => {
+      mocks.card.mockReturnValue({ data: null, isLoading: false, isError: true });
+      mocks.fetchCard.mockResolvedValue({ id: 'card1' });
+      const { result, rerender } = renderHook(() => useSearchResourceQuery());
+      act(() => result.current.card.retry());
+      await waitFor(() => expect(result.current.query?.input).toEqual({ kind: 'related', id: 'card1' }));
+
+      const other = 'https://open.spotify.com/track/2takcwOaAZWiXQijPHIx7B';
+      mocks.criteria.mockReturnValue({ mode: 'resource', query: other, input: { kind: 'url', url: other } });
+      mocks.card.mockReturnValue({ data: { id: 'card2' }, isLoading: false, isError: false });
+      rerender();
+      expect(result.current.query?.input).toEqual({ kind: 'related', id: 'card2' });
+      expect(mocks.fetchCard).toHaveBeenCalledTimes(1);
+      expect(result.current.card.retries).toBe(0);
+    });
+
+    it('has none to carry for a search that is no link', () => {
+      mocks.criteria.mockReturnValue({ mode: 'tags', tags: ['music'] });
+      mocks.card.mockReturnValue({ data: null, isLoading: false, isError: false });
+      expect(run().card).toMatchObject({ pending: false, failed: false, unavailable: false });
+    });
   });
 
   it.each(['https://user:secret@open.spotify.com/track/1', 'https://user@open.spotify.com/track/1'])(
@@ -613,5 +705,22 @@ describe('useSearchResourceQuery without Pinakes', () => {
     const shared = run();
     expect(shared).toMatchObject({ isFiltersOnly: true, query: { input: { kind: 'all' }, author: AUTHOR } });
     expect(shared.query && isNexusRepresentable(shared.query)).toBe(false);
+  });
+
+  it('says a searched link has no source: its card cannot be read, and no retry helps', () => {
+    const url = 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq';
+    // (a read that is not enabled settles on nothing)
+    mocks.card.mockReturnValue({ data: null, isLoading: false, isError: false });
+    for (const criteria of [
+      { mode: 'resource', query: url, input: { kind: 'url', url } },
+      { mode: 'content', query: url },
+    ] satisfies SearchCriteria[]) {
+      mocks.criteria.mockReturnValue(criteria);
+      expect(run()).toMatchObject({ url, query: null, card: { pending: false, failed: true, unavailable: true } });
+    }
+
+    // Not for a search the stream answers
+    mocks.criteria.mockReturnValue({ mode: 'tags', tags: ['music'] });
+    expect(run().card).toMatchObject({ failed: false, unavailable: false });
   });
 });

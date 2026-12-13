@@ -69,6 +69,7 @@ const queryResult = (
   typeFacets: FACETS,
   sections: [],
   isFiltersOnly: false,
+  card: { pending: false, failed: false, unavailable: false, retry: vi.fn(), retries: 0 },
   ...overrides,
 });
 const radios = (testId: string) =>

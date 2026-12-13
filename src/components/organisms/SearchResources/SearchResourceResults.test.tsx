@@ -117,6 +117,7 @@ const queryResult = (
   typeFacets: FACETS,
   sections: [],
   isFiltersOnly: false,
+  card: { pending: false, failed: false, unavailable: false, retry: vi.fn(), retries: 0 },
   ...overrides,
 });
 
@@ -173,6 +174,72 @@ describe('SearchResourceResults', () => {
       error: 'Searching external resources is not available right now.',
       retry: retryKinds,
       unavailable: false,
+    });
+  });
+
+  describe('a searched link whose card is not read', () => {
+    const url = 'https://example.com/song';
+    const linkSearch = (card: Partial<UseSearchResourceQueryResult['card']>) =>
+      queryResult('', {
+        url,
+        sorts: [],
+        card: { pending: false, failed: false, unavailable: false, retry: vi.fn(), retries: 0, ...card },
+      });
+    beforeEach(() => {
+      // Nothing to search without the card: the read of no query
+      mocks.search.mockReturnValue(searchResult({ relatedTags: [], source: null }));
+    });
+
+    it('shows the failure under the link, with a retry of the card read', () => {
+      const retry = vi.fn();
+      mocks.query.mockReturnValue(linkSearch({ failed: true, retry }));
+      render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+
+      expect(screen.getByTestId('search-resource-top')).toBeInTheDocument();
+      expect(mocks.feed.mock.lastCall?.[0].search).toMatchObject({
+        error: 'Searching external resources is not available right now.',
+        retry,
+        unavailable: false,
+        loading: false,
+      });
+    });
+
+    it('reads the link’s own card again with each retry, and leaves it alone otherwise', () => {
+      mocks.query.mockReturnValue(linkSearch({ failed: true }));
+      const { rerender } = render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+      const top = screen.getByTestId('search-resource-top');
+
+      // The retry's read going on: the card on top starts over with it
+      mocks.query.mockReturnValue(linkSearch({ pending: true, retries: 1 }));
+      rerender(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+      const again = screen.getByTestId('search-resource-top');
+      expect(again).not.toBe(top);
+
+      // Read: what is related lists under the same card
+      mocks.query.mockReturnValue(linkSearch({ retries: 1 }));
+      rerender(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+      expect(screen.getByTestId('search-resource-top')).toBe(again);
+    });
+
+    it('says search is not available, with no retry, where no source reads cards', () => {
+      mocks.query.mockReturnValue(linkSearch({ failed: true, unavailable: true }));
+      render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+
+      expect(screen.getByTestId('search-resource-top')).toBeInTheDocument();
+      expect(mocks.feed.mock.lastCall?.[0].search).toMatchObject({
+        error: 'Searching external resources is not available right now.',
+        unavailable: true,
+      });
+    });
+
+    it('is loading while the card is read, and says nothing for a link Pinakes does not know', () => {
+      mocks.query.mockReturnValue(linkSearch({ pending: true }));
+      const { rerender } = render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+      expect(mocks.feed.mock.lastCall?.[0].search).toMatchObject({ loading: true, error: null });
+
+      mocks.query.mockReturnValue(linkSearch({}));
+      rerender(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+      expect(mocks.feed.mock.lastCall?.[0].search).toMatchObject({ loading: false, error: null, unavailable: false });
     });
   });
 

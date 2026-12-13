@@ -883,7 +883,11 @@ All tab previews it, `SearchResources`), both listed by `ResourceTimelineFeed` f
 type and External resources, and no post stream is read, polled or refreshed meanwhile. A link or an identifier no post search takes (`useSearchCriteria`'s `resource`
 mode) searches external resources only, so `/search` shows the tab's list for it under every Content (`Search`): the
 link's card with what is related to it, and the list's own empty, failed and not-available states, where the preview,
-which hides with nothing to list, would leave the page blank. Pinakes ranks and filters (`PinakesService.search`,
+which hides with nothing to list, would leave the page blank. What is related waits for the read of the link's card
+(`useSearchResourceQuery`'s `card`): when that read fails, the list says so under the link with Try again, which reads
+the card again for every reader of it on the page (the list, the card on top and the filter panel's kinds: the count
+is the search store's `linkCardRetries`, session-only); without Pinakes it says search is not available, with no
+retry. Pinakes ranks and filters (`PinakesService.search`,
 `buildResourceSearchParams`). When it fails on a first page, Nexus' resource stream
 (`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry
 (`isNexusRepresentable`: every resource or any of some tags, Recent, everyone, no other filter), and Search says so;

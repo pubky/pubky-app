@@ -33,6 +33,11 @@ export interface SearchState {
   recentQueries: RecentQuerySearch[];
   /** Active tags for optimistic UI - immediately updated, then synced with URL */
   activeTags: string[];
+  /**
+   * Session-only: how often the card of a searched link (`url`) was asked for again after a failed read
+   * (Try again), for every reader of that card on the page. Kept by `useSearchResourceQuery`.
+   */
+  linkCardRetries: { url: string; count: number };
 }
 
 /**
@@ -53,6 +58,8 @@ export interface SearchActions {
   addActiveTag: (tag: string) => void;
   /** Remove a tag from active tags (optimistic update). Tag should be normalized (lowercase, trimmed) before calling */
   removeActiveTag: (tag: string) => void;
+  /** Count one more retry of a searched link's card read; another link starts at 1. */
+  retryLinkCard: (url: string) => void;
   /** Reset search store to initial state */
   reset: () => void;
 }
@@ -71,6 +78,7 @@ export const searchInitialState: SearchState = {
   recentTags: [],
   recentQueries: [],
   activeTags: [],
+  linkCardRetries: { url: '', count: 0 },
 };
 
 /**
@@ -85,5 +93,6 @@ export enum SearchActionTypes {
   SET_ACTIVE_TAGS = 'SET_ACTIVE_TAGS',
   ADD_ACTIVE_TAG = 'ADD_ACTIVE_TAG',
   REMOVE_ACTIVE_TAG = 'REMOVE_ACTIVE_TAG',
+  RETRY_LINK_CARD = 'RETRY_LINK_CARD',
   RESET = 'RESET',
 }

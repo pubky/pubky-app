@@ -1,7 +1,9 @@
 'use client';
 
 import { isPinakesConfigured, RESOURCE_MORE_KINDS, type TResourceKindSection } from '@/config/pinakes';
+import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import {
   getResourceKindIdentifiers,
@@ -32,6 +34,7 @@ import {
 } from '@/pipes/resource/resource.search';
 import type { TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { useSearchStore } from '@/stores/search/search.store';
 
 /**
  * A feed's external resources searched with the same filters (Home's External resources): every
@@ -85,6 +88,15 @@ export interface UseSearchResourceQueryResult {
   sections: readonly TResourceKindSection[];
   /** No text or tags: the URL's filters alone are the search (the links a user shared, a collection's). */
   isFiltersOnly: boolean;
+  /**
+   * The read of a searched link's card, which what is related to it waits for: `pending` while it is
+   * read, `failed` when it could not be, so nothing related is searched (`retry` reads it again, in
+   * every copy of this hook on the page), `unavailable` when no source reads a card (Pinakes not
+   * configured: no retry helps). A link Pinakes does not know is neither: there is nothing related to
+   * list. `retries` counts the retries of this link, for the link's own card on top to be read again
+   * with each.
+   */
+  card: { pending: boolean; failed: boolean; unavailable: boolean; retry: () => void; retries: number };
 }
 
 /** Whether tags may be added to narrow a tag search (every one must match, at most 3 in all). */
@@ -267,7 +279,21 @@ export function useSearchResourceQuery({
   const url =
     classified?.kind === 'url' && !holdsCredentialLink && isResolvableLink(classified.url) ? classified.url : null;
   const isLink = classified?.kind === 'url';
-  const { data: card } = usePinakesCard(url);
+  const firstCardRead = usePinakesCard(url);
+  // Try again after a failed read: the link's card is read again each time it is asked (a failed read
+  // left nothing in the cache to answer from). The count is the search store's, for the session: the
+  // list and its filter panel each run this hook, and one press has both read again, as one request.
+  // Another link starts with its own first read
+  const cardRetries = useSearchStore((state) => state.linkCardRetries);
+  const retryLinkCard = useSearchStore((state) => state.retryLinkCard);
+  const cardRetry = url !== null && cardRetries.url === url ? cardRetries.count : 0;
+  const cardReread = usePinakesQuery({
+    key: `${cardRetry}:${url ?? ''}`,
+    fetchFn: () => PinakesController.fetchCardByUri({ uri: url ?? '' }),
+    enabled: url !== null && cardRetry > 0,
+  });
+  const cardRead = cardRetry > 0 ? cardReread : firstCardRead;
+  const card = cardRead.data;
 
   let input: TResourceSearchInput | null = null;
   if (criteria.mode === 'tags') {
@@ -356,5 +382,15 @@ export function useSearchResourceQuery({
     typeFacets: kinds.typeFacets,
     sections,
     isFiltersOnly,
+    card: {
+      pending: url !== null && cardRead.isLoading,
+      // Without Pinakes nothing reads a card: a searched link has no source
+      failed: url !== null && (isStreamOnly || cardRead.isError),
+      unavailable: url !== null && isStreamOnly,
+      retry: () => {
+        if (url !== null) retryLinkCard(url);
+      },
+      retries: cardRetry,
+    },
   };
 }
