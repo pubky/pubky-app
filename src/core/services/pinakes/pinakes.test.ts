@@ -302,6 +302,27 @@ describe('PinakesService.fetchCardByUri', () => {
 
     expect(JSON.stringify(error.context)).not.toContain('secret');
   });
+
+  it.each([
+    ['a failed connection', () => new TypeError('Failed to fetch')],
+    ['an aborted request', () => new DOMException('The operation was aborted.', 'AbortError')],
+  ])('keeps the link out of the error context and the console report of %s', async (_case, rejection) => {
+    vi.useFakeTimers();
+    const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    mockFetch.mockImplementation(() => Promise.reject(rejection()));
+
+    const result = PinakesService.fetchCardByUri('https://example.org/private?token=secret').catch((e) => e);
+    await vi.runAllTimersAsync();
+    const error = await result;
+
+    expect(error.service).toBe(ErrorService.Pinakes);
+    expect(error.context.url).toBe('https://pinakes.example/v1/resources/by-uri');
+    expect(JSON.stringify(error.context)).not.toContain('uri=');
+    expect(report).toHaveBeenCalled();
+    expect(JSON.stringify(report.mock.calls)).not.toMatch(/uri=|example\.org|secret/);
+    // The link itself was asked for.
+    expect(requestedUrl().searchParams.get('uri')).toBe('https://example.org/private?token=secret');
+  });
 });
 
 describe('PinakesService.fetchCardByUri recheck', () => {
@@ -553,6 +574,17 @@ describe('reads for the server’s image route', () => {
 
     await expect(PinakesService.readCardForImage(musicRecordingFixture.uri)).resolves.toBeNull();
     expect(reported).not.toHaveBeenCalled();
+  });
+
+  it('keeps the link out of the error context and the console report of a failed connection', async () => {
+    const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const error = await PinakesService.readCardForImage('https://example.org/private?token=secret').catch((e) => e);
+
+    expect(error.context.url).toBe('https://pinakes.example/v1/resources/by-uri');
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(report.mock.calls)).not.toMatch(/uri=|example\.org|secret/);
   });
 
   it('reads nothing without a Pinakes, or for a link it never reads', async () => {
