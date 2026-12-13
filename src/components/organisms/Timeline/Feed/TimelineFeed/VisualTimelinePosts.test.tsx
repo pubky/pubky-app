@@ -1830,7 +1830,7 @@ describe('VisualTimelinePosts', () => {
         expect(mockNavigateToPost).not.toHaveBeenCalled();
       });
 
-      it('shows the thumbnail and the overlay again once revealed, the focus on the media', () => {
+      it('shows the thumbnail and the overlay again once revealed, the focus on the tile, where Enter opens the post', () => {
         moderation.status = 'blurred';
         const tile = youtubeTile();
         mockUseVisualFeedTiles.mockReturnValue({
@@ -1859,12 +1859,50 @@ describe('VisualTimelinePosts', () => {
         moderation.status = 'clear';
         rerender(feed());
 
-        const image = screen.getByLabelText(`Open post ${tile.postId}`).querySelector('img');
-        expect(image).toHaveAttribute('src', YOUTUBE_HQ720);
+        const tileButton = screen.getByLabelText(`Open post ${tile.postId}`);
+        expect(tileButton.querySelector('img')).toHaveAttribute('src', YOUTUBE_HQ720);
         expect(screen.getByTestId('visual-tile-link-video-fallback')).toBeInTheDocument();
         expect(screen.getByTestId('visual-overlay-content-stack')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Show moderated content' })).not.toBeInTheDocument();
-        expect(document.activeElement).toContainElement(image);
+        // The tile itself, not a box inside it with no ring and no action: the keyboard goes on from there.
+        expect(tileButton).toHaveFocus();
+        expect(tileButton.querySelector('[tabindex="-1"]')).toBeNull();
+
+        // The key that revealed it, still held, opens nothing; a press of its own opens the post.
+        fireEvent.keyDown(tileButton, { key: 'Enter', repeat: true });
+        expect(mockNavigateToPost).not.toHaveBeenCalled();
+        fireEvent.keyDown(tileButton, { key: 'Enter' });
+        expect(mockNavigateToPost).toHaveBeenCalledExactlyOnceWith(tile.postId);
+      });
+
+      it('moves no focus for a reveal made on another card of the link', () => {
+        moderation.status = 'blurred';
+        const tile = youtubeTile();
+        mockUseVisualFeedTiles.mockReturnValue({
+          rows: [{ key: 'row-link', cells: [{ key: 'cell-link', size: 'wide', tile }] }],
+          tail: [],
+          tiles: [tile],
+          hasPendingSnapshot: false,
+          hasPendingTiles: false,
+          hasPendingFiles: false,
+          hasPendingPostDetails: false,
+        });
+        const feed = () => (
+          <VisualTimelinePosts
+            postIds={[tile.postId]}
+            loading={false}
+            loadingMore={false}
+            error={null}
+            hasMore={false}
+            loadMore={vi.fn()}
+          />
+        );
+        const { rerender } = render(feed());
+
+        moderation.status = 'clear';
+        rerender(feed());
+
+        expect(screen.getByLabelText(`Open post ${tile.postId}`)).not.toHaveFocus();
       });
 
       it.each(['pending', 'blurred'] as const)(

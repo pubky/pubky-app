@@ -656,7 +656,9 @@ nothing sent to be read; a read slower than `PINAKES_SLOW_READ_MS` is not waited
 written alone. That is the link's one shared Nexus read, and for YouTube one cached Pinakes read. Pending, the tile
 keeps its fallback card (the play icon and the host) and asks for nothing (no `/api/image`, no preview of the file, no
 file); blurred, the whole tile is the blurred place, as a moderated post's tile is (no hover overlay), and a tap
-reveals it, on its cards too, without opening the post. A Vimeo tile has no media to hold and reads nothing, and
+reveals it, on its cards too, without opening the post; the focus then moves to the tile itself, so Enter opens the
+post, and after a keyboard reveal its ring shows (a key still held from the reveal opens nothing).
+A Vimeo tile has no media to hold and reads nothing, and
 without Pinakes, or with no moderation configured, no tile does. A player the viewer loaded before the moderator's tag
 was known (another card's wider
 read found it, a failed tag read answered later) is unloaded once the resource is blurred, as a post that becomes
