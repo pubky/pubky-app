@@ -129,6 +129,8 @@ describe('useReorderCollection', () => {
       { uri: foreign, postId: null },
       { uri: post, postId: `${owner}:0034A0X7NJ52G` },
     ]);
+    // Nor is it asked of Nexus as a post when the posts are warmed.
+    expect(StreamPostsController.fetchMissingPostsByUris).toHaveBeenCalledWith({ uris: [post] });
   });
 
   it('moveItem places the dragged URI at the target index', () => {
