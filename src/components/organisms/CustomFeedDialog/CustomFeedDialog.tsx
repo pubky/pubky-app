@@ -65,8 +65,8 @@ import { REACH_FILTER_META } from '@/molecules/Filters/FilterReach/FilterReach';
 import { PostTag } from '@/molecules/PostTag/PostTag';
 import { TagInput } from '@/molecules/TagInput/TagInput';
 import { IconPickerDialog } from '@/organisms/IconPickerDialog/IconPickerDialog';
-import { KIND_ICONS } from '@/organisms/SearchResources/SearchResourceFilters';
-import { RemovableRow } from '@/organisms/SearchResources/SearchResourceKindFilters';
+import { KIND_ICONS } from '@/organisms/SearchResources/SearchResourceFilters.constants';
+import { RemovableRow } from '@/organisms/SearchResources/SearchResourceRemovableRow';
 import {
   getResourceFeedTypeOptions,
   getResourceServicesQuery,

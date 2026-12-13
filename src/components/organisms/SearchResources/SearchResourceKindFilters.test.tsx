@@ -3,7 +3,8 @@ import { Tag } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import type { TPinakesHostFacet } from '@/services/pinakes/pinakes.types';
-import { RemovableRow, SearchResourceKindFilters } from './SearchResourceKindFilters';
+import { SearchResourceKindFilters } from './SearchResourceKindFilters';
+import { RemovableRow } from './SearchResourceRemovableRow';
 
 const mocks = vi.hoisted(() => ({ search: '', setFilters: vi.fn() }));
 

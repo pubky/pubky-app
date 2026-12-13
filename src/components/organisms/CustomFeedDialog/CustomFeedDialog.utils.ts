@@ -19,14 +19,14 @@ import {
   SORT_ITEMS,
   type TSearchResourceFiltersTranslator,
   WINDOW_LABELS,
-} from '@/organisms/SearchResources/SearchResourceFilters';
+} from '@/organisms/SearchResources/SearchResourceFilters.constants';
 import {
   getRadiusLabel,
   POSTINGS_ITEMS,
   REMOTE_ITEMS,
   type TSearchResourceKindFiltersTranslator,
   WHEN_ITEMS,
-} from '@/organisms/SearchResources/SearchResourceKindFilters';
+} from '@/organisms/SearchResources/SearchResourceKindFilters.constants';
 import {
   getResourceCategoryLabel,
   getResourceServices,

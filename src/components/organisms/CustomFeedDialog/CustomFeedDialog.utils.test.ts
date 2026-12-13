@@ -1,8 +1,8 @@
 import { ArrowDownUp } from 'lucide-react';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
-import { ROWS_ITEMS } from '@/organisms/SearchResources/SearchResourceFilters';
-import { POSTINGS_ITEMS, WHEN_ITEMS } from '@/organisms/SearchResources/SearchResourceKindFilters';
+import { ROWS_ITEMS } from '@/organisms/SearchResources/SearchResourceFilters.constants';
+import { POSTINGS_ITEMS, WHEN_ITEMS } from '@/organisms/SearchResources/SearchResourceKindFilters.constants';
 import { englishTranslations } from '@/test-utils/english-messages';
 import { throwOnIntlError } from '@/test-utils/intl-errors';
 import messages from '../../../../messages/en-US.json';

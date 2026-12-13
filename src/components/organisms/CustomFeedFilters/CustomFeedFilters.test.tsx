@@ -37,6 +37,8 @@ vi.mock('@/hooks/useCustomResourceFeed/useCustomResourceFeed', async (importOrig
     }),
   };
 });
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
 vi.mock('@/organisms/SearchResources/SearchResourceFilters', () => ({
   SearchResourceFilters: ({ feed }: { feed: unknown }) => (
     <div data-testid="search-resource-filters" data-feed={JSON.stringify(feed)} />
@@ -487,6 +489,7 @@ describe('CustomFeedFilters', () => {
     });
 
     it('gives Search’s resource filters in place of Sort once the feed’s saved filters are in the URL', () => {
+      reachSet.configured = true;
       mockUseCustomFeed.mockReturnValue({
         ...resourceFeed('following'),
         resource_types: ['MusicAlbum', 'MusicRecording'],
@@ -514,6 +517,7 @@ describe('CustomFeedFilters', () => {
       ['__proto__', '__proto__'],
       ['toString', 'to string'],
     ])('shows a stored type named %s as a type no kind stands for, read as spelled', (name, label) => {
+      reachSet.configured = true;
       seeded.ready = true;
       mockUseCustomFeed.mockReturnValue({ ...resourceFeed('all'), resource_types: [name] });
       render(<CustomFeedFilters variant="sidebar" />);
@@ -525,6 +529,7 @@ describe('CustomFeedFilters', () => {
     });
 
     it('shows types of several kinds, which the Kind filter cannot hold, as a read-only row', () => {
+      reachSet.configured = true;
       seeded.ready = true;
       mockUseCustomFeed.mockReturnValue({ ...resourceFeed('all'), resource_types: ['Book', 'Event'] });
       render(<CustomFeedFilters variant="sidebar" />);
