@@ -499,14 +499,16 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   the link again 5 s and 15 s after the write; this, the re-reads of a card Pinakes has not read yet and the retry
   of a reply page read across a restored session are the scheduled reads ADR-0031 allows in these hooks.
 - Bookmark: `BookmarkController.commitCreateResource` / `commitDeleteResource` → `buildBookmark(viewer, link)`;
-  the viewer's state comes from one listing of their bookmarks per page load and sign-in (`useResourceBookmarks`),
-  read the first time a card's save picker opens and again after a bookmark changes (closed, the Save button shows the
-  collections only). The bookmarks table and feed stay post-only (ADR-0028; `BookmarkNormalizer.fromListing` skips
-  web targets): the Bookmarks page lists the bookmarked links from that listing, and the sidebar's count adds them
-  to the posts once both are read (`useBookmarksCollectionSummary`). A bookmarked Pubky object that is no post (a
-  pubky.app file saved from its page, a profile, another app's object) is listed with the links
-  (`isResourceItemUri`), as a collection lists such an item: only a post, in any spelling, is left to the posts.
-  The Bookmarks page shows them above the bookmarked posts (`BookmarksItems` → `CollectionResourceItems`).
+  the viewer's state comes from one listing of their bookmarks, shared by every reader in the tab
+  (`useResourceBookmarks`), read each time a card's save picker opens (another tab or device may have changed them
+  since the last answer; the picker's bookmark row is busy until the new one answers) and again after a bookmark
+  changes (closed, the Save button shows the collections only). The bookmarks table and feed stay post-only (ADR-0028;
+  `BookmarkNormalizer.fromListing` skips web targets): the Bookmarks page lists the bookmarked links from that
+  listing, and the sidebar's count adds them to the posts once both are read (`useBookmarksCollectionSummary`). A
+  bookmarked Pubky object that is no post (a pubky.app file saved from its page, a profile, another app's object) is
+  listed with the links (`isResourceItemUri`), as a collection lists such an item: only a post, in any spelling, is
+  left to the posts. The Bookmarks page shows them above the bookmarked posts (`BookmarksItems` →
+  `CollectionResourceItems`).
 - Collection item: `PostController.commitUpdateCollectionResource`, the same edit as a post item. A collection
   holds web links and Pubky objects only: a canonical link of another scheme (`isbn:`) gives way to the first
   spelling that is a web link (`CollectionPostContent.pickItemUri`), for an item added to a collection and for

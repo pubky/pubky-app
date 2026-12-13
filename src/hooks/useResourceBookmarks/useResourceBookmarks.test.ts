@@ -67,6 +67,72 @@ describe('useResourceBookmarks', () => {
     expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(2);
   });
 
+  it('lists them again for every reader when one is switched on after the answer: another tab may have changed them', async () => {
+    const page = renderHook(() => useResourceBookmarks());
+    const picker = renderHook(({ enabled }) => useResourceBookmarks({ enabled }), { initialProps: { enabled: false } });
+    await waitFor(() => expect(page.result.current).toEqual([LINK]));
+    expect(picker.result.current).toBeUndefined();
+    expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(1);
+    // Removed in another tab, which this tab's listing does not hear of.
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockResolvedValue([]);
+
+    picker.rerender({ enabled: true });
+
+    await waitFor(() => expect(picker.result.current).toEqual([]));
+    expect(page.result.current).toEqual([]);
+    expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(2);
+  });
+
+  it('never gives a reader switched on again the answer it had before: it waits for the listing asked now', async () => {
+    const { result, rerender } = renderHook(({ enabled }) => useResourceBookmarks({ enabled }), {
+      initialProps: { enabled: true },
+    });
+    await waitFor(() => expect(result.current).toEqual([LINK]));
+    rerender({ enabled: false });
+    let answer: (uris: string[]) => void = () => {};
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+
+    rerender({ enabled: true });
+
+    expect(result.current).toBeUndefined();
+    await act(async () => {});
+    expect(result.current).toBeUndefined();
+    act(() => answer([]));
+    await waitFor(() => expect(result.current).toEqual([]));
+  });
+
+  it('shares a listing still being read with a reader switched on meanwhile', async () => {
+    let answer: (uris: string[]) => void = () => {};
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const page = renderHook(() => useResourceBookmarks());
+    const picker = renderHook(({ enabled }) => useResourceBookmarks({ enabled }), { initialProps: { enabled: false } });
+
+    picker.rerender({ enabled: true });
+    act(() => answer([LINK]));
+
+    await waitFor(() => expect(page.result.current).toEqual([LINK]));
+    expect(picker.result.current).toEqual([LINK]);
+    expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares an answered listing with a reader that mounts reading (the Bookmarks page and its count)', async () => {
+    const first = renderHook(() => useResourceBookmarks());
+    await waitFor(() => expect(first.result.current).toEqual([LINK]));
+
+    const second = renderHook(() => useResourceBookmarks());
+
+    await waitFor(() => expect(second.result.current).toEqual([LINK]));
+    expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(1);
+  });
+
   it('reads nothing signed out', () => {
     useAuthStore.setState({ currentUserPubky: null });
     const { result } = renderHook(() => useResourceBookmarks());
