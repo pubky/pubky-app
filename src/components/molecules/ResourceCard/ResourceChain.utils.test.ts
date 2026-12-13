@@ -24,6 +24,8 @@ const ui = createTranslator({
 });
 const getChainView = (card: Parameters<typeof localizedChainView>[0], locale = LOCALE) =>
   localizedChainView(card, locale, ui);
+/** A time's day where the test runs: a block's or a transaction's time shows its day in the viewer's zone. */
+const viewerDay = (time: string) => new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' }).format(new Date(time));
 const TXID = '3d365ba65953e39c2ff64186022fe9ccf4ac0694888d9bf0c57a45de23e46fd5';
 const BLOCK_HASH = '0000000000000000000008dfb288144ec4626cad43656ff2cdd8cb278886fe80';
 const BLOCK = '0000000000000000001c8018d9cb3b742ef25114f27563e3fc4a1902167f9893';
@@ -70,6 +72,7 @@ const TX = chainCard(
   },
   { name: `Transaction ${TXID}`, start: '2026-11-10T03:32:51Z' },
 );
+const TX_DAY = viewerDay('2026-11-10T03:32:51Z');
 
 describe('parseChainRoot', () => {
   it('splits a root into chain, network, kind and ID', () => {
@@ -109,7 +112,7 @@ describe('getChainView', () => {
     expect(view.title).toBe('Transaction 3d365b…e46fd5');
     expect(view.copy).toEqual({ label: 'Copy transaction ID', value: TXID });
     expect(view.lines.map(text)).toEqual([
-      'In block 975,251 · Nov 10, 2026 · 400 inputs → 1 output',
+      `In block 975,251 · ${TX_DAY} · 400 inputs → 1 output`,
       'Fee ₿118,488 · 2.01 ₿/vB · ₿129,015,985 out',
     ]);
     expect(links(view.lines)).toEqual([
@@ -123,7 +126,7 @@ describe('getChainView', () => {
   it('a coinbase and an unconfirmed transaction say so; a coinbase has no fee', () => {
     const coinbase = getChainView({ ...TX, facts: { ...TX.facts, coinbase: 'true', fee: '0' } }, LOCALE)!;
     expect(coinbase.lines.map(text)).toEqual([
-      'Coinbase · In block 975,251 · Nov 10, 2026 · 400 inputs → 1 output',
+      `Coinbase · In block 975,251 · ${TX_DAY} · 400 inputs → 1 output`,
       '₿129,015,985 out',
     ]);
     const named = getChainView(
@@ -134,7 +137,7 @@ describe('getChainView', () => {
       },
       LOCALE,
     )!;
-    expect(text(named.lines[0])).toBe('In block 975,251 · Nov 10, 2026');
+    expect(text(named.lines[0])).toBe(`In block 975,251 · ${TX_DAY}`);
     const unconfirmed = { confirmed: 'false', inputs: '1', outputs: '2' };
     expect(text(getChainView({ ...TX, start: null, facts: unconfirmed }, LOCALE)!.lines[0])).toBe(
       'Unconfirmed · 1 input → 2 outputs',
@@ -188,7 +191,7 @@ describe('getChainView', () => {
     const view = getChainView(block, LOCALE)!;
     expect(view.title).toBeNull();
     expect(view.lines.map(text)).toEqual([
-      'Aug 24, 2017 · 1,866 transactions',
+      `${viewerDay('2017-08-24T01:57:37Z')} · 1,866 transactions`,
       '← Block 481,823 · Block 481,825 →',
       'Coinbase a7f10c…50d4f5',
     ]);
@@ -235,8 +238,8 @@ describe('getChainView', () => {
     expect(view.lists[0].title).toBe('Latest transactions');
     expect(view.lists[0].more).toBe(67_476);
     expect(view.lists[0].rows.map((row) => [row.lead, row.link?.label, row.amount, row.sign])).toEqual([
-      ['Nov 10, 2026', '3d365b…e46fd5', '+₿5,000', 'in'],
-      ['Nov 9, 2026', 'a7f10c…50d4f5', '−₿100,000', 'out'],
+      [TX_DAY, '3d365b…e46fd5', '+₿5,000', 'in'],
+      [viewerDay('2026-11-09T03:32:51Z'), 'a7f10c…50d4f5', '−₿100,000', 'out'],
       ['Unconfirmed', '000000…7f9893', '₿0', null],
     ]);
     // Pinakes' own total (with unconfirmed transactions) wins over the fact.

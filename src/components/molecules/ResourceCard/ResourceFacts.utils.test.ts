@@ -30,6 +30,9 @@ const ui = createTranslator({
   onError: throwOnIntlError,
 });
 
+/** A time's day where the test runs: a timed value shows its day in the viewer's zone (`formatFactDate`). */
+const viewerDay = (time: string) => new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' }).format(new Date(time));
+
 // The helpers that say a `ResourceFacts` message, with the English messages and the test's locale.
 const formatMinutes = (minutes: string | null) => localizedMinutes(minutes, ui);
 const formatMoney = (price: string | null, currency: string | null, locale = LOCALE) =>
@@ -177,12 +180,12 @@ describe('getResourceSummary', () => {
     [
       'a podcast episode: length and date',
       card('PodcastEpisode', { duration: '2728', published: '2026-10-03T15:30:20+00:00' }),
-      '45:28 · Oct 3, 2026',
+      `45:28 · ${viewerDay('2026-10-03T15:30:20+00:00')}`,
     ],
     [
       'a block: when mined, pool, transactions',
       card('BitcoinBlock', { pool: 'Braiins Pool', tx_count: '457' }, { start: '2012-11-28T15:24:38Z' }),
-      'mined Nov 28, 2012 · Braiins Pool · 457 transactions',
+      `mined ${viewerDay('2012-11-28T15:24:38Z')} · Braiins Pool · 457 transactions`,
     ],
     [
       'a repository: language, stars, licence',
@@ -251,7 +254,7 @@ describe('getResourceSummary', () => {
     // Inside a prefix too: the title's date falls through to the observation's start.
     const dated = { ...bird, facts: { ...bird.facts, observed_on: '2026-09-14' }, start: '2026-09-15T12:00:00Z' };
     expect(getResourceSummary({ ...dated, name: 'Blackbird, Sep 14, 2026' }, LOCALE)).toBe(
-      "Brewer's Blackbird · observed Sep 15, 2026",
+      `Brewer's Blackbird · observed ${viewerDay('2026-09-15T12:00:00Z')}`,
     );
   });
 

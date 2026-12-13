@@ -49,6 +49,9 @@ const TX: TPinakesResourceDetail = {
   },
 };
 
+/** The transaction's day where the test runs: its time shows its day in the viewer's zone. */
+const TX_DAY = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date('2026-11-10T03:32:51Z'));
+
 /** A line as it reads, its separators' no-break spaces as spaces. */
 const lineText = (line: HTMLElement) => line.textContent?.replace(/\u00a0/g, ' ');
 
@@ -74,7 +77,7 @@ describe('ResourceCard, a Bitcoin or Lightning card', () => {
     const lines = screen.getAllByTestId('resource-chain-line').map(lineText);
     expect(screen.getAllByTestId('resource-chain-line')[0].querySelector('svg.lucide-arrow-right')).not.toBeNull();
     expect(lines).toEqual([
-      'In block 975,251 · Nov 10, 2026 · 400 inputs to 1 output',
+      `In block 975,251 · ${TX_DAY} · 400 inputs to 1 output`,
       'Fee ₿118,488 · 2.01 ₿/vB · ₿129,015,985 out',
     ]);
     // The heading's name is the title alone; the copy button sits next to it.
@@ -97,7 +100,7 @@ describe('ResourceCard, a Bitcoin or Lightning card', () => {
 
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent('Transaction 3d365b…e46fd5');
     expect(screen.getAllByTestId('resource-chain-line').map(lineText)).toEqual([
-      'In block 975,251 · Nov 10, 2026 · 400 inputs to 1 output',
+      `In block 975,251 · ${TX_DAY} · 400 inputs to 1 output`,
     ]);
     expect(screen.queryByTestId('resource-chain-copy')).not.toBeInTheDocument();
     expect(screen.queryByTestId('resource-facts')).not.toBeInTheDocument();
