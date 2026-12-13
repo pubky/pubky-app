@@ -95,9 +95,11 @@ export function ResourceAudioPlayer({
     if (isLetGo) player.close();
   }, [isLetGo, player]);
   const isOpen = player.current !== null && !isLetGo;
-  // Played from another card: blurred here, this row takes no frame of it, and it is unloaded too rather than
-  // left in the dock, where the same moderation let it play (`moderatedBy`: another card of the show) or this
-  // one is its own (the episode's card, whoever started it). A show's row leaves the episode's own card's alone.
+  // Played from another card, now gone or hidden (`usePlaysElsewhere`): blurred here, this row takes no frame
+  // of it, and it is unloaded too rather than left in the dock, where the same moderation let it play
+  // (`moderatedBy`: another card of the show) or this one is its own (the episode's card, whichever card
+  // started it). A show's row leaves the episode's own card's alone, and no card closes anything while the
+  // card that started it is still on the page.
   const match = `${resource}|${target.provider}`;
   const playsElsewhere = usePlaysElsewhere(match, owner) && hosted;
   const isHeld = playsElsewhere && status === 'blurred';

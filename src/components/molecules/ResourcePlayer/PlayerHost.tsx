@@ -236,9 +236,16 @@ export function usePlaysElsewhere(match: string, owner: string): boolean {
  *
  * `moderatedBy` is the resource the card's moderation is read for. The player is closed when that is
  * the moderation that let it play (another card of the show closes what the show's row started), or
- * the playing resource's own (an episode's blurred card closes the episode whoever started it). What
- * a blurred show's row leaves alone is an episode playing from the episode's own, unmoderated card
- * (the row takes no frame, and shows nothing of it before a reveal).
+ * the playing resource's own (an episode's blurred card closes the episode, whichever card started
+ * it, once that card is gone or hidden). What a blurred show's row leaves alone is an episode playing
+ * from the episode's own, unmoderated card (the row takes no frame, and shows nothing of it before a
+ * reveal).
+ *
+ * `held` is the caller's, and only a card that would be given the frame is ever held, which needs the
+ * card that started the player gone or hidden (`usePlaysElsewhere`). While that card is still laid
+ * out on the page (an unlabelled show's row scrolled away, its episode in the dock) the frame stays
+ * its own: the episode's own blurred card on the same page closes nothing, and the episode plays on
+ * in the dock until that row is gone, or Close.
  */
 export function useCloseElsewhere(match: string, held: boolean, moderatedBy: string): void {
   const store = usePlayerHost();
