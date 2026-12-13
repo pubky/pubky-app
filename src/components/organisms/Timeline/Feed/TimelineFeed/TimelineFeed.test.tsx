@@ -67,11 +67,19 @@ vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({
 // A custom resources feed waits for its saved filters to be in the URL (`useSeedCustomResourceFeed`)
 const mockSeedCustomResourceFeed = vi.hoisted(() => vi.fn());
 const customResourceFeed = vi.hoisted(() => ({ isReady: true }));
-vi.mock('@/hooks/useCustomResourceFeed/useCustomResourceFeed', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/useCustomResourceFeed/useCustomResourceFeed')>()),
-  useSeedCustomResourceFeed: mockSeedCustomResourceFeed,
-  useCustomResourceFeed: () => ({ feed: null, isReady: customResourceFeed.isReady }),
-}));
+const mockCustomResourceFeedRow = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useCustomResourceFeed/useCustomResourceFeed', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useCustomResourceFeed/useCustomResourceFeed')>();
+  return {
+    ...actual,
+    useSeedCustomResourceFeed: mockSeedCustomResourceFeed,
+    // The search of the row the feed passes on (it reads none itself)
+    useCustomResourceFeed: (feed: Parameters<typeof actual.toCustomResourceFeedSearch>[0]) => {
+      mockCustomResourceFeedRow(feed);
+      return { feed: actual.toCustomResourceFeedSearch(feed), isReady: customResourceFeed.isReady };
+    },
+  };
+});
 // Whether the configured Pinakes serves My network (`wot_2`)
 const reachSet = vi.hoisted(() => ({ served: false }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
@@ -592,6 +600,8 @@ describe('TimelineFeed', () => {
 
       // Nothing is searched until the saved filters are in the URL: the loading rows, under the composer
       expect(mockSeedCustomResourceFeed).toHaveBeenCalledWith(expect.objectContaining({ id: 'resource-feed' }));
+      // Its readiness is read for the row it already holds
+      expect(mockCustomResourceFeedRow).toHaveBeenCalledWith(expect.objectContaining({ id: 'resource-feed' }));
       const composer = screen.getByTestId('composer');
       expect(composer.compareDocumentPosition(screen.getByTestId('timeline-loading'))).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,

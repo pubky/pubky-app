@@ -12,8 +12,9 @@ import { useCustomResourceFeed, useSeedCustomResourceFeed } from './useCustomRes
 // The URL Next reports: the address bar's once Next has taken a `history.replaceState` in (`reportUrl`)
 const nav = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(nav.search) }));
-const current = vi.hoisted(() => ({ feed: undefined as FeedModelSchema | undefined }));
-vi.mock('@/hooks/useCustomFeed/useCustomFeed', () => ({ useCustomFeed: () => current.feed }));
+// The feed's row is the caller's: the hooks never read the table for it again
+const readFeedRow = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useCustomFeed/useCustomFeed', () => ({ useCustomFeed: readFeedRow }));
 // The feed's search as the list sends it to Pinakes; the index's types are not read (Pinakes failed)
 // unless a case answers them (`index.read`)
 const NOT_READ = { typeFacets: null as TPinakesTypeFacet[] | null, loading: false };
@@ -71,14 +72,14 @@ const addressBar = () => new URLSearchParams(window.location.search);
 const renderPage = (feed: FeedModelSchema = FEED) =>
   renderHook(() => {
     useSeedCustomResourceFeed(feed);
-    return useCustomResourceFeed();
+    return useCustomResourceFeed(feed);
   });
 
 /** The feed's page as the viewer uses it: the list, the panel's filters and the search Pinakes gets. */
 const renderFeedPage = (feed: FeedModelSchema = FEED) =>
   renderHook(() => {
     useSeedCustomResourceFeed(feed);
-    const { feed: search, isReady } = useCustomResourceFeed();
+    const { feed: search, isReady } = useCustomResourceFeed(feed);
     return {
       isReady,
       filters: useResourceSearchFilters(),
@@ -87,9 +88,6 @@ const renderFeedPage = (feed: FeedModelSchema = FEED) =>
   });
 
 describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
-  beforeEach(() => {
-    current.feed = FEED;
-  });
   afterEach(() => {
     vi.useRealTimers();
     open('/');
@@ -115,7 +113,6 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
 
   it('is ready with the feed’s own sort, which a feed created on its page starts with', () => {
     const popular: FeedModelSchema = { ...FEED, sort: 'popularity' };
-    current.feed = popular;
     open('/feed/feed-1');
     const { rerender } = renderPage(popular);
     expect(useCustomResourceFeedStore.getState().readyFeedSort).toBeNull();
@@ -135,7 +132,6 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   });
 
   it('seeds a list of ingredients, and is ready once Next reports it', () => {
-    current.feed = RECIPES;
     open('/feed/feed-2');
     const { result, rerender } = renderPage(RECIPES);
 
@@ -289,18 +285,15 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   it('waits for the next feed’s own filters when the page moves to another feed', () => {
     // A feed with nothing saved is ready at once, with an empty URL
     const plain: FeedModelSchema = { ...RECIPES, resource_types: null, resource_filters: null };
-    current.feed = plain;
     open('/feed/feed-2');
     const { result, rerender } = renderHook(
       ({ feed }) => {
         useSeedCustomResourceFeed(feed);
-        return useCustomResourceFeed();
+        return useCustomResourceFeed(feed);
       },
       { initialProps: { feed: plain } },
     );
     expect(result.current.isReady).toBe(true);
-
-    current.feed = FEED;
     open('/feed/feed-1');
     rerender({ feed: FEED });
     expect(addressBar().get('place')).toBe('Zürich Altstadt');
@@ -329,11 +322,10 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   it('sends Pinakes the saved filters once Next reports them: this week near Zürich, as saved', () => {
     vi.useFakeTimers({ now: new Date(2026, 10, 12, 10), toFake: ['Date'] });
     const zurich: FeedModelSchema = { ...FEED, resource_filters: { ...FEED.resource_filters, radius: '50' } };
-    current.feed = zurich;
     open('/feed/feed-1');
     const { result, rerender } = renderHook(() => {
       useSeedCustomResourceFeed(zurich);
-      const { feed, isReady } = useCustomResourceFeed();
+      const { feed, isReady } = useCustomResourceFeed(zurich);
       return { isReady, query: useSearchResourceQuery({ feed: feed ?? undefined }).query };
     });
     expect(result.current.isReady).toBe(false);
@@ -357,11 +349,10 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
 
   it('sends a feed’s saved sub-kinds as saved, never the whole kind, when the index’s types are not read', () => {
     const albums: FeedModelSchema = { ...FEED, id: 'feed-3', resource_types: ['MusicAlbum'], resource_filters: null };
-    current.feed = albums;
     open('/feed/feed-3');
     const { result, rerender } = renderHook(() => {
       useSeedCustomResourceFeed(albums);
-      const { feed, isReady } = useCustomResourceFeed();
+      const { feed, isReady } = useCustomResourceFeed(albums);
       return { isReady, search: useSearchResourceQuery({ feed: feed ?? undefined }) };
     });
     expect(addressBar().toString()).toBe('kind=music&type=MusicAlbum');
@@ -390,11 +381,10 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
         JSON.stringify(query) === JSON.stringify(getResourceTypesQuery(['BusinessEvent'])) ? answer : NOT_READ,
       );
     const renderBusiness = () => {
-      current.feed = business;
       open('/feed/feed-5');
       return renderHook(() => {
         useSeedCustomResourceFeed(business);
-        const { feed, isReady } = useCustomResourceFeed();
+        const { feed, isReady } = useCustomResourceFeed(business);
         return { isReady, feed, query: useSearchResourceQuery({ feed: feed ?? undefined }).query };
       });
     };
@@ -448,7 +438,6 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     });
 
     it('asks the index for no type the app’s own lists place, and for none without Pinakes', () => {
-      current.feed = FEED;
       open('/feed/feed-1');
       const listed = renderPage();
       expect(index.read.mock.calls.every(([query]) => query === null)).toBe(true);
@@ -465,7 +454,6 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       index.read.mockImplementation((query: TResourceQuery | null) =>
         query ? { typeFacets: null, loading: true } : NOT_READ,
       );
-      current.feed = severalKinds;
       open('/feed/feed-6');
       const several = renderPage(severalKinds);
       expect(index.read.mock.calls.every(([query]) => query === null)).toBe(true);
@@ -494,11 +482,10 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       resource_types: null,
       resource_filters: { exclude_types: 'Article,Event' },
     };
-    current.feed = more;
     open('/feed/feed-4');
     const { result, rerender } = renderHook(() => {
       useSeedCustomResourceFeed(more);
-      const { feed, isReady } = useCustomResourceFeed();
+      const { feed, isReady } = useCustomResourceFeed(more);
       return { isReady, feed, search: useSearchResourceQuery({ feed: feed ?? undefined }) };
     });
     expect(addressBar().toString()).toBe('kind=more');
@@ -514,15 +501,13 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   });
 
   it('needs the index for a feed that saved types or filters, never for one of tags alone', () => {
-    current.feed = { ...FEED, resource_types: null, resource_filters: null };
-    expect(renderPage(current.feed).result.current.feed).toEqual({
+    expect(renderPage({ ...FEED, resource_types: null, resource_filters: null }).result.current.feed).toEqual({
       tags: ['concert'],
       reach: 'following',
       sort: 'recent',
     });
 
-    current.feed = { ...FEED, resource_types: null };
-    expect(renderPage(current.feed).result.current.feed).toMatchObject({ needsIndex: true });
+    expect(renderPage({ ...FEED, resource_types: null }).result.current.feed).toMatchObject({ needsIndex: true });
   });
 
   it('has no source without Pinakes for a feed that saved a type: not a list of every resource', () => {
@@ -531,7 +516,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       open('/feed/feed-1');
       const { result, rerender } = renderHook(() => {
         useSeedCustomResourceFeed(FEED);
-        const { feed } = useCustomResourceFeed();
+        const { feed } = useCustomResourceFeed(FEED);
         return useSearchResourceQuery({ feed: feed ?? undefined });
       });
       reportUrl();
@@ -563,9 +548,17 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   });
 
   it('is no feed search on a post feed', () => {
-    current.feed = { ...FEED, target: undefined };
-    const { result } = renderHook(() => useCustomResourceFeed());
+    const { result } = renderHook(() => useCustomResourceFeed({ ...FEED, target: undefined }));
 
     expect(result.current).toEqual({ feed: null, isReady: false });
+  });
+
+  it('takes the feed row its caller already holds: the table is not read for it again', () => {
+    open('/feed/feed-1');
+    const { result } = renderPage();
+
+    expect(result.current.feed).toMatchObject({ tags: ['concert'], reach: 'following' });
+    expect(renderHook(() => useCustomResourceFeed(undefined)).result.current).toEqual({ feed: null, isReady: false });
+    expect(readFeedRow).not.toHaveBeenCalled();
   });
 });
