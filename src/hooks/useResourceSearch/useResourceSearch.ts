@@ -133,6 +133,9 @@ export function useResourceSearch(
     }
     isLoadingMore.current = false;
     next.current = null;
+    // A next page of the read that was left is dropped when it answers: the rows it left stay until the new
+    // first page is read, without that page's spinner
+    setState((prev) => (prev.key === key && prev.loadingMore ? { ...prev, loadingMore: false } : prev));
     if (query === null) return;
     const run = { key };
     currentRun.current = run;

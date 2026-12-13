@@ -258,9 +258,11 @@ describe('useResourceSearch', () => {
       rerender({ tags: ['video'] });
       rerender({ tags: ['music'] });
       await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(3));
+      // The rows read so far stay until the new first page, without the next page's spinner: that read was left
+      expect(result.current).toMatchObject({ uris: ['a', 'b'], loadingMore: false });
 
       await act(async () => oldPage.resolve(page(['x', 'y'], 'old-3')));
-      expect(result.current.uris).toEqual(['a', 'b']);
+      expect(result.current).toMatchObject({ uris: ['a', 'b'], loadingMore: false });
       // Nothing to go on from before the new first page: not the cursor of the read it left
       await act(() => result.current.loadMore());
       expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(3);
