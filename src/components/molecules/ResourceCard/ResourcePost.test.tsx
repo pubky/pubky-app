@@ -164,7 +164,7 @@ describe('ResourcePost', () => {
   });
 
   it('shows the author, handle, text and date, the text opening the resource page', () => {
-    render(<ResourcePost post={post()} href="/resource?uri=x" />);
+    render(<ResourcePost post={post({ published: '2026-11-20' })} href="/resource?uri=x" />);
 
     expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('Some One@someone');
     expect(screen.getByRole('link', { name: /line one/ })).toHaveAttribute('href', '/resource?uri=x');
