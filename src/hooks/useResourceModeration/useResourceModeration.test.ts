@@ -617,6 +617,87 @@ describe('useResourceModeration', () => {
       expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: false, scope: pageScope });
       expect(card.result.current.status).toBe('clear');
     });
+
+    it('keeps no reveal on the own link it learns once the label was removed', async () => {
+      // Revealed while the link's card was not read yet: the reveal is under the written link alone.
+      const first = renderHook(() => useResourceModeration(WRITTEN, MODERATED));
+      await waitFor(() => expect(first.result.current.status).toBe('blurred'));
+      act(() => first.result.current.reveal());
+      await waitFor(async () => expect(await revealed(WRITTEN)).toBe(true));
+      first.unmount();
+
+      // Opened again after the moderator removed the label, now with its card and so its own link.
+      const reopened = renderHook(() =>
+        useResourceModeration(WRITTEN, read([tag('art', ['someone'])]), { spellings: [URI], own: URI }),
+      );
+      await waitFor(async () => expect(await ModerationModel.table.get(WRITTEN)).toBeUndefined());
+      await settle();
+      expect(await ModerationModel.table.count()).toBe(0);
+      reopened.unmount();
+
+      // Labelled again later: blurred again, on the card and on the resource's page.
+      const again = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      const page = renderHook(() => useResourceModeration(URI, MODERATED, { spellingsByUri: true }));
+      await waitFor(() => expect(again.result.current.status).toBe('blurred'));
+      await waitFor(() => expect(page.result.current.status).toBe('blurred'));
+      await settle();
+      expect(again.result.current.status).toBe('blurred');
+      expect(page.result.current.status).toBe('blurred');
+    });
+
+    it('keeps no reveal of the own link on the written one once the label was removed', async () => {
+      // Blurred under the written link, revealed under the resource's own link (on its page).
+      await ModerationModel.upsert({
+        id: WRITTEN,
+        type: ModerationType.RESOURCE,
+        is_blurred: true,
+        created_at: 1,
+        scope: toModerationResourceScope(WRITTEN),
+      });
+      await ModerationModel.upsert({ id: URI, type: ModerationType.RESOURCE, is_blurred: false, created_at: 1 });
+
+      // The card's read, which covers both records, is without the label: both go.
+      const card = renderHook(() =>
+        useResourceModeration(WRITTEN, read([tag('art', ['someone'])]), { spellings: [URI], own: URI }),
+      );
+      await waitFor(async () => expect(await ModerationModel.table.get(WRITTEN)).toBeUndefined());
+      await settle();
+      expect(await ModerationModel.table.count()).toBe(0);
+      card.unmount();
+
+      // A link in a post's text, labelled again later: blurred, not revealed by a copy of the removed reveal.
+      const textLink = renderHook(() => useResourceModeration(WRITTEN, MODERATED));
+      await waitFor(() => expect(textLink.result.current.status).toBe('blurred'));
+      await settle();
+      expect(textLink.result.current.status).toBe('blurred');
+    });
+
+    it('copies no reveal another card’s read removed before the copy is written', async () => {
+      // Revealed under the written link before the own link was known.
+      await ModerationModel.upsert({
+        id: WRITTEN,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: 1,
+        scope: toModerationResourceScope(WRITTEN),
+      });
+      const write = ModerationController.copyResourceReveal.bind(ModerationController);
+      const copy = vi.spyOn(ModerationController, 'copyResourceReveal').mockImplementationOnce(async (...args) => {
+        // A covering read on another card comes back without the label and removes the reveal first.
+        await ModerationController.syncResource(WRITTEN, false, toModerationResourceScope(WRITTEN, [URI]));
+        return write(...args);
+      });
+
+      // Its tags are still being read: the stored reveal is all this card knows.
+      renderHook(() => useResourceModeration(WRITTEN, LOADING, { spellings: [URI], own: URI }));
+      await waitFor(() => expect(copy).toHaveBeenCalledWith(WRITTEN, URI));
+      await act(async () => {
+        await copy.mock.results[0].value;
+      });
+      await settle();
+
+      expect(await ModerationModel.table.count()).toBe(0);
+    });
   });
 
   describe('a settled answer while the link’s tags are read again', () => {

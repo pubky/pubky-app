@@ -11,6 +11,7 @@ vi.mock('@/services/local/moderation/moderation', () => ({
     setUnBlur: vi.fn(),
     syncResource: vi.fn(),
     revealResource: vi.fn(),
+    copyResourceReveal: vi.fn(),
     getModerationRecords: vi.fn(),
     getModerationRecord: vi.fn(),
   },
@@ -66,6 +67,16 @@ describe('ModerationApplication', () => {
       await ModerationApplication.revealResource('https://example.com/a.jpg', 'https://example.com/a', false);
 
       expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false);
+    });
+  });
+
+  describe('copyResourceReveal', () => {
+    it('should delegate to LocalModerationService with both links', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'copyResourceReveal').mockResolvedValue(undefined);
+
+      await ModerationApplication.copyResourceReveal('https://example.com/a.jpg', 'https://example.com/a');
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a');
     });
   });
 

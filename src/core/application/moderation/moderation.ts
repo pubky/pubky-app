@@ -40,6 +40,11 @@ export class ModerationApplication {
     return LocalModerationService.revealResource(uri, own, isModerated);
   }
 
+  /** The reveal under `from` kept under `to` while `from` is revealed (`LocalModerationService.copyResourceReveal`). */
+  static async copyResourceReveal(from: string, to: string): Promise<void> {
+    return LocalModerationService.copyResourceReveal(from, to);
+  }
+
   /**
    * Enriches items with moderation status.
    * Generic method that works for both posts and users.

@@ -61,6 +61,17 @@ export class ModerationController {
     return ModerationApplication.revealResource(uri, own, isModerated);
   }
 
+  /**
+   * Keep a reveal made under one link of a resource under another of its links too: nothing is written
+   * once the record under `from` is removed or blurred again.
+   *
+   * @param from - The link the reveal is stored under
+   * @param to - The other link of the resource (the card's `uri` or its own link)
+   */
+  static async copyResourceReveal(from: string, to: string): Promise<void> {
+    return ModerationApplication.copyResourceReveal(from, to);
+  }
+
   static async enrichPosts(posts: PostDetailsModelSchema[]): Promise<EnrichedPostDetails[]> {
     return ModerationApplication.enrichPostsWithModeration(posts, this.isBlurDisabledGlobally);
   }
