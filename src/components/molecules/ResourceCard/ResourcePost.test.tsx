@@ -10,6 +10,7 @@ import {
   showsPostFromCard,
   type TResourcePost,
 } from './ResourcePost';
+import { formatPostDate } from './ResourcePost.utils';
 
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
@@ -419,7 +420,12 @@ describe('ResourcePost', () => {
     expect(link).toHaveAttribute('href', 'https://example.com');
     expect(link).toHaveAttribute('target', '_blank');
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one line two');
-    expect(screen.getByTestId('resource-card-post-date').textContent).toMatch(/\d{1,2}:\d{2} [AP]M · Nov 20, 2026/);
+    // X's time and day of the post's instant, in the viewer's own zone (`formatPostDate`, whose format is pinned
+    // with a zone in its own test): Nov 20 there, or already Nov 21 east of about UTC+7:30.
+    const date = screen.getByTestId('resource-card-post-date');
+    expect(date.textContent).toBe(formatPostDate('2026-11-20T16:33:00.000Z', 'time', 'en-US'));
+    expect(date.textContent).toMatch(/^\d{1,2}:\d{2} [AP]M · Nov 2[01], 2026$/);
+    expect(date.querySelector('time')).toHaveAttribute('datetime', '2026-11-20T16:33:00.000Z');
     expect(within(box).getByText('3.6K')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Read 22 replies' })).toHaveAttribute(
       'href',
@@ -777,7 +783,8 @@ describe('ResourcePost', () => {
   });
 
   it('keeps the app’s own post look for a site with no look of its own', () => {
-    render(<ResourcePost post={post({ network: 'other' })} href="/resource?uri=x" />);
+    // A day alone: this look shows the day, which a time would move with the viewer's zone.
+    render(<ResourcePost post={post({ network: 'other', published: '2026-11-20' })} href="/resource?uri=x" />);
 
     expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('Some One@someone');
     expect(screen.getByRole('link', { name: /line one/ })).toHaveAttribute('href', '/resource?uri=x');
