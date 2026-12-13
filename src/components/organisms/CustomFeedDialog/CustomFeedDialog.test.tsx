@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { ResourceController } from '@/controllers/resource/resource';
+import { toFeedResourceParams } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -1574,6 +1575,67 @@ describe('CustomFeedDialog', () => {
             resource_types: ['Place'],
             resource_filters: { near: '47.37,8.54', place: 'Zürich' },
           }),
+        }),
+      );
+    });
+
+    it('saves the Sort picked in place of the order the feed saved, and keeps that order otherwise', async () => {
+      const feed = createMockFeed({
+        target: 'resources',
+        sort: 'recent',
+        resource_types: ['Event'],
+        resource_filters: { when: 'week', sort: 'upcoming' },
+        content: null,
+      });
+      mockCommitUpdate.mockResolvedValue(feed);
+      const { unmount } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+
+      // Renamed only: the order it saved stays
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenLastCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ sort: 'recent', resource_filters: { when: 'week', sort: 'upcoming' } }),
+        }),
+      );
+      unmount();
+
+      // Popularity picked: the feed opens in it, not in Upcoming
+      render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      changeSelectValue('sort-select', 'popularity');
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenLastCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ sort: 'popularity', resource_filters: { when: 'week' } }),
+        }),
+      );
+      const saved = mockCommitUpdate.mock.lastCall?.[0].changes;
+      expect(toFeedResourceParams(saved.resource_types, saved.resource_filters, null, saved.sort).get('sort')).toBe(
+        'popular',
+      );
+    });
+
+    it('drops a saved Trending order with its window once another Sort is picked', async () => {
+      const feed = createMockFeed({
+        target: 'resources',
+        sort: 'popularity',
+        resource_types: ['Book'],
+        resource_filters: { sort: 'trending', window: '7d' },
+        content: null,
+      });
+      mockCommitUpdate.mockResolvedValue(feed);
+      render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      changeSelectValue('sort-select', 'recent');
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenLastCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ sort: 'recent', resource_filters: null }),
         }),
       );
     });
