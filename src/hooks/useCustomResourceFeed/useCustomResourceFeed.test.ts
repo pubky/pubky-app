@@ -604,6 +604,33 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       expect(edited.resource_types).toBe('all');
     });
 
+    it('is no longer the seeded feed while its kind is read again after a navigation dropped its filters', () => {
+      const placed = {
+        typeFacets: [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }],
+        loading: false,
+      };
+      answerTypes(placed);
+      const { result, rerender } = renderBusiness();
+      reportUrl();
+      rerender();
+      expect(result.current.isReady).toBe(true);
+
+      // The feed's own tab is pressed while the index is asked again: nothing may read the bare URL as the feed
+      answerTypes({ typeFacets: null, loading: true });
+      act(() => open('/feed/feed-5'));
+      rerender();
+      expect(window.location.search).toBe('');
+      expect(useCustomResourceFeedStore.getState()).toMatchObject({ readyFeedId: null, savedParams: [] });
+      expect(result.current.isReady).toBe(false);
+
+      answerTypes(placed);
+      rerender();
+      reportUrl();
+      rerender();
+      expect(addressBar().toString()).toBe('kind=event&type=BusinessEvent&sort=upcoming&when=week');
+      expect(result.current.isReady).toBe(true);
+    });
+
     it('stays the feed’s own types under no Kind when the index cannot say their kind', () => {
       // The read failed, or the index has no link of the type any more
       const { result, rerender } = renderBusiness();
