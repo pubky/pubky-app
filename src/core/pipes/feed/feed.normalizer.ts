@@ -14,6 +14,23 @@ export type TFeedNormalizerInput = {
   userId: Pubky;
 };
 
+/**
+ * What a refused feed says of itself in the error, which is logged and sent to Sentry: its filter
+ * without a feed of external resources' types and saved search filters, whose values are the owner's
+ * own (a point and its place's name, a category, an identifier, ingredients). How many types it lists
+ * and which filters it set are enough to place the refusal (`docs/sentry.md`).
+ */
+function toRefusalContext({ params, userId }: TFeedNormalizerInput): Record<string, unknown> {
+  const { resource_types: types, resource_filters: filters, ...rest } = params;
+  return {
+    params: rest,
+    userId,
+    ...(params.target === 'resources'
+      ? { resourceTypeCount: types?.length ?? 0, filterNames: Object.keys(filters ?? {}) }
+      : {}),
+  };
+}
+
 export class FeedNormalizer {
   private constructor() {}
 
@@ -34,7 +51,7 @@ export class FeedNormalizer {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, `Unsupported feed content kind: ${params.content}`, {
         service: ErrorService.SocialSpecs,
         operation: 'buildFeed',
-        context: { params, userId },
+        context: toRefusalContext({ params, userId }),
       });
     }
 
@@ -61,7 +78,7 @@ export class FeedNormalizer {
           : {}),
       });
     } catch (error) {
-      throw toSpecsValidationError(error, 'buildFeed', { params, userId });
+      throw toSpecsValidationError(error, 'buildFeed', toRefusalContext({ params, userId }));
     }
   }
 }
