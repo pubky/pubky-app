@@ -388,7 +388,11 @@ function AppPostLook({
           {post.handle && <span className="truncate text-sm font-medium text-muted-foreground">@{post.handle}</span>}
         </Typography>
       )}
-      <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
+      <PostContentWarning
+        warning={post.contentWarning}
+        textClassName={textClass}
+        heading={isLarge ? 'whileClosed' : undefined}
+      >
         {text}
       </PostContentWarning>
       {date && (

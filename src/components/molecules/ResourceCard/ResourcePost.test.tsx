@@ -816,6 +816,15 @@ describe('ResourcePost', () => {
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
   });
 
+  it('keeps one heading on the resource page for an app-look post behind its warning: the warning, then the text', () => {
+    render(<ResourcePost post={post({ network: 'other', contentWarning: 'Spoilers' })} href="/r" isLarge />);
+    const headings = () => screen.getAllByRole('heading', { level: 2 });
+
+    expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(headings()).toEqual([screen.getByTestId('resource-card-title')]);
+  });
+
   it('draws no `media` at all in the app’s look, a sensitive post’s included', () => {
     const photo = {
       kind: 'photo' as const,
