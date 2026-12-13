@@ -18,7 +18,7 @@ export const PostAttachmentsAudios = ({ audios }: PostAttachmentsAudiosProps) =>
           }}
           src={a.urls.main}
           // The lock screen and the media notification name it by its file.
-          mediaSession={getAttachmentMediaSession(a.name)}
+          mediaSession={getAttachmentMediaSession(a)}
           className="cursor-auto"
         />
       ))}

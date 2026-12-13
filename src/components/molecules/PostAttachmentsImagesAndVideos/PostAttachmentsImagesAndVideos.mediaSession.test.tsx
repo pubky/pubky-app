@@ -77,7 +77,10 @@ describe('PostAttachmentsImagesAndVideos - the media session', () => {
     'gives an unlocked video, whose name is made up, no title in the %s variant',
     (variant) => {
       render(
-        <PostAttachmentsImagesAndVideos imagesAndVideos={[{ ...video(1), name: 'attachment-0' }]} variant={variant} />,
+        <PostAttachmentsImagesAndVideos
+          imagesAndVideos={[{ ...video(1), name: 'attachment-0', isNameGenerated: true }]}
+          variant={variant}
+        />,
       );
 
       const unlocked = screen.getByTestId('video') as HTMLVideoElement;
@@ -91,7 +94,11 @@ describe('PostAttachmentsImagesAndVideos - the media session', () => {
 
   it('gives the lightbox’s unlocked video no title either', async () => {
     const user = userEvent.setup();
-    render(<PostAttachmentsImagesAndVideos imagesAndVideos={[image(1), { ...video(1), name: 'attachment-1' }]} />);
+    render(
+      <PostAttachmentsImagesAndVideos
+        imagesAndVideos={[image(1), { ...video(1), name: 'attachment-1', isNameGenerated: true }]}
+      />,
+    );
 
     await user.click(screen.getByRole('button', { name: 'house-1.jpg' }));
     const inLightbox = within(screen.getByRole('dialog')).getByTestId('video') as HTMLVideoElement;
@@ -99,6 +106,29 @@ describe('PostAttachmentsImagesAndVideos - the media session', () => {
 
     expect(getMediaSessionOwner()).toBe(inLightbox);
     expect(session.metadata).toBeNull();
+  });
+
+  it.each(['default', 'list'] as const)(
+    'keeps the name of a file that is named as an unlocked one is in the %s variant',
+    (variant) => {
+      render(
+        <PostAttachmentsImagesAndVideos imagesAndVideos={[{ ...video(1), name: 'attachment-0' }]} variant={variant} />,
+      );
+
+      fireEvent.play(screen.getByTestId('video'));
+
+      expect(session.metadata).toMatchObject({ title: 'attachment-0' });
+    },
+  );
+
+  it('keeps such a name in the lightbox too', async () => {
+    const user = userEvent.setup();
+    render(<PostAttachmentsImagesAndVideos imagesAndVideos={[image(1), { ...video(1), name: 'attachment-1' }]} />);
+
+    await user.click(screen.getByRole('button', { name: 'house-1.jpg' }));
+    fireEvent.play(within(screen.getByRole('dialog')).getByTestId('video'));
+
+    expect(session.metadata).toMatchObject({ title: 'attachment-1' });
   });
 
   it('names the lightbox’s video by its file too', async () => {

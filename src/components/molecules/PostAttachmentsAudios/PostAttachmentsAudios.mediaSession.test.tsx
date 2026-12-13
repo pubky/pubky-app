@@ -46,17 +46,25 @@ describe('PostAttachmentsAudios - the media session', () => {
     expect(session.metadata).toMatchObject({ title: 'interview.mp3' });
   });
 
-  it.each(['attachment-0', ''])(
-    'gives an unlocked or nameless audio (%j) the session’s actions and no title',
-    (name) => {
-      render(<PostAttachmentsAudios audios={[audio(name)]} />);
+  it.each([
+    ['an unlocked audio, whose name is made up', { ...audio('attachment-0'), isNameGenerated: true }],
+    ['a nameless audio', audio('')],
+  ])('gives %s the session’s actions and no title', (_, file) => {
+    render(<PostAttachmentsAudios audios={[file]} />);
 
-      const player = screen.getByTestId('audio') as HTMLAudioElement;
-      fireEvent.play(player);
+    const player = screen.getByTestId('audio') as HTMLAudioElement;
+    fireEvent.play(player);
 
-      expect(getMediaSessionOwner()).toBe(player);
-      expect(session.playbackState).not.toBe('none');
-      expect(session.metadata).toBeNull();
-    },
-  );
+    expect(getMediaSessionOwner()).toBe(player);
+    expect(session.playbackState).not.toBe('none');
+    expect(session.metadata).toBeNull();
+  });
+
+  it('keeps the name of a file that is named as an unlocked one is', () => {
+    render(<PostAttachmentsAudios audios={[audio('attachment-0')]} />);
+
+    fireEvent.play(screen.getByTestId('audio'));
+
+    expect(session.metadata).toMatchObject({ title: 'attachment-0' });
+  });
 });

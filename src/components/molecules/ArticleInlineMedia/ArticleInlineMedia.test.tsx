@@ -309,13 +309,26 @@ describe('ArticleInlineMedia', () => {
       const unlocked = render(
         <ArticleInlineMedia
           src="attachment:0"
-          localAttachments={[{ type: 'video/mp4', name: 'attachment-0', urls: { main: 'blob:clip' }, slot: 0 }]}
+          localAttachments={[
+            { type: 'video/mp4', name: 'attachment-0', isNameGenerated: true, urls: { main: 'blob:clip' }, slot: 0 },
+          ]}
         />,
       );
       fireEvent.play(screen.getByTestId('article-inline-video'));
       expect(session.playbackState).not.toBe('none');
       expect(session.metadata).toBeNull();
       unlocked.unmount();
+
+      // The composer's preview hands on a picked file's own name, which stays also when it is such a name
+      const preview = render(
+        <ArticleInlineMedia
+          src="attachment:0"
+          localAttachments={[{ type: 'video/mp4', name: 'attachment-0', urls: { main: 'blob:clip' } }]}
+        />,
+      );
+      fireEvent.play(screen.getByTestId('article-inline-video'));
+      expect(session.metadata).toMatchObject({ title: 'attachment-0' });
+      preview.unmount();
     } finally {
       vi.unstubAllGlobals();
       delete (navigator as { mediaSession?: unknown }).mediaSession;

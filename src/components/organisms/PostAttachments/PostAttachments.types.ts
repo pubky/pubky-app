@@ -20,6 +20,11 @@ export type PendingAttachment = { slot: number; type: string };
 export type AttachmentConstructed = {
   type: string;
   name: string;
+  /**
+   * The name is not the file's own but one the app made up: an unlocked file's `attachment-<n>`, as a lock
+   * keeps no file names. It is not shown where a file's own name is meant (the media session).
+   */
+  isNameGenerated?: boolean;
   width?: number;
   height?: number;
   urls: {

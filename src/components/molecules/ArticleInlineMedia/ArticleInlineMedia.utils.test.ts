@@ -144,14 +144,15 @@ describe('resolveArticleMedia — attachment slots on the CDN', () => {
 describe('resolveArticleMedia — unlocked content', () => {
   const localAttachments: AttachmentConstructed[] = [
     { type: 'image/png', name: 'attachment-0', urls: { main: 'blob:cover' }, slot: 0 },
-    { type: 'video/mp4', name: 'attachment-1', urls: { main: 'blob:clip' }, slot: 2 },
+    { type: 'video/mp4', name: 'attachment-1', isNameGenerated: true, urls: { main: 'blob:clip' }, slot: 2 },
   ];
 
-  it('types a slot from the bytes the reader holds', () => {
+  it('types a slot from the bytes the reader holds, and hands on that its name is made up', () => {
     expect(resolveArticleMedia({ src: 'attachment:2', localAttachments })).toEqual({
       kind: 'video',
       url: 'blob:clip',
       name: 'attachment-1',
+      isNameGenerated: true,
       external: false,
     });
     expect(resolveArticleMedia({ src: 'attachment:0', localAttachments })).toEqual({ kind: 'image' });

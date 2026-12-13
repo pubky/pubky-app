@@ -147,7 +147,7 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
                     <Video
                       src={item.urls.main}
                       aria-label={item.name}
-                      mediaSession={getAttachmentMediaSession(item.name)}
+                      mediaSession={getAttachmentMediaSession(item)}
                       className="absolute inset-0 h-full w-full rounded-none object-contain"
                       pauseVideo={isPreviewOpen || index !== selected}
                       onLoadedMetadata={(event) =>

@@ -128,7 +128,7 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
 
   const preload = resolved.external ? 'none' : 'metadata';
   // The lock screen and the media notification name an attachment by its file; an external file has no name
-  const mediaSession = getAttachmentMediaSession(resolved.name);
+  const mediaSession = getAttachmentMediaSession(resolved);
 
   // The observed element is the player itself (the hook pauses the media inside its container), so a
   // long article does not keep a scrolled-past player going while any part of it is still on screen

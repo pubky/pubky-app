@@ -219,7 +219,7 @@ export const PostAttachmentsImagesAndVideos = ({
                       e.stopPropagation();
                     }}
                     src={media.urls.main}
-                    mediaSession={getAttachmentMediaSession(media.name)}
+                    mediaSession={getAttachmentMediaSession(media)}
                     pauseVideo={open}
                     // The tile stays the frame (its size, the remaining-items badge); the video's box fills it.
                     boxClassName="h-full w-full"
@@ -234,7 +234,7 @@ export const PostAttachmentsImagesAndVideos = ({
                     e.stopPropagation();
                   }}
                   src={media.urls.main}
-                  mediaSession={getAttachmentMediaSession(media.name)}
+                  mediaSession={getAttachmentMediaSession(media)}
                   pauseVideo={open}
                   // Its picture-in-picture control in its corner: the grid lays out the video's box, the
                   // video fills it (as tall as it is, up to 24rem, when it is the post's only media).
@@ -322,7 +322,7 @@ export const PostAttachmentsImagesAndVideos = ({
                   ) : (
                     <VideoWithPictureInPicture
                       src={media.urls.main}
-                      mediaSession={getAttachmentMediaSession(media.name)}
+                      mediaSession={getAttachmentMediaSession(media)}
                       pauseVideo={currentIndex !== i}
                       boxClassName="w-full"
                       className={cn('w-full', total > 1 ? 'max-h-[calc(75dvh+1.5rem)]' : 'max-h-[calc(75dvh+3rem)]')}
