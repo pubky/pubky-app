@@ -83,6 +83,22 @@ describe('SearchStore', () => {
     });
   });
 
+  describe('setVisualResourceSearch', () => {
+    it('keeps the search for the session, never in storage, and forgets it on a reset', () => {
+      useSearchStore.getState().setVisualResourceSearch('{"mode":"tags","tags":["bitcoin"]}');
+      expect(useSearchStore.getState().visualResourceSearch).toBe('{"mode":"tags","tags":["bitcoin"]}');
+      const stored = useSearchStore.persist.getOptions().partialize?.(useSearchStore.getState());
+      expect(stored).not.toHaveProperty('visualResourceSearch');
+
+      useSearchStore.getState().setVisualResourceSearch(null);
+      expect(useSearchStore.getState().visualResourceSearch).toBeNull();
+
+      useSearchStore.getState().setVisualResourceSearch('{"mode":"none"}');
+      useSearchStore.getState().reset();
+      expect(useSearchStore.getState().visualResourceSearch).toBeNull();
+    });
+  });
+
   describe('clearRecentSearches', () => {
     it('should clear recent users, tags, and queries but keep active tags', () => {
       const store = useSearchStore.getState();

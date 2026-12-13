@@ -22,7 +22,8 @@ export const useSearchStore = create<SearchStore>()(
         name: SEARCH_PERSIST_KEY,
         version: SEARCH_STORE_VERSION,
         migrate: migrateSearchPersistedState,
-        // Recent searches persist; active tags are URL-derived and reach is session-only.
+        // Recent searches persist; active tags are URL-derived; reach, the Visual layout's resources
+        // search and a searched link's card retries are session-only.
         partialize: (state) => ({
           recentUsers: state.recentUsers,
           recentTags: state.recentTags,

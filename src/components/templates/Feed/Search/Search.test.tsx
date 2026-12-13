@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { CONTENT, LAYOUT } from '@/stores/home/home.types';
+import { useSearchStore } from '@/stores/search/search.store';
 import { Search } from './Search';
 
 const {
@@ -137,6 +138,8 @@ describe('Search', () => {
     mockResourceFilters.hasFilters = false;
     mockResourceFilters.isFiltersSearch = false;
     pinakes.configured = true;
+    // (the search a Visual list was kept for is the session's)
+    useSearchStore.getState().reset();
   });
 
   it('opens the External resources tab for a search shared with its filters', () => {
@@ -465,6 +468,112 @@ describe('Search', () => {
       expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
     },
   );
+
+  it.each<[string, SearchCriteria]>([
+    ['a tag search', { mode: 'tags', tags: ['nostr'] }],
+    ['a full-text search (`?q=nostr`)', { mode: 'content', query: 'nostr' }],
+  ])(
+    'shows the posts of %s under Visual with no filter, whatever External resources Content is stored',
+    (_name, criteria) => {
+      mockUseSearchCriteria.mockReturnValue(criteria);
+      mockLayoutResolution.isVisualActive = true;
+      // Stored by an earlier search, or picked in a layout that has the tab: not this search's
+      mockHomeState.content = CONTENT.RESOURCES;
+
+      render(<Search />);
+
+      // The feed, which turns the Content into All
+      expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+      expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows the posts of the next search under Visual after a list was kept, and of the first one come back to', () => {
+    const first: SearchCriteria = { mode: 'tags', tags: ['bitcoin'] };
+    mockUseSearchCriteria.mockReturnValue(first);
+    mockResourceFilters.hasFilters = true;
+    mockLayoutResolution.isVisualActive = true;
+    mockHomeState.content = CONTENT.RESOURCES;
+    const { rerender } = render(<Search />);
+    // All kinds: the list stays
+    mockResourceFilters.hasFilters = false;
+    rerender(<Search />);
+    expect(screen.getByTestId('search-resource-results')).toBeInTheDocument();
+
+    // A search from the header (`/search?q=nostr`), the Content still as the filters left it
+    mockUseSearchCriteria.mockReturnValue({ mode: 'content', query: 'nostr' });
+    rerender(<Search />);
+    expect(screen.getByRole('heading', { name: 'Posts', level: 2 })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+
+    // The first search again, with no filter: a search of its own, so its posts too
+    mockUseSearchCriteria.mockReturnValue(first);
+    rerender(<Search />);
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+  });
+
+  it('shows the posts under Visual when External resources was picked in a layout that has the tab', () => {
+    mockUseSearchCriteria.mockReturnValue({ mode: 'tags', tags: ['bitcoin'] });
+    // At phone width Visual is not active: the tab is the feed's own
+    mockHomeState.content = CONTENT.RESOURCES;
+    const { rerender } = render(<Search />);
+    expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+
+    // Widened: the feed shows posts and turns the Content into All
+    mockLayoutResolution.isVisualActive = true;
+    rerender(<Search />);
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+  });
+
+  it('forgets a kept list when the page is left: the same search opened again shows its posts', () => {
+    mockUseSearchCriteria.mockReturnValue({ mode: 'tags', tags: ['bitcoin'] });
+    mockResourceFilters.hasFilters = true;
+    mockLayoutResolution.isVisualActive = true;
+    mockHomeState.content = CONTENT.RESOURCES;
+    const page = render(<Search />);
+    mockResourceFilters.hasFilters = false;
+    page.rerender(<Search />);
+    expect(screen.getByTestId('search-resource-results')).toBeInTheDocument();
+
+    // A post is opened (no feed there turns the Content into All), then its `bitcoin` tag is pressed
+    page.unmount();
+    expect(useSearchStore.getState().visualResourceSearch).toBeNull();
+    render(<Search />);
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+  });
+
+  it('forgets a kept list when the Visual layout is left: back under it, the posts', () => {
+    mockUseSearchCriteria.mockReturnValue({ mode: 'tags', tags: ['bitcoin'] });
+    mockResourceFilters.hasFilters = true;
+    mockLayoutResolution.isVisualActive = true;
+    mockHomeState.content = CONTENT.RESOURCES;
+    const { rerender } = render(<Search />);
+    mockResourceFilters.hasFilters = false;
+    rerender(<Search />);
+    expect(screen.getByTestId('search-resource-results')).toBeInTheDocument();
+
+    // Narrowed to a phone: the tab itself, in the feed
+    mockLayoutResolution.isVisualActive = false;
+    rerender(<Search />);
+    expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+
+    mockLayoutResolution.isVisualActive = true;
+    rerender(<Search />);
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+  });
 
   it.each<[string, SearchCriteria]>([
     ['a tag search', { mode: 'tags', tags: ['bitcoin'] }],

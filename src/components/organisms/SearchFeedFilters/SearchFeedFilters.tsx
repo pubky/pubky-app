@@ -7,6 +7,7 @@ import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeed
 import { useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { useSearchReach } from '@/hooks/useSearchReach/useSearchReach';
+import { useVisualResourceSearch } from '@/hooks/useVisualResourceSearch/useVisualResourceSearch';
 import { FilterReach } from '@/molecules/Filters/FilterReach/FilterReach';
 import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT, REACH } from '@/stores/home/home.types';
@@ -39,7 +40,7 @@ type SearchFeedFiltersProps = {
 
 export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const criteria = useSearchCriteria();
-  const { hasFilters, isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
+  const { isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
   // Only Pinakes searches by filters alone: without it the page has no search (`Search`)
   const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
   const { reach, setReach } = useSearchReach();
@@ -49,12 +50,13 @@ export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
   // A link or identifier search, and filters alone (shared by, in a collection), list external
   // resources only, whatever the Content filter or layout; so does a search whose URL carries the
-  // tab's filters under Visual, which has no such tab, and still does once the last of them is reset,
-  // by the Content they opened (`Search`)
+  // tab's filters under Visual, which has no such tab, and still does once the last of them is reset:
+  // the page's own condition (`Search`)
+  const isVisualResourceSearch = useVisualResourceSearch();
   const isResourceContent =
     criteria.mode === 'resource' ||
     (criteria.mode === 'none' && isFiltersSearch) ||
-    (isVisualActive && isPinakesConfigured() && (hasFilters || content === CONTENT.RESOURCES)) ||
+    isVisualResourceSearch ||
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
   const resourceHiddenReaches = isPinakesReachSetServed()
     ? undefined
