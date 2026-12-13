@@ -86,10 +86,13 @@ can move to a store if a second consumer needs it.
 
 - `PlayerHost`, `PlayerSlot`, `usePlayerHost`: `src/components/molecules/ResourcePlayer/PlayerHost.tsx`.
 - The page's player and the frame-press detection: `src/components/molecules/ResourcePlayer/useResourcePlayer.ts`.
-  It holds the player's two UI timers, neither a read nor a retry: `useFramePress` looks where the focus is every
+  It holds the player's focus poll, neither a read nor a retry: `useFramePress` looks where the focus is every
   250 ms (`FOCUS_POLL_MS`, one shared interval) only while the focus is inside a frame and someone asks, since
-  Firefox and Safari report no press from one frame into another; and a one-shot of 12 s (`SLOW_AFTER_MS`) marks a
-  frame that has not loaded as slow, cleared when it loads, is closed or unmounts.
+  Firefox and Safari report no press from one frame into another.
+- The frame's loading deadline: `src/components/molecules/ResourcePlayer/ResourcePlayerFrame.tsx`. A one-shot of
+  12 s (`SLOW_AFTER_MS`) per load (round and address) marks a frame that has heard neither its load nor its error
+  by then as slow, so it runs on in the dock once the card is gone; a quiet frame has none. It is cleared when the
+  frame loads anew or unmounts.
 - One media at a time: `src/hooks/useOnePlayer/useOnePlayer.ts`, `src/libs/utils/mediaPlayback.ts`.
 - The ResizeObserver-loop notice the host's size tracking can cause is logged, not toasted
   (`BROWSER_NOTICE_PATTERNS`, `GlobalErrorHandlerProvider`).
