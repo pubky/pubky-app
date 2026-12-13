@@ -214,6 +214,39 @@ describe('ResourceOtherDatesList', () => {
     expect(mocks.feedAsked.every((uri) => uri === null)).toBe(true);
   });
 
+  it('keeps “Show more dates” when no date of the first read is left to list and the feed has more', () => {
+    // The first read's dates all started by now, or are this date: none is listed, the next ones may be
+    const loadMore = vi.fn(async () => {});
+    mocks.dates = dates({ sameName: [], others: [], hasMore: true, loadMore });
+    const { container, rerender } = render(<ResourceOtherDatesList card={DATE} locale="en-US" isAnchor />);
+
+    const list = section('Other dates');
+    expect(list).toHaveAttribute('id', 'other-dates');
+    // No count of no rows
+    expect(within(list).getByText('Other dates')).toBeInTheDocument();
+    expect(within(list).queryAllByTestId('resource-occurrence')).toHaveLength(0);
+    fireEvent.click(within(list).getByRole('button', { name: /Show more dates/ }));
+    expect(loadMore).toHaveBeenCalledOnce();
+
+    // The next read's dates are listed as ever
+    mocks.dates = dates({ hasMore: true, loadMore });
+    rerender(<ResourceOtherDatesList card={DATE} locale="en-US" isAnchor />);
+    expect(within(section(/^Other dates/)).getByText('Other dates · 9+')).toBeInTheDocument();
+
+    // A feed with no more to read and no date to list shows nothing
+    mocks.dates = dates({ sameName: [], others: [] });
+    rerender(<ResourceOtherDatesList card={DATE} locale="en-US" isAnchor />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('adds no empty “Other dates” above the feed’s other events: their section has “Show more dates”', () => {
+    mocks.dates = dates({ sameName: [], others: [WORKSHOP], hasMore: true });
+    render(<ResourceOtherDatesList card={DATE} locale="en-US" />);
+
+    expect(screen.queryByRole('region', { name: /^Other dates/ })).toBeNull();
+    expect(within(section(/^More from/)).getByRole('button', { name: /Show more dates/ })).toBeInTheDocument();
+  });
+
   it('lists the feed’s other events under “More from <feed>”, named by one read of the feed', () => {
     mocks.dates = dates({ others: [WORKSHOP] });
     render(<ResourceOtherDatesList card={DATE} locale="en-US" />);
