@@ -178,8 +178,13 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
 
   useEffect(() => {
     const stored = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
-    // Seeded already, unless a navigation on the page dropped what was seeded: then it is seeded again
-    if ((id === feed.id && !isDropped) || pending?.feedId === feed.id) return;
+    // A navigation on the page dropped what was seeded: the feed is opened again. Forgotten first, so
+    // nothing reads the bare URL as the feed while it is seeded again (this effect then runs as on opening)
+    if (id === feed.id && isDropped) {
+      reset();
+      return;
+    }
+    if (id === feed.id || pending?.feedId === feed.id) return;
     // Without Pinakes none of them applies (`useSearchResourceQuery` reads none): none is written, ready at once
     if (!isPinakesConfigured()) {
       ready(feed.id, [], sort, { ...stored, search: '' });
@@ -212,6 +217,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     searchParams,
     write,
     ready,
+    reset,
   ]);
 
   // Ready once the page's URL reads as this feed's filters were written: the panel and the list then
