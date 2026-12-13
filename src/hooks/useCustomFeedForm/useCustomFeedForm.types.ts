@@ -208,16 +208,17 @@ export function withPageResourceFilters(
   // The stored filters while the page reads as them, of the same types: a value the panel spells
   // otherwise (the default Trending window) stays as stored, so a rename keeps the feed's id; types the
   // app's own lists do not have are of the Kind the page shows them under
+  const storedTypes =
+    values.resource_types === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : values.resource_types.split(',');
   // A feed of More kinds keeps the types it saved to leave out while the page shows its All types (the
-  // list searched is the saved one, whatever this app's kinds are now)
-  const storedExclusion = values.resource_filters?.exclude_types;
+  // list searched is the saved one, whatever this app's kinds are now); a feed of some types that leaves
+  // some out is no More kinds feed, so More kinds picked on its page leaves out the kinds' types
+  const storedExclusion = storedTypes ? undefined : values.resource_filters?.exclude_types;
   const keepExclusion = (f: TFeedResourceFilters | null) =>
     f?.exclude_types && storedExclusion ? { ...f, exclude_types: storedExclusion } : f;
   // Without an order picked the page lists in the kind's own where it has one (Upcoming, Nearest), which
   // the feed saves: one without a saved order lists in its own sort
   const shown = filters.sort === null ? { ...filters, sort: getResourceKindOrder(filters) } : filters;
-  const storedTypes =
-    values.resource_types === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : values.resource_types.split(',');
   // What the feed saved that the panel has no control for stays with it while the page's Kind and Type
   // are the ones the feed opens under, and the URL still holds it as the feed wrote it
   // (`getKeptFeedFilters`): the types it leaves out beside its own, a service on a feed of every type…

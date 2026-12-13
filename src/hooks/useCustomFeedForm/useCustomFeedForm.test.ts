@@ -492,6 +492,44 @@ describe('useCustomFeedForm', () => {
       });
     });
 
+    it('saves More kinds picked on a feed that lists types and leaves some out as More kinds', async () => {
+      const kinds = toResourceFeedTypesValue(getResourceKindsTypes());
+      const feed = createFeed({
+        target: 'resources',
+        resource_types: ['Event'],
+        resource_filters: { exclude_types: 'MusicEvent' },
+        tags: ['music'],
+      });
+      mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+      useCustomResourceFeedStore.getState().ready(feed.id);
+      mocks.commitUpdate.mockResolvedValue({ ...feed, name: 'Renamed' });
+      const saveRenamed = async (search: string) => {
+        mocks.search = search;
+        const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+        await act(async () => {
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.NAME, 'Renamed');
+          await result.current.submit();
+        });
+      };
+
+      // The page as seeded: the feed as stored, its exclusion beside its type kept
+      await saveRenamed('kind=event&sort=recent');
+      expect(mocks.commitUpdate).toHaveBeenLastCalledWith({
+        feedId: feed.id,
+        changes: expect.objectContaining({
+          resource_types: ['Event'],
+          resource_filters: { exclude_types: 'MusicEvent' },
+        }),
+      });
+
+      // More kinds picked: every type but the kinds', not every type but concerts
+      await saveRenamed('kind=more&sort=recent');
+      expect(mocks.commitUpdate).toHaveBeenLastCalledWith({
+        feedId: feed.id,
+        changes: expect.objectContaining({ resource_types: null, resource_filters: { exclude_types: kinds } }),
+      });
+    });
+
     it('saves none of the filters the Kind on screen does not apply (a Home link with When, no Kind)', () => {
       mocks.search = 'when=week';
       const noKind = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
