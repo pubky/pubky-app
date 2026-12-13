@@ -53,9 +53,12 @@ export class ModerationController {
    *
    * @param uri - The resource URI its tags are read on, the record's id
    * @param own - The resource's own link, where it is not `uri` (`getResourceOwnLink`)
+   * @param isModerated - `detectModerationFromTags` of the revealing card's own tags (default `true`);
+   *   `false` where the card is blurred by the stored record alone: nothing is written once that record
+   *   is removed
    */
-  static async revealResource(uri: string, own?: string | null): Promise<void> {
-    return ModerationApplication.revealResource(uri, own);
+  static async revealResource(uri: string, own?: string | null, isModerated?: boolean): Promise<void> {
+    return ModerationApplication.revealResource(uri, own, isModerated);
   }
 
   static async enrichPosts(posts: PostDetailsModelSchema[]): Promise<EnrichedPostDetails[]> {

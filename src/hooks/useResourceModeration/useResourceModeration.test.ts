@@ -316,6 +316,36 @@ describe('useResourceModeration', () => {
       // Its read proves nothing about the label: the tap holds until the record says the same.
       expect(seen.slice(tappedFrom)).toEqual(seen.slice(tappedFrom).map(() => 'clear'));
     });
+
+    it('writes no reveal when a covering read removed the record between the tap and its write', async () => {
+      const wide = toModerationResourceScope(URI, [ALIAS]);
+      // Blurred by the record a wider card's read wrote: its own read, cut at the limit, is without the label.
+      await ModerationController.syncResource(URI, true, wide);
+      const { result } = renderHook(() => useResourceModeration(URI, read([tag('art', ['someone'])], true)));
+      await waitFor(() => expect(result.current.status).toBe('blurred'));
+      const write = ModerationController.revealResource.bind(ModerationController);
+      const reveal = vi.spyOn(ModerationController, 'revealResource').mockImplementationOnce(async (...args) => {
+        // The wider card's read comes back without the label and removes the record first.
+        await ModerationController.syncResource(URI, false, wide);
+        return write(...args);
+      });
+
+      act(() => result.current.reveal());
+      expect(result.current.status).toBe('clear');
+      await act(async () => {
+        await reveal.mock.results[0].value;
+      });
+
+      // Nothing was left to reveal: no record of a reveal stays behind.
+      expect(reveal).toHaveBeenCalledWith(URI, null, false);
+      expect(await ModerationModel.table.get(URI)).toBeUndefined();
+
+      // The label set again later is stored blurred, for every card that reads the record.
+      await act(async () => {
+        await ModerationController.syncResource(URI, true, wide);
+      });
+      expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: true });
+    });
   });
 
   describe('two cards of one resource that read its tags on different links', () => {
