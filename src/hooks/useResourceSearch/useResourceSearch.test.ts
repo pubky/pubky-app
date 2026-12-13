@@ -1,9 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/libs/error/error';
-import { ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import { ClientErrorCode, RateLimitErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import english from '../../../messages/en-US.json';
+import spanish from '../../../messages/es.json';
 import { useResourceSearch } from './useResourceSearch';
 
 const mocks = vi.hoisted(() => ({ fetchSearchPage: vi.fn() }));
@@ -45,6 +48,8 @@ const appError = (statusCode: 400 | 503) =>
         operation: 'search',
         context: { statusCode },
       });
+
+const notAvailable = english.useResourceSearch.searchingExternalResourcesIsNotAvailable;
 
 describe('useResourceSearch', () => {
   beforeEach(() => {
@@ -124,7 +129,7 @@ describe('useResourceSearch', () => {
     expect(mocks.fetchSearchPage.mock.calls[2][0]).toEqual({ query: q, limit: 10, facets: false, fresh: true });
 
     await act(() => result.current.loadMore());
-    expect(result.current.error).toBe('Pinakes answered 400');
+    expect(result.current.error).toBe(notAvailable);
     expect(result.current.hasMore).toBe(false);
     expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(4);
   });
@@ -132,7 +137,7 @@ describe('useResourceSearch', () => {
   it('shows a failed first page with a retry that reads it again', async () => {
     mocks.fetchSearchPage.mockRejectedValueOnce(appError(503)).mockResolvedValueOnce(page(['a'], null));
     const { result } = renderHook(() => useResourceSearch(query(['music'])));
-    await waitFor(() => expect(result.current.error).toBe('Pinakes answered 503'));
+    await waitFor(() => expect(result.current.error).toBe(notAvailable));
 
     act(() => result.current.retry());
 
@@ -157,7 +162,7 @@ describe('useResourceSearch', () => {
       await waitFor(() => expect(result.current.loading).toBe(false));
       await act(() => result.current.loadMore());
     } else {
-      await waitFor(() => expect(result.current.error).toBe('Pinakes answered 503'));
+      await waitFor(() => expect(result.current.error).toBe(notAvailable));
       act(() => result.current.retry());
     }
     await waitFor(() =>
@@ -176,13 +181,67 @@ describe('useResourceSearch', () => {
     expect(mocks.fetchSearchPage).toHaveBeenLastCalledWith({ query: query(['music']), limit: 10, facets: false });
   });
 
-  it('says so when no source can answer the query', async () => {
-    mocks.fetchSearchPage.mockResolvedValueOnce({ source: 'unavailable', uris: [], next: null });
+  it('says a failed read in the interface’s words, never the error’s own message, and again after a language change', async () => {
+    mocks.fetchSearchPage.mockRejectedValueOnce(appError(503));
+    const { result, rerender } = renderHook(() => useResourceSearch(query(['music'])));
+    await waitFor(() => expect(result.current.error).toBe(notAvailable));
+
+    switchTestTranslationsToSpanish();
+    rerender();
+    expect(result.current.error).toBe(spanish.useResourceSearch.searchingExternalResourcesIsNotAvailable);
+    expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a throttled read as too many requests', async () => {
+    mocks.fetchSearchPage.mockRejectedValueOnce(
+      new AppError({
+        category: ErrorCategory.RateLimit,
+        code: RateLimitErrorCode.RATE_LIMITED,
+        message: 'Pinakes answered 429',
+        service: ErrorService.Pinakes,
+        operation: 'search',
+        context: { statusCode: 429 },
+      }),
+    );
     const { result } = renderHook(() => useResourceSearch(query(['music'])));
 
-    await waitFor(() => expect(result.current.error).toBe('Searching external resources is not available right now.'));
+    await waitFor(() => expect(result.current.error).toBe(english.ActionErrors.rateLimited));
+  });
+
+  it('says a refused read (a validation failure) as the search not being available, not a form’s words', async () => {
+    mocks.fetchSearchPage.mockRejectedValueOnce(
+      new AppError({
+        category: ErrorCategory.Validation,
+        code: ValidationErrorCode.INVALID_INPUT,
+        message: 'Too many tags for the stream',
+        service: ErrorService.Nexus,
+        operation: 'fetchStream',
+      }),
+    );
+    const { result } = renderHook(() => useResourceSearch(query(['music'])));
+
+    await waitFor(() => expect(result.current.error).toBe(notAvailable));
+  });
+
+  it('says a failed read of a next page in the interface’s words', async () => {
+    mocks.fetchSearchPage.mockResolvedValueOnce(page(['a'], 'c2')).mockRejectedValueOnce(appError(503));
+    const { result } = renderHook(() => useResourceSearch(query(['music'])));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(() => result.current.loadMore());
+    expect(result.current).toMatchObject({ uris: ['a'], error: notAvailable, hasMore: false });
+  });
+
+  it('says so when no source can answer the query', async () => {
+    mocks.fetchSearchPage.mockResolvedValueOnce({ source: 'unavailable', uris: [], next: null });
+    const { result, rerender } = renderHook(() => useResourceSearch(query(['music'])));
+
+    await waitFor(() => expect(result.current.error).toBe(notAvailable));
     expect(result.current.hasMore).toBe(false);
     expect(result.current.unavailable).toBe(true);
+    switchTestTranslationsToSpanish();
+    rerender();
+    expect(result.current.error).toBe(spanish.useResourceSearch.searchingExternalResourcesIsNotAvailable);
   });
 
   it('drops a page that comes back for an older query', async () => {
