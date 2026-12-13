@@ -76,8 +76,16 @@ vi.mock('@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed', (
 
 // The agenda and the map have their own tests: here, which of them a search shows
 vi.mock('./SearchEventAgenda', () => ({
-  SearchEventAgenda: ({ children, search }: { children?: React.ReactNode; search: UseResourceSearchResult }) => (
-    <div data-testid="event-agenda" data-loading={String(search.loading)}>
+  SearchEventAgenda: ({
+    children,
+    search,
+    byDay,
+  }: {
+    children?: React.ReactNode;
+    search: UseResourceSearchResult;
+    byDay: boolean;
+  }) => (
+    <div data-testid="event-agenda" data-loading={String(search.loading)} data-by-day={String(byDay)}>
       {children}
     </div>
   ),
@@ -381,9 +389,12 @@ describe('SearchResourceResults', () => {
 
   describe('places and events', () => {
     const view = () => screen.getByRole('group', { name: 'View' });
+    /** An Events search as `/search?kind=event` opens it: the coming events, soonest first. */
+    const eventsQuery = (search = 'kind=event', overrides: Partial<UseSearchResourceQueryResult> = {}) =>
+      queryResult(search, { sort: 'upcoming', defaultSort: 'upcoming', ...overrides });
 
     it('shows an event search as an agenda, read with every row’s own card, with Agenda and Map to choose from', () => {
-      mocks.query.mockReturnValue(queryResult('kind=event'));
+      mocks.query.mockReturnValue(eventsQuery('kind=event'));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
 
       expect(screen.getByTestId('event-agenda')).toBeInTheDocument();
@@ -393,10 +404,28 @@ describe('SearchResourceResults', () => {
       expect(within(view()).getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'false');
       // The choice sits with the search's own controls, above the agenda
       expect(screen.getByTestId('event-agenda')).toContainElement(view());
+      expect(screen.getByTestId('event-agenda')).toHaveAttribute('data-by-day', 'true');
     });
 
+    it.each(['activity', 'trending', 'recent', 'relevance', 'distance'] as const)(
+      'lists an event search in the order picked (%s) as a list in that order, not by day: List and Map to choose from',
+      (sort) => {
+        // Past events have no Upcoming order: theirs is Popular without one picked
+        mocks.query.mockReturnValue(eventsQuery('kind=event&when=past', { sort, defaultSort: 'activity' }));
+        render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+
+        // Still every row its own card (a calendar's dates share one link): the events' list, not the links'
+        expect(screen.getByTestId('event-agenda')).toHaveAttribute('data-by-day', 'false');
+        expect(screen.queryByTestId('resource-feed')).toBeNull();
+        expect(mocks.search).toHaveBeenLastCalledWith(null, { facets: true, cards: true });
+        expect(within(view()).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+        expect(within(view()).queryByRole('button', { name: 'Agenda' })).toBeNull();
+        expect(within(view()).getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'false');
+      },
+    );
+
     it('shows the events on the map once Map is picked, and goes back on Agenda', () => {
-      mocks.query.mockReturnValue(queryResult('kind=event'));
+      mocks.query.mockReturnValue(eventsQuery('kind=event'));
       const { rerender } = render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
 
       fireEvent.click(within(view()).getByRole('button', { name: 'Map' }));
@@ -426,7 +455,7 @@ describe('SearchResourceResults', () => {
     });
 
     it('starts loading the map’s library as the pointer or the keyboard reaches Map, and not before', async () => {
-      mocks.query.mockReturnValue(queryResult('kind=event'));
+      mocks.query.mockReturnValue(eventsQuery('kind=event'));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
       expect(mocks.loadMapLibrary).not.toHaveBeenCalled();
 
@@ -486,7 +515,7 @@ describe('SearchResourceResults', () => {
     );
 
     it('keeps a searched link’s card and what is related to it a list, though Events is picked', () => {
-      mocks.query.mockReturnValue(queryResult('kind=event', { url: 'https://luma.com/376whqyw' }));
+      mocks.query.mockReturnValue(eventsQuery('kind=event', { url: 'https://luma.com/376whqyw' }));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
 
       expect(screen.getByTestId('resource-feed')).toBeInTheDocument();
@@ -495,7 +524,7 @@ describe('SearchResourceResults', () => {
 
     it('keeps a feed’s events the list a feed shows: the agenda and the map are Search’s', () => {
       mocks.view = 'map';
-      mocks.query.mockReturnValue(queryResult('kind=event'));
+      mocks.query.mockReturnValue(eventsQuery('kind=event'));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} feed={{ tags: [], reach: 'all', sort: 'recent' }} />);
 
       expect(screen.getByTestId('resource-feed')).toBeInTheDocument();
@@ -506,7 +535,7 @@ describe('SearchResourceResults', () => {
     it('has no agenda, map or view to choose without Pinakes: an Events search keeps the list', () => {
       pinakes.configured = false;
       mocks.view = 'map';
-      mocks.query.mockReturnValue(queryResult('kind=event'));
+      mocks.query.mockReturnValue(eventsQuery('kind=event'));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
       pinakes.configured = true;
 
@@ -517,7 +546,7 @@ describe('SearchResourceResults', () => {
     });
 
     it('shows the agenda as loading while the picked kind waits for the index’s types', () => {
-      mocks.query.mockReturnValue(queryResult('kind=event', { isPending: true }));
+      mocks.query.mockReturnValue(eventsQuery('kind=event', { isPending: true }));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
 
       expect(screen.getByTestId('event-agenda')).toHaveAttribute('data-loading', 'true');

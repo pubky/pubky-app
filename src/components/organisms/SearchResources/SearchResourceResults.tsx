@@ -38,15 +38,18 @@ const RELATED_TAGS_SHOWN = 8;
 const ACTIVE_FILTER_CLASS =
   'max-w-full min-w-0 border-foreground/30 bg-background text-foreground hover:border-foreground/50 hover:bg-background/60';
 
+/** A list of results as its view button names it. `listKey`: the `SearchResourceResults` message. */
+type TListView = { listKey: keyof typeof Messages; icon: LucideIcon };
+/** A plain list: places, and events in any order but soonest first. */
+const LIST_VIEW: TListView = { listKey: 'list', icon: List };
+
 /**
- * The kinds whose results have a place: their search can be seen on a map; events list as an agenda.
- * `listKey`: the `SearchResourceResults` message that names the list.
+ * The kinds whose results have a place: their search can be seen on a map; events list as an agenda
+ * (by day) while they come soonest first.
  */
-const MAPPED_KINDS: Readonly<
-  Record<string, { kind: 'event' | 'place'; listKey: keyof typeof Messages; icon: LucideIcon }>
-> = {
+const MAPPED_KINDS: Readonly<Record<string, TListView & { kind: 'event' | 'place' }>> = {
   event: { kind: 'event', listKey: 'agenda', icon: CalendarDays },
-  place: { kind: 'place', listKey: 'list', icon: List },
+  place: { kind: 'place', ...LIST_VIEW },
 };
 
 /**
@@ -59,7 +62,11 @@ const MAPPED_KINDS: Readonly<
  * a text search, start a tag search. A searched link's card goes on top.
  *
  * A search of Events lists as an agenda (`SearchEventAgenda`: by day, each calendar occurrence an
- * event of its own), and a search of Events or Places can be seen on a map instead
+ * event of its own) while its order is Upcoming, soonest first, which is the order of days. In any
+ * other order (past events have no Upcoming) the same cards list as the search ranks them, with no
+ * days, and the view is named List: grouping by day would undo the order picked. Not the list of
+ * links every other kind has: that shows a link once, and a calendar's dates share one. A search of
+ * Events or Places can be seen on a map instead
  * (`SearchResourceMap`), picked above the results and kept in the URL (`useResourceResultsView`).
  * The map's library starts loading as the pointer or the keyboard reaches Map, so the map is drawn
  * sooner once it is pressed; nothing of a map (no tile) is asked for before then.
@@ -75,8 +82,19 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
   const criteria = useSearchCriteria();
   const { addTagToSearch } = useTagSearch();
   const { setFilters } = useResourceSearchFilters();
-  const { query, isPending, kindsFailed, retryKinds, kindsUnavailable, url, filters, searchedTags, narrowTags, card } =
-    useSearchResourceQuery({ withKinds: true, feed });
+  const {
+    query,
+    isPending,
+    kindsFailed,
+    retryKinds,
+    kindsUnavailable,
+    url,
+    filters,
+    sort,
+    searchedTags,
+    narrowTags,
+    card,
+  } = useSearchResourceQuery({ withKinds: true, feed });
   const { view, setView } = useResourceResultsView();
   // Events and Places of Search have an agenda and a map, which read the rows' own cards; only Pinakes
   // lists them, so without it there is neither
@@ -84,6 +102,9 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
   const kind = filters.kind ?? '';
   const mapped =
     !feed && !url && isPinakesConfigured() && Object.hasOwn(MAPPED_KINDS, kind) ? MAPPED_KINDS[kind] : null;
+  // Days run from the earliest on: an agenda is the events soonest first, and no other order of them
+  const isByDay = mapped?.kind === 'event' && sort === 'upcoming';
+  const listView = mapped?.kind === 'event' && !isByDay ? LIST_VIEW : mapped;
   const read = useResourceSearch(query, { facets: true, ...(mapped ? { cards: true } : {}) });
   // Picked sub-kinds wait for the index's types: the list is loading, not empty; when those cannot be
   // read, they have nothing to search: the read's failure, with its retry
@@ -145,7 +166,7 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
 
   const controls = (
     <Container overrideDefaults className="flex flex-col gap-3" data-testid="search-resource-controls">
-      {mapped && (
+      {listView && (
         <Container
           overrideDefaults
           role="group"
@@ -153,7 +174,7 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
           className="flex items-center gap-1"
           data-testid="search-resource-view"
         >
-          {viewButton('list', ui(mapped.listKey), mapped.icon)}
+          {viewButton('list', ui(listView.listKey), listView.icon)}
           {viewButton('map', ui('map'), MapIcon, warmMap)}
         </Container>
       )}
@@ -241,7 +262,11 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
     );
   }
   if (mapped?.kind === 'event') {
-    return <SearchEventAgenda search={search}>{controls}</SearchEventAgenda>;
+    return (
+      <SearchEventAgenda search={search} byDay={isByDay}>
+        {controls}
+      </SearchEventAgenda>
+    );
   }
 
   return (

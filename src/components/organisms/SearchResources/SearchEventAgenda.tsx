@@ -13,6 +13,7 @@ import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
 import { useEventInstances } from '@/hooks/useEventInstances/useEventInstances';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
 import type { UseResourceSearchResult } from '@/hooks/useResourceSearch/useResourceSearch';
+import { cn } from '@/libs/utils/utils';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { SearchResultsEmpty } from '@/molecules/SearchResultsEmpty/SearchResultsEmpty';
@@ -23,7 +24,12 @@ import { TimelineLoadingMore } from '@/molecules/Timeline/TimelineLoadingMore';
 import { TimelineLoadMore } from '@/molecules/Timeline/TimelineLoadMore';
 import { TimelineStateWrapper } from '@/molecules/Timeline/TimelineStateWrapper/TimelineStateWrapper';
 import { ResourceInstanceCard } from '@/organisms/ResourceInstanceCard/ResourceInstanceCard';
-import { getResourceInstanceKey, groupEventsByDay, type TEventInstance } from '@/pipes/resource/resource.events';
+import {
+  getEventDayKey,
+  getResourceInstanceKey,
+  groupEventsByDay,
+  type TEventInstance,
+} from '@/pipes/resource/resource.events';
 import { formatEventDay } from './SearchEventAgenda.utils';
 
 const SKELETON_COUNT = 3;
@@ -31,6 +37,12 @@ const SKELETON_COUNT = 3;
 interface SearchEventAgendaProps {
   /** The event search being shown, read with its rows' cards (`useResourceSearch` with `cards`). */
   search: UseResourceSearchResult;
+  /**
+   * The search lists its events soonest first (the Upcoming order): they show by day. In any other
+   * order (Popular, Trending, Recent, Relevance, Nearest; past events have no Upcoming) they show as
+   * the search ranks them, with no days.
+   */
+  byDay: boolean;
   /** The search's controls, above the list. */
   children?: ReactNode;
 }
@@ -42,6 +54,12 @@ interface SearchEventAgendaProps {
  * search row is an event of its own: a calendar's occurrences share one link and are not merged
  * into their calendar (`useEventInstances`).
  *
+ * By day only for a search that lists soonest first (`byDay`): days run from the earliest on, which
+ * is that order. A search in any other order keeps it: the same cards as the search ranks them, with
+ * no date blocks (each card says when), so the best result stays on top and a next page goes under
+ * the events already shown. An event without a date, which by day has its own heading, says "Date
+ * not known" on its row there.
+ *
  * Each card says what the source says of an event not going ahead as planned (an occurrence's
  * lifecycle, else the event's status). Above a calendar occurrence's card: a way to its calendar,
  * whose page lists its dates (they are the calendar's, not other dates of this event, so they are
@@ -50,7 +68,7 @@ interface SearchEventAgendaProps {
  * infinite-scroll states and search's own empty state (`SearchResultsEmpty`, as every other kind's
  * results), and one quiet line that events on Pubky are coming: nothing to press.
  */
-export function SearchEventAgenda({ search, children }: SearchEventAgendaProps) {
+export function SearchEventAgenda({ search, byDay, children }: SearchEventAgendaProps) {
   const ui = useTranslations('SearchEventAgenda');
   const { cards, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
   const { instances, isLoading: isReadingDetails } = useEventInstances(cards);
@@ -65,7 +83,8 @@ export function SearchEventAgenda({ search, children }: SearchEventAgendaProps) 
     itemCount: instances.length,
     maxUnproductiveLoads: TIMELINE_MAX_UNPRODUCTIVE_AUTO_LOADS,
   });
-  const days = groupEventsByDay(instances);
+  // Days sort the events by their start: only a search that asked for that order is listed by day
+  const days = byDay ? groupEventsByDay(instances) : null;
   const hasItems = instances.length > 0;
   // The first events wait for their details, so no event changes its day after it is shown
   const isFirstRead = loading || (cards.length > 0 && !hasItems && isReadingDetails);
@@ -109,11 +128,17 @@ export function SearchEventAgenda({ search, children }: SearchEventAgendaProps) 
             aria-label={ui('events')}
             aria-busy={loading || isReadingDetails}
             data-testid="event-agenda"
-            className="flex flex-col gap-6"
+            className={cn('flex flex-col', days ? 'gap-6' : 'gap-4')}
           >
-            {days.map(({ day, items }) => (
-              <AgendaDay key={day ?? 'undated'} day={day} events={items} />
-            ))}
+            {days
+              ? days.map(({ day, items }) => <AgendaDay key={day ?? 'undated'} day={day} events={items} />)
+              : instances.map((event) => (
+                  <AgendaEvent
+                    key={getResourceInstanceKey(event)}
+                    event={event}
+                    isUndated={getEventDayKey(event) === null}
+                  />
+                ))}
           </Container>
 
           {hasItems && (loadingMore || isReadingDetails) && (
@@ -187,15 +212,23 @@ function AgendaDay({ day, events }: { day: string | null; events: TEventInstance
   );
 }
 
-/** One event of a day: for a calendar occurrence a way to its calendar, then its card. */
-function AgendaEvent({ event }: { event: TEventInstance }) {
+/**
+ * One event of the list: for a calendar occurrence a way to its calendar, then its card. `isUndated`:
+ * the event has no date and no day's heading says so (a list not by day), so its row does.
+ */
+function AgendaEvent({ event, isUndated = false }: { event: TEventInstance; isUndated?: boolean }) {
   const ui = useTranslations('SearchEventAgenda');
   const { occurrence } = event;
   return (
     <Container as="article" overrideDefaults className="flex min-w-0 flex-col gap-2">
-      {occurrence && (
+      {(occurrence || isUndated) && (
         <Container overrideDefaults className="flex min-w-0 flex-wrap items-center gap-2">
-          {occurrence.recurrence_id && (
+          {isUndated && (
+            <Typography as="span" size="xs" data-testid="agenda-undated" className="font-medium text-muted-foreground">
+              {ui('dateNotKnown')}
+            </Typography>
+          )}
+          {occurrence?.recurrence_id && (
             <Typography
               as="span"
               size="xs"
@@ -206,13 +239,15 @@ function AgendaEvent({ event }: { event: TEventInstance }) {
               {ui('repeats')}
             </Typography>
           )}
-          <Link
-            href={getResourceRoute(occurrence.feed_uri)}
-            overrideDefaults
-            className="text-xs font-medium text-muted-foreground hover:text-brand hover:underline"
-          >
-            {ui('moreFromThisFeed')}
-          </Link>
+          {occurrence && (
+            <Link
+              href={getResourceRoute(occurrence.feed_uri)}
+              overrideDefaults
+              className="text-xs font-medium text-muted-foreground hover:text-brand hover:underline"
+            >
+              {ui('moreFromThisFeed')}
+            </Link>
+          )}
         </Container>
       )}
       <ResourceInstanceCard card={event} data-testid="agenda-event" />

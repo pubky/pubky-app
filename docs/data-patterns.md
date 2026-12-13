@@ -1047,7 +1047,11 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   the page's header (`revealSelection`). Boxes and nearness take the short way round the world (`getPointsBounds`), so results either side of
   the antimeridian are fitted and grouped as the neighbours they are.
 - Events or Places alone are a search (`isResourceFiltersSearch`): `/search?kind=event` lists the coming events as an
-  agenda and `/search?kind=place` the places, either on a map with `view=map`, without a text or a tag. Any other
+  agenda and `/search?kind=place` the places, either on a map with `view=map`, without a text or a tag. The agenda is
+  by day only in the Upcoming order (soonest first, the order of days); in any other order, and for past events,
+  which have no Upcoming, the same cards list as the search ranks them, with no days (an event without a date says
+  "Date not known" on its row) and the view named List
+  (`SearchEventAgenda` `byDay`), never as the list of links, which shows a calendar's dates once. Any other
   kind alone still lists nothing. Without Pinakes no kind is browsed and there is no agenda, map or view to choose
   (`isResourceFiltersSearch`, `useResourceResultsView`, `SearchResourceResults`): only Pinakes lists places and
   events, and the stream that stands in for it carries no kind.
