@@ -12,17 +12,20 @@ import {
   parseResourceSearchFilters,
   pickResourceKind,
   RESOURCE_SEARCH_PARAMS,
+  toResourceFeedFilters,
   toResourcePointParam,
   type TResourceSearchFilters,
   writeResourceSearchFilters,
 } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import {
+  getResourceKindFilters,
   getResourceSearchDefaultSort,
   getResourceSearchSorts,
   type TResourceFeedKept,
 } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { TFeedResourceFilterName, TFeedResourceFilters } from '@/models/feed/feed.schema';
 import {
+  classifyResourceSearchInput,
   getResourceKindsTypes,
   parseResourceIdentifier,
   RESOURCE_SEARCH_TRENDING_WINDOW,
@@ -145,13 +148,50 @@ export function mergeFeedResourceParams(saved: URLSearchParams, url: Pick<URLSea
 }
 
 /**
+ * The saved members that are one filter on the panel, with the URL parameters they are written as and
+ * the kind-only section that applies them (none for the identifier and the order, which apply alone).
+ */
+const KEPT_FILTERS: readonly {
+  names: readonly TFeedResourceFilterName[];
+  params: readonly string[];
+  section?: TResourceKindSection;
+}[] = [
+  {
+    names: ['when', 'from', 'to'],
+    params: [RESOURCE_SEARCH_PARAMS.when, RESOURCE_SEARCH_PARAMS.dateFrom, RESOURCE_SEARCH_PARAMS.dateTo],
+    section: 'when',
+  },
+  {
+    names: ['near', 'radius', 'place'],
+    params: [RESOURCE_SEARCH_PARAMS.near, RESOURCE_SEARCH_PARAMS.radius],
+    section: 'where',
+  },
+  { names: ['category'], params: [RESOURCE_SEARCH_PARAMS.category], section: 'category' },
+  { names: ['host'], params: [RESOURCE_SEARCH_PARAMS.hosts], section: 'service' },
+  { names: ['key'], params: [RESOURCE_SEARCH_PARAMS.key] },
+  {
+    names: ['remote', 'closed'],
+    params: [RESOURCE_SEARCH_PARAMS.remote, RESOURCE_SEARCH_PARAMS.closed],
+    section: 'jobs',
+  },
+  { names: ['ingredients'], params: [RESOURCE_SEARCH_PARAMS.ingredients], section: 'ingredients' },
+  { names: ['sort', 'window'], params: [RESOURCE_SEARCH_PARAMS.sort, RESOURCE_SEARCH_PARAMS.window] },
+];
+
+/**
  * The members of a feed's saved filters its page's filter panel has no control for, kept while the page
  * still reads as the feed: its Kind and Type are the ones the feed was written into the URL as
  * (`seeded`, `toFeedResourceParams`; `url` is the page's URL now). A kept member is searched, and saved
  * again, as stored. A Kind or a Type picked on the panel is the viewer's own search: it keeps none.
  *
- * The types a feed leaves out beside the types it lists are one: More kinds says the ones of a feed of
- * every type, and no control says them for a feed of some types.
+ * - The types a feed leaves out beside the types it lists: More kinds says the ones of a feed of every
+ *   type, and no control says them for a feed of some types.
+ * - A filter the panel does not apply as the page stands (what its own reading of the URL leaves out,
+ *   `toFeedResourceFilters`): one of a kind's own on a feed that kind does not stand for (a service on
+ *   a feed of every type, This week on a type the index cannot place), an identifier in a namespace the
+ *   kind's Identifier box does not take, an order the panel does not offer there (by start for past
+ *   events). Kept only while the URL still holds it as the feed wrote it: one a link changes or holds
+ *   as empty is the viewer's, as for every other saved filter.
  */
 export function getKeptFeedFilters(
   types: readonly string[] | null | undefined,
@@ -164,12 +204,38 @@ export function getKeptFeedFilters(
   if (!isAsSeeded(RESOURCE_SEARCH_PARAMS.kind) || !isAsSeeded(RESOURCE_SEARCH_PARAMS.types)) return {};
   const kept: TFeedResourceFilters = {};
   if (filters.exclude_types && types?.length) kept.exclude_types = filters.exclude_types;
+  const shown = toFeedResourceFilters(toResourceFeedFilters(parseResourceSearchFilters(url))) ?? {};
+  for (const { names, params } of KEPT_FILTERS) {
+    if (names.some((name) => shown[name] !== undefined) || !params.every(isAsSeeded)) continue;
+    for (const name of names) {
+      if (filters[name] !== undefined) kept[name] = filters[name];
+    }
+  }
   return kept;
 }
 
-/** Kept members (`getKeptFeedFilters`) as the search sends them. */
-export function toKeptFeedQuery(kept: TFeedResourceFilters): TResourceFeedKept {
-  return { ...(kept.exclude_types ? { excludeTypes: kept.exclude_types.split(',') } : {}) };
+/**
+ * Kept members (`getKeptFeedFilters`) as the search sends them: read as the URL's filters are, so each
+ * value is checked the same way, and applied whatever the Kind; an identifier in any namespace Pinakes
+ * reads.
+ */
+export function toKeptFeedQuery(kept: TFeedResourceFilters, now: Date): TResourceFeedKept {
+  // Without the types left out: a feed of every type that leaves some out reads as More kinds
+  const members: TFeedResourceFilters = { ...kept, exclude_types: undefined };
+  const stored = parseResourceSearchFilters(toFeedResourceParams(null, members));
+  const sections = KEPT_FILTERS.flatMap(({ names, section }) =>
+    section && names.some((name) => members[name] !== undefined) ? [section] : [],
+  );
+  const predicates = getResourceKindFilters(stored, sections, now);
+  // Counted for the panel's own sections only
+  delete predicates.extraFacets;
+  const key = members.key ? classifyResourceSearchInput(members.key) : null;
+  return {
+    ...predicates,
+    ...(key?.kind === 'key' ? { key: key.key } : {}),
+    ...(members.sort && stored.sort ? { sort: stored.sort } : {}),
+    ...(kept.exclude_types ? { excludeTypes: kept.exclude_types.split(',') } : {}),
+  };
 }
 
 /** A place name as the specs keep it: trimmed, no control character, at most 120 code points. */

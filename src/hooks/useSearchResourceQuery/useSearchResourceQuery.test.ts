@@ -783,6 +783,37 @@ describe('useSearchResourceQuery with a feed', () => {
     });
   });
 
+  it('searches in the order a custom feed keeps, lists it with the orders offered, and keeps none without Pinakes', () => {
+    withFilters('kind=event&when=past&sort=upcoming');
+    const feed = {
+      tags: [],
+      reach: REACH.ALL,
+      sort: 'recent',
+      kept: { sort: 'upcoming', hosts: ['a.example.org'] },
+    } as const;
+    const current = run({ feed });
+
+    // Past events are offered no Upcoming: the feed's own keeps it
+    expect(current.sort).toBe('upcoming');
+    expect(current.sorts).toEqual(['activity', 'trending', 'recent', 'upcoming']);
+    expect(current.query).toMatchObject({ sort: 'upcoming', hosts: ['a.example.org'], types: ['Event'] });
+
+    pinakes.configured = false;
+    try {
+      const stream = run({ feed });
+      expect(stream.query).toEqual({
+        input: { kind: 'all' },
+        sort: 'recent',
+        reach: 'all',
+        viewer: 'viewer',
+        collapse: true,
+      });
+      expect(stream.sorts).toEqual([]);
+    } finally {
+      pinakes.configured = true;
+    }
+  });
+
   it('searches a feed from everyone signed out', () => {
     useAuthStore.setState({ currentUserPubky: null });
     const current = run({ feed: { tags: [], reach: REACH.FOLLOWING, sort: 'timeline' } });

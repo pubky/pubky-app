@@ -38,10 +38,29 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { useSearchStore } from '@/stores/search/search.store';
 
 /**
- * What a custom feed saved that its page's filter panel has no control for (the types it leaves out
- * beside the types it lists), as the search sends it: applied as saved, beside what the panel picks.
+ * What a custom feed saved that its page's filter panel has no control for, as the search sends it:
+ * the types it leaves out beside the types it lists, a filter of a kind's own on a feed that kind does
+ * not stand for (a service on a feed of every type), an identifier in a namespace the Identifier box
+ * does not take, an order the panel does not offer there (by start for past events). Applied as saved,
+ * over what the panel picks.
  */
-export type TResourceFeedKept = Partial<Pick<TResourceQuery, 'excludeTypes'>>;
+export type TResourceFeedKept = Partial<
+  Pick<
+    TResourceQuery,
+    | 'sort'
+    | 'from'
+    | 'to'
+    | 'near'
+    | 'radiusKm'
+    | 'category'
+    | 'hosts'
+    | 'key'
+    | 'remote'
+    | 'closed'
+    | 'ingredients'
+    | 'excludeTypes'
+  >
+>;
 
 /**
  * A feed's external resources searched with the same filters (Home's External resources): every
@@ -170,7 +189,7 @@ export function getResourceSearchDefaultSort(
  * What the picked kind's own sections add to the search: only the sections it has, so a filter left
  * in the URL from another kind is never sent (an identifier only in a namespace the kind takes).
  */
-function getKindFilters(
+export function getResourceKindFilters(
   filters: TResourceSearchFilters,
   sections: readonly TResourceKindSection[],
   now: Date,
@@ -345,7 +364,7 @@ export function useSearchResourceQuery({
   const sections = isLink
     ? []
     : getResourceKindSections(filters.kind).filter((section) => section !== 'identifier' || input?.kind !== 'key');
-  const kindFilters = getKindFilters(filters, sections, new Date());
+  const kindFilters = getResourceKindFilters(filters, sections, new Date());
   // What is related to a searched link is ranked by Pinakes, also while its card is read
   const sorts = isLink
     ? []
@@ -358,8 +377,13 @@ export function useSearchResourceQuery({
     filters.kind,
     feed ? toResourceSearchSort(feed.sort) : undefined,
   );
+  // What a custom feed saved beside what the panel can pick, as saved: its order too, where the panel
+  // offers none like it (`TResourceFeedKept`)
+  const { sort: keptSort, ...kept } = (!isStreamOnly && feed?.kept) || {};
   // Without Pinakes the stream's own order is the only one, and from everyone
-  const sort = isStreamOnly ? 'recent' : filters.sort && sorts.includes(filters.sort) ? filters.sort : defaultSort;
+  const sort = isStreamOnly
+    ? 'recent'
+    : (keptSort ?? (filters.sort && sorts.includes(filters.sort) ? filters.sort : defaultSort));
   const resourceReach = viewer && !isStreamOnly ? toResourceSearchReach(reach) : 'all';
 
   const base: TResourceQuery | null = input
@@ -448,15 +472,13 @@ export function useSearchResourceQuery({
   // A feed's own types where no Kind stands for them, while the panel picks none
   const feedTypes = feed?.types && filters.kind === null ? feed.types : [];
   const queryTypes = Array.isArray(types) && types.length > 0 ? types : feedTypes;
-  // What a custom feed saved beside what the panel can pick, as saved
-  const kept = feed?.kept ?? {};
   return {
     query: isFeedUnanswerable
       ? null
       : isUnfilteredForKinds
         ? unfilteredQuery
         : base && isExcludedTypes(types)
-          ? { ...base, excludeTypes: types.exclude, ...kindFilters }
+          ? { ...base, excludeTypes: types.exclude, ...kindFilters, ...kept }
           : base && Array.isArray(types)
             ? { ...base, ...(queryTypes.length > 0 ? { types: [...queryTypes] } : {}), ...kindFilters, ...kept }
             : null,
@@ -468,7 +490,8 @@ export function useSearchResourceQuery({
     filters,
     sort,
     defaultSort: isStreamOnly ? sort : defaultSort,
-    sorts: isStreamOnly ? [] : sorts,
+    // A kept order is listed with the ones the search offers, so the panel shows it picked
+    sorts: isStreamOnly ? [] : keptSort && !sorts.includes(keptSort) ? [...sorts, keptSort] : sorts,
     searchedTags,
     canMatchAll,
     narrowTags,

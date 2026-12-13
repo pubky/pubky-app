@@ -613,8 +613,9 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       rerender();
       expect(result.current.isReady).toBe(true);
       expect(result.current.feed).toMatchObject({ types: ['BusinessEvent'], subKinds: ['BusinessEvent'] });
-      expect(result.current.query).toMatchObject({ types: ['BusinessEvent'], sort: 'recent' });
-      expect(result.current.query).not.toHaveProperty('to');
+      // No Kind's panel shows its When and order, so the feed keeps them itself: This week, soonest first
+      expect(result.current.query).toMatchObject({ types: ['BusinessEvent'], sort: 'upcoming' });
+      expect(result.current.query).toHaveProperty('to');
     });
 
     it('asks the index for no type the app’s own lists place, and for none without Pinakes', () => {
@@ -718,6 +719,121 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       page.rerender();
       expect(page.result.current.query).toMatchObject({ types: ['Place'] });
       expect(page.result.current.query).not.toHaveProperty('excludeTypes');
+    });
+
+    it('searches a service a feed of every type saved, which no Kind offers a control for', () => {
+      const feed: FeedModelSchema = {
+        ...FEED,
+        id: 'feed-13',
+        resource_types: null,
+        resource_filters: { host: 'open.spotify.com' },
+      };
+      const { page, request } = openPage(feed);
+
+      expect(addressBar().toString()).toBe('service=open.spotify.com');
+      expect(request()).toMatchObject({ host: 'open.spotify.com', tags: 'concert' });
+      expect(request()).not.toHaveProperty('type');
+
+      // A Kind picked on the panel starts the viewer's own search: the service goes with the feed's
+      const { filters, setFilters } = page.result.current.filters;
+      act(() => setFilters(pickResourceKind(filters, 'music')));
+      reportUrl();
+      page.rerender();
+      expect(request()).not.toHaveProperty('host');
+    });
+
+    it('searches an identifier in a namespace the kind’s Identifier box does not take', () => {
+      const feed: FeedModelSchema = {
+        ...FEED,
+        id: 'feed-14',
+        resource_types: ['Movie'],
+        resource_filters: { key: 'imdb:tt0111161' },
+      };
+      const { request } = openPage(feed);
+
+      expect(addressBar().toString()).toBe('kind=video&type=Movie&id=imdb%3Att0111161');
+      expect(request()).toMatchObject({ type: 'Movie', key: 'imdb:tt0111161' });
+    });
+
+    it('lists past events by their start when the feed saved that order, which the panel offers for coming ones', () => {
+      vi.useFakeTimers({ now: new Date(2026, 10, 12, 10), toFake: ['Date'] });
+      const feed: FeedModelSchema = {
+        ...FEED,
+        id: 'feed-15',
+        resource_types: ['Event'],
+        resource_filters: { when: 'past', sort: 'upcoming' },
+      };
+      const { page, request } = openPage(feed);
+
+      expect(addressBar().toString()).toBe('kind=event&sort=upcoming&when=past');
+      expect(page.result.current.query).toMatchObject({ sort: 'upcoming', types: ['Event'] });
+      expect(request()).toMatchObject({ sort: 'start', type: 'Event', ...getResourceEventRange('past', new Date()) });
+      expect(request()?.from).not.toBe('now');
+
+      // Another order picked on the panel replaces it
+      act(() => page.result.current.filters.setFilters({ sort: 'recent' }));
+      reportUrl();
+      page.rerender();
+      expect(request()).toMatchObject({ sort: 'recent' });
+    });
+
+    it('applies a kind’s own filters of a type the index cannot place, as saved', () => {
+      vi.useFakeTimers({ now: new Date(2026, 10, 12, 10), toFake: ['Date'] });
+      // Saved on Events (This week, soonest first); the index no longer says the type's kind
+      const feed: FeedModelSchema = {
+        ...FEED,
+        id: 'feed-16',
+        resource_types: ['BusinessEvent'],
+        resource_filters: { when: 'week', sort: 'upcoming' },
+      };
+      const { page } = openPage(feed);
+
+      expect(addressBar().toString()).toBe('sort=upcoming&when=week');
+      expect(page.result.current.query).toMatchObject({
+        types: ['BusinessEvent'],
+        sort: 'upcoming',
+        ...getResourceEventRange('week', new Date()),
+      });
+    });
+
+    it('keeps none of them without Pinakes: the feed has no source there', () => {
+      pinakes.configured = false;
+      try {
+        const feed: FeedModelSchema = {
+          ...FEED,
+          id: 'feed-17',
+          resource_types: null,
+          resource_filters: { host: 'a.example.org' },
+        };
+        open('/feed/feed-17');
+        const { result } = renderHook(() => useCustomResourceFeed(feed));
+        expect(result.current.feed).not.toHaveProperty('kept');
+      } finally {
+        pinakes.configured = true;
+      }
+    });
+
+    it('saves them with the feed from its page, whatever else changes there', () => {
+      const save = (values: Partial<typeof customFeedFormDefaults>, search: string) =>
+        withPageResourceFilters({ ...customFeedFormDefaults, ...values }, new URLSearchParams(search)).resource_filters;
+
+      // A service on a feed of every type: a rename, and with Every link picked
+      const service = { resource_filters: { host: 'open.spotify.com' } };
+      expect(save(service, 'service=open.spotify.com')).toEqual({ host: 'open.spotify.com' });
+      expect(save(service, 'service=open.spotify.com&rows=links')).toEqual({ host: 'open.spotify.com', rows: 'links' });
+      // Cleared through a link, or under a Kind picked on the page: gone
+      expect(save(service, 'service=')).toBeNull();
+      expect(save(service, 'kind=book&service=open.spotify.com')).toBeNull();
+
+      const movie = { resource_types: 'Movie', resource_filters: { key: 'imdb:tt0111161' } };
+      expect(save(movie, 'kind=video&type=Movie&id=imdb%3Att0111161&service=www.imdb.com')).toEqual({
+        key: 'imdb:tt0111161',
+        host: 'www.imdb.com',
+      });
+
+      const past = { resource_types: 'Event', resource_filters: { when: 'past', sort: 'upcoming' } };
+      expect(save(past, 'kind=event&sort=upcoming&when=past')).toEqual({ when: 'past', sort: 'upcoming' });
+      expect(save(past, 'kind=event&sort=recent&when=past')).toEqual({ when: 'past' });
     });
 
     it('saves the excluded types with the feed while its page lists the feed’s types, and not with others', () => {

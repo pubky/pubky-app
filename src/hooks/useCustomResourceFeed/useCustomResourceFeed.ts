@@ -98,9 +98,10 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
   if (customFeed?.target !== 'resources') return { feed: null, isReady: false };
   const isReady = seeded === customFeed.id && !isDropped;
   const { types, ...search } = toCustomResourceFeedSearch(customFeed);
-  // What the feed saved that the panel has no control for, while the page's Kind and Type are the feed's
+  // What the feed saved that the panel has no control for, while the page's Kind and Type are the
+  // feed's; only Pinakes applies any of it
   const kept =
-    isReady && source
+    isReady && source && isPinakesConfigured()
       ? toKeptFeedQuery(
           getKeptFeedFilters(
             customFeed.resource_types,
@@ -108,6 +109,7 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
             new URLSearchParams(source.search),
             searchParams,
           ),
+          new Date(),
         )
       : {};
   return {
