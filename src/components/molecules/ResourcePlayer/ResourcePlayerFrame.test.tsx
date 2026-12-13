@@ -109,15 +109,17 @@ describe('ResourcePlayerFrame', () => {
     expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
   });
 
-  it.each(['loading', 'slow'] as const)(
-    'is loaded once its own frame has loaded, also while its card still says %s (a card gone before the load)',
-    (given) => {
+  it.each([false, true])(
+    'is loaded once its own frame has loaded, also while its card still says loading (a card gone before the load), past its deadline: %s',
+    (late) => {
+      vi.useFakeTimers();
       // The app's player host keeps the last frame its card rendered: a card gone before the frame's load
       // never says loaded.
-      render(<ResourcePlayerFrame target={SPOTIFY} title="Get Lucky" load={given} onLoaded={() => {}} />);
+      render(<ResourcePlayerFrame target={SPOTIFY} title="Get Lucky" load="loading" onLoaded={() => {}} />);
       const frame = screen.getByTestId('resource-player-frame');
       const region = screen.getByRole('region', { name: 'Spotify player: Get Lucky' });
-      expect(region).toHaveAttribute('data-load', given);
+      if (late) act(() => vi.advanceTimersByTime(12_000));
+      expect(region).toHaveAttribute('data-load', late ? 'slow' : 'loading');
 
       act(() => frame.dispatchEvent(new Event('load')));
       expect(region).toHaveAttribute('data-load', 'ready');
@@ -128,25 +130,29 @@ describe('ResourcePlayerFrame', () => {
   );
 
   it('is loading again when its address changes in place, until the new address has loaded', () => {
+    vi.useFakeTimers();
     const other = { ...SPOTIFY, src: `${SPOTIFY.src}&t=30` };
-    const view = (target: typeof SPOTIFY, load: 'loading' | 'slow') => (
-      <ResourcePlayerFrame target={target} title="Get Lucky" load={load} onLoaded={() => {}} />
+    const view = (target: typeof SPOTIFY) => (
+      <ResourcePlayerFrame target={target} title="Get Lucky" load="loading" onLoaded={() => {}} />
     );
-    const { rerender } = render(view(SPOTIFY, 'loading'));
+    const { rerender } = render(view(SPOTIFY));
     const frame = screen.getByTestId('resource-player-frame');
     const region = screen.getByRole('region', { name: 'Spotify player: Get Lucky' });
     act(() => frame.dispatchEvent(new Event('load')));
     expect(region).toHaveAttribute('data-load', 'ready');
 
-    // The same frame, sent to another address (a card read again): its card's clock starts over.
-    rerender(view(other, 'loading'));
+    // The same frame, sent to another address (a card read again): its deadline starts over.
+    act(() => vi.advanceTimersByTime(6000));
+    rerender(view(other));
     expect(screen.getByTestId('resource-player-frame')).toBe(frame);
     expect(frame).toHaveAttribute('src', other.src);
     expect(region).toHaveAttribute('data-load', 'loading');
     expect(screen.getByTestId('resource-player-placeholder')).toBeInTheDocument();
 
     // The new address has not answered: the service's page is offered, as for the first one.
-    rerender(view(other, 'slow'));
+    act(() => vi.advanceTimersByTime(11_999));
+    expect(region).toHaveAttribute('data-load', 'loading');
+    act(() => vi.advanceTimersByTime(1));
     expect(region).toHaveAttribute('data-load', 'slow');
     expect(screen.getByTestId('resource-player-status')).toHaveTextContent('has not answered');
 
@@ -395,6 +401,25 @@ describe('ResourcePlayerFrame', () => {
     expect(screen.getByTestId('resource-player-status')).toHaveTextContent('Spotify has not answered.');
     expect(screen.getByTestId('resource-player-status')).not.toHaveClass('sr-only');
     expect(screen.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute('href', SPOTIFY.link);
+  });
+
+  it('keeps a frame that loaded before its deadline loaded, and gives a quiet frame no deadline', () => {
+    vi.useFakeTimers();
+    render(
+      <>
+        <ResourcePlayerFrame target={SPOTIFY} title="Get Lucky" load="loading" onLoaded={() => {}} />
+        <ResourcePlayerFrame target={DEEZER} title="One More Time" load="loading" onLoaded={() => {}} quiet />
+      </>,
+    );
+    const played = screen.getByRole('region', { name: 'Spotify player: Get Lucky' });
+    const quiet = screen.getByRole('region', { name: 'Deezer player: One More Time' });
+    act(() => vi.advanceTimersByTime(6000));
+    act(() => played.querySelector('iframe')!.dispatchEvent(new Event('load')));
+
+    act(() => vi.advanceTimersByTime(12_000));
+    expect(played).toHaveAttribute('data-load', 'ready');
+    expect(quiet).toHaveAttribute('data-load', 'loading');
+    expect(screen.queryByRole('link', { name: /^Open in / })).toBeNull();
   });
 
   it('stops a quiet embed once pressed, when other media starts: loaded anew, paused', () => {
