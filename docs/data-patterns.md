@@ -1253,8 +1253,10 @@ feed's own types under no Kind. The dialog knows such a type's kind the same way
 while it is open), so changing its Type within that kind keeps the kind's filters (`keepFeedResourceFilters`).
 A saved feed's Events list as Search's agenda (`SearchResourceResults`' `agenda`, read with every row's own card),
 not as the list of links a feed otherwise shows: that list holds each link once, so the dates of one calendar, which
-share its link, would be one row without their dates. The map and the search's controls stay Search's, and Home's
-External resources keep the list.
+share its link, would be one row without their dates. As on Search, the agenda is by day only in Upcoming; in the
+order the feed saved or the panel picks (Recent, Popular) each date is still a row of its own, as the search ranks
+them, with no days, and a next page goes under them (`SearchEventAgenda` `byDay`). The map and the search's controls
+stay Search's, and Home's External resources keep the list.
 Until the filters are there, and while the list's code (`SearchResourceResults`) loads, the feed shows the timeline's
 loading rows: `CustomResourceTimelineFeed` renders its children (the composer) once, above one `Suspense` for the
 rows (`ResourceFeedStack`), which both states and the list share, so the composer is never remounted

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UseResourceSearchResult } from '@/hooks/useResourceSearch/useResourceSearch';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
@@ -61,10 +61,10 @@ vi.mock('@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed', (
   },
 }));
 
-const read = (): UseResourceSearchResult => ({
+const read = (cards: TPinakesCard[] = ROWS, hasMore = false): UseResourceSearchResult => ({
   // The links read so far, each once: the calendar's three dates share one
-  uris: [...new Set(ROWS.map((row) => row.uri))],
-  cards: ROWS,
+  uris: [...new Set(cards.map((row) => row.uri))],
+  cards,
   typeFacets: null,
   relatedTags: [],
   hostFacets: null,
@@ -75,11 +75,15 @@ const read = (): UseResourceSearchResult => ({
   loading: false,
   loadingMore: false,
   error: null,
-  hasMore: false,
+  hasMore,
   loadMore: vi.fn(async () => {}),
   retry: vi.fn(),
 });
-const query = (search: string): UseSearchResourceQueryResult => ({
+// `sort`: the order the query lists in, the feed's own or one it kept (`useSearchResourceQuery`)
+const query = (
+  search: string,
+  sort: UseSearchResourceQueryResult['sort'] = 'upcoming',
+): UseSearchResourceQueryResult => ({
   query: null,
   isPending: false,
   kindsFailed: false,
@@ -87,7 +91,7 @@ const query = (search: string): UseSearchResourceQueryResult => ({
   kindsUnavailable: false,
   url: null,
   filters: parseResourceSearchFilters(new URLSearchParams(search)),
-  sort: 'upcoming',
+  sort,
   defaultSort: 'upcoming',
   sorts: ['activity', 'trending', 'recent', 'upcoming'],
   searchedTags: ['holiday'],
@@ -137,5 +141,52 @@ describe('SearchResourceResults for a saved feed of events', () => {
     render(<SearchResourceResults layout={LAYOUT.COLUMNS} feed={FEED} />);
     expect(screen.getByTestId('resource-feed')).toBeInTheDocument();
     expect(screen.queryByTestId('event-card')).toBeNull();
+  });
+
+  it.each([
+    ['Recent', 'recent'],
+    ['Popular', 'activity'],
+  ] as const)(
+    'lists a feed in %s as the search ranks it: no days, each date its own row, a next page under the first',
+    (_, sort) => {
+      mocks.query.mockReturnValue(query('kind=event', sort));
+      const names = () => screen.getAllByTestId('event-card').map((row) => row.textContent);
+      // The search's order, not the dates': a calendar's later date first, its earlier ones on the next page
+      const firstPage = [ROWS[5], ROWS[4], ROWS[1]];
+      mocks.search.mockReturnValue(read(firstPage, true));
+      const { rerender } = render(<SearchResourceResults layout={LAYOUT.COLUMNS} feed={FEED} agenda />);
+      expect(names()).toEqual(firstPage.map((row) => row.name));
+
+      const both = [...firstPage, ROWS[0], ROWS[3], ROWS[2]];
+      mocks.search.mockReturnValue(read(both));
+      rerender(<SearchResourceResults layout={LAYOUT.COLUMNS} feed={FEED} agenda />);
+
+      expect(names()).toEqual(both.map((row) => row.name));
+      expect(screen.queryAllByTestId('agenda-day')).toHaveLength(0);
+      expect(screen.queryAllByTestId('agenda-date-block')).toHaveLength(0);
+      // The calendar's three dates are three rows in the one feed, each with its own date
+      const rows = within(screen.getByRole('feed', { name: 'Events' })).getAllByTestId('event-card');
+      expect(rows).toHaveLength(ROWS.length);
+      expect(
+        rows.filter((row) => row.getAttribute('data-uri') === ROWS[0].uri).map((row) => row.getAttribute('data-start')),
+      ).toEqual([ROWS[4].start, ROWS[0].start, ROWS[2].start]);
+      expect(mocks.list).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lists a feed in Upcoming by day, as Search does', () => {
+    mocks.search.mockReturnValue(read([ROWS[2], ROWS[0], ROWS[4], ROWS[1]]));
+    render(<SearchResourceResults layout={LAYOUT.COLUMNS} feed={FEED} agenda />);
+
+    // One day each, from the earliest on, whatever order the rows came in
+    const days = screen.getAllByTestId('agenda-day');
+    expect(
+      days.map((day) =>
+        within(day)
+          .getAllByTestId('event-card')
+          .map((row) => row.textContent),
+      ),
+    ).toEqual([[ROWS[0].name], [ROWS[1].name], [ROWS[2].name], [ROWS[4].name]]);
+    expect(screen.getAllByTestId('agenda-date-block')).toHaveLength(4);
   });
 });

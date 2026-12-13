@@ -78,6 +78,7 @@ const MAPPED_KINDS: Readonly<Record<string, TListView & { kind: 'event' | 'place
  *
  * With `agenda`, a feed's Events list as the agenda too (a saved feed): the list of links holds a
  * calendar once, so its dates would be one row; the agenda keeps each as an event with its own date.
+ * As on Search, by day only while the order (the feed's saved one or the panel's, `sort`) is Upcoming.
  * The map and the search's controls stay Search's.
  */
 export function SearchResourceResults({
