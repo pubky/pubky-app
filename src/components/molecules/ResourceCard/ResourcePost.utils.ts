@@ -90,16 +90,45 @@ export function getPostCounts(card: TPostCard): TResourcePostCounts | null {
   return Object.values(counts).some((value) => value !== null) ? counts : null;
 }
 
+/** Where a text writes a web address's scheme, also right after an emoji or a word (`详情https://…`). */
+const TEXT_LINK_SCHEME = /https?:\/\//gi;
+
+/**
+ * The sign-in an address carries before its host (`https://user:pw@`): after the scheme, up to an `@`, only what
+ * a user name and password may hold (RFC 3986's userinfo: letters and digits, of any script, `-._~`, `%` and
+ * `!$&'()*+,;=:`). Other punctuation ends it, so an `@` further on in text without spaces is the text's
+ * (`https://example.jp、info@example.jp`).
+ */
+const SIGN_IN = /^https?:\/\/[\p{L}\p{N}\p{M}_.~%!$&'()*+,;=:-]*@/iu;
+
 /**
  * The links in a text without `entities`, so they still lead somewhere: those written with their scheme
- * (`https://…`), found as the app finds a link in a post's text (`getLinkRanges`: a closing bracket the link
- * opens is its own, `/wiki/Foo_(bar)`; one that closes the text around it, and a sentence's end, are not).
+ * (`https://…`), wherever it stands, each ended as the app ends a link in a post's text (`getLinkRanges`: a closing
+ * bracket the link opens is its own, `/wiki/Foo_(bar)`; one that closes the text around it, and a sentence's end,
+ * are not). Nothing of an address with a sign-in is a link: the parser would read its user as the host.
  */
 export function findTextLinks(text: string): TResourcePostEntity[] {
-  return getLinkRanges(text).flatMap(({ index, lastIndex, url }) => {
-    const href = /^https?:\/\//i.test(text.slice(index, lastIndex)) ? getHttpUrl(url) : null;
-    return href ? [{ start: index, end: lastIndex, href }] : [];
-  });
+  const links: TResourcePostEntity[] = [];
+  // Where the last address read ends: a scheme before it (`archive.example/web/2026/https://…`) is that address's own.
+  let readTo = 0;
+  for (const { index } of text.matchAll(TEXT_LINK_SCHEME)) {
+    if (index < readTo) continue;
+    // Read from the scheme up to the next space, so what stands before it (an emoji, a word) does not hide it.
+    const address = text.slice(index).split(/\s/, 1)[0];
+    const signIn = SIGN_IN.exec(address)?.[0];
+    if (signIn) {
+      // It ends where it would as a link without the sign-in: a link after that is read on its own.
+      const [rest] = getLinkRanges(`https://${address.slice(signIn.length)}`);
+      readTo = index + signIn.length + (rest?.index === 0 ? rest.lastIndex - 'https://'.length : 0);
+      continue;
+    }
+    const [link] = getLinkRanges(address);
+    const href = link?.index === 0 ? getHttpUrl(link.url) : null;
+    if (!link || !href) continue;
+    readTo = index + link.lastIndex;
+    links.push({ start: index, end: readTo, href });
+  }
+  return links;
 }
 
 /** `post.entities` that lead somewhere (`http(s)`), in order, none overlapping another; else the text's own links. */
