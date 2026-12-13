@@ -981,6 +981,7 @@ describe('PostLinkEmbeds', () => {
 
       expect(usePinakesCard).toHaveBeenCalledWith('https://en.wikipedia.org/wiki/Bitcoin', {
         recheck: false,
+        recent: false,
         resolve: false,
       });
       expect(screen.getByTestId('resource-card')).toHaveTextContent(articleFixture.name);

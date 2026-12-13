@@ -19,6 +19,7 @@ export function PostBody({
   textClassName,
   embedUrl,
   showLinkPreview = true,
+  indexedAt,
   mediaVariant,
   collapseMedia,
   pendingAttachments,
@@ -28,7 +29,9 @@ export function PostBody({
   return (
     <>
       {hasContent && <PostText content={content} className={textClassName} />}
-      {showLinkPreview && (hasContent || embedUrl) && <PostLinkEmbeds content={content} url={embedUrl} />}
+      {showLinkPreview && (hasContent || embedUrl) && (
+        <PostLinkEmbeds content={content} url={embedUrl} indexedAt={indexedAt} />
+      )}
       <PostAttachments
         attachments={attachments}
         localAttachments={localAttachments}

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { RecentPostProvider } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import instagramBlockedFixture from '@/services/pinakes/fixtures/by-uri.instagram-blocked.json';
@@ -115,7 +116,7 @@ describe('GenericResourcePreview', () => {
 
     render(<GenericResourcePreview url={URL} />);
 
-    expect(mockUsePinakesCard).toHaveBeenCalledWith(URL, { recheck: false, resolve: false });
+    expect(mockUsePinakesCard).toHaveBeenCalledWith(URL, { recheck: false, recent: false, resolve: false });
   });
 
   it('shows the link’s own preview with its actions once the card takes longer than 5 s, until the card is read', () => {
@@ -226,7 +227,7 @@ describe('GenericResourcePreview', () => {
 
     for (const url of ['https://example.com/view?file=photo.jpg', 'https://example.com/paper.pdf']) {
       const { unmount } = render(<GenericResourcePreview url={url} />);
-      expect(mockUsePinakesCard).toHaveBeenLastCalledWith(url, { recheck: false, resolve: false });
+      expect(mockUsePinakesCard).toHaveBeenLastCalledWith(url, { recheck: false, recent: false, resolve: false });
       expect(screen.getByTestId('resource-card')).toBeInTheDocument();
       unmount();
     }
@@ -364,11 +365,11 @@ describe('GenericResourcePreview', () => {
     viewport.isVisible = true;
     render(<GenericResourcePreview url={URL} isComposing />);
     // On screen, yet not re-read: the published post keeps the link's re-reads.
-    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: false, resolve: true });
+    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: false, recent: false, resolve: true });
     viewport.isVisible = false;
 
     render(<GenericResourcePreview url={URL} />);
-    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: false, resolve: false });
+    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: false, recent: false, resolve: false });
   });
 
   it('reads an unknown link again only while it is on screen, and puts its card where the preview stood', () => {
@@ -376,7 +377,7 @@ describe('GenericResourcePreview', () => {
     mockUsePinakesCard.mockReturnValue({ data: null, isLoading: false, isError: false });
 
     const { rerender } = render(<GenericResourcePreview url={URL} />);
-    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: true, resolve: false });
+    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: true, recent: false, resolve: false });
     const box = screen.getByTestId('resource-preview');
     expect(within(box).getByTestId('resource-link-card')).toBeInTheDocument();
 
@@ -386,6 +387,27 @@ describe('GenericResourcePreview', () => {
     expect(screen.getByTestId('resource-preview')).toBe(box);
     expect(within(box).getByTestId('resource-card')).toBeInTheDocument();
     expect(screen.queryByTestId('resource-card-skeleton')).not.toBeInTheDocument();
+    viewport.isVisible = false;
+  });
+
+  it('reads a link Pinakes does not know again only in a post indexed in the last few minutes', () => {
+    viewport.isVisible = true;
+    mockUsePinakesCard.mockReturnValue({ data: null, isLoading: false, isError: false });
+
+    const { unmount } = render(
+      <RecentPostProvider indexedAt={Date.now()}>
+        <GenericResourcePreview url={URL} />
+      </RecentPostProvider>,
+    );
+    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: true, recent: true, resolve: false });
+    unmount();
+
+    render(
+      <RecentPostProvider indexedAt={1}>
+        <GenericResourcePreview url={URL} />
+      </RecentPostProvider>,
+    );
+    expect(mockUsePinakesCard).toHaveBeenLastCalledWith(URL, { recheck: true, recent: false, resolve: false });
     viewport.isVisible = false;
   });
 

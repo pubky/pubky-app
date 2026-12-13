@@ -14,6 +14,7 @@ import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObse
 import { fileNameFromUrl } from '@/libs/file/inlineMediaKind';
 import { getImageRetryUrl, getResourceImageUrl } from '@/libs/image/resourceImage';
 import { foldWebLink } from '@/libs/post/externalParent';
+import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
 import {
   getDisplayLink,
@@ -28,7 +29,8 @@ import { useSlowRead } from './useSlowRead';
 
 /**
  * A link straight to an image file, with nothing asked from its host: when Pinakes has read the link
- * (an image's card whose image is the file; read again while on screen, `usePinakesCard`'s `recheck`),
+ * (an image's card whose image is the file; read again while on screen, `usePinakesCard`'s `recheck`,
+ * a link it does not know only in a recent post),
  * the image shows from the app's image route as any card's
  * (`?uri=<link>&src=<image>`), asked once more after a failed answer. With no card (Pinakes unset
  * or not reading it), a card whose image is another one (`isFileImage`: a page's preview image is not
@@ -46,8 +48,10 @@ export function ImageFilePreview({ url }: { url: string }) {
 
 function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }) {
   const previewText = useTranslations('GenericPreview');
+  const isRecent = useIsRecentPost();
   const { data, isLoading, isResolving } = usePinakesCard(isPinakesConfigured() ? url : null, {
     recheck: isOnScreen,
+    recent: isRecent,
   });
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);

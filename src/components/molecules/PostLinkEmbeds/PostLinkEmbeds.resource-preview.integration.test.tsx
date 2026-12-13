@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   reposts: new Map<string, { originalPostId: string | null; embedUrl: string | null }>(),
   cards: new Map<string, unknown>(),
   postDetailsIds: [] as string[],
+  cardReads: [] as { url: string | null; recent?: boolean }[],
   tagUris: [] as string[],
   tags: [] as NexusTag[],
   addTag: vi.fn(),
@@ -104,12 +105,15 @@ vi.mock('@/config/pinakes', async (importOriginal) => ({
   isPinakesConfigured: () => true,
 }));
 vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({
-  usePinakesCard: (url: string | null) => ({
-    data: url ? mocks.cards.get(url) : undefined,
-    isLoading: false,
-    isError: false,
-    isResolving: false,
-  }),
+  usePinakesCard: (url: string | null, options?: { recent?: boolean }) => {
+    mocks.cardReads.push({ url, recent: options?.recent });
+    return {
+      data: url ? mocks.cards.get(url) : undefined,
+      isLoading: false,
+      isError: false,
+      isResolving: false,
+    };
+  },
 }));
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
   useViewportObserver: () => ({ ref: () => {}, isVisible: true }),
@@ -359,6 +363,7 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
     mocks.reposts.clear();
     mocks.cards.clear();
     mocks.postDetailsIds = [];
+    mocks.cardReads = [];
     mocks.tagUris = [];
     mocks.postTagIds = [];
     mocks.tags = SHORT_TAGS.slice(0, 2);
@@ -543,6 +548,26 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
       expect(new Set(mocks.tagUris)).toEqual(new Set([written]));
       expect(mocks.routerPush).not.toHaveBeenCalled();
       expect(iframes()).toHaveLength(frames);
+    });
+  });
+
+  describe('a link Pinakes does not know yet', () => {
+    const written = 'https://example.org/just-written';
+
+    it('is read again in a post indexed in the last few minutes, quoted or not', () => {
+      givenQuoteOfResource(written, null);
+      mocks.posts.set(QUOTED, { ...post(QUOTED, `Sum41 ${written}`), indexed_at: Date.now() });
+      show(<PostContent postId={OUTER} />);
+
+      expect(mocks.cardReads.filter((read) => read.url === written).at(-1)).toEqual({ url: written, recent: true });
+    });
+
+    it('is not read again in an older post', () => {
+      givenQuoteOfResource(written, null);
+      mocks.posts.set(OUTER, { ...post(OUTER, 'Look at this'), indexed_at: Date.now() });
+      show(<PostContent postId={OUTER} />);
+
+      expect(mocks.cardReads.filter((read) => read.url === written).at(-1)).toEqual({ url: written, recent: false });
     });
   });
 

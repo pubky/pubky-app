@@ -10,6 +10,11 @@ export type PostLinkEmbedsProps = {
   url?: string | null;
   /** The content is a post being written (the composer's preview), not a published post. */
   isComposing?: boolean;
+  /**
+   * When the post was indexed (`indexed_at`): in a post indexed in the last few minutes a link
+   * Pinakes does not know yet is read again (`RecentPostContext`).
+   */
+  indexedAt?: number;
 };
 
 export type ParseUrlForLinkEmbedResult = {

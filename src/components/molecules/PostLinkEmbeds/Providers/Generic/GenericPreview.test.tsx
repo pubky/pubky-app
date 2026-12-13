@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecentPostProvider } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { GenericPreview } from './GenericPreview';
 
 const { mockUseOgMetadata } = vi.hoisted(() => ({ mockUseOgMetadata: vi.fn() }));
@@ -54,10 +55,20 @@ describe('GenericPreview, a link that is an image file', () => {
     pinakes.card = { uri: FILE, status: 'ok', image: FILE, type: 'ImageObject' };
     render(<GenericPreview url={FILE} />);
 
-    expect(pinakes.calls[0]).toEqual([FILE, { recheck: true }]);
+    expect(pinakes.calls[0]).toEqual([FILE, { recheck: true, recent: false }]);
     const src = new URL(screen.getByAltText('Image preview').getAttribute('src') ?? '', window.location.href);
     expect(src.origin).toBe(window.location.origin);
     expect(`${src.pathname}${src.search}`).toBe(`/api/image?${new URLSearchParams({ uri: FILE, src: FILE })}`);
+  });
+
+  it('reads its unknown link again only in a post indexed in the last few minutes', () => {
+    render(
+      <RecentPostProvider indexedAt={Date.now()}>
+        <GenericPreview url={FILE} />
+      </RecentPostProvider>,
+    );
+
+    expect(pinakes.calls[0]).toEqual([FILE, { recheck: true, recent: true }]);
   });
 
   it('shows a finished card, its name and site, with no card or once the route failed twice; never bare text', () => {
