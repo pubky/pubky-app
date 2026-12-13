@@ -21,11 +21,15 @@ import {
 } from './resourcePlayer.utils';
 import { type PlayerLoadState, useFramePress } from './useResourcePlayer';
 
+/** Milliseconds after which a frame loaded by a press that has not loaded offers the service's page instead. */
+const SLOW_AFTER_MS = 12000;
+
 interface ResourcePlayerFrameProps {
   target: PlayerTarget;
   /** The resource's name, for the frame's accessible title. */
   title: string;
-  load: PlayerLoadState;
+  /** Its card's word: whether the frame has loaded. Whether it has not answered, the frame says itself. */
+  load: Exclude<PlayerLoadState, 'slow'>;
   onLoaded: () => void;
   /**
    * Its media has started (`useMediaBox`): its card then stops it when other media starts. Without
@@ -163,7 +167,7 @@ export function useFitScale(regionRef: RefObject<HTMLDivElement | null>, minWidt
  * audio and 16:9 for video (at the card's full width, no height floor); a plain file plays in the
  * app's own audio player (`ResourceAudioControls`), as tall as its controls. Until a frame loads, a
  * pulsing placeholder of the same size covers it, and only the status line names the service, to
- * screen readers. A frame that has not loaded after a while
+ * screen readers. A frame that has not loaded after a while (its own deadline, also in the dock)
  * offers the service's page, and a file that fails does at once, also in the dock, its card gone.
  * One press on our Play starts it: by its `src` or by its start message
  * (Spotify, TIDAL). A service that cannot start that way (Mixcloud, Deezer) says a press inside its
@@ -204,14 +208,26 @@ export function ResourcePlayerFrame({
   const [round, setRound] = useState(0);
   const [loadedRound, setLoadedRound] = useState<number | null>(() => (givenLoad === 'ready' ? null : 0));
   // The frame's own load event says it is ready, whatever its card says: a card gone before its frame
-  // has loaded (the player docks while it loads) no longer hears it. Its card's state only adds `slow`.
+  // has loaded (the player docks while it loads) no longer hears it.
   // Per round and address: a frame sent to another address in place has not loaded that one yet.
   const ownLoadKey = `${round}|${target.src}`;
-  // A file that fails says so itself too, the same way: its page is offered at once (`slow`), as its
-  // card's clock would after a while, also for a card that is gone and tells nothing more. The latest
-  // of its load and its error wins: a file that fails while it plays, or loads again after a failure.
+  // A file that fails says so itself too, the same way: its page is offered at once (`slow`), as it is
+  // once the frame's deadline below has passed, also for a card that is gone and tells nothing more.
+  // The latest of its load and its error wins: a file that fails while it plays, or loads again after a
+  // failure.
   const [own, setOwn] = useState<{ key: string; state: PlayerLoadState } | null>(null);
-  const load: PlayerLoadState = round !== loadedRound ? 'loading' : own?.key === ownLoadKey ? own.state : givenLoad;
+  const load: PlayerLoadState = own?.key === ownLoadKey ? own.state : round !== loadedRound ? 'loading' : givenLoad;
+  // A frame loaded by a press that has not loaded after a while offers the service's page. The deadline
+  // is the frame's own, per round and address, so it runs on in the dock once its card is gone; a quiet
+  // frame (nothing asked to start) has none.
+  useEffect(() => {
+    if (quiet) return;
+    const timer = setTimeout(
+      () => setOwn((prev) => (prev?.key === ownLoadKey ? prev : { key: ownLoadKey, state: 'slow' })),
+      SLOW_AFTER_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [ownLoadKey, quiet]);
   const markLoaded = () => {
     setLoadedRound(round);
     setOwn({ key: ownLoadKey, state: 'ready' });

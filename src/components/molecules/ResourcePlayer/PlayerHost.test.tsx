@@ -205,6 +205,36 @@ describe('PlayerHost', () => {
     expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
   });
 
+  it('offers the service’s page in the dock once a player that docked before its frame had loaded has not answered', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    const region = frame.closest('[data-player-region]')!;
+    act(() => vi.advanceTimersByTime(6000));
+
+    // Another page before the service has answered: no card is left, the deadline goes on with the frame.
+    rerender(
+      <PlayerHost>
+        <p key="hot">Hot</p>
+      </PlayerHost>,
+    );
+    expect(dock()).toContainElement(frame);
+    act(() => vi.advanceTimersByTime(5999));
+    expect(region).toHaveAttribute('data-load', 'loading');
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(frames()).toEqual([frame]);
+    expect(region).toHaveAttribute('data-load', 'slow');
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    const status = within(dock()!).getByTestId('resource-player-status');
+    expect(status).toHaveTextContent('Spotify has not answered.');
+    expect(status).not.toHaveClass('sr-only');
+    expect(within(dock()!).getByRole('link', { name: 'Open in Spotify' })).toBeInTheDocument();
+  });
+
   it('lays the playing frame over the next card of the same link, never a second one', () => {
     const { rerender } = render(
       <PlayerHost>

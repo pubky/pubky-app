@@ -59,9 +59,7 @@ export function useCloseRemovedPlayer(): void {
   }, [media]);
 }
 
-/** Milliseconds after which a frame that has not loaded offers the service's page instead. */
-const SLOW_AFTER_MS = 12000;
-
+/** A player's frame: loading, loaded, or `slow`, not answered (its deadline passed, or its file failed). */
 export type PlayerLoadState = 'loading' | 'ready' | 'slow';
 
 export interface ResourcePlayerState {
@@ -69,7 +67,8 @@ export interface ResourcePlayerState {
   current: PlayerTarget | null;
   /** The open player was paused or has ended, where its player tells (`ActivePlayer`'s `paused`). */
   paused: boolean;
-  load: PlayerLoadState;
+  /** Whether its frame has loaded; whether it has not answered, the frame says itself (`ResourcePlayerFrame`). */
+  load: Exclude<PlayerLoadState, 'slow'>;
   /**
    * Open `target`'s player here, closing any other on the page and stopping any other media; `keep`
    * (the media that started it) plays on. Also its playing again after a pause.
@@ -98,18 +97,8 @@ export function useResourcePlayer(
   const snapshot = usePagePlayer();
   const provider = snapshot?.owner === owner ? snapshot.provider : null;
   const current = provider ? (targets.find((target) => target.provider === provider) ?? null) : null;
-  const [load, setLoad] = useState<{ key: string | null; state: PlayerLoadState }>({ key: null, state: 'loading' });
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const key = current ? `${owner}|${current.src}` : null;
-  const loadState: PlayerLoadState = load.key === key ? load.state : 'loading';
-
-  useEffect(() => {
-    if (!key) return;
-    const timer = setTimeout(
-      () => setLoad((prev) => (prev.key === key && prev.state === 'ready' ? prev : { key, state: 'slow' })),
-      SLOW_AFTER_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [key]);
 
   // Set while the card unmounts, before the effect below lets go (effects clean up in order).
   const unmounting = useRef(false);
@@ -142,12 +131,12 @@ export function useResourcePlayer(
   const close = () => {
     if (active?.owner === owner) setActive(null);
   };
-  const onLoaded = () => setLoad({ key, state: 'ready' });
+  const onLoaded = () => setLoadedKey(key);
 
   return {
     current,
     paused: current !== null && snapshot?.paused === true,
-    load: loadState,
+    load: key !== null && loadedKey === key ? 'ready' : 'loading',
     play,
     pause,
     close,
