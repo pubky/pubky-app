@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { APP_ROUTES } from '@/app/routes';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
+import { RESOURCE_SEARCH_PARAMS } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import type { TResourceFeedSearch } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { getResourceTypesKind, getResourceTypesQuery } from '@/pipes/resource/resource.search';
@@ -77,6 +78,11 @@ function useIsFeedSearchDropped(feedId: string | undefined): boolean {
  * filters yet (`isReady`): until then nothing is searched, so a feed opens with the filters it was
  * saved with and never reads the index without them; not either once a navigation dropped them, until
  * they are written again (`useSeedCustomResourceFeed`). `null` on a post feed, and without a row.
+ *
+ * The feed's own types (the ones no Kind stands for) are what it lists while its page picks no Kind;
+ * not once All kinds is picked there. The URL tells the two apart: a feed no Kind stands for has no
+ * Kind parameter, and a Kind the feed opened under stays as an empty one when All kinds is picked
+ * (a sub-kind the index placed under its kind, `kind=`), which lists every kind.
  */
 export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): {
   feed: TResourceFeedSearch | null;
@@ -84,8 +90,13 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
 } {
   const seeded = useCustomResourceFeedStore((state) => state.readyFeedId);
   const isDropped = useIsFeedSearchDropped(customFeed?.id);
+  const isEveryKindPicked = useSearchParams().get(RESOURCE_SEARCH_PARAMS.kind) === '';
   if (customFeed?.target !== 'resources') return { feed: null, isReady: false };
-  return { feed: toCustomResourceFeedSearch(customFeed), isReady: seeded === customFeed.id && !isDropped };
+  const { types, ...search } = toCustomResourceFeedSearch(customFeed);
+  return {
+    feed: types && !isEveryKindPicked ? { ...search, types } : search,
+    isReady: seeded === customFeed.id && !isDropped,
+  };
 }
 
 /**
