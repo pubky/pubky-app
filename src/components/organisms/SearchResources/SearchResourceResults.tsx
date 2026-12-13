@@ -75,8 +75,20 @@ const MAPPED_KINDS: Readonly<Record<string, TListView & { kind: 'event' | 'place
  * With `feed`, the same list for a feed's External resources (Home): the panel's filters on the
  * feed's search, with no related tags. What the feed puts above its list (the composer) stays with
  * the feed (`TimelineFeed`), mounted once: this list loads on demand under it.
+ *
+ * With `agenda`, a feed's Events list as the agenda too (a saved feed): the list of links holds a
+ * calendar once, so its dates would be one row; the agenda keeps each as an event with its own date.
+ * The map and the search's controls stay Search's.
  */
-export function SearchResourceResults({ layout, feed }: { layout: LayoutType; feed?: TResourceFeedSearch }) {
+export function SearchResourceResults({
+  layout,
+  feed,
+  agenda = false,
+}: {
+  layout: LayoutType;
+  feed?: TResourceFeedSearch;
+  agenda?: boolean;
+}) {
   const ui = useTranslations('SearchResourceResults');
   const searchText = useTranslations('useResourceSearch');
   const criteria = useSearchCriteria();
@@ -101,7 +113,9 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
   // Own keys only: a kind such as `constructor` must not read a built-in property of the object
   const kind = filters.kind ?? '';
   const mapped =
-    !feed && !url && isPinakesConfigured() && Object.hasOwn(MAPPED_KINDS, kind) ? MAPPED_KINDS[kind] : null;
+    (!feed || (agenda && kind === 'event')) && !url && isPinakesConfigured() && Object.hasOwn(MAPPED_KINDS, kind)
+      ? MAPPED_KINDS[kind]
+      : null;
   // Days run from the earliest on: an agenda is the events soonest first, and no other order of them
   const isByDay = mapped?.kind === 'event' && sort === 'upcoming';
   const listView = mapped?.kind === 'event' && !isByDay ? LIST_VIEW : mapped;
@@ -254,7 +268,7 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
     </Container>
   );
 
-  if (mapped && view === 'map') {
+  if (mapped && view === 'map' && !feed) {
     return (
       <SearchResourceMap kind={mapped.kind} search={search} searchKey={JSON.stringify(query)}>
         {controls}
@@ -264,7 +278,7 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
   if (mapped?.kind === 'event') {
     return (
       <SearchEventAgenda search={search} byDay={isByDay}>
-        {controls}
+        {!feed && controls}
       </SearchEventAgenda>
     );
   }
