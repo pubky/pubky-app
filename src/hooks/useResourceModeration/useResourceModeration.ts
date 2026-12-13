@@ -38,7 +38,9 @@ export function isResourceModerationConfigured(): boolean {
  * record already says what its tags say opens no write. A full answer (`isAtReadLimit`) without the label
  * removes nothing: the label may be past the labels Nexus returned. The record is followed reactively, so
  * a reveal on one card shows on every card of the resource; a reveal writes the record itself
- * (`revealResource`), so a tap before its first write stays revealed.
+ * (`revealResource`), so a tap before its first write stays revealed. The card that was tapped shows at
+ * once, before that write is read back, and forgets the tap once the label is read as gone (by a read
+ * that covers the record, or with the record already removed): a label set again later blurs it again.
  *
  * A reveal is the resource's, not one link's: it is written under `uri` and the resource's own link
  * (`own`, the link its page reads) and read from both, so a card on the link as a post wrote it and the
@@ -116,6 +118,10 @@ export function useResourceModeration(
   const isStored = stored?.uri === uri && stored.own === ownLink;
   // This read covers the one that found the label: without the label here, it is gone.
   const isCovered = Boolean(record && scope && coversModerationResourceScope(scope, record.scope));
+  // The tap's answer ends with the label it revealed: once this read is without it and no record of a
+  // wider read's finding is left (covered here, or already removed), the record alone decides again, so
+  // a label set again later blurs this card as it does every other.
+  if (revealedUri === uri && isCleared && (isCovered || record === null)) setRevealedUri(null);
 
   // The record follows the tags as last read, written only where the two disagree. With the label: written
   // when there is none, or to keep the narrowest read that found it (a failed write was reported and is

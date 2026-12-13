@@ -616,6 +616,9 @@ before the card, and so its own link, was read is kept on the own link once it i
 read along (the card's `refs` and `aliases`) carries a reveal, so two written links that only share a spelling keep
 their own, and no record is left under a link no card reads its tags on. The read that removes a record asks the same
 for the own link, so a reveal kept there goes with its label (a record the page's wider read wrote stays that read's).
+The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
+as gone (on a read that covers the record, or with the record already removed), so a label set again later blurs that
+card too, still mounted, as it does every other; a read that still carries the label keeps the reveal.
 
 Every other resource surface reads the same answer from the footer's tags (`useResourceLinkModeration` on
 `getResourceTarget`'s link and spellings, `spellingsByUri` on the resource page, as its footer), once on screen and
