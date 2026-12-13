@@ -50,7 +50,7 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
   const kindText = useTranslations('ResourceKinds');
   const typeWords = useTranslations('ResourceTypeWords');
   const customFeed = useCustomFeed();
-  const { feed: resourceFeed, isReady: isResourceFeedReady } = useCustomResourceFeed();
+  const { feed: resourceFeed, isReady: isResourceFeedReady } = useCustomResourceFeed(customFeed);
   const { filters: resourceFilters } = useResourceSearchFilters();
   const reach: ReachFilterValue | undefined =
     customFeed?.reach === 'wot' && customFeed.domain_tags.length > 0

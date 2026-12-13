@@ -7,11 +7,7 @@ import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
 import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
-import {
-  toCustomResourceFeedSearch,
-  useCustomResourceFeed,
-  useSeedCustomResourceFeed,
-} from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
+import { useCustomResourceFeed, useSeedCustomResourceFeed } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
 import { useCustomStreamId } from '@/hooks/useCustomStreamId/useCustomStreamId';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResourceFeed';
@@ -421,17 +417,14 @@ function CustomResourceTimelineFeed({
   // The feed's tags, reach and sort, with the filter panel's filters, which start as the feed's saved
   // types and filters (put in the URL first; nothing is searched until they are)
   useSeedCustomResourceFeed(feed);
-  const { isReady } = useCustomResourceFeed();
+  // The row this feed already holds: it is not read from the table a second time
+  const { feed: search, isReady } = useCustomResourceFeed(feed);
   // The composer once, above one boundary for the rows (`ResourceFeedStack`). Until the filters are in the URL the
   // rows are the boundary's own fallback, the one shown while the list's code loads: neither step remounts the
   // composer or changes what is shown
   return (
     <ResourceFeedStack header={children}>
-      {isReady ? (
-        <SearchResourceResults layout={layout} feed={toCustomResourceFeedSearch(feed)} />
-      ) : (
-        <ResourceFeedFallback />
-      )}
+      {isReady && search ? <SearchResourceResults layout={layout} feed={search} /> : <ResourceFeedFallback />}
     </ResourceFeedStack>
   );
 }

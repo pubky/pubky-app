@@ -30,13 +30,11 @@ vi.mock('@/hooks/useCustomResourceFeed/useCustomResourceFeed', async (importOrig
   const actual = await importOriginal<typeof import('@/hooks/useCustomResourceFeed/useCustomResourceFeed')>();
   return {
     ...actual,
-    useCustomResourceFeed: () => {
-      const feed = mockUseCustomFeed();
-      return {
-        feed: feed?.target === 'resources' ? actual.toCustomResourceFeedSearch(feed) : null,
-        isReady: seeded.ready,
-      };
-    },
+    // The panel's own row, passed on: the hook reads none
+    useCustomResourceFeed: (feed: FeedModelSchema | undefined) => ({
+      feed: feed?.target === 'resources' ? actual.toCustomResourceFeedSearch(feed) : null,
+      isReady: seeded.ready,
+    }),
   };
 });
 vi.mock('@/organisms/SearchResources/SearchResourceFilters', () => ({

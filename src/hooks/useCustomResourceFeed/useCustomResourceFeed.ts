@@ -3,7 +3,6 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { isPinakesConfigured } from '@/config/pinakes';
-import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import type { TResourceFeedSearch } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
@@ -52,12 +51,15 @@ export function toCustomResourceFeedSearch(feed: FeedModelSchema): TResourceFeed
 }
 
 /**
- * The custom feed of external resources on screen, as a feed search, and whether its page's URL holds
- * its saved types and filters yet (`isReady`): until then nothing is searched, so a feed opens with
- * the filters it was saved with and never reads the index without them. `null` on a post feed.
+ * A custom feed of external resources (`customFeed`: the row its caller reads, `useCustomFeed`, so the
+ * table is read once for it), as a feed search, and whether its page's URL holds its saved types and
+ * filters yet (`isReady`): until then nothing is searched, so a feed opens with the filters it was
+ * saved with and never reads the index without them. `null` on a post feed, and without a row.
  */
-export function useCustomResourceFeed(): { feed: TResourceFeedSearch | null; isReady: boolean } {
-  const customFeed = useCustomFeed();
+export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): {
+  feed: TResourceFeedSearch | null;
+  isReady: boolean;
+} {
   const seeded = useCustomResourceFeedStore((state) => state.readyFeedId);
   if (customFeed?.target !== 'resources') return { feed: null, isReady: false };
   return { feed: toCustomResourceFeedSearch(customFeed), isReady: seeded === customFeed.id };
