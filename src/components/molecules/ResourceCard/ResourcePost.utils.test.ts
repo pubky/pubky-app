@@ -63,6 +63,70 @@ describe('post text', () => {
     expect(findTextLinks('visit a.example or www.b.example, mail someone@c.example, ftp://d.example/x')).toEqual([]);
   });
 
+  it('links an address glued to what stands before it: an emoji, text without spaces, a word', () => {
+    const link = 'https://a.example/x';
+    // An emoji is two UTF-16 units: the link starts after both.
+    expect(findTextLinks(`👉${link}`)).toEqual([{ start: 2, end: 2 + link.length, href: link }]);
+    expect(findTextLinks(`详情${link}。`)).toEqual([{ start: 2, end: 2 + link.length, href: link }]);
+    expect(findTextLinks(`see${link}, then`)).toEqual([{ start: 3, end: 3 + link.length, href: link }]);
+    // Two with no space between them are two links, each ending where the app's parser ends it.
+    expect(findTextLinks(`${link}、${link}`)).toEqual([
+      { start: 0, end: link.length, href: link },
+      { start: link.length + 1, end: 2 * link.length + 1, href: link },
+    ]);
+  });
+
+  it('keeps a scheme inside a link as that link’s own, not a second link', () => {
+    const archived = 'https://archive.example/web/2026/https://a.example/x';
+    expect(findTextLinks(`read ${archived}.`)).toEqual([{ start: 5, end: 5 + archived.length, href: archived }]);
+  });
+
+  it('links no part of an address that carries a sign-in: its user is not its host', () => {
+    expect(findTextLinks('https://user:pw@a.example/x')).toEqual([]);
+    expect(findTextLinks('see https://user@a.example/x.')).toEqual([]);
+    // What reads as a host and its port is the user and password of another host.
+    expect(findTextLinks('https://a.example:8080@b.example/x')).toEqual([]);
+    // A user name with a character no host holds, an encoded e-mail address first of all.
+    for (const user of ['me%40mail.example', 'a,b', 'a;b', 'a&b', 'a*b', "a'b"]) {
+      expect(findTextLinks(`see https://${user}:pw@a.example/x.`)).toEqual([]);
+      expect(findTextLinks(`https://${user}@a.example`)).toEqual([]);
+    }
+    // So does a user name in another script, which no punctuation parts from the `@`.
+    for (const user of ['ユーザー', 'ユー,ザー']) {
+      expect(findTextLinks(`https://${user}:pw@a.example/x`)).toEqual([]);
+      expect(findTextLinks(`https://${user}@a.example/x`)).toEqual([]);
+    }
+    // A link that runs on into an address with nothing but letters or a user name's own punctuation between
+    // reads as a sign-in too, as a browser would read it.
+    expect(findTextLinks('https://a.example,me@b.example')).toEqual([]);
+    expect(findTextLinks('https://example.jpからinfo@example.jpへ')).toEqual([]);
+    // Nothing of it is a link, a second address inside it neither; the next one in the text still is.
+    expect(findTextLinks('https://user:pw@a.example/?next=https://b.example/y https://c.example/z')).toEqual([
+      { start: 52, end: 71, href: 'https://c.example/z' },
+    ]);
+  });
+
+  it.each([
+    ['公式サイト https://example.jp、お問い合わせはinfo@example.jp', 'https://example.jp'],
+    ['官网 https://example.com，邮箱hello@example.com', 'https://example.com'],
+    ['新作はこちら https://example.jp、@alice さんありがとう', 'https://example.jp'],
+  ])('keeps a link whose text goes on without a space to an address or a mention: %s', (text, link) => {
+    // The punctuation after the link ends it: the `@` further on is the text's, not a sign-in's.
+    const start = text.indexOf(link);
+    expect(findTextLinks(text)).toEqual([{ start, end: start + link.length, href: link }]);
+  });
+
+  it('links an ordinary link that follows a sign-in address without a space', () => {
+    const text = '認証https://user:pw@a.example、詳細https://b.example/x';
+    const start = text.indexOf('https://b.example/x');
+    // The sign-in address ends where a link would, at the punctuation: what follows is read again.
+    expect(findTextLinks(text)).toEqual([{ start, end: text.length, href: 'https://b.example/x' }]);
+    // A port, and an `@` or a colon in the path or the query, are the link's own.
+    for (const link of ['https://a.example:8080/x', 'https://a.example/@alice', 'https://a.example/x?u=b:c@d']) {
+      expect(findTextLinks(link)).toEqual([{ start: 0, end: link.length, href: link }]);
+    }
+  });
+
   it('keeps entities that lead somewhere, in order, none overlapping, within the text (UTF-16 offsets)', () => {
     const text = '🌄 hi @a #b https://c.example';
     const entities = getPostEntities(
