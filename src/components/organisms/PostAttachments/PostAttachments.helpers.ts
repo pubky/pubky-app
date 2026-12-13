@@ -1,4 +1,5 @@
 import { FileController } from '@/controllers/file/file';
+import { isNameFromAddress } from '@/libs/file/attachmentMediaSession';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import type { CategorizedAttachments } from './PostAttachments.types';
 
@@ -29,6 +30,8 @@ export function splitAttachmentsByMediaType(metadata: FileMetadata[]): Categoriz
     metadata.map(({ content_type, name, id, uri, metadata }) => ({
       type: content_type,
       name,
+      // A v1 file without a row of its own is named by its address: no name to show as the file's own.
+      ...(isNameFromAddress(name, uri) ? { isNameGenerated: true } : {}),
       ...(Number.isFinite(Number(metadata?.width)) &&
       Number.isFinite(Number(metadata?.height)) &&
       Number(metadata?.width) > 0 &&

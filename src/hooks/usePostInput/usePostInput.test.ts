@@ -1,5 +1,6 @@
 import { createElement, useEffect, useState } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { buildFile } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_SUPPORTED_FILE_TYPES } from '@/config/attachmentMimeTypes';
@@ -2189,6 +2190,28 @@ describe('usePostInput', () => {
           },
         ]);
         expect(mockOnSuccess).toHaveBeenCalledWith('edited-post-id');
+      });
+
+      it('marks a kept file named by its address alone, so no player names it by its hash', async () => {
+        mockContent = 'Updated post content';
+        // A file another device uploaded has no row here: its name is the `{hash}.{ext}` of its URI
+        const clip = buildFile(fakeOwner(1), { bytes: new Uint8Array([1]), type: 'video/mp4' });
+        const song = buildFile(fakeOwner(1), { bytes: new Uint8Array([2]), type: 'audio/mpeg' });
+        mockExistingAttachments = [
+          mockExistingAttachment(clip.url, { type: 'video/mp4', urls: { main: 'cdn:clip' } }),
+          mockExistingAttachment(song.url, { type: 'audio/mpeg', name: 'interview.mp3', urls: { main: 'cdn:song' } }),
+        ];
+
+        const { result } = renderHook(() => usePostInput({ variant: 'edit', editPostId: 'post-to-edit-id' }));
+
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockSetPostAttachments).toHaveBeenCalledWith('edited-post-id', [
+          { type: 'video/mp4', name: `${clip.id}.mp4`, isNameGenerated: true, urls: { main: 'cdn:clip' } },
+          { type: 'audio/mpeg', name: 'interview.mp3', urls: { main: 'cdn:song' } },
+        ]);
       });
 
       it('writes an empty list when everything was removed and nothing added', async () => {

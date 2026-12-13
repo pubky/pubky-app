@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { buildFile } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostText } from '@/molecules/PostText/PostText';
 import type { PostTextProps } from '@/molecules/PostText/PostText.types';
@@ -118,6 +119,30 @@ describe('ArticleComposerPreview', () => {
     expect(readLocalAttachments()).toEqual([
       { type: 'image/png', name: 'diagram.png', urls: { main: 'blob:preview-image' } },
       { type: 'video/mp4', name: 'clip.mp4', urls: { main: expect.stringContaining('0033SR8XHZ4Q1') } },
+    ]);
+  });
+
+  it('marks a kept file named by its address alone, and never a picked file’s own name', () => {
+    // A file kept from the published article, uploaded on another device: its row is what its URI says
+    const kept = buildFile(AUTHOR, { bytes: new Uint8Array([1]), type: 'video/mp4' });
+    const keptName = `${kept.id}.mp4`;
+    render(
+      <ArticleComposerPreview
+        title="T"
+        body={`![](${kept.url})\n\n![](${CLIP_URI})`}
+        authorPubky={AUTHOR}
+        inlineMedia={{
+          getPreviewUrl: () => null,
+          getMediaType: () => 'video/mp4',
+          // The picked clip happens to be named as an unlocked file is
+          getMediaName: (uri) => (uri === kept.url ? keptName : 'attachment-0'),
+        }}
+      />,
+    );
+
+    expect(readLocalAttachments()).toEqual([
+      { type: 'video/mp4', name: keptName, isNameGenerated: true, urls: { main: expect.any(String) } },
+      { type: 'video/mp4', name: 'attachment-0', urls: { main: expect.any(String) } },
     ]);
   });
 

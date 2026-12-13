@@ -1,5 +1,8 @@
+import { buildFile } from 'pubky-social-specs';
+import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileController } from '@/controllers/file/file';
+import { FileNormalizer } from '@/pipes/file/file.normalizer';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import { categorizeAttachments, splitAttachmentsByMediaType } from './PostAttachments.helpers';
 import type { AttachmentConstructed } from './PostAttachments.types';
@@ -54,6 +57,34 @@ describe('splitAttachmentsByMediaType', () => {
     expect(image?.urls.feed).toBe(`img/${FileVariant.FEED}`);
     expect(video?.urls.feed).toBeUndefined();
     expect(video?.urls.main).toBe(`vid/${FileVariant.MAIN}`);
+  });
+});
+
+describe('a name that is only the file’s address', () => {
+  const OWNER = fakeOwner(1);
+  const clip = buildFile(OWNER, { bytes: new Uint8Array([1]), type: 'video/mp4' });
+  // What the URI alone says of v1 media Nexus keeps no metadata for
+  const fromUri = FileNormalizer.toV1FileDetails(clip.url);
+  const rows = fromUri ? [fromUri] : [];
+
+  it('marks the name of a v1 file read off its URI as generated: it is `{hash}.{ext}`, no name of its own', () => {
+    const { imagesAndVideos } = splitAttachmentsByMediaType(rows);
+
+    expect(imagesAndVideos).toHaveLength(1);
+    expect(imagesAndVideos[0]).toMatchObject({ name: `${clip.id}.mp4`, isNameGenerated: true });
+  });
+
+  it('leaves the name a v1 file was uploaded under, and a 0.x file’s name, unmarked', () => {
+    const legacyUri = `pubky://${OWNER}/pub/pubky.app/files/0034A0X7NJ52C`;
+    const { imagesAndVideos } = splitAttachmentsByMediaType(
+      rows.flatMap((row) => [
+        { ...row, name: 'holiday.mp4' },
+        { ...row, id: `${OWNER}:0034A0X7NJ52C`, uri: legacyUri, src: legacyUri, name: `${clip.id}.mp4` },
+      ]),
+    );
+
+    expect(imagesAndVideos.map(({ name }) => name)).toEqual(['holiday.mp4', `${clip.id}.mp4`]);
+    expect(imagesAndVideos.every((file) => !('isNameGenerated' in file))).toBe(true);
   });
 });
 
