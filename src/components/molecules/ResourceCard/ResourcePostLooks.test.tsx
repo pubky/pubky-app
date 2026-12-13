@@ -202,6 +202,54 @@ describe('ResourcePostLooks', () => {
     },
   );
 
+  it.each(NETWORKS)(
+    'keeps one heading on the resource page for a %s post behind its content warning: the warning, then the text',
+    (network) => {
+      const Look = LOOKS[network];
+      const quoted = network === 'instagram' ? null : post({ network, text: 'the quoted one', contentWarning: 'More' });
+      render(<Look post={post({ network, contentWarning: 'Spoilers', quoted })} siteName="Example" isLarge />);
+      const headings = () => screen.getAllByRole('heading', { level: 2 });
+
+      expect(headings()).toHaveLength(1);
+      expect(headings()[0]).toHaveTextContent('Spoilers');
+      expect(headings()[0]).toHaveAttribute('data-testid', 'resource-card-post-warning');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Show more' })[0]);
+
+      // The text is the heading now; a quoted post's own warning never is.
+      expect(headings()).toEqual([screen.getByTestId('resource-card-title')]);
+      expect(headings()[0]).toHaveTextContent('line one');
+    },
+  );
+
+  it.each(NETWORKS)('keeps a %s post’s warning a paragraph on a feed card, where its text is one too', (network) => {
+    const Look = LOOKS[network];
+    render(<Look post={post({ network, contentWarning: 'Spoilers' })} siteName="Example" />);
+
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-card-post-warning').tagName).toBe('P');
+  });
+
+  it.each(NETWORKS)(
+    'keeps a %s post’s warning the resource page’s heading after the press too when the post has no text',
+    (network) => {
+      const Look = LOOKS[network];
+      render(
+        <Look
+          post={post({ network, text: '', contentWarning: 'Spoilers', media: [photo('a')] })}
+          siteName="Example"
+          isLarge
+        />,
+      );
+      const headings = () => screen.getAllByRole('heading', { level: 2 });
+
+      expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(screen.getByRole('button', { name: 'Photo a' })).toBeInTheDocument();
+      expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+    },
+  );
+
   it('leaves the rows between an Instagram post’s media and caption out of its content warning', () => {
     renderLook('instagram', { contentWarning: 'Spoilers', media: [photo('a')] });
     const rows = () => [

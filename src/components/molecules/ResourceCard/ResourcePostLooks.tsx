@@ -122,6 +122,14 @@ function PostText({
 }
 
 /**
+ * When a post's content warning is the page's heading (`PostContentWarning`): on the resource page, until the
+ * text it holds, the heading there (`PostText`), shows; for a post with no text, after the press too. A quoted
+ * post's warning never is.
+ */
+const warningHeading = (post: TResourcePost, isLarge?: boolean) =>
+  isLarge ? (post.text ? 'whileClosed' : 'always') : undefined;
+
+/**
  * The author's picture in the app's `Avatar` box (round, or a square with rounded corners where the network
  * draws one so), else their initial in its fallback. The picture is a plain lazy `<img>`, not `AvatarImage`:
  * that one reads the file as soon as it mounts, off screen too, and shows the initial until it has it, while
@@ -618,7 +626,12 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
         </PostMark>
       </Container>
       {/* Behind a content warning, the text, media and quoted post wait for the viewer's press. */}
-      <PostContentWarning warning={post.contentWarning} className="mt-3" textClassName={text}>
+      <PostContentWarning
+        warning={post.contentWarning}
+        className="mt-3"
+        textClassName={text}
+        heading={warningHeading(post, isLarge)}
+      >
         <PostText post={post} isLarge={isLarge} className={cn('mt-3', text)} />
         {post.media.length > 0 && (
           <Container overrideDefaults className="mt-3">
@@ -835,6 +848,7 @@ export function MastodonPostLook({ post, isLarge, renderPostEmbed, siteName }: P
         warning={post.contentWarning}
         className="mt-2"
         textClassName="text-(length:--post-text-xl) leading-6.5 font-normal"
+        heading={warningHeading(post, isLarge)}
       >
         {content}
       </PostContentWarning>
@@ -986,7 +1000,12 @@ export function BlueskyPostLook({ post, isLarge, renderPostEmbed, siteName }: Po
         </Container>
       </Container>
       {/* Behind a content warning, the text, media and quoted post wait for the viewer's press. */}
-      <PostContentWarning warning={post.contentWarning} className="mt-4.5" textClassName={text}>
+      <PostContentWarning
+        warning={post.contentWarning}
+        className="mt-4.5"
+        textClassName={text}
+        heading={warningHeading(post, isLarge)}
+      >
         <PostText post={post} isLarge={isLarge} className={cn('mt-4.5', text)} />
         {post.media.length > 0 && (
           <Container overrideDefaults className="mt-4">
@@ -1167,6 +1186,7 @@ export function InstagramPostLook({ post, isLarge, renderPostEmbed, siteName }: 
         warning={post.contentWarning}
         className="px-3 pb-3"
         textClassName="text-(length:--post-text-sm) leading-4.5"
+        heading={warningHeading(post, isLarge)}
         whileClosed={rows}
       >
         {post.media.length > 0 && (

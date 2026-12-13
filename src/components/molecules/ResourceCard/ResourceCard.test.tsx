@@ -705,6 +705,57 @@ describe('ResourceCard', () => {
       },
     );
 
+    it('keeps the page’s one heading for a post behind a content warning, never the text the warning holds', () => {
+      const uri = 'https://social.example/@alice/1';
+      const post: TPinakesResourceDetail = {
+        ...ARTICLE,
+        uri,
+        type: 'SocialMediaPosting',
+        type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+        // Pinakes names a post by its text.
+        name: 'the ending of the film',
+        description: 'the ending of the film',
+        post: {
+          network: 'mastodon',
+          url: uri,
+          author: { name: 'Alice Example', handle: 'alice' },
+          text: 'the ending of the film',
+          content_warning: 'Spoilers',
+        },
+      };
+      const headings = () => screen.getAllByRole('heading', { level: 2 });
+      const { unmount } = render(<ResourceCard card={post} size="large" asPost />);
+
+      // Closed: the warning is the heading, and the held text is nowhere in the card, read aloud or not.
+      expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+      expect(card()).not.toHaveTextContent('the ending of the film');
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(headings()).toEqual([title()]);
+      expect(title()).toHaveTextContent('the ending of the film');
+      unmount();
+
+      // A warned post with no text of its own, here a quote alone: the card's name may be the quoted text the
+      // warning holds, so the warning is the one heading and the name is nowhere in the card.
+      const quoteOnly: TPinakesResourceDetail = {
+        ...post,
+        name: 'the quoted ending',
+        description: null,
+        post: {
+          ...post.post,
+          network: 'mastodon',
+          text: '',
+          quoted: { network: 'mastodon', author: { name: 'Bob Example', handle: 'bob' }, text: 'the quoted ending' },
+        },
+      };
+      render(<ResourceCard card={quoteOnly} size="large" asPost />);
+      expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+      expect(card()).not.toHaveTextContent('the quoted ending');
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      // The quoted post shows in its box; the warning stays the heading, since the post has no text to be it.
+      expect(screen.getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted ending');
+      expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+    });
+
     it('shows no card image beside a sensitive post in the app’s post look', () => {
       const post: TPinakesResourceDetail = {
         ...ARTICLE,

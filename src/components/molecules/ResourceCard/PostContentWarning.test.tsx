@@ -30,6 +30,50 @@ describe('PostContentWarning', () => {
     expect(screen.queryByTestId('hidden-text')).not.toBeInTheDocument();
   });
 
+  it('is the heading while it holds the page’s heading, and a paragraph again once that shows', () => {
+    render(
+      <PostContentWarning warning="Spoilers" textClassName="text-base" heading="whileClosed">
+        <h2 data-testid="hidden-text">The ending</h2>
+      </PostContentWarning>,
+    );
+    const warning = () => screen.getByTestId('resource-card-post-warning');
+
+    expect(screen.getAllByRole('heading', { level: 2 })).toEqual([warning()]);
+    expect(warning()).toHaveClass('text-base');
+    const button = screen.getByRole('button', { name: 'Show more' });
+    button.focus();
+    fireEvent.click(button);
+
+    // One heading still: the text it held. The press keeps the focus.
+    expect(screen.getAllByRole('heading', { level: 2 })).toEqual([screen.getByTestId('hidden-text')]);
+    expect(warning().tagName).toBe('P');
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.getAllByRole('heading', { level: 2 })).toEqual([warning()]);
+  });
+
+  it('stays the heading after the press where what it holds has none (a post with no text)', () => {
+    render(
+      <PostContentWarning warning="Spoilers" textClassName="text-base" heading="always">
+        <p data-testid="hidden-text">A photo</p>
+      </PostContentWarning>,
+    );
+    const warning = () => screen.getByTestId('resource-card-post-warning');
+
+    expect(screen.getAllByRole('heading', { level: 2 })).toEqual([warning()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByTestId('hidden-text')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 })).toEqual([warning()]);
+  });
+
+  it('is no heading where the text it holds is none (a feed card, a quoted post)', () => {
+    renderWarning();
+
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-card-post-warning').tagName).toBe('P');
+  });
+
   it('shows a post without a warning as it is: no warning, nothing to press', () => {
     render(
       <PostContentWarning warning={null} textClassName="text-base">
