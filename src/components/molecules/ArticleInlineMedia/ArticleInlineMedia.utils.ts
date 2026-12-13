@@ -1,3 +1,4 @@
+import { isNameFromAddress } from '@/libs/file/attachmentMediaSession';
 import { getInlineMediaKindFromMime, inferMediaKindFromUrl } from '@/libs/file/inlineMediaKind';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
 import { isAttachmentRefScheme, isAuthorFileUri, parseAttachmentRef } from '@/libs/post/articleInlineMedia';
@@ -9,8 +10,14 @@ import type { ArticleInlineMediaProps, ResolvedArticleMedia } from './ArticleInl
 const IMAGE: ResolvedArticleMedia = { kind: 'image' };
 const UNSUPPORTED: ResolvedArticleMedia = { kind: 'unsupported' };
 
-/** What names an entry: its file's name, and whether the app made that name up. */
+/** What names an entry: its file's name, and whether that name is not the file's own. */
 type EntryName = Pick<AttachmentConstructed, 'name' | 'isNameGenerated'>;
+
+/** A slot's entry or row as it is named, marked when its name is only the `{hash}.{ext}` of the slot's address. */
+const namedAt = (uri: string, { name, isNameGenerated }: EntryName): EntryName => ({
+  name,
+  isNameGenerated: isNameGenerated || isNameFromAddress(name, uri),
+});
 
 function fromEntry(type: string, url: string, { name, isNameGenerated }: EntryName): ResolvedArticleMedia {
   const kind = getInlineMediaKindFromMime(type);
@@ -63,12 +70,12 @@ export function resolveArticleMedia(
     const aligned =
       params.localStoreAttachments?.length === params.attachments.length ? params.localStoreAttachments : undefined;
     const localEntry = aligned?.[index];
-    if (localEntry) return fromEntry(localEntry.type, localEntry.urls.main, localEntry);
+    if (localEntry) return fromEntry(localEntry.type, localEntry.urls.main, namedAt(uri, localEntry));
 
     const file = params.files.find((candidate) => candidate.uri === uri);
     if (file) {
       const url = pubkyUriToCdnUrl(uri, FileVariant.MAIN);
-      return url ? fromEntry(file.content_type, url, file) : IMAGE;
+      return url ? fromEntry(file.content_type, url, namedAt(uri, file)) : IMAGE;
     }
 
     return params.metadataSettled ? IMAGE : { kind: 'loading' };

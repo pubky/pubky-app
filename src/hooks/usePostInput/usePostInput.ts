@@ -38,6 +38,7 @@ import {
 import { usePost } from '@/hooks/usePost/usePost';
 import type { ComposerDraft, LatestArticle } from '@/hooks/usePost/usePost.types';
 import { useUndoRepost } from '@/hooks/useUndoRepost/useUndoRepost';
+import { isNameFromAddress } from '@/libs/file/attachmentMediaSession';
 import { Logger } from '@/libs/logger/logger';
 import { parseArticleContent } from '@/libs/post/articleContent';
 import { isArticleCoverContentType, resolveArticleCover, settleArticleSlotZero } from '@/libs/post/articleCover';
@@ -672,6 +673,8 @@ export function usePostInput({
                 ...existingAttachments.map((attachment) => ({
                   type: attachment.type,
                   name: attachment.name,
+                  // A kept file without a row of its own is named by its address: no name of the file's own.
+                  ...(isNameFromAddress(attachment.name, attachment.uri) ? { isNameGenerated: true } : {}),
                   urls: attachment.urls as { main: string; feed?: string; large?: string },
                 })),
                 ...attachments.map(newFileToLocalAttachment),

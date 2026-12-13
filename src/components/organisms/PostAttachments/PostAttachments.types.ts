@@ -21,8 +21,9 @@ export type AttachmentConstructed = {
   type: string;
   name: string;
   /**
-   * The name is not the file's own but one the app made up: an unlocked file's `attachment-<n>`, as a lock
-   * keeps no file names. It is not shown where a file's own name is meant (the media session).
+   * The name is not the file's own: an unlocked file's `attachment-<n>`, which the app made up as a lock
+   * keeps no file names, or the `{hash}.{ext}` of a v1 file's address (`isNameFromAddress`), as Nexus
+   * keeps no name for it. It is not shown where a file's own name is meant (the media session).
    */
   isNameGenerated?: boolean;
   width?: number;
