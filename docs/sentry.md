@@ -99,8 +99,9 @@ plus other error categories on the metadata operation, remain reportable.
 
 External resource cards (Pinakes) fall back to the plain link preview on any failure. The `pinakes-transport` rule
 drops network and timeout errors from every `Pinakes` operation (all are optional: the card reads, and
-`POST /v1/resolve`, which asks Pinakes to read a link and sends nothing else), which also keeps the post link in their
-`context.url` out of telemetry. Pinakes HTTP errors other than the 404 "no card" answer,
+`POST /v1/resolve`, which asks Pinakes to read a link and sends nothing else). Their `context.url` names the endpoint
+only: `PinakesService` passes it to `safeFetch` as `reportUrl`, so a request's query (the post's link) is in no error
+context and in no console argument, as in its HTTP errors. Pinakes HTTP errors other than the 404 "no card" answer,
 which never becomes an `AppError`, remain reportable.
 
 The tag bar of an external resource card reads its tags from Nexus by the link, and its counts and the batched read

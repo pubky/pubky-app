@@ -125,6 +125,7 @@ export class PinakesService {
         },
         ErrorService.Pinakes,
         'resolveCard',
+        endpoint,
       );
     } catch {
       // A failed connection or a timeout (reported by `safeFetch`, dropped by the `pinakes-transport`
@@ -256,6 +257,7 @@ async function fetchPinakesQuietly<T>(request: {
     { method: HttpMethod.GET, signal: AbortSignal.timeout(PINAKES_REQUEST_TIMEOUT_MS) },
     ErrorService.Pinakes,
     request.operation,
+    request.endpoint,
   );
   // Busy (429) or failing (5xx): the route answers busy and pauses its reads, reporting nothing.
   if (response.status === HttpStatusCode.TOO_MANY_REQUESTS || response.status >= 500) {
@@ -278,8 +280,9 @@ async function fetchPinakesQuietly<T>(request: {
  * A timeout or connection failure is a Network AppError the `pinakes-transport` Sentry drop rule
  * keeps out of telemetry.
  *
- * `endpoint` is the request without its query string: it goes into error context, and a
- * `by-uri` query carries a link from someone's post.
+ * `endpoint` is the request without its query string: it goes into error context, of an HTTP answer
+ * and of a failed connection or timeout alike (`safeFetch`'s `reportUrl`), and a `by-uri` query
+ * carries a link from someone's post.
  */
 async function fetchPinakesOrNull<T>({
   url,
@@ -295,6 +298,7 @@ async function fetchPinakesOrNull<T>({
     { method: HttpMethod.GET, signal: AbortSignal.timeout(PINAKES_REQUEST_TIMEOUT_MS) },
     ErrorService.Pinakes,
     operation,
+    endpoint,
   );
   return answerOrNull<T>(response, { endpoint, operation });
 }

@@ -245,6 +245,9 @@ function findAppError(error: unknown): AppError | null {
  * @param options - Fetch options (RequestInit)
  * @param service - Which service is making the request
  * @param operation - Which operation is being performed
+ * @param reportUrl - The URL a failure names in its error context (`context.url`), which the error
+ *   factory also writes to the console; the request URL when omitted. A caller whose query string
+ *   carries a private value (a link, a search text, a place) passes the endpoint without it.
  * @returns Response object if successful
  * @throws AppError for network failures and abort/timeout
  *
@@ -261,6 +264,7 @@ export async function safeFetch(
   options: RequestInit,
   service: ErrorService,
   operation: string,
+  reportUrl: string = url,
 ): Promise<Response> {
   try {
     return await fetch(url, options);
@@ -276,7 +280,7 @@ export async function safeFetch(
       throw Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, 'Request was aborted', {
         service,
         operation,
-        context: { url, signalAborted: options.signal?.aborted === true },
+        context: { url: reportUrl, signalAborted: options.signal?.aborted === true },
         cause: error,
       });
     }
@@ -288,7 +292,7 @@ export async function safeFetch(
     throw Err.network(errorCode, message, {
       service,
       operation,
-      context: { url, offline: typeof navigator !== 'undefined' ? !navigator.onLine : undefined },
+      context: { url: reportUrl, offline: typeof navigator !== 'undefined' ? !navigator.onLine : undefined },
       cause: error,
     });
   }
