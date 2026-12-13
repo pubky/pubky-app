@@ -36,7 +36,8 @@ const SIMPLE_ENGLISH = 'simple';
 
 /**
  * Wikimedia language codes that are not the BCP 47 tag of their language (`als` is Alemannic there,
- * Albanian in BCP 47; `no` is Bokmål), mapped to that tag for naming and for matching the browser.
+ * Albanian in BCP 47; `no` is Bokmål), mapped to that tag for naming and for matching. For an
+ * edition's code only: a browser's language is BCP 47 already (`toBrowserTags`).
  */
 const WIKIMEDIA_LANGUAGES: Readonly<Record<string, string>> = {
   als: 'gsw',
@@ -51,12 +52,40 @@ const WIKIMEDIA_LANGUAGES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The BCP 47 tag of a language code, lower case, Wikimedia's own codes included. Own keys only: a
- * stored code such as `constructor` is no Wikimedia code.
+ * The BCP 47 tag of an edition's language code, lower case, Wikimedia's own codes included. Own keys
+ * only: a stored code such as `constructor` is no Wikimedia code.
  */
 function toLanguageTag(code: string): string {
   const lower = code.toLowerCase();
   return Object.hasOwn(WIKIMEDIA_LANGUAGES, lower) ? WIKIMEDIA_LANGUAGES[lower] : lower;
+}
+
+/** A primary language before an extended one (`zh-yue`, `zh-cmn-Hans`): BCP 47 writes the tag without it. */
+const EXTENDED_LANGUAGE_PREFIX = /^[a-z]{2,3}-(?=[a-z]{3}(?:-|$))/i;
+
+/** A language tag as the runtime reads it, or `null` for what is no tag to it. */
+function toLocale(tag: string): Intl.Locale | null {
+  try {
+    return new Intl.Locale(tag);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The tags a browser's language (`navigator.languages`) is matched by, lower case, in order: the tag
+ * as written and its canonical BCP 47 form (`als-AL` is `sq-AL`, Albanian; `iw` is `he`), then the
+ * language of each. As written too, because the canonical form folds languages with a Wikipedia of
+ * their own into another (`tw` into `ak`, `sh` into `sr-Latn`). Norwegian (`no`) is Bokmål, the
+ * edition `no`. Never a Wikimedia code: a browser's `als` is not the Alemannic edition. What is no
+ * tag to the runtime is matched as written.
+ */
+function toBrowserTags(language: string): string[] {
+  const written = language.toLowerCase();
+  const locale = toLocale(language) ?? toLocale(language.replace(EXTENDED_LANGUAGE_PREFIX, ''));
+  if (!locale) return [written, written.split('-')[0]];
+  const base = locale.language === 'no' ? 'nb' : locale.language;
+  return [written, locale.baseName.toLowerCase(), written.split('-')[0], base];
 }
 
 /**
@@ -178,7 +207,8 @@ export function groupAlsoOn(alsoOn: TPinakesAlsoOn[]): TAlsoOnRow[] {
 /**
  * The editions a row has in the viewer's languages, in the viewer's order, each once: for each
  * language the edition of that language (`de-CH` takes `de`). A hyphenated edition (`zh-yue`) is a
- * language of its own, never matched as a region.
+ * language of its own, never matched as a region. A browser's language is read as BCP 47
+ * (`toBrowserTags`), an edition's code as Wikimedia's (`toLanguageTag`).
  *
  * @param preferred - The viewer's languages in order (the Links and Media setting, else `navigator.languages`)
  * @param options.exact - Edition codes (the setting's): `nds-nl` is Dutch Low Saxon, never `nds`
@@ -191,9 +221,8 @@ export function matchAlsoOnLanguages(
   const tags = langs.map(toLanguageTag);
   const matches: string[] = [];
   for (const language of preferred) {
-    const wanted = toLanguageTag(language);
-    const exact = tags.indexOf(wanted);
-    const index = exact >= 0 || exactOnly ? exact : tags.indexOf(toLanguageTag(wanted.split('-')[0]));
+    const wanted = exactOnly ? [toLanguageTag(language)] : toBrowserTags(language);
+    const index = wanted.map((tag) => tags.indexOf(tag)).find((found) => found >= 0) ?? -1;
     if (index >= 0 && !matches.includes(langs[index])) matches.push(langs[index]);
   }
   return matches;
@@ -236,7 +265,10 @@ export function rankAlsoOnLanguages(langs: readonly string[]): string[] {
 export interface TViewerLanguages {
   /** The Wikipedia languages set in Links and Media: edition codes, matched as they are. */
   chosen?: readonly string[] | null;
-  /** The browser's languages (`navigator.languages`): matched by their base language too (`de-CH` takes `de`). */
+  /**
+   * The browser's languages (`navigator.languages`), read as BCP 47 tags: matched by their base
+   * language too (`de-CH` takes `de`).
+   */
   browser?: readonly string[];
 }
 

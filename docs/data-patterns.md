@@ -632,7 +632,8 @@ Exact links come first; a match by metadata (`kind: "maybe"`, `isMaybeAlsoOn`) f
 service's exact one and shows no label: `ResourceCard.matchedByTitleAndLength` is its hover text. One service in two or more languages
 (`Wikipedia (de)`) is one row with a language switch (`groupAlsoOn`, `ResourceAlsoOnLanguages`,
 `ResourceAlsoOnLanguagesRow`). `useAlsoOnEdition` orders its editions (`orderAlsoOnLanguages`): those in the viewer's
-`media.languages`, matched as edition codes, else in the browser's languages, else every edition, largest Wikipedia
+`media.languages`, matched as edition codes, else in the browser's languages, read as BCP 47 tags and never as edition
+codes (`als-AL` is Albanian, `sq`; the edition `als` is Alemannic), else every edition, largest Wikipedia
 first (`LARGEST_WIKIPEDIAS`); the first shows, and fewer than two leave no switch: the row then has that edition's
 own name (`Wikipedia (de)`), on the page as in the menu. Similar (`ResourceSimilarList`, the
 page only) is what the people who tagged the resource also tagged (`GET /v1/search?related=<id>`,

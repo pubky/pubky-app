@@ -290,8 +290,42 @@ describe('matchAlsoOnLanguages', () => {
   });
 
   it('matches Wikimedia’s own codes and keeps hyphenated editions apart', () => {
-    expect(matchAlsoOnLanguages(['en', 'als', 'no'], ['nb', 'als'])).toEqual(['no', 'als']);
+    expect(matchAlsoOnLanguages(['en', 'als', 'no'], ['nb', 'gsw'])).toEqual(['no', 'als']);
+    expect(matchAlsoOnLanguages(['en', 'als', 'no'], ['no', 'als'], { exact: true })).toEqual(['no', 'als']);
     expect(matchAlsoOnLanguages(['en', 'zh-yue', 'simple'], ['zh-TW', 'simple'])).toEqual(['simple']);
+  });
+
+  it('reads a browser’s language as BCP 47, never as an edition’s code: als-AL is Albanian', () => {
+    expect(matchAlsoOnLanguages(['als', 'en', 'sq'], ['als-AL'])).toEqual(['sq']);
+    expect(matchAlsoOnLanguages(['als', 'en'], ['als-AL', 'als'])).toEqual([]);
+    expect(matchAlsoOnLanguages(['als', 'en'], ['gsw-CH'])).toEqual(['als']);
+    expect(matchAlsoOnLanguages(['he', 'id'], ['iw', 'in-ID'])).toEqual(['he', 'id']);
+    expect(orderAlsoOnLanguages(['als', 'de', 'sq'], { browser: ['als-AL', 'de'] })).toEqual(['sq', 'de']);
+    // The setting holds edition codes: there `als` is the Alemannic edition.
+    expect(orderAlsoOnLanguages(['als', 'de', 'sq'], { chosen: ['als'], browser: ['als-AL'] })).toEqual(['als']);
+  });
+
+  it('takes the edition `no` for Norwegian and for Bokmål, never for Nynorsk', () => {
+    expect(matchAlsoOnLanguages(['en', 'nn', 'no'], ['no'])).toEqual(['no']);
+    expect(matchAlsoOnLanguages(['en', 'nn', 'no'], ['no-NO', 'nb-NO'])).toEqual(['no']);
+    expect(matchAlsoOnLanguages(['en', 'nn', 'no'], ['nn-NO'])).toEqual(['nn']);
+  });
+
+  it('keeps the edition of a tag as the browser writes it, where BCP 47 folds it into another', () => {
+    // Canonical: `tw` is `ak`, `sh` is `sr-Latn`, `tl` is `fil`. Each has a Wikipedia of its own.
+    expect(matchAlsoOnLanguages(['ak', 'tw'], ['tw'])).toEqual(['tw']);
+    expect(matchAlsoOnLanguages(['sh', 'sr'], ['sh'])).toEqual(['sh']);
+    expect(matchAlsoOnLanguages(['sh', 'sr'], ['sr-Latn-RS'])).toEqual(['sr']);
+    expect(matchAlsoOnLanguages(['en', 'tl'], ['tl-PH'])).toEqual(['tl']);
+  });
+
+  it('reads a tag with an extended language by that language: zh-yue is Cantonese', () => {
+    expect(matchAlsoOnLanguages(['zh', 'zh-yue'], ['zh-yue'])).toEqual(['zh-yue']);
+    expect(matchAlsoOnLanguages(['zh', 'zh-yue'], ['zh-cmn-Hans-CN'])).toEqual(['zh']);
+  });
+
+  it('skips what is no language tag without throwing', () => {
+    expect(matchAlsoOnLanguages(['de', 'en'], ['', '*', 'en_US', 'x', 'not a tag', 'de'])).toEqual(['de']);
   });
 });
 
