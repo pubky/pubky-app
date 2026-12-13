@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
@@ -114,6 +115,20 @@ describe('useReorderCollection', () => {
       items: [uriA, uriC, link],
     });
     expect(result.current.isReorderMode).toBe(false);
+  });
+
+  it('gives no post id to another app’s object whose path has a posts segment: it is drawn as a resource', () => {
+    const owner = fakeOwner(1);
+    const foreign = `pubky://${owner}/pub/eventky.app/posts/abc`;
+    const post = `pubky://${owner}/pub/pubky.app/posts/0034A0X7NJ52G`;
+    const { result } = renderReorderHook([foreign, post]);
+
+    act(() => result.current.enterReorder());
+
+    expect(result.current.draftEntries).toEqual([
+      { uri: foreign, postId: null },
+      { uri: post, postId: `${owner}:0034A0X7NJ52G` },
+    ]);
   });
 
   it('moveItem places the dragged URI at the target index', () => {
