@@ -93,6 +93,9 @@ const bareHost = (value: string | null | undefined) =>
     .toLowerCase()
     .replace(/^www\./, '') || null;
 
+/** The networks whose look draws a quoted post in a box of its own; Instagram's and the app's own draw none. */
+const QUOTED_BOX_NETWORKS: readonly TPostNetwork[] = ['x', 'mastodon', 'bluesky'];
+
 /** A post from Pinakes' `post`: its images on the app's image route for the card's `uri`; one quoted level. */
 function fromPinakesPost(
   post: TPinakesPost,
@@ -104,7 +107,11 @@ function fromPinakesPost(
   const text = post.text?.trim() ? post.text.trimEnd() : '';
   const uri = card.uri ?? '';
   const media = uri ? getPostMedia(uri, post) : [];
-  if (!text && media.length === 0) return null;
+  const quoted = !isQuoted && post.quoted ? fromPinakesPost(post.quoted, card, network, true) : null;
+  // A post may be its quote alone (a quote with no comment): the quote is read before the post is found to say
+  // nothing. Where the look draws no quoted post, such a post has nothing to show and the card's own fields tell it.
+  const hasQuotedBox = quoted !== null && QUOTED_BOX_NETWORKS.includes(network);
+  if (!text && media.length === 0 && !hasQuotedBox) return null;
   const handle = post.author?.handle?.trim().replace(/^@/, '') || null;
   // A quoted post leads only to itself: without its own link it has none (its video then has no press).
   const url = getHttpUrl(post.url) ?? (isQuoted ? null : getHttpUrl(card.uri)) ?? '';
@@ -126,7 +133,7 @@ function fromPinakesPost(
     url,
     published: post.published?.trim() || null,
     media,
-    quoted: !isQuoted && post.quoted ? fromPinakesPost(post.quoted, card, network, true) : null,
+    quoted,
     counts,
     language: post.language?.trim() || null,
     contentWarning: post.content_warning?.trim() || null,

@@ -685,7 +685,9 @@ post frame of a social post whose card has its text (`getResourcePost`), show th
 below). A settled social post shows as a post from the card's own data at once (`getResourcePost`,
 `ResourcePost`), with nothing loaded from its site: from Pinakes' `post` when the card has it (author with picture,
 name, handle and verified mark, the text with its links, mentions and hashtags, photos, videos, the quoted post one
-level deep, counts, date), else from the card's own fields (author, handle, text, date). An X, Mastodon, Bluesky
+level deep, counts, date), else from the card's own fields (author, handle, text, date). A `post` with no text and no
+media is still drawn from `post` when it quotes a post that has either and its look draws the quoted post's box (X,
+Mastodon, Bluesky: a quote with no comment); else the card's own fields tell it. An X, Mastodon, Bluesky
 or Instagram post from Pinakes' `post` is drawn in that network's own embed look (`ResourcePostLooks`, `hasNetworkLook`:
 its colours for the app's theme, X's Dim in dark and Instagram's light in both as their embeds are, type sizes,
 corners, marks bundled from Simple Icons, never fetched; the networks' colours and sizes are fixed values set once in

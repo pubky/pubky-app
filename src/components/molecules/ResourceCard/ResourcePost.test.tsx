@@ -167,6 +167,72 @@ describe('getResourcePost', () => {
     expect(post?.quoted?.url).toBe('');
   });
 
+  it.each([
+    ['x', 'https://x.com/alice/status/1'],
+    ['bluesky', 'https://bsky.app/profile/alice.example/post/3k'],
+    ['mastodon', 'https://social.example/@alice/1'],
+  ])(
+    'keeps a %s post that is its quote alone, with no text or media of its own, in its network’s look',
+    (network, uri) => {
+      const post = getResourcePost({
+        ...X_POST,
+        uri,
+        embed: null,
+        post: {
+          network,
+          url: uri,
+          author: { name: 'Alice Example', handle: 'alice' },
+          text: '',
+          media: [],
+          quoted: {
+            network,
+            author: { name: 'Bob Example', handle: 'bob' },
+            text: 'the quoted one',
+            media: [{ kind: 'photo', url: 'https://cdn.example/q.jpg', width: 4, height: 3 }],
+          },
+        },
+      });
+
+      expect(post).toMatchObject({ fromPost: true, network, text: '', media: [], authorName: 'Alice Example' });
+      expect(hasNetworkLook(post)).toBe(true);
+      expect(post?.quoted).toMatchObject({ text: 'the quoted one', authorName: 'Bob Example', quoted: null });
+      expect(post?.quoted?.media[0].src).toBe(
+        `/api/image?${new URLSearchParams({ uri, src: 'https://cdn.example/q.jpg' })}`,
+      );
+    },
+  );
+
+  it('falls back to the card’s own fields when the quote alone says nothing either', () => {
+    const uri = 'https://bsky.app/profile/alice.example/post/3k';
+    const quoteOnly = (quoted: TPinakesPost) =>
+      getResourcePost({ ...X_POST, uri, embed: null, post: { network: 'bluesky', url: uri, text: ' ', quoted } });
+
+    expect(quoteOnly({ network: 'bluesky', text: ' ', media: [] })).toMatchObject({
+      fromPost: false,
+      text: 'just setting up my twttr',
+      quoted: null,
+    });
+    // A quote's own quote is not drawn (one level), so it does not make the quote say something.
+    expect(quoteOnly({ network: 'bluesky', quoted: { network: 'bluesky', text: 'deeper' } })?.fromPost).toBe(false);
+  });
+
+  it.each([
+    ['instagram', 'https://www.instagram.com/p/abc/'],
+    ['threads', 'https://www.threads.net/@alice/post/1'],
+  ])(
+    'keeps the card’s own fields for a %s post that is its quote alone: its look draws no quoted post',
+    (network, uri) => {
+      const post = getResourcePost({
+        ...X_POST,
+        uri,
+        embed: null,
+        post: { network, url: uri, text: '', media: [], quoted: { network, text: 'the quoted one' } },
+      });
+
+      expect(post).toMatchObject({ fromPost: false, text: 'just setting up my twttr', quoted: null });
+    },
+  );
+
   it('draws no network look for a post with no web address of its own: no link would lead out', () => {
     const post = getResourcePost({
       ...X_POST,
@@ -580,6 +646,30 @@ describe('ResourcePost', () => {
 
       expect(screen.getByTestId('resource-card-title')).toHaveTextContent('the outer one');
       expect(screen.getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted one');
+    },
+  );
+
+  it.each(['x', 'mastodon', 'bluesky'] as const)(
+    'draws a %s post that is its quote alone: the author’s row, the quoted post’s box, no title of its own',
+    (network) => {
+      render(
+        <ResourcePost
+          post={post({
+            network,
+            text: '',
+            entities: [],
+            quoted: post({ network, text: 'the quoted one', authorName: 'Bob Example', quoted: null }),
+          })}
+          href="/r"
+        />,
+      );
+
+      expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', network);
+      expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('Some One');
+      expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+      const quoted = screen.getByTestId('resource-card-post-quoted');
+      expect(quoted).toHaveTextContent('Bob Example');
+      expect(within(quoted).getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted one');
     },
   );
 
