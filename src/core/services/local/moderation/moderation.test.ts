@@ -233,6 +233,22 @@ describe('LocalModerationService', () => {
       expect(record!.is_blurred).toBe(false);
     });
 
+    it('should leave a revealed record as stored when the tag is read again', async () => {
+      const revealed = { id: uri, type: ModerationType.RESOURCE, is_blurred: false, created_at: 1, scope };
+      await ModerationModel.upsert(revealed);
+
+      await LocalModerationService.syncResource(uri, true, scope);
+      // A wider read that finds it too
+      await LocalModerationService.syncResource(
+        uri,
+        true,
+        toModerationResourceScope(uri, ['https://example.com/alias']),
+      );
+
+      // Its reveal and its first date, as a post's record keeps them on a refresh
+      expect(await ModerationModel.table.get(uri)).toEqual(revealed);
+    });
+
     it('should remove the resource record once its tags no longer carry the moderator tag', async () => {
       await LocalModerationService.syncResource(uri, true, scope);
 

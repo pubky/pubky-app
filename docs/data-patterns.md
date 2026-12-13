@@ -582,7 +582,8 @@ frame under its network's class, so Instagram's is as narrow as its look with th
 same shared read on the same link and spellings) carry a label of `getModeratedTags()` set by `getModerationId()`
 (`detectModerationFromTags`). `useResourceModeration` keeps the answer as a moderation record
 (`ModerationType.RESOURCE`, keyed by the URI the tags are read on; no new table, no `DB_VERSION` change): written
-blurred once the tags carry the label and no record exists (an earlier reveal, `is_blurred: false`, stays), removed
+blurred once the tags carry the label and no record exists (an earlier reveal, `is_blurred: false`, stays, as a
+post's or a profile's does on a refresh, `ModerationModel.bulkInsertMissing`), removed
 once they are read without it (`ModerationController.syncResource`), and only where the stored record and the tags
 disagree, so a card whose record already agrees opens no write. Cards of one resource read its tags on different links
 (a card with the card's other links, a link in a post's text on the written link alone, the resource page by link on

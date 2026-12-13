@@ -39,7 +39,8 @@ export class LocalModerationService {
   /**
    * Keeps a resource's record in step with its tags as one read (`scope`) just gave them. With the
    * moderator's tag on it: a record is written (blurred) when none exists, so a reveal the viewer made
-   * earlier (`is_blurred: false`) stays, and the record keeps the narrowest read that found the tag.
+   * earlier (`is_blurred: false`) stays, as a post's or a profile's does on a refresh
+   * (`ModerationModel.bulkInsertMissing`), and the record keeps the narrowest read that found the tag.
    * Without it: the record is removed only when this read covers the one that found the tag
    * (`coversModerationResourceScope`); a narrower read (a text link's own, next to its card's with the
    * card's other links) proves nothing and removes nothing, so two cards of one resource never write and
