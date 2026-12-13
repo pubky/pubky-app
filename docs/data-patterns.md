@@ -1282,7 +1282,7 @@ The feed stores types, not the Kind they were picked under: the app's own lists 
 (`BusinessEvent` under Events) the feed first asks the index for the type's path (`useResourceTypesKind`:
 `getResourceTypesQuery`, `getResourceTypesKind`; one small read), so it opens under that Kind with the kind's filters
 and order. When the index cannot say, the types stay the feed's own under no Kind and a filter of a kind's own is not
-applied. All kinds picked on the panel over a Kind the feed opened under stays in the URL as an empty Kind and lists
+shown on the panel (the feed keeps and applies it itself, see below). All kinds picked on the panel over a Kind the feed opened under stays in the URL as an empty Kind and lists
 every kind (`useCustomResourceFeed`, and Edit feed then saves every type); only a URL that never had a Kind lists the
 feed's own types under no Kind. The dialog knows such a type's kind the same way (the Kind its own page shows it under, else the same read
 while it is open), so changing its Type within that kind keeps the kind's filters (`keepFeedResourceFilters`).
@@ -1291,9 +1291,14 @@ loading rows: `CustomResourceTimelineFeed` renders its children (the composer) o
 rows (`ResourceFeedStack`), which both states and the list share, so the composer is never remounted
 and what is typed in it stays.
 A feed can save what the panel has no control for: the types it leaves out beside the types it lists (`exclude_types`
-with `content`; More kinds says only the ones of a feed of every type). Such a member is searched, and saved again by
-Edit feed, as stored while the page's Kind and Type are still the ones the feed opened under (`getKeptFeedFilters`,
-the feed search's `kept`); a Kind or a Type picked on the panel is the viewer's own search and keeps none.
+with `content`; More kinds says only the ones of a feed of every type), a filter of a kind's own on a feed that kind
+does not stand for (a service on a feed of every type, This week on a type the index cannot place), an identifier in
+a namespace the kind's Identifier box does not take (`imdb:` on movies), an order the panel does not offer there (by
+start for past events). Such a member is searched, and saved again by Edit feed, as stored (`getKeptFeedFilters`,
+`toKeptFeedQuery`, the feed search's `kept`) while the page's Kind and Type are still the ones the feed opened under
+and the URL still holds the member as the feed wrote it; a Kind or a Type picked on the panel is the viewer's own
+search and keeps none, and one a link changes or holds as empty is the viewer's, as every saved filter. The panel
+shows no control for a kept member (Edit feed lists it as a row, which removes it), and lists a kept order as picked.
 On load, a feed whose target the data model does not know is skipped and the rest are kept
 (`FeedApplication.fetchFeeds`). Without Pinakes a feed that saved a type or a filter has no source and says it is not
 available (`needsIndex`: what it saved is what it lists, so nothing is dropped as a panel pick is), while a feed of

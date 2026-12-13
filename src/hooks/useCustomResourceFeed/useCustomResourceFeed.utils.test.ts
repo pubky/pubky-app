@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { getResourceKindsTypes, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import {
+  getKeptFeedFilters,
   getResourceKindOrder,
   hasUnlistedType,
   keepFeedResourceFilters,
@@ -10,6 +11,7 @@ import {
   removeFeedResourceFilter,
   toFeedResourceFilters,
   toFeedResourceParams,
+  toKeptFeedQuery,
   toKindAndTypes,
 } from './useCustomResourceFeed.utils';
 
@@ -262,6 +264,76 @@ describe('a resources feed’s saved filters and the URL', () => {
     expect(keepFeedResourceFilters(filters, ['BusinessEvent'], ['Place'], 'event')).toEqual({ rows: 'links' });
     // With no kind known for it the filter is one of no section, as before
     expect(keepFeedResourceFilters(filters, ['BusinessEvent'], ['Event'])).toEqual({ rows: 'links' });
+  });
+
+  it('keeps what the panel has no control for while the page is the feed’s and the URL holds it as written', () => {
+    const kept = (types: string[] | null, filters: Record<string, string>, search?: string) => {
+      const seeded = toFeedResourceParams(types, filters, null, 'recent');
+      return getKeptFeedFilters(types, filters, seeded, search === undefined ? seeded : new URLSearchParams(search));
+    };
+
+    // A kind's own filter the kind applies is the panel's: nothing to keep
+    expect(kept(['Event'], { when: 'week', near: '47.37,8.54', sort: 'nearest' })).toEqual({});
+    expect(kept(['MusicRecording'], { host: 'open.spotify.com', key: 'isrc:USQX91300108' })).toEqual({});
+    // One no Kind stands for, an identifier of another namespace, an order not offered there
+    expect(kept(null, { host: 'open.spotify.com', rows: 'links' })).toEqual({ host: 'open.spotify.com' });
+    expect(kept(['Book'], { near: '47.37,8.54', radius: '25', place: 'Zürich' })).toEqual({
+      near: '47.37,8.54',
+      radius: '25',
+      place: 'Zürich',
+    });
+    expect(kept(['Movie'], { key: 'imdb:tt0111161' })).toEqual({ key: 'imdb:tt0111161' });
+    expect(kept(['Event'], { when: 'past', sort: 'upcoming' })).toEqual({ sort: 'upcoming' });
+    expect(kept(['Event'], { exclude_types: 'MusicEvent' })).toEqual({ exclude_types: 'MusicEvent' });
+    // More kinds says the types a feed of every type leaves out
+    expect(kept(null, { exclude_types: 'Article,Event' })).toEqual({});
+
+    // Changed or held as empty in the URL, or under another Kind or Type: the viewer's, not kept
+    expect(kept(null, { host: 'open.spotify.com' }, 'service=tidal.com')).toEqual({});
+    expect(kept(null, { host: 'open.spotify.com' }, 'service=')).toEqual({});
+    expect(kept(null, { host: 'open.spotify.com' }, 'kind=book&service=open.spotify.com')).toEqual({});
+    expect(kept(['Event'], { exclude_types: 'MusicEvent' }, 'kind=event&type=MusicEvent&sort=recent')).toEqual({});
+    expect(getKeptFeedFilters(['Event'], null, new URLSearchParams(), new URLSearchParams())).toEqual({});
+  });
+
+  it('sends each kept member as the search takes it, and none the search would refuse', () => {
+    const now = new Date(2026, 10, 12, 10);
+
+    expect(
+      toKeptFeedQuery(
+        {
+          near: '47.37,8.54',
+          radius: '25',
+          place: 'Zürich',
+          category: 'amenity/cafe',
+          host: 'b.example.org,a.example.org',
+          key: 'IMDB:tt0111161',
+          remote: 'yes',
+          closed: 'yes',
+          ingredients: 'eggs,flour',
+          sort: 'nearest',
+          exclude_types: 'Article,Event',
+        },
+        now,
+      ),
+    ).toEqual({
+      near: { lat: 47.37, lon: 8.54 },
+      radiusKm: 25,
+      category: 'amenity/cafe',
+      hosts: ['a.example.org', 'b.example.org'],
+      key: 'imdb:tt0111161',
+      remote: true,
+      closed: true,
+      ingredients: ['eggs', 'flour'],
+      sort: 'distance',
+      excludeTypes: ['Article', 'Event'],
+    });
+    expect(toKeptFeedQuery({ from: '2026-11-01', to: '2026-11-30' }, now)).toEqual({
+      from: expect.stringContaining('2026-1'),
+      to: expect.stringContaining('2026-1'),
+    });
+    expect(toKeptFeedQuery({}, now)).toEqual({});
+    expect(toKeptFeedQuery({ key: 'not an identifier', near: 'nowhere', sort: 'sideways' }, now)).toEqual({});
   });
 
   it('removes a row with what reads with it', () => {

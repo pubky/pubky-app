@@ -199,19 +199,20 @@ export function withPageResourceFilters(
   const storedTypes =
     values.resource_types === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : values.resource_types.split(',');
   // What the feed saved that the panel has no control for stays with it while the page's Kind and Type
-  // are the ones the feed opens under (`getKeptFeedFilters`): the types it leaves out beside its own
+  // are the ones the feed opens under, and the URL still holds it as the feed wrote it
+  // (`getKeptFeedFilters`): the types it leaves out beside its own, a service on a feed of every type…
   const seeded = toFeedResourceParams(storedTypes, values.resource_filters, filters.kind, values.sort);
   const kept = getKeptFeedFilters(storedTypes, values.resource_filters, seeded, params);
-  const withKept = (f: TFeedResourceFilters | null) => (Object.keys(kept).length > 0 ? { ...f, ...kept } : f);
-  const pageFilters = withKept(keepExclusion(toFeedResourceFilters(shown)));
+  const panelFilters = keepExclusion(toFeedResourceFilters(shown));
+  const pageFilters = Object.keys(kept).length > 0 ? { ...panelFilters, ...kept } : panelFilters;
   const isStored =
     resourceTypes === values.resource_types &&
+    // Nothing kept was changed or cleared in the URL
+    isEqual(kept, getKeptFeedFilters(storedTypes, values.resource_filters, seeded, seeded)) &&
     isEqual(
-      pageFilters,
-      withKept(
-        keepExclusion(
-          toFeedResourceFilters(parseFeedResourceFilters(storedTypes, values.resource_filters, filters.kind)),
-        ),
+      panelFilters,
+      keepExclusion(
+        toFeedResourceFilters(parseFeedResourceFilters(storedTypes, values.resource_filters, filters.kind)),
       ),
     );
   return {
