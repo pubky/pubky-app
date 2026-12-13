@@ -910,7 +910,10 @@ Friends, and My network (`wot_2`) only where `isPinakesReachSetServed` (`toResou
 or password is never sent (`hasCredentialLink`, `isResolvableLink`: the hooks that build a search check it, and so
 do `PinakesService.search` for its text parameters and `isNexusRepresentable` for the stream's tags, whoever calls),
 and the search bar refuses it with a toast before it reaches the recent searches or the URL (`SearchInput`,
-`useTagSearch`). Two entry points open a search of filters alone:
+`useTagSearch`). An input that is one address is read as the browser's URL parser reads it, so a space belongs to its
+username or password (`https://alice:p w@host`); any other text is read word by word. The parser's reading also
+refuses a text that starts with a link with no `/`, `?` or `#` and later has an `@` (`https://host thanks @alice`).
+Two entry points open a search of filters alone:
 a profile's menu, "Links shared by <name>" (`useProfileMenuActions` → `getResourceSearchUrl({ author })`,
 `/search?by=`), and a collection that holds links, "Search its links" (`CollectionHero` →
 `getResourceSearchUrl({ inCollection })`, `/search?in=`). Without Pinakes (`isPinakesConfigured`) the stream is the

@@ -113,8 +113,35 @@ describe('hasCredentialLink', () => {
     ['https://outer.invalid/?x=1#https://a&b:secret@example.invalid', true],
     ['https://outer.invalid/#/share?u=https://a&b:secret@example.invalid', true],
     ['https://outer.invalid/#note?x/https://a&b:secret@example.invalid', true],
+    // A browser reads a space into a username or password too (`p%20w`): it does not end the link there
+    ['https://alice:p w@example.invalid', true],
+    ['  https://alice:p w@example.invalid/a  ', true],
+    ['HTTPS://my user@example.invalid', true],
+    ['http:\\\\my user@example.invalid', true],
+    // The parser's own reading, so refused too: a text that starts with a link with no `/`, `?` or `#`
+    // and later has an `@` is one address to it (username `example.invalid%20thanks%20`, host `alice`)
+    ['https://example.invalid thanks @alice', true],
+    // Past the host a space and an `@` are the path's, and a text that is no address is read word by word
+    ['https://example.invalid/ a@b', false],
+    ['https://example.invalid is down', false],
+    ['read https://example.invalid and mail alice@example.invalid', false],
   ])('%s: %s', (text, expected) => {
     expect(hasCredentialLink(text)).toBe(expected);
+  });
+
+  it.each([
+    'https://alice:secret@example.invalid',
+    'https://alice:p w@example.invalid',
+    ' https://my user:p w@example.invalid/a b?c d#e f ',
+    'https://alice:sec\tret@example.invalid',
+    'http:/alice:p w@example.invalid',
+    'ftp://alice:p w@example.invalid',
+    'app://alice:p w@example.invalid',
+  ])('agrees with the URL parser that %s has a username or password', (address) => {
+    const { username, password } = new URL(address);
+    expect(username + password).not.toBe('');
+    expect(hasCredentialLink(address)).toBe(true);
+    expect(isResolvableLink(address)).toBe(false);
   });
 });
 

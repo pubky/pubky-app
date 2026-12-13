@@ -46,6 +46,8 @@ describe('useSearchCriteria', () => {
       'https://a%40b:c@x.invalid',
       'https://alice:secret@example.invalid/a/longer/path',
       'see https://a:b@x.invalid',
+      // As the browser's parser reads it: the password is `p%20w`
+      'https://alice:p w@x.invalid',
     ])('searches nothing for %s and says why', (query) => {
       mockQueryParam.value = query;
       const { result } = renderHook(() => useSearchCriteria());
