@@ -1286,6 +1286,10 @@ shown on the panel (the feed keeps and applies it itself, see below). All kinds 
 every kind (`useCustomResourceFeed`, and Edit feed then saves every type); only a URL that never had a Kind lists the
 feed's own types under no Kind. The dialog knows such a type's kind the same way (the Kind its own page shows it under, else the same read
 while it is open), so changing its Type within that kind keeps the kind's filters (`keepFeedResourceFilters`).
+A saved feed's Events list as Search's agenda (`SearchResourceResults`' `agenda`, read with every row's own card),
+not as the list of links a feed otherwise shows: that list holds each link once, so the dates of one calendar, which
+share its link, would be one row without their dates. The map and the search's controls stay Search's, and Home's
+External resources keep the list.
 Until the filters are there, and while the list's code (`SearchResourceResults`) loads, the feed shows the timeline's
 loading rows: `CustomResourceTimelineFeed` renders its children (the composer) once, above one `Suspense` for the
 rows (`ResourceFeedStack`), which both states and the list share, so the composer is never remounted

@@ -90,11 +90,12 @@ beforeEach(() => {
   reachSet.served = false;
 });
 vi.mock('@/organisms/SearchResources/SearchResourceResults', () => ({
-  SearchResourceResults: ({ layout, feed }: { layout: string; feed?: unknown }) => (
+  SearchResourceResults: ({ layout, feed, agenda }: { layout: string; feed?: unknown; agenda?: boolean }) => (
     <div
       data-testid="search-resource-results"
       data-layout={layout}
       data-feed={feed ? JSON.stringify(feed) : undefined}
+      data-agenda={agenda ? 'true' : 'false'}
     />
   ),
 }));
@@ -616,6 +617,8 @@ describe('TimelineFeed', () => {
       expect(composer.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(screen.queryByTestId('timeline-loading')).not.toBeInTheDocument();
       expect(list).toHaveAttribute('data-layout', 'cards');
+      // A saved feed's Events list as the agenda: each date of a calendar is a row of its own
+      expect(list).toHaveAttribute('data-agenda', 'true');
       expect(JSON.parse(list.dataset.feed ?? 'null')).toEqual({
         tags: ['music', 'video'],
         reach: 'following',
@@ -650,6 +653,8 @@ describe('TimelineFeed', () => {
         expect(JSON.parse(screen.getByTestId('search-resource-results').dataset.feed ?? 'null')).toMatchObject({
           reach: expected,
         });
+        // Home's events keep the list a feed shows
+        expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-agenda', 'false');
       },
     );
 
