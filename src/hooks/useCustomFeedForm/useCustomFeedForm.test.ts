@@ -342,7 +342,8 @@ describe('useCustomFeedForm', () => {
         resource_filters: { when: 'week' },
         tags: ['music'],
       });
-      mocks.search = 'kind=event&when=today';
+      // Its page as seeded (a feed without a saved order lists in its own sort), with another When picked
+      mocks.search = 'kind=event&sort=recent&when=today';
       useCustomResourceFeedStore.getState().ready(feed.id);
       const onHome = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
       expect(onHome.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toEqual({ when: 'week' });
@@ -350,6 +351,14 @@ describe('useCustomFeedForm', () => {
       mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
       const onPage = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
       expect(onPage.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toEqual({ when: 'today' });
+
+      // Upcoming picked on the panel, the kind's own order (no order in the URL): saved in place of the sort
+      mocks.search = 'kind=event&sort=&when=today';
+      const upcoming = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+      expect(upcoming.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'recent',
+        [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: { when: 'today', sort: 'upcoming' },
+      });
 
       // Still being put in the URL: the feed as saved
       useCustomResourceFeedStore.getState().write(feed.id, 'kind=event&when=week');
@@ -392,7 +401,7 @@ describe('useCustomFeedForm', () => {
       const filters = { when: 'week', near: '47.37,8.54', place: 'Zürich' };
       const feed = createFeed({ target: 'resources', resource_types: ['Event'], resource_filters: filters });
       mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
-      mocks.search = 'kind=event&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt';
+      mocks.search = 'kind=event&sort=recent&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt';
       useCustomResourceFeedStore.getState().ready(feed.id);
       mocks.commitUpdate.mockResolvedValue({ ...feed, resource_filters: { ...filters, place: 'Zürich Altstadt' } });
       const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
@@ -410,7 +419,7 @@ describe('useCustomFeedForm', () => {
     });
 
     it('saves a sub-kind the Type filter found in the index with its kind’s filters, and keeps them as stored', async () => {
-      // Events, with a Type the app's own lists do not have, and This week
+      // Events, with a Type the app's own lists do not have, and This week, listed soonest first (no order picked)
       mocks.search = 'kind=event&type=BusinessEvent&when=week';
       mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
       const created = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
@@ -419,7 +428,10 @@ describe('useCustomFeedForm', () => {
         await created.result.current.submit();
       });
       expect(mocks.commitCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ resource_types: ['BusinessEvent'], resource_filters: { when: 'week' } }),
+        expect.objectContaining({
+          resource_types: ['BusinessEvent'],
+          resource_filters: { when: 'week', sort: 'upcoming' },
+        }),
       );
 
       // Its page shows the type under Events again: a rename keeps what is stored, a value the panel

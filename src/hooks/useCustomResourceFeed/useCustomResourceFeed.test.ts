@@ -101,7 +101,9 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     open('/feed/feed-1');
     const { result, rerender } = renderPage();
 
-    expect(window.location.search).toBe('?kind=event&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25');
+    expect(window.location.search).toBe(
+      '?kind=event&sort=recent&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25',
+    );
     // Written, but not yet the URL Next reports: nothing is searched
     rerender();
     expect(result.current.isReady).toBe(false);
@@ -130,7 +132,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     open('/feed/feed-1');
     const { result, rerender } = renderPage();
 
-    nav.search = '?place=Z%C3%BCrich%20Altstadt&radius=25&near=47.37,8.54&when=week&kind=event';
+    nav.search = '?place=Z%C3%BCrich%20Altstadt&radius=25&near=47.37,8.54&when=week&sort=recent&kind=event';
     rerender();
     expect(result.current.isReady).toBe(true);
   });
@@ -177,7 +179,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   });
 
   it('is ready at once when the URL already holds every saved filter', () => {
-    open('/feed/feed-1?kind=event&when=week&near=47.37,8.54&radius=25&place=Z%C3%BCrich%20Altstadt');
+    open('/feed/feed-1?kind=event&sort=recent&when=week&near=47.37,8.54&radius=25&place=Z%C3%BCrich%20Altstadt');
     const { result } = renderPage();
 
     expect(result.current.isReady).toBe(true);
@@ -194,7 +196,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     act(() => page.result.current.filters.clearFilters());
     reportUrl();
     page.rerender();
-    expect(window.location.search).toBe('?kind=&when=&near=&place=&radius=');
+    expect(window.location.search).toBe('?kind=&sort=&when=&near=&place=&radius=');
     expect(page.result.current.isReady).toBe(true);
 
     page.unmount();
@@ -220,7 +222,9 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     act(() => open('/feed/feed-1'));
     page.rerender();
     // The feed opened again: its saved filters are written again, and nothing is searched without them
-    expect(window.location.search).toBe('?kind=event&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25');
+    expect(window.location.search).toBe(
+      '?kind=event&sort=recent&when=week&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25',
+    );
     expect(page.result.current.isReady).toBe(false);
 
     reportUrl();
@@ -228,7 +232,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     expect(page.result.current.isReady).toBe(true);
     expect(useCustomResourceFeedStore.getState()).toMatchObject({
       readyFeedId: 'feed-1',
-      savedParams: ['kind', 'when', 'near', 'radius', 'place'],
+      savedParams: ['kind', 'when', 'near', 'radius', 'place', 'sort'],
     });
     expect(page.result.current.query).toMatchObject({
       types: ['Event'],
@@ -261,7 +265,9 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
 
     // When: Upcoming, the default, stays in the URL as empty
     act(() => page.result.current.filters.setFilters({ when: 'upcoming', dateFrom: null, dateTo: null }));
-    expect(window.location.search).toBe('?kind=event&when=&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25');
+    expect(window.location.search).toBe(
+      '?kind=event&sort=recent&when=&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25',
+    );
 
     // A reload (Back, a copied link) opens the same URL: the saved This week does not come back
     reportUrl();
@@ -288,8 +294,8 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
 
     const { filters, setFilters } = page.result.current.filters;
     act(() => setFilters(pickResourceKind(filters, null)));
-    // The saved 25 km is cleared with the point, as the rest of Where
-    const cleared = '?kind=&when=&near=&place=&radius=';
+    // The saved 25 km is cleared with the point, as the rest of Where; the order stays, the feed's own
+    const cleared = '?kind=&sort=recent&when=&near=&place=&radius=';
     expect(window.location.search).toBe(cleared);
 
     reportUrl();
@@ -305,7 +311,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     reportUrl();
     reloaded.unmount();
     const again = renderFeedPage();
-    expect(window.location.search).toBe('?kind=event&when=&near=&place=&radius=');
+    expect(window.location.search).toBe('?kind=event&sort=recent&when=&near=&place=&radius=');
     expect(again.result.current.query).toMatchObject({ types: ['Event'], from: 'now' });
     expect(again.result.current.query).not.toHaveProperty('near');
   });
@@ -313,7 +319,9 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
   it('keeps the saved filters a link of another kind left out cleared once the feed’s kind is picked again', () => {
     open('/feed/feed-1?kind=place');
     const page = renderFeedPage();
-    expect(window.location.search).toBe('?kind=place&when=&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25');
+    expect(window.location.search).toBe(
+      '?kind=place&sort=recent&when=&near=47.37%2C8.54&place=Z%C3%BCrich+Altstadt&radius=25',
+    );
     reportUrl();
     page.rerender();
 
@@ -390,8 +398,8 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     expect(result.current.isReady).toBe(true);
     expect(result.current.query).toEqual({
       input: { kind: 'tags', tags: ['concert'] },
-      // Events list soonest first, whatever the feed's own sort
-      sort: 'upcoming',
+      // In the feed's own sort: it saved no order in its place
+      sort: 'recent',
       reach: 'all',
       viewer: null,
       collapse: true,
@@ -399,6 +407,71 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       ...getResourceEventRange('week', new Date()),
       near: { lat: 47.37, lon: 8.54 },
       radiusKm: 50,
+    });
+  });
+
+  describe('the order a feed was saved with, under a kind that has an order of its own', () => {
+    /** A feed saved from a page's URL as the form saves it, opened again: the search Pinakes gets. */
+    const reopen = (id: string, search: string, sort: FeedModelSchema['sort'] = 'recent') => {
+      const saved = withPageResourceFilters({ ...customFeedFormDefaults, sort }, new URLSearchParams(search));
+      const feed: FeedModelSchema = {
+        ...FEED,
+        id,
+        sort: saved.sort,
+        resource_types: saved.resource_types.split(','),
+        resource_filters: saved.resource_filters,
+      };
+      open(`/feed/${id}`);
+      const page = renderFeedPage(feed);
+      reportUrl();
+      page.rerender();
+      expect(page.result.current.isReady).toBe(true);
+      return { feed, query: page.result.current.query, page };
+    };
+
+    it('opens Events in Recent when Recent was picked on the page, not in the kind’s Upcoming', () => {
+      const { feed, query } = reopen('feed-7', 'kind=event&sort=recent');
+
+      expect(feed).toMatchObject({ sort: 'recent', resource_types: ['Event'], resource_filters: null });
+      expect(addressBar().toString()).toBe('kind=event&sort=recent');
+      expect(query).toMatchObject({ sort: 'recent', types: ['Event'] });
+    });
+
+    it('opens Places around a point in Popular when Popular was picked, not in Nearest', () => {
+      const { feed, query } = reopen('feed-8', 'kind=place&near=47.37,8.54&sort=popular');
+
+      expect(feed).toMatchObject({ sort: 'popularity', resource_filters: { near: '47.37,8.54' } });
+      expect(feed.resource_filters).not.toHaveProperty('sort');
+      expect(addressBar().get('sort')).toBe('popular');
+      expect(query).toMatchObject({ sort: 'activity', near: { lat: 47.37, lon: 8.54 } });
+    });
+
+    it('saves the kind’s own order when the page lists in it, so the feed opens in it again', () => {
+      // Events without an order picked list soonest first; Places around a point, the nearest first
+      const events = reopen('feed-9', 'kind=event', 'popularity');
+      expect(events.feed).toMatchObject({ sort: 'popularity', resource_filters: { sort: 'upcoming' } });
+      expect(events.query).toMatchObject({ sort: 'upcoming' });
+      events.page.unmount();
+
+      const places = reopen('feed-10', 'kind=place&near=47.37,8.54');
+      expect(places.feed.resource_filters).toEqual({ near: '47.37,8.54', sort: 'nearest' });
+      expect(places.query).toMatchObject({ sort: 'distance' });
+    });
+
+    it('keeps the order picked on the feed’s page over the saved one, and saves it from there', () => {
+      const { feed, page } = reopen('feed-11', 'kind=event&sort=recent');
+      // Upcoming, the kind's own order, picked on the panel: kept in the URL as an empty order
+      act(() => page.result.current.filters.setFilters({ sort: null }));
+      reportUrl();
+      page.rerender();
+      expect(addressBar().get('sort')).toBe('');
+      expect(page.result.current.query).toMatchObject({ sort: 'upcoming' });
+
+      const edited = withPageResourceFilters(
+        { ...customFeedFormDefaults, sort: feed.sort, resource_types: 'Event' },
+        new URLSearchParams(window.location.search),
+      );
+      expect(edited).toMatchObject({ sort: 'recent', resource_filters: { sort: 'upcoming' } });
     });
   });
 
@@ -459,13 +532,13 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
         loading: false,
       });
       rerender();
-      expect(addressBar().toString()).toBe('kind=event&type=BusinessEvent&when=week');
+      expect(addressBar().toString()).toBe('kind=event&type=BusinessEvent&sort=upcoming&when=week');
       expect(result.current.isReady).toBe(false);
 
       reportUrl();
       rerender();
       expect(result.current.isReady).toBe(true);
-      expect(useCustomResourceFeedStore.getState().savedParams).toEqual(['kind', 'type', 'when']);
+      expect(useCustomResourceFeedStore.getState().savedParams).toEqual(['kind', 'type', 'when', 'sort']);
       expect(result.current.query).toEqual({
         input: { kind: 'tags', tags: ['concert'] },
         // Events list soonest first, as the page it was saved on did
@@ -482,7 +555,7 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     it('stays the feed’s own types under no Kind when the index cannot say their kind', () => {
       // The read failed, or the index has no link of the type any more
       const { result, rerender } = renderBusiness();
-      expect(addressBar().toString()).toBe('when=week');
+      expect(addressBar().toString()).toBe('sort=upcoming&when=week');
 
       reportUrl();
       rerender();

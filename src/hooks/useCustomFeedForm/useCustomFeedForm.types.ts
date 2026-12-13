@@ -6,6 +6,7 @@ import { DEFAULT_CUSTOM_FEED_ICON } from '@/config/feed';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { isPinakesReachSetServed, RESOURCE_MORE_KINDS } from '@/config/pinakes';
 import {
+  getResourceKindOrder,
   parseFeedResourceFilters,
   toFeedResourceFilters,
   toKindAndTypes,
@@ -160,7 +161,8 @@ const getTypesWithoutKind = (types: string) =>
  * The form with the External resources filters a page's URL holds (`hasResourceFeedFilters`): Home's
  * External resources, or a custom resources feed's panel. A feed created there, or the feed on screen
  * edited, saves what the viewer sees: its kind and sub-kinds as the Type, Popular or Recent as the
- * Sort, and the rest as its filters.
+ * Sort, and the rest as its filters, the order the page lists in without one picked among them where
+ * it is the kind's own (Upcoming for Events, Nearest for Places around a point).
  */
 export function withPageResourceFilters(
   values: CustomFeedFormData,
@@ -186,7 +188,10 @@ export function withPageResourceFilters(
   const storedExclusion = values.resource_filters?.exclude_types;
   const keepExclusion = (f: TFeedResourceFilters | null) =>
     f?.exclude_types && storedExclusion ? { ...f, exclude_types: storedExclusion } : f;
-  const pageFilters = keepExclusion(toFeedResourceFilters(filters));
+  // Without an order picked the page lists in the kind's own where it has one (Upcoming, Nearest), which
+  // the feed saves: one without a saved order lists in its own sort
+  const shown = filters.sort === null ? { ...filters, sort: getResourceKindOrder(filters) } : filters;
+  const pageFilters = keepExclusion(toFeedResourceFilters(shown));
   const storedTypes =
     values.resource_types === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : values.resource_types.split(',');
   const isStored =

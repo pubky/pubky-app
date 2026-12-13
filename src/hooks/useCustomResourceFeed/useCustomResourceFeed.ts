@@ -135,7 +135,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     }
     // Nothing is written until the index said the kind of the types it is asked for
     if (isReadingKind) return;
-    const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind);
+    const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort);
     const merged = mergeFeedResourceParams(saved, new URLSearchParams(window.location.search));
     const next = new URLSearchParams(window.location.search);
     for (const [name, value] of merged) next.set(name, value);
@@ -165,7 +165,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const isWritten = pending?.feedId === feed.id && holdsParams(searchParams, pending.search);
   useEffect(() => {
     if (id !== feed.id && isWritten) {
-      ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters, indexKind).keys()], sort);
+      ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort).keys()], sort);
     }
   }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, indexKind, ready]);
 

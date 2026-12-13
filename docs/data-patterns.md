@@ -1258,6 +1258,11 @@ ever reads the bare URL as the feed.
 A feed created on Home's External resources or on a saved feed's page takes the page's filters the same way, and
 starts in the order the page lists them in, which no URL parameter holds: Home's own sort, or the open feed's
 (`readyFeedSort` in the `customResourceFeed` store); an order the URL picks replaces it.
+A feed lists in its own `sort` unless it saved an order in its place (`filters.sort`: `trending`, `upcoming`,
+`nearest`). Events and Places around a point list in an order of their kind without one picked (Upcoming, Nearest;
+`getResourceKindOrder`), so both directions say it: a feed saved while its page listed in the kind's order saves that
+order (`withPageResourceFilters`), and opening a feed that saved none writes its own sort into the URL as the order
+(`toFeedResourceParams`). Events saved in Recent open in Recent, and the Sort the dialog shows is the order listed.
 The feed stores types, not the Kind they were picked under: the app's own lists (`RESOURCE_KINDS`,
 `RESOURCE_FEED_SUB_KINDS`) give most types their kind, and for a sub-kind the Type filter found in the index
 (`BusinessEvent` under Events) the feed first asks the index for the type's path (`getResourceTypesQuery`,
