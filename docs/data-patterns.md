@@ -1045,7 +1045,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   either section and the feed has more, Other dates stays without rows, for its "Show more dates".
 - The results map groups pins in the browser over the rows read so far (`clusterMapPoints`), at most
   `MAP_RESULTS_MAX` of them, and says how many rows it shows and how many have no location; it never searches the
-  area in view. A press on a pin that selects scrolls its cards up into view, never so far that the pin goes under
+  area in view. Nearness is measured in the map's own screen pixels at the zoom it is drawn at (MapLibre's world is
+  `512 * 2 ** zoom` px wide, fractions of a zoom counted), so a group is never wider than the room a map leaves when
+  it fits the group's area, and a press that zooms into a group parts it. A press on a pin that selects scrolls its cards up into view, never so far that the pin goes under
   the page's header (`revealSelection`). Boxes and nearness take the short way round the world (`getPointsBounds`), so results either side of
   the antimeridian are fitted and grouped as the neighbours they are.
 - Events or Places alone are a search (`isResourceFiltersSearch`): `/search?kind=event` lists the coming events as an

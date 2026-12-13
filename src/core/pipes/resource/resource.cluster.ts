@@ -12,14 +12,17 @@ export type TMapCluster = {
   bounds: [number, number, number, number] | null;
 };
 
-/** The side of the world map at zoom 0, in pixels (Web Mercator, as the tiles are cut). */
-const TILE_SIZE_PX = 256;
+/**
+ * The side of the world map at zoom 0 in screen pixels, as MapLibre draws it (Web Mercator): 512, whatever
+ * size the tiles are cut in, doubling with each zoom and growing between two (`512 * 2 ** zoom`).
+ */
+const WORLD_SIZE_PX = 512;
 /** Results nearer than this on screen share a pin: about a pin's own width. */
 const CLUSTER_RADIUS_PX = 40;
 
-/** A point on the world map at `zoom`, in pixels (Web Mercator). */
+/** A point on the world map at `zoom` (a fraction of one too), in the map's screen pixels (Web Mercator). */
 function project({ lat, lon }: TPinakesPoint, zoom: number): { x: number; y: number } {
-  const size = TILE_SIZE_PX * 2 ** zoom;
+  const size = WORLD_SIZE_PX * 2 ** zoom;
   const sin = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999);
   return {
     x: ((lon + 180) / 360) * size,
@@ -55,14 +58,16 @@ const wrapLongitude = (lon: number) => (lon > 180 ? lon - 360 : lon < -180 ? lon
  * pages loaded so far, at most `MAP_RESULTS_MAX`): nothing is asked of Pinakes. Each result joins
  * the first pin it is near, in the order the results came, so the same results give the same pins.
  * Nearness is measured the short way round the world, so neighbours across the antimeridian share
- * a pin, which stands between them.
+ * a pin, which stands between them, and in the map's own screen pixels at the zoom it is drawn at
+ * (`zoom` as the map says it, not floored). A group so reaches `CLUSTER_RADIUS_PX` either side of its
+ * first result at most, less than the room a map leaves when it fits the group's area: a press that
+ * zooms into a group always parts it.
  */
 export function clusterMapPoints(points: readonly { id: string; point: TPinakesPoint }[], zoom: number): TMapCluster[] {
-  const level = Math.floor(zoom);
-  const world = TILE_SIZE_PX * 2 ** level;
+  const world = WORLD_SIZE_PX * 2 ** zoom;
   const groups: { x: number; y: number; members: { id: string; point: TPinakesPoint }[] }[] = [];
   for (const item of points) {
-    const { x, y } = project(item.point, level);
+    const { x, y } = project(item.point, zoom);
     const near = groups.find((group) => {
       const across = Math.abs(group.x - x);
       return Math.hypot(Math.min(across, world - across), group.y - y) <= CLUSTER_RADIUS_PX;
