@@ -1205,7 +1205,9 @@ schema.org types where a post feed keeps its post kind (`content`, comma-joined,
 its saved search filters in `filters` (`TFeedResourceFilters`, each a string); the data model refuses profile tags on
 it, and `CustomFeedDialog` drops them. A post feed keeps the id and the bytes it always had (no `target` is written);
 the resources feed of the same filter has its own, and its types and filters each give another (the place's name alone
-does not). The local row (`FeedModelSchema`) gains `target`, `resource_types` and `resource_filters`, absent on a post
+does not). A feed the data model refuses says in its error how many types it lists and which filters it set, never
+their values: a point, a place's name, a category, an identifier and ingredients are the owner's own and stay out of
+the log and of Sentry (`toRefusalContext`). The local row (`FeedModelSchema`) gains `target`, `resource_types` and `resource_filters`, absent on a post
 feed and not indexed, so `DB_VERSION` is unchanged; its `content` is `null`. Such a feed has no post stream
 (`buildFeedStreamId` is `null`, `StreamCoordinator` polls nothing): `CustomTimelineFeed` runs it as a resource search
 with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first puts its saved types and filters into
