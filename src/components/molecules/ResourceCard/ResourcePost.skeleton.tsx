@@ -12,40 +12,59 @@ function Piece({ className, ...props }: ComponentProps<typeof Skeleton>) {
 
 /**
  * Holds a network look's place while its code loads (`ResourcePost`), in the look's own footprint, from what
- * the post already tells: the looks' frame at their width (`.post-look` holds it), the author's row (the
- * picture at the network's size and two lines), the text's lines when the post has text, the media's box in
- * the shape the look gives it (`getShownPostMedia`, `getSingleAspect`: one by its dimensions; several, a
- * photo of unknown size and sensitive media behind its press in 16:9), a quoted post's box, and the rows
- * under them. Instagram's media stands above its caption, as in its look. Behind a content warning the look
+ * the post already tells: the look's frame under its network's class (`.post-look-instagram` holds Instagram's
+ * narrower width, and the frame's colours are the look's), the author's row (the picture at the network's size
+ * and two lines), the text's lines when the post has text, the media's box in the shape the look gives it
+ * (`getShownPostMedia`, `getSingleAspect`: one by its dimensions; several, a photo of unknown size and sensitive
+ * media behind its press in 16:9), a quoted post's box where the look draws one, and the rows under them.
+ * Instagram's frame has no padding of its own, as its look's has none: its media stands edge to edge above its
+ * caption, the author's row and the rows under the media in their own padding. Behind a content warning the look
  * shows neither media nor quoted post, so neither has a box. Nothing of the post is asked for.
  */
 export function ResourcePostSkeleton({ post }: { post: TResourcePost }) {
   const isHeld = post.contentWarning !== null;
+  const isInstagram = post.network === 'instagram';
   const shown = isHeld ? [] : getShownPostMedia(post.network, post.media);
   const single = shown.length === 1 && !post.sensitive ? getSingleAspect(shown[0], post.network) : null;
   const media = shown.length > 0 && (
     <Piece
       data-testid="resource-card-post-loading-media"
-      className={cn('w-full rounded-lg', !single && 'aspect-video')}
+      className={cn('w-full', isInstagram ? 'rounded-none' : 'rounded-lg', !single && 'aspect-video')}
       style={single ? { aspectRatio: String(single) } : undefined}
     />
   );
-  // The text's lines, or the content warning's in their place.
-  const text = (post.text || isHeld) && (
+  const rows = (
     <>
-      <Piece data-testid="resource-card-post-loading-text" className="h-5 w-full" />
-      <Piece data-testid="resource-card-post-loading-text" className="h-5 w-2/3" />
+      {/* The text's lines, or the content warning's in their place. */}
+      {(post.text || isHeld) && (
+        <>
+          <Piece data-testid="resource-card-post-loading-text" className="h-5 w-full" />
+          <Piece data-testid="resource-card-post-loading-text" className="h-5 w-2/3" />
+        </>
+      )}
+      {!isInstagram && media}
+      {post.quoted && !isHeld && !isInstagram && (
+        <Piece data-testid="resource-card-post-loading-quoted" className="h-20 w-full rounded-lg" />
+      )}
+      {/* The date and the row of actions under every look. */}
+      <Piece className="h-4 w-40 max-w-full" />
+      <Piece className="h-8 w-full rounded-full" />
     </>
   );
-  const isMediaFirst = post.network === 'instagram';
   return (
     <Container
       overrideDefaults
       aria-busy="true"
       data-testid="resource-card-post-loading"
-      className="post-look flex w-full max-w-(--post-max-width) min-w-0 flex-col gap-3 rounded-lg border border-input p-4"
+      className={cn(
+        'flex w-full max-w-(--post-max-width) min-w-0 flex-col border border-input bg-background',
+        // The network's class as the look sets it: its width and the frame's colours.
+        'post-look',
+        `post-look-${post.network}`,
+        isInstagram ? 'overflow-hidden rounded-(--post-frame-radius)' : 'gap-3 rounded-lg p-4',
+      )}
     >
-      <Container overrideDefaults className="flex min-w-0 items-center gap-2">
+      <Container overrideDefaults className={cn('flex min-w-0 items-center', isInstagram ? 'gap-3 p-3' : 'gap-2')}>
         <Piece
           data-testid="resource-card-post-loading-avatar"
           className={cn('shrink-0 rounded-full', post.network === 'x' ? 'size-12' : 'size-10')}
@@ -55,15 +74,16 @@ export function ResourcePostSkeleton({ post }: { post: TResourcePost }) {
           <Piece className="h-4 w-24 max-w-full" />
         </Container>
       </Container>
-      {isMediaFirst && media}
-      {text}
-      {!isMediaFirst && media}
-      {post.quoted && !isHeld && (
-        <Piece data-testid="resource-card-post-loading-quoted" className="h-20 w-full rounded-lg" />
+      {isInstagram ? (
+        <>
+          {media}
+          <Container overrideDefaults className="flex min-w-0 flex-col gap-3 p-3">
+            {rows}
+          </Container>
+        </>
+      ) : (
+        rows
       )}
-      {/* The date and the row of actions under every look. */}
-      <Piece className="h-4 w-40 max-w-full" />
-      <Piece className="h-8 w-full rounded-full" />
     </Container>
   );
 }
