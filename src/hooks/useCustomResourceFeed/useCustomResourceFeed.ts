@@ -114,7 +114,7 @@ export function useResourceTypesKind(
  * Puts a custom feed's saved types and filters in its page's URL once it opens, under what the URL
  * already sets (a shared link's filters win, and one it holds as empty stays cleared), then marks it
  * ready (`useCustomResourceFeed`) with the parameters the feed saved, which the panel then keeps as
- * empty when cleared, and with its own sort, which a feed created on its page starts with. Leaving
+ * empty when cleared, and with its own sort and reach, which a feed created on its page starts with. Leaving
  * the page forgets it, so the feed opens as saved the next time; so does a navigation on its page that
  * drops them from the URL (a press on the feed's own tab, `useIsFeedSearchDropped`): they are written
  * again, and nothing is searched until they are. Without Pinakes the URL is left as it is and the feed
@@ -137,6 +137,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const resourceTypes = feed.resource_types;
   const resourceFilters = feed.resource_filters;
   const sort = feed.sort;
+  const reach = feed.reach;
   const { kind: indexKind, isReading: isReadingKind } = useResourceTypesKind(resourceTypes);
   const isDropped = useIsFeedSearchDropped(feed.id);
 
@@ -145,7 +146,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if ((id === feed.id && !isDropped) || pending?.feedId === feed.id) return;
     // Without Pinakes none of them applies (`useSearchResourceQuery` reads none): none is written, ready at once
     if (!isPinakesConfigured()) {
-      ready(feed.id, [], sort);
+      ready(feed.id, [], sort, { reach });
       return;
     }
     // Nothing is written until the index said the kind of the types it is asked for
@@ -158,7 +159,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if (target !== new URLSearchParams(window.location.search).toString()) replaceSearch(target);
     // Ready at once only when Next already reports them (a link with every one, a remount)
     const written = merged.toString();
-    if (holdsParams(searchParams, written)) ready(feed.id, [...saved.keys()], sort);
+    if (holdsParams(searchParams, written)) ready(feed.id, [...saved.keys()], sort, { reach });
     else write(feed.id, written, [...saved.keys()]);
   }, [
     id,
@@ -168,6 +169,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     resourceTypes,
     resourceFilters,
     sort,
+    reach,
     isReadingKind,
     indexKind,
     searchParams,
@@ -180,9 +182,10 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const isWritten = pending?.feedId === feed.id && holdsParams(searchParams, pending.search);
   useEffect(() => {
     if (id !== feed.id && isWritten) {
-      ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort).keys()], sort);
+      const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort);
+      ready(feed.id, [...saved.keys()], sort, { reach });
     }
-  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, indexKind, ready]);
+  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, reach, indexKind, ready]);
 
   useEffect(() => reset, [feed.id, reset]);
 }

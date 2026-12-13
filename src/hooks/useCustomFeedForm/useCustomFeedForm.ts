@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { KnownFeedSort, KnownFeedTarget } from 'pubky-social-specs';
+import type { KnownFeedReach, KnownFeedSort, KnownFeedTarget } from 'pubky-social-specs';
 import type { UseFormReturn } from 'react-hook-form';
 import { APP_ROUTES } from '@/app/routes';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
@@ -19,8 +19,8 @@ import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import { useHomeStore } from '@/stores/home/home.store';
-import { CONTENT } from '@/stores/home/home.types';
-import { homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
+import { CONTENT, REACH } from '@/stores/home/home.types';
+import { homeReachToPubkyReach, homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
 import {
   CUSTOM_FEED_CONTENT_ALL,
   CUSTOM_FEED_CONTENT_RESOURCES,
@@ -29,6 +29,7 @@ import {
   customFeedFormDefaults,
   customFeedFormSchema,
   customFeedFormValuesFromFeed,
+  getCustomFeedResourceReaches,
   type UseCustomFeedFormParams,
   withPageResourceFilters,
 } from './useCustomFeedForm.types';
@@ -54,20 +55,36 @@ type UseCustomFeedFormResult = {
   pageKind: string | null;
 };
 
+/** What a page lists its resources with that its URL does not hold: a feed created there starts with it. */
+type TPageResourceList = {
+  /** The order without one picked: Home's own sort, or the sort of the feed on screen. */
+  sort: KnownFeedSort | null;
+  /** The reach: Home's own, or the reach of the feed on screen; one the resource search has none for lists everyone's. */
+  reach: KnownFeedReach | null;
+};
+
+/** The reach a feed of external resources keeps of `reach`: itself where it is searched in, else everyone's. */
+const toResourceFeedReach = (reach: KnownFeedReach | undefined): KnownFeedReach | null =>
+  reach === undefined ? null : getCustomFeedResourceReaches().includes(reach) ? reach : 'all';
+
 /**
  * The form's values: the feed's (a new one's defaults), with the page's External resources filters
- * (`pageSearch`). A new feed that takes them starts in the order the page lists them in without one
- * picked (`pageSort`), which the URL's own order then replaces: it opens as the page it was saved on.
+ * (`pageSearch`). A new feed that takes them starts in the reach and the order the page lists them in
+ * (`page`), an order the URL picks replacing the page's own: it opens as the page it was saved on.
  */
 function getFormValues(
   feed: FeedModelSchema | undefined,
   pageSearch: string | null,
-  pageSort: KnownFeedSort | null,
+  page: TPageResourceList,
 ): CustomFeedFormData {
   if (pageSearch === null) return feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults;
   const values = feed
     ? customFeedFormValuesFromFeed(feed)
-    : { ...customFeedFormDefaults, sort: pageSort ?? customFeedFormDefaults.sort };
+    : {
+        ...customFeedFormDefaults,
+        sort: page.sort ?? customFeedFormDefaults.sort,
+        reach: page.reach ?? customFeedFormDefaults.reach,
+      };
   return withPageResourceFilters(values, new URLSearchParams(pageSearch));
 }
 
@@ -131,9 +148,23 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
       : pathname === `${APP_ROUTES.FEED}/${readyFeedId}`
         ? readyFeedSort
         : null;
+  // The reach the page lists them in, which no URL holds either: Home's own (Tagged as over My network
+  // lists everyone's, `useHomeResourceFeed`), or the reach of the feed on screen. Without Pinakes the
+  // stream lists everyone's
+  const homeReach = useHomeStore((state) =>
+    state.taggedAsActive && state.profileTags.length > 0 && state.reach === REACH.NETWORK ? REACH.ALL : state.reach,
+  );
+  const readyFeedReach = useCustomResourceFeedStore((state) => state.readyFeedSource?.reach);
+  const pageReach = !canFilter
+    ? null
+    : pathname === APP_ROUTES.HOME
+      ? toResourceFeedReach(homeReachToPubkyReach(homeReach))
+      : pathname === `${APP_ROUTES.FEED}/${readyFeedId}`
+        ? toResourceFeedReach(readyFeedReach)
+        : null;
 
   const form = useLocalizedForm<CustomFeedFormData>(customFeedFormSchema, {
-    defaultValues: getFormValues(feed, pageFilters, pageSort),
+    defaultValues: getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach }),
     mode: 'onChange',
   });
 
@@ -147,8 +178,8 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   // `defaultValues` and this effect never runs for it.
   useEffect(() => {
     if (open) return;
-    form.reset(getFormValues(feed, pageFilters, pageSort));
-  }, [open, feed, form, pageFilters, pageSort]);
+    form.reset(getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach }));
+  }, [open, feed, form, pageFilters, pageSort, pageReach]);
 
   const submit = async (): Promise<boolean> => {
     if (inFlightRef.current) return false;

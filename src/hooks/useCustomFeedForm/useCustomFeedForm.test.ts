@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import { useHomeStore } from '@/stores/home/home.store';
-import { CONTENT, SORT } from '@/stores/home/home.types';
+import { CONTENT, REACH, SORT } from '@/stores/home/home.types';
 import { mockSession } from '@/test-utils/pubky';
 import { useCustomFeedForm } from './useCustomFeedForm';
 import {
@@ -106,7 +106,13 @@ describe('useCustomFeedForm', () => {
     mocks.pathname = APP_ROUTES.HOME;
     mocks.search = '';
     useCustomResourceFeedStore.getState().reset();
-    useHomeStore.setState({ content: CONTENT.ALL, sort: SORT.TIMELINE });
+    useHomeStore.setState({
+      content: CONTENT.ALL,
+      sort: SORT.TIMELINE,
+      reach: REACH.ALL,
+      taggedAsActive: false,
+      profileTags: [],
+    });
     useAuthStore.setState({
       ...authInitialState,
       currentUserPubky: 'user',
@@ -234,6 +240,59 @@ describe('useCustomFeedForm', () => {
       mocks.search = 'kind=music';
       const elsewhere = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       expect(elsewhere.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('recent');
+    });
+
+    it('starts a feed created on Home’s External resources in the reach Home lists them in', () => {
+      useHomeStore.setState({ content: CONTENT.RESOURCES, sort: SORT.ENGAGEMENT, reach: REACH.FOLLOWING });
+      const following = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(following.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
+        [CUSTOM_FEED_FORM_FIELDS.REACH]: 'following',
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'popularity',
+      });
+
+      // A reach the resource search has none for lists everyone's, as Home's list does: Me, My network
+      // where Pinakes serves no reach set, and Tagged as over My network
+      useHomeStore.setState({ reach: REACH.ME });
+      const me = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(me.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
+      useHomeStore.setState({ reach: REACH.NETWORK });
+      const network = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(network.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
+      reachSet.served = true;
+      const served = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(served.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('wot');
+      useHomeStore.setState({ taggedAsActive: true, profileTags: ['dev'] });
+      const taggedAs = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(taggedAs.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
+
+      // Home's posts in Friends: a post feed starts as it always did
+      useHomeStore.setState({ content: CONTENT.ALL, reach: REACH.FRIENDS, taggedAsActive: false, profileTags: [] });
+      const posts = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(posts.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_ALL,
+        [CUSTOM_FEED_FORM_FIELDS.REACH]: 'all',
+      });
+    });
+
+    it('starts a feed created on a custom resources feed’s page in that feed’s reach, and keeps an edited feed’s own', () => {
+      const feed = createFeed({ target: 'resources', reach: 'friends', sort: 'popularity', tags: ['music'] });
+      mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+      // Home's own reach is not this page's
+      useHomeStore.setState({ reach: REACH.FOLLOWING });
+      useCustomResourceFeedStore.getState().ready(feed.id, [], feed.sort, { reach: feed.reach });
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
+        [CUSTOM_FEED_FORM_FIELDS.REACH]: 'friends',
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'popularity',
+      });
+
+      const own = createFeed({ target: 'resources', reach: 'all', tags: ['music'] });
+      useCustomResourceFeedStore.getState().ready(own.id, [], own.sort, { reach: 'following' });
+      mocks.pathname = `${APP_ROUTES.FEED}/${own.id}`;
+      const edited = renderHook(() => useCustomFeedForm({ mode: 'edit', feed: own, open: true }));
+      expect(edited.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
     });
 
     it('starts a feed created on a custom resources feed’s page as one, with no filter in the URL', async () => {

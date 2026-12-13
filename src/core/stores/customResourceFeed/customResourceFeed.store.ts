@@ -20,15 +20,15 @@ export const useCustomResourceFeedStore = create<CustomResourceFeedStore>()(
 
       write: (feedId, search, savedParams = []) => {
         set(
-          { readyFeedId: null, pending: { feedId, search }, savedParams, readyFeedSort: null },
+          { readyFeedId: null, pending: { feedId, search }, savedParams, readyFeedSort: null, readyFeedSource: null },
           false,
           CustomResourceFeedActionTypes.WRITE,
         );
       },
 
-      ready: (feedId, savedParams = [], sort = null) => {
+      ready: (feedId, savedParams = [], sort = null, source = null) => {
         set(
-          { readyFeedId: feedId, pending: null, savedParams, readyFeedSort: sort },
+          { readyFeedId: feedId, pending: null, savedParams, readyFeedSort: sort, readyFeedSource: source },
           false,
           CustomResourceFeedActionTypes.READY,
         );
