@@ -72,9 +72,9 @@ describe('ModerationController', () => {
     it('should call ModerationApplication.revealResource with the resource URI and its own link', async () => {
       const spy = vi.spyOn(ModerationApplication, 'revealResource').mockResolvedValue(undefined);
 
-      await ModerationController.revealResource('https://example.com/a.jpg', 'https://example.com/a');
+      await ModerationController.revealResource('https://example.com/a.jpg', 'https://example.com/a', false);
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a');
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false);
     });
   });
 

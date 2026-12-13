@@ -366,6 +366,27 @@ describe('LocalModerationService', () => {
       expect(await ModerationModel.table.count()).toBe(2);
     });
 
+    it('should write no reveal of a record alone once a read removed that record', async () => {
+      const own = 'https://example.com/a';
+      await LocalModerationService.syncResource(uri, true, scope);
+      // The read that found the tag comes back without it, just before the tap's write
+      await LocalModerationService.syncResource(uri, false, scope);
+
+      await LocalModerationService.revealResource(uri, own, false);
+
+      expect(await ModerationModel.table.count()).toBe(0);
+    });
+
+    it('should reveal a record alone while it is stored, under the own link too', async () => {
+      const own = 'https://example.com/a';
+      await LocalModerationService.syncResource(uri, true, scope);
+
+      await LocalModerationService.revealResource(uri, own, false);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ is_blurred: false, scope });
+      expect(await ModerationModel.table.get(own)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+    });
+
     it('should write the own link’s record when there is none, and one record when it is the link itself', async () => {
       const own = 'https://example.com/a';
 

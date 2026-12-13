@@ -63,9 +63,9 @@ describe('ModerationApplication', () => {
     it('should delegate to LocalModerationService with the resource’s own link', async () => {
       const spy = vi.spyOn(LocalModerationService, 'revealResource').mockResolvedValue(undefined);
 
-      await ModerationApplication.revealResource('https://example.com/a.jpg', 'https://example.com/a');
+      await ModerationApplication.revealResource('https://example.com/a.jpg', 'https://example.com/a', false);
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a');
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false);
     });
   });
 

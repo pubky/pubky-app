@@ -41,6 +41,7 @@ export function isResourceModerationConfigured(): boolean {
  * (`revealResource`), so a tap before its first write stays revealed. The card that was tapped shows at
  * once, before that write is read back, and forgets the tap once the label is read as gone (by a read
  * that covers the record, or with the record already removed): a label set again later blurs it again.
+ * A tap on a card blurred by the record alone writes no reveal once that record is removed.
  *
  * A reveal is the resource's, not one link's: it is written under `uri` and the resource's own link
  * (`own`, the link its page reads) and read from both, so a card on the link as a post wrote it and the
@@ -166,7 +167,9 @@ export function useResourceModeration(
   const reveal = () => {
     if (!uri) return;
     setRevealedUri(uri);
-    ModerationController.revealResource(uri, ownLink).catch(() => {});
+    // Blurred by the stored record alone (this read without the label, cut or not answered): the reveal is
+    // written only while that record is stored, not after a covering read removed it with its label.
+    ModerationController.revealResource(uri, ownLink, detected === true).catch(() => {});
   };
 
   // What the tags and the stored answers say now; `pending` while either is being read.

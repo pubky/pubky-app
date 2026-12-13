@@ -84,10 +84,16 @@ export class LocalModerationService {
    * another type under the same id is only un-blurred. The reveal is the resource's: the same is kept
    * under `own`, the resource's own link where the card reads another, so the resource page, which reads
    * that link, is revealed too. No other link is written: a link a card only reads along keeps its own.
+   *
+   * `isModerated` is whether the revealing card's own tags carry the moderator's tag. Without it the card
+   * was blurred by the stored record alone, and the reveal is of that record: once a read that covers it
+   * has removed it (the tag gone, between the tap and this write) nothing is left to reveal and nothing is
+   * written, so a tag set again later is not met by a reveal of the one before.
    */
-  static async revealResource(id: string, own?: string | null): Promise<void> {
+  static async revealResource(id: string, own?: string | null, isModerated = true): Promise<void> {
     try {
       await db.transaction('rw', [ModerationModel.table], async () => {
+        if (!isModerated && !(await ModerationModel.findById(id))) return;
         for (const link of new Set(own ? [id, own] : [id])) {
           const record = await ModerationModel.findById(link);
           if (record) {
