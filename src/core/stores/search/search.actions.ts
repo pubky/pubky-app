@@ -144,6 +144,16 @@ export const createSearchActions = (set: ZustandSet<SearchStore>): SearchActions
     );
   },
 
+  retryLinkCard: (url: string) => {
+    set(
+      (state) => ({
+        linkCardRetries: { url, count: (state.linkCardRetries.url === url ? state.linkCardRetries.count : 0) + 1 },
+      }),
+      false,
+      SearchActionTypes.RETRY_LINK_CARD,
+    );
+  },
+
   reset: () => {
     set(searchInitialState, false, SearchActionTypes.RESET);
   },

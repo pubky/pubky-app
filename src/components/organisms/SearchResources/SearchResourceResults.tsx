@@ -49,7 +49,7 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
   const criteria = useSearchCriteria();
   const { addTagToSearch } = useTagSearch();
   const { setFilters } = useResourceSearchFilters();
-  const { query, isPending, kindsFailed, retryKinds, kindsUnavailable, url, filters, searchedTags, narrowTags } =
+  const { query, isPending, kindsFailed, retryKinds, kindsUnavailable, url, filters, searchedTags, narrowTags, card } =
     useSearchResourceQuery({ withKinds: true, feed });
   const read = useResourceSearch(query, { facets: true });
   // Picked sub-kinds wait for the index's types: the list is loading, not empty; when those cannot be
@@ -63,7 +63,19 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
           retry: retryKinds,
           unavailable: kindsUnavailable,
         }
-      : read;
+      : // What is related to a searched link waits for its card: while that is read the list is loading, and
+        // when it cannot be, the list says so under the link, with a retry of the card's read (none where
+        // no source reads one)
+        card.pending
+        ? { ...read, loading: true }
+        : card.failed
+          ? {
+              ...read,
+              error: searchText('searchingExternalResourcesIsNotAvailable'),
+              retry: card.retry,
+              unavailable: card.unavailable,
+            }
+          : read;
   const { userDetails: author } = useUserDetails(filters.author);
 
   const pickRelatedTag = (tag: string) => {
@@ -162,7 +174,8 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
       // The searched link's card is on top: it is not listed again among what is related to it
       search={url ? { ...search, uris: search.uris.filter((uri) => uri !== url) } : search}
       layout={layout}
-      leadingItem={url ? <ResourceItem uri={url} data-testid="search-resource-top" /> : undefined}
+      // (read again with each retry of its card's read)
+      leadingItem={url ? <ResourceItem key={card.retries} uri={url} data-testid="search-resource-top" /> : undefined}
       emptyState={feed ? undefined : <SearchResultsEmpty isCollections={false} isResources />}
     >
       {!feed && controls}
