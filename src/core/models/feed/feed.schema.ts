@@ -68,6 +68,21 @@ export interface FeedModelSchema {
   updated_at: number;
 }
 
+/**
+ * What the IndexedDB row of a feed of external resources holds as `content`, where the feed itself
+ * has none (`null`). It is no post kind, on purpose: a build from before such feeds existed that shares
+ * the database (a tab still open after an update, a rollback) reads every row as a post feed, and a
+ * rename there would store a post feed in its place and delete the feed's file. With this value its
+ * form does not validate and its normalizer refuses the content, so it saves nothing. Only `FeedModel`
+ * writes and reads it: every reader above the model sees `content: null`.
+ */
+export const FEED_ROW_RESOURCES_CONTENT = 'resources';
+
+/** A feed as its IndexedDB row holds it (`FEED_ROW_RESOURCES_CONTENT`). */
+export type TFeedRow = Omit<FeedModelSchema, 'content'> & {
+  content: FeedModelSchema['content'] | typeof FEED_ROW_RESOURCES_CONTENT;
+};
+
 // Schema design rationale:
 // - &id: Primary key (string, HashId-derived)
 // - created_at: For sorting feeds by creation time

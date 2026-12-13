@@ -3,7 +3,7 @@ import { db } from '@/database/franky/franky';
 import { AppError } from '@/libs/error/error';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { FeedModel } from '@/models/feed/feed';
-import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { FEED_ROW_RESOURCES_CONTENT, type FeedModelSchema } from '@/models/feed/feed.schema';
 import { LocalFeedService } from '@/services/local/feed/feed';
 
 describe('LocalFeedService', () => {
@@ -220,6 +220,41 @@ describe('LocalFeedService', () => {
       const feeds = await LocalFeedService.readAll();
 
       expect(feeds[0].domain_tags).toEqual([]);
+    });
+  });
+
+  describe('a feed of external resources', () => {
+    const resources = (overrides: Partial<FeedModelSchema> = {}) =>
+      createFeedSchema({ id: 'feed-resources', target: 'resources', resource_types: ['Event'], ...overrides });
+    const storedContent = async (id: string) => (await FeedModel.table.get(id))?.content;
+
+    it('is stored marked for older builds by every write, and read back with no post kind', async () => {
+      const feed = resources();
+
+      const { persisted } = await LocalFeedService.createOrUpdate(feed);
+      expect(await storedContent(feed.id)).toBe(FEED_ROW_RESOURCES_CONTENT);
+      expect(persisted).toEqual(feed);
+      expect(await LocalFeedService.read({ feedId: feed.id })).toEqual(feed);
+      expect(await LocalFeedService.readAll()).toEqual([feed]);
+
+      // A failed sync puts the prior row back, marked too
+      const edited = { ...feed, name: 'Edited', updated_at: feed.updated_at + 1 };
+      await LocalFeedService.createOrUpdate(edited);
+      await LocalFeedService.rollback({ feedId: feed.id, expectedUpdatedAt: edited.updated_at, priorFeed: feed });
+      expect(await storedContent(feed.id)).toBe(FEED_ROW_RESOURCES_CONTENT);
+      expect(await LocalFeedService.read({ feedId: feed.id })).toEqual(feed);
+    });
+
+    it('is stored marked by the listing’s reconcile, which returns the removed one as the feed it was', async () => {
+      const gone = resources({ id: 'feed-gone' });
+      await LocalFeedService.createOrUpdate(gone);
+      const listed = resources({ id: 'feed-listed' });
+
+      const result = await LocalFeedService.reconcile({ feeds: [listed], keepIds: new Set(['feed-listed']) });
+
+      expect(await storedContent('feed-listed')).toBe(FEED_ROW_RESOURCES_CONTENT);
+      expect(result).toEqual({ applied: true, persisted: [listed], removed: [gone] });
+      expect(result.removed[0].content).toBeNull();
     });
   });
 

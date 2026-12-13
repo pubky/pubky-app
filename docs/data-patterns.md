@@ -1208,7 +1208,15 @@ the resources feed of the same filter has its own, and its types and filters eac
 does not). A feed the data model refuses says in its error how many types it lists and which filters it set, never
 their values: a point, a place's name, a category, an identifier and ingredients are the owner's own and stay out of
 the log and of Sentry (`toRefusalContext`). The local row (`FeedModelSchema`) gains `target`, `resource_types` and `resource_filters`, absent on a post
-feed and not indexed, so `DB_VERSION` is unchanged; its `content` is `null`. Such a feed has no post stream
+feed and not indexed, so `DB_VERSION` is unchanged; its `content` is `null`. An unchanged `DB_VERSION` lets a build
+from before these feeds share the database (a tab still open after an update, a rollback), and that build reads every
+row as a post feed: its own bootstrap never stores one (the released data model refuses the object, whose id does not
+hash from the members it knows), but a rename of the row there would store a post feed under another id and delete
+the resources feed's file. So the row of a resources feed holds `content: 'resources'` (`FEED_ROW_RESOURCES_CONTENT`),
+which only `FeedModel` writes and reads back as `null`: it is no post kind, so the older form does not validate and
+its normalizer refuses it, and a rename there saves nothing. The trade-off that stays without a `DB_VERSION` bump:
+the older build still lists the feed (as posts with its tags), and choosing another Content for it there by hand, or
+deleting it, still acts on the feed. Such a feed has no post stream
 (`buildFeedStreamId` is `null`, `StreamCoordinator` polls nothing): `CustomTimelineFeed` runs it as a resource search
 with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first puts its saved types and filters into
 the page's URL as search filters (`useSeedCustomResourceFeed`, `toFeedResourceParams`; what the URL already sets wins)
