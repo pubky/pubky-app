@@ -24,7 +24,8 @@ type TToggled = { key: string; isBookmarked: boolean; listing: readonly string[]
  *
  * @param uri - The link `getResourceTarget` picks (the link as written, folded), or a link exactly as written; `null` reads nothing
  * @param options.active - Reads only while `true` (the save picker is open): no homeserver request
- *   for a card in a feed. Inactive, it reads `false` and not loading.
+ *   for a card in a feed. Inactive, it reads `false` and not loading. Each time it turns `true` the
+ *   bookmarks are listed again (loading until they answer): another tab may have changed them.
  * @param options.spellings - Other spellings of `uri` (`getResourceTarget`)
  */
 export function useResourceBookmark(

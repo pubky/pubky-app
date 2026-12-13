@@ -68,6 +68,24 @@ describe('useResourceBookmark', () => {
     expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(1);
   });
 
+  it('lists again each time it turns active, busy until then: a bookmark another tab removed is not offered', async () => {
+    listing = [URI];
+    const { result, rerender } = renderHook(({ active }) => useResourceBookmark(URI, { active }), {
+      initialProps: { active: true },
+    });
+    await waitFor(() => expect(result.current.isBookmarked).toBe(true));
+    rerender({ active: false });
+    // Removed in another tab while the picker was closed.
+    listing = [];
+
+    rerender({ active: true });
+
+    expect(result.current).toMatchObject({ isBookmarked: false, isLoading: true });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.isBookmarked).toBe(false);
+    expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(2);
+  });
+
   it('reads one listing for every card of the viewer', async () => {
     listing = [URI];
     const first = renderHook(() => useResourceBookmark(URI));
