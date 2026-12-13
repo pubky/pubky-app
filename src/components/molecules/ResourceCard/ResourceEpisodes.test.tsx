@@ -16,7 +16,7 @@ const SHOW = {
 const episode = (n: number, overrides: Partial<TPinakesEpisode> = {}): TPinakesEpisode => ({
   uri: `https://darknetdiaries.com/episode/${n}/`,
   name: `${n}: Episode ${n}`,
-  published: '2026-11-03T08:00:00Z',
+  published: '2026-11-03',
   guid: `guid-${n}`,
   stream: { url: `https://cdn.example.com/ep${n}.mp3`, type: 'audio/mpeg', duration_s: 2357, preview: false },
   ...overrides,

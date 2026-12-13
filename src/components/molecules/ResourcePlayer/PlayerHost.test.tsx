@@ -610,7 +610,7 @@ describe('PlayerHost', () => {
       uri: 'https://darknetdiaries.com/episode/181/',
       name: '181: Ricky',
       guid: 'guid-181',
-      published: '2026-10-20T08:00:00Z',
+      published: '2026-10-20',
       stream: { url: 'https://cdn.example.com/ep181.mp3', type: 'audio/mpeg', duration_s: 4815, preview: false },
     };
     const Episodes = ({ testId }: { testId: string }) => (
