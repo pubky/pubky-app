@@ -76,7 +76,9 @@ const MAP_TILE_TURN_KEY = 'tiles.openfreemap.org';
  * the addresses `toMapTileRequest` allows are read (`NextJsMapTileService`, one fixed host).
  *
  * A vector tile is served only from a tile set either copy's TileJSON (`planet`, `backup_planet`) named in
- * the last two days. Files are kept a day (a style an hour, a TileJSON ten minutes, a missing file a
+ * the last two days, or, on an instance that has known the copy for less than that, from the one set a copy
+ * taken as named before the instance started (`takeEarlierTileset`). Files are kept a day (a style an
+ * hour, a TileJSON ten minutes, a missing file a
  * minute) in a cache bounded by entries and bytes (`BoundedReadCache`); concurrent requests for one file
  * share one read, at most `MAP_TILE_MAX_IN_FLIGHT` run at once, others waiting their turn up to
  * `MAP_TILE_WAIT_MS`, and reads come from this instance's budget (`MAP_TILE_BURST`).
@@ -105,7 +107,9 @@ export class MapTileApplication {
    * The map file `request` names (validated by `toMapTileRequest`). A vector tile is served only from a
    * tile set a TileJSON (its copy's, read through the same cache) named within `MAP_TILESET_KEPT_MS`, the
    * current one or one before it that browsers or the CDN may still ask for: any other set's address is
-   * `null` with no tile read, so made-up addresses cannot each cost a read.
+   * `null` with no tile read, so made-up addresses cannot each cost a read. A set older than the first one
+   * this instance saw named is the exception while the instance cannot know whether it was named in that
+   * time (`takeEarlierTileset`): served when it is the one taken, else busy, never `null`.
    */
   static async fetchFile(request: TMapTileRequest): Promise<TMapTileRead> {
     if (request.tileset && !MapTileApplication.isRecentTileset(request.tileset)) {
@@ -115,9 +119,14 @@ export class MapTileApplication {
       const tileJson = await MapTileApplication.readCached(tileJsonRequest);
       if (isNotNow(tileJson)) return tileJson;
       if (!MapTileApplication.isRecentTileset(request.tileset)) {
+        // Not newer than every set seen: no TileJSON will name it. Missing, unless it may have been named
+        // before this instance started (`takeEarlierTileset`).
+        if (!MapTileApplication.isNewerTileset(request.tileset)) {
+          const earlier = MapTileApplication.takeEarlierTileset(request.tileset);
+          return earlier === true ? MapTileApplication.readCached(request) : earlier;
+        }
         // Newer than every set seen: OpenFreeMap may have published it since the TileJSON was kept (another
         // instance, or a browser, read it first). Read it past the cache, at most once a minute per copy.
-        if (!MapTileApplication.isNewerTileset(request.tileset)) return null;
         const fresh = await MapTileApplication.readTileJsonAgain(tileJsonRequest);
         if (isNotNow(fresh)) return fresh;
         if (!MapTileApplication.isRecentTileset(request.tileset)) return null;
@@ -183,7 +192,7 @@ export class MapTileApplication {
    * copy's sets do not count).
    */
   private static isNewerTileset(tileset: string): boolean {
-    const copy = `${tileset.split('/')[0]}/`;
+    const copy = MapTileApplication.copyOf(tileset);
     return [...MapTileApplication.tilesets.keys()].every((known) => !known.startsWith(copy) || tileset > known);
   }
 
@@ -230,13 +239,58 @@ export class MapTileApplication {
   private static noteTileset(tileJson: Uint8Array): void {
     const tileset = getTileset(tileJson);
     if (!tileset) return;
+    const copy = MapTileApplication.copyOf(tileset);
+    if (!MapTileApplication.firstTilesets.has(copy)) {
+      MapTileApplication.firstTilesets.set(copy, { tileset, at: Date.now() });
+    }
+    MapTileApplication.keepTileset(tileset, Date.now());
+  }
+
+  /** Keeps `tileset` as named at `at` (epoch ms), the oldest forgotten past `MAP_TILESETS_KEPT`. */
+  private static keepTileset(tileset: string, at: number): void {
     MapTileApplication.tilesets.delete(tileset);
-    MapTileApplication.tilesets.set(tileset, Date.now());
+    MapTileApplication.tilesets.set(tileset, at);
     while (MapTileApplication.tilesets.size > MAP_TILESETS_KEPT) {
       const oldest = MapTileApplication.tilesets.keys().next().value;
       if (oldest === undefined) break;
       MapTileApplication.tilesets.delete(oldest);
     }
+  }
+
+  /** The copy a tile set (`<copy>/<date>_pt`) is in, as its sets' names start (`<copy>/`). */
+  private static copyOf(tileset: string): string {
+    return `${tileset.split('/')[0]}/`;
+  }
+
+  /** The first tile set each copy's TileJSON named to this instance, and when (epoch ms). */
+  private static readonly firstTilesets = new Map<string, { tileset: string; at: number }>();
+
+  /** Each copy's set taken as the one named before this instance started. */
+  private static readonly earlierTilesets = new Map<string, string>();
+
+  /**
+   * What to do with a tile of `tileset`, a set no TileJSON named to this instance and not newer than every
+   * one seen. A TileJSON names its copy's sets in the order of their dates, so only a set older than the
+   * first one seen here (`firstTilesets`) can have been named before, and this instance cannot know whether
+   * that was within `MAP_TILESET_KEPT_MS` until it has known the copy that long: a browser or the CDN may
+   * still hold that TileJSON, and a map never asks again for a tile that failed. The instance cannot tell
+   * such a set from a made-up one, and asking the host for each would cost a read for every made-up name,
+   * so the first one asked is taken as it, first come, first served, one a copy: kept as named when the
+   * instance first read the copy (`true`: its tiles are read). Any other older set is busy until then
+   * (nothing read, never cached: no `null` that the CDN would keep for a set that may be real), so a
+   * made-up address costs one more set a copy at most; when a made-up one is asked first, the real one
+   * is answered busy like the rest. After that time, and for any other set, `null` as on an instance
+   * that saw every set named.
+   */
+  private static takeEarlierTileset(tileset: string): true | null | typeof MAP_TILE_BUSY {
+    const copy = MapTileApplication.copyOf(tileset);
+    const first = MapTileApplication.firstTilesets.get(copy);
+    if (!first || tileset >= first.tileset || Date.now() - first.at > MAP_TILESET_KEPT_MS) return null;
+    const taken = MapTileApplication.earlierTilesets.get(copy);
+    if (taken !== undefined && taken !== tileset) return MAP_TILE_BUSY;
+    MapTileApplication.earlierTilesets.set(copy, tileset);
+    MapTileApplication.keepTileset(tileset, first.at);
+    return true;
   }
 
   /** Whether a TileJSON named `tileset` within `MAP_TILESET_KEPT_MS`. */
@@ -250,6 +304,8 @@ export class MapTileApplication {
     MapTileApplication.files.clear();
     MapTileApplication.turns.clear();
     MapTileApplication.tilesets.clear();
+    MapTileApplication.firstTilesets.clear();
+    MapTileApplication.earlierTilesets.clear();
     MapTileApplication.tileJsonReadAgainAt.clear();
     MapTileApplication.tileJsonReadsAgain.clear();
     MapTileApplication.tileJsonNotReadAgain.clear();

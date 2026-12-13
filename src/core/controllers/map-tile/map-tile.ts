@@ -25,7 +25,8 @@ export class MapTileController {
    *
    * @param params.path - Raw `p` (may be null): the path, as a map's request names it
    * @returns The file with the type it is served as; 400 for a path the route never reads; 404 when the
-   *   host has none; 502 when the host failed for now; 503 past the route's budget and caps
+   *   host has none; 502 when the host failed for now; 503 past the route's budget and caps, and for a tile
+   *   set this instance cannot tell yet from one named before it started
    */
   static async fetch({ path }: { path: string | null }): Promise<TMapTileControllerResult> {
     const request: TMapTileRequest | null = toMapTileRequest(path);
