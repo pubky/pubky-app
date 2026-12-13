@@ -4,8 +4,10 @@ import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { usePubkyAppFile } from '@/hooks/usePubkyAppFile/usePubkyAppFile';
+import { useUserDetails } from '@/hooks/useUserDetails/useUserDetails';
 import { isExternalParentUri } from '@/libs/post/externalParent';
 import { getPubkyAppTarget, isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
+import { formatPublicKey, resolveUserDisplayName } from '@/libs/utils/utils';
 import {
   getAlsoOnName,
   getDisplayLink,
@@ -22,15 +24,26 @@ interface CollectionReorderResourceProps {
 /**
  * A collection item that is no post, in the reorder grid: a compact row that names it, on the post
  * card's surface, so the owner can tell the links they drag apart. A pubky.app file is named by its
- * file, a profile is "Profile", as the collection page's own rows name them (`ResourceItem`); any
- * other item is an external resource.
+ * file and a profile by its user (`ProfileRow`); any other item is an external resource.
  */
 export function CollectionReorderResource({ uri }: CollectionReorderResourceProps) {
-  const ui = useTranslations('CollectionReorderResource');
   const target = getPubkyAppTarget(uri);
   if (target?.kind === 'file') return <FileRow uri={uri} fileUri={target.uri} />;
-  if (target?.kind === 'user') return <Row uri={uri} name={ui('profile')} note={null} />;
+  if (target?.kind === 'user') return <ProfileRow uri={uri} userId={target.userId} />;
   return <ExternalRow uri={uri} />;
+}
+
+/**
+ * A profile's row: the user's name once their profile is read, their shortened key until then and when
+ * they have none, as a user is named anywhere (`ResourceFileOwner`). Its note says "Profile" and, next
+ * to a name, the shortened key, so two profiles are told apart, two of one name too.
+ */
+function ProfileRow({ uri, userId }: CollectionReorderResourceProps & { userId: string }) {
+  const ui = useTranslations('CollectionReorderResource');
+  const { userDetails } = useUserDetails(userId);
+  const key = formatPublicKey({ key: userId });
+  const userName = resolveUserDisplayName(userDetails).trim();
+  return <Row uri={uri} name={userName || key} note={userName ? ui('profileKey', { key }) : ui('profile')} />;
 }
 
 /**

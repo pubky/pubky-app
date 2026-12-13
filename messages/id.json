@@ -3370,6 +3370,7 @@
     "webPageMany": "Halaman web"
   },
   "CollectionReorderResource": {
-    "profile": "Profil"
+    "profile": "Profil",
+    "profileKey": "Profil · {key}"
   }
 }

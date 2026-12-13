@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CollectionReorderResource } from './CollectionReorderResource';
 
@@ -18,6 +19,11 @@ vi.mock('@/hooks/usePubkyAppFile/usePubkyAppFile', () => ({
   usePubkyAppFile: (uri: string) => ({ file: files.byUri.get(uri) ?? null, isLoading: false }),
 }));
 
+const users = vi.hoisted(() => ({ byId: new Map<string, { name: string }>() }));
+vi.mock('@/hooks/useUserDetails/useUserDetails', () => ({
+  useUserDetails: (userId: string) => ({ userDetails: users.byId.get(userId) ?? null, isLoading: false }),
+}));
+
 const KEY = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 const LINK = 'https://www.example.org/articles/one';
 
@@ -28,6 +34,7 @@ describe('CollectionReorderResource', () => {
     pinakes.cards.clear();
     pinakes.asked.length = 0;
     files.byUri.clear();
+    users.byId.clear();
   });
 
   it('names a web link by the link as written and its site when Pinakes has no card for it', () => {
@@ -121,5 +128,30 @@ describe('CollectionReorderResource', () => {
 
     render(<CollectionReorderResource uri={`pubky://${KEY}`} />);
     expect(row()).toHaveTextContent('Profile');
+  });
+
+  it('tells two profiles apart, also two of one name: each by its name and its shortened key next to "Profile"', () => {
+    const [first, second] = [fakeOwner(1), fakeOwner(2)];
+    users.byId.set(first, { name: 'Alice Example' });
+    users.byId.set(second, { name: 'Alice Example' });
+    render(
+      <>
+        <CollectionReorderResource uri={`pubky://${first}`} />
+        <CollectionReorderResource uri={`pubky://${second}/pub/pubky.app/profile.json`} />
+      </>,
+    );
+
+    const rows = screen.getAllByTestId('collection-reorder-resource');
+    const short = (key: string) => `${key.slice(0, 4)}...${key.slice(-4)}`;
+    expect(short(first)).not.toBe(short(second));
+    expect(rows[0]).toHaveTextContent(`Alice Example Profile · ${short(first)}`);
+    expect(rows[1]).toHaveTextContent(`Alice Example Profile · ${short(second)}`);
+  });
+
+  it('names a profile by its shortened key until its profile is read and when it has no name', () => {
+    const owner = fakeOwner(1);
+    render(<CollectionReorderResource uri={`pubky://${owner}`} />);
+
+    expect(row()).toHaveTextContent(`${owner.slice(0, 4)}...${owner.slice(-4)} Profile`);
   });
 });
