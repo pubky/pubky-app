@@ -5,6 +5,7 @@ import { AppError } from '@/libs/error/error';
 import { ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
+import english from '../../../messages/en-US.json';
 import { useResourceSearch } from './useResourceSearch';
 
 // The schedule itself, with the real `PINAKES_SEARCH_DEBOUNCE_MS` (the hook's other tests set it to 0)
@@ -129,7 +130,7 @@ describe('useResourceSearch: the debounce', () => {
       .mockResolvedValue(page(['a'], null));
     const { result } = renderHook(() => useResourceSearch(query(['music'])));
     await wait(PINAKES_SEARCH_DEBOUNCE_MS);
-    expect(result.current.error).toBe('Pinakes answered 503');
+    expect(result.current.error).toBe(english.useResourceSearch.searchingExternalResourcesIsNotAvailable);
 
     act(() => result.current.retry());
     await wait(PINAKES_SEARCH_DEBOUNCE_MS - 1);

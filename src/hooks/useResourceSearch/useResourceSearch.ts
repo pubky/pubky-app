@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { PINAKES_SEARCH_DEBOUNCE_MS, PINAKES_SEARCH_PAGE_SIZE } from '@/config/pinakes';
 import { ResourceController, type TResourceSearchCursor } from '@/controllers/resource/resource';
-import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { RateLimitErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
@@ -41,12 +42,16 @@ export interface UseResourceSearchResult {
   /** The first page is being read (or the query is settling). */
   loading: boolean;
   loadingMore: boolean;
+  /** Why the read stopped, in the interface's language (said again after a language change). */
   error: string | null;
   hasMore: boolean;
   loadMore: () => Promise<void>;
   /** Reads the query again from its first page, after an error. */
   retry: () => void;
 }
+
+/** Why the read stopped: no source can answer the query, or the error a page read threw. */
+type TFailure = { unavailable: true } | { error: unknown };
 
 type TLoaded = {
   key: string;
@@ -59,7 +64,7 @@ type TLoaded = {
   unavailable: boolean;
   reachTruncated: boolean;
   hasMore: boolean;
-  error: string | null;
+  failure: TFailure | null;
   loading: boolean;
   loadingMore: boolean;
 };
@@ -75,16 +80,16 @@ const initialState = (key: string, isEnabled: boolean): TLoaded => ({
   unavailable: false,
   reachTruncated: false,
   hasMore: isEnabled,
-  error: null,
+  failure: null,
   loading: isEnabled,
   loadingMore: false,
 });
 
-function errorMessage(error: unknown, ui: ReturnType<typeof useAsyncTranslations>): string {
-  // AppErrors are logged by their factory.
-  if (isAppError(error)) return error.message;
-  Logger.error('Failed to search external resources:', error);
-  return ui('anUnknownErrorOccurred');
+/** A page read that threw, kept for the message the list shows. */
+function readFailed(error: unknown): TFailure {
+  // AppErrors are logged by their factory; their own message is for the report, not the list.
+  if (!isAppError(error)) Logger.error('Failed to search external resources:', error);
+  return { error };
 }
 
 /** Pinakes refused the page (an expired or foreign cursor): the search starts over once. */
@@ -106,8 +111,9 @@ export function useResourceSearch(
   query: TResourceQuery | null,
   { limit = PINAKES_SEARCH_PAGE_SIZE, facets = false, latestOnFailure = false }: UseResourceSearchOptions = {},
 ): UseResourceSearchResult {
-  // A page answers after the wait and the read: said in the language the interface has by then
-  const ui = useAsyncTranslations('useResourceSearch');
+  // The failure is kept and said at render: in the language the interface has now
+  const ui = useTranslations('useResourceSearch');
+  const errorText = useTranslations('ActionErrors');
   const [restarts, setRestarts] = useState({ queryKey: '', count: 0 });
   const isEnabled = query !== null;
   const queryKey = JSON.stringify([query, limit, facets]);
@@ -164,13 +170,13 @@ export function useResourceSearch(
             reachTruncated: page.reachTruncated ?? false,
             hasMore: page.next !== null,
             // No source can answer the query (Pinakes is not configured and the stream cannot stand in)
-            error: page.source === 'unavailable' ? ui('searchingExternalResourcesIsNotAvailable') : null,
+            failure: page.source === 'unavailable' ? { unavailable: true } : null,
             loading: false,
           });
         },
         (error: unknown) => {
           if (currentRun.current !== run) return;
-          setState({ ...initialState(key, true), error: errorMessage(error, ui), hasMore: false, loading: false });
+          setState({ ...initialState(key, true), failure: readFailed(error), hasMore: false, loading: false });
         },
       );
     }, PINAKES_SEARCH_DEBOUNCE_MS);
@@ -203,7 +209,7 @@ export function useResourceSearch(
               ...prev,
               uris: [...new Set([...prev.uris, ...page.uris])],
               hasMore: page.next !== null,
-              error: null,
+              failure: null,
               loadingMore: false,
             }
           : prev,
@@ -215,10 +221,8 @@ export function useResourceSearch(
         startOver();
         return;
       }
-      const message = errorMessage(error, ui);
-      setState((prev) =>
-        prev.key === readKey ? { ...prev, error: message, hasMore: false, loadingMore: false } : prev,
-      );
+      const failure = readFailed(error);
+      setState((prev) => (prev.key === readKey ? { ...prev, failure, hasMore: false, loadingMore: false } : prev));
     } finally {
       if (currentRun.current === run) isLoadingMore.current = false;
     }
@@ -234,6 +238,14 @@ export function useResourceSearch(
     startOver();
   }
 
+  // A throttled read says so (the searcher can wait); any other failed read is the search not available
+  function describe(failure: TFailure): string {
+    if ('unavailable' in failure) return ui('searchingExternalResourcesIsNotAvailable');
+    if (!isAppError(failure.error)) return ui('anUnknownErrorOccurred');
+    if (failure.error.code === RateLimitErrorCode.RATE_LIMITED) return errorText('rateLimited');
+    return ui('searchingExternalResourcesIsNotAvailable');
+  }
+
   return {
     uris: current.uris,
     typeFacets: current.typeFacets,
@@ -245,7 +257,7 @@ export function useResourceSearch(
     reachTruncated: current.reachTruncated,
     loading: current.loading,
     loadingMore: current.loadingMore,
-    error: current.error,
+    error: current.failure ? describe(current.failure) : null,
     hasMore: current.hasMore,
     loadMore,
     retry,
