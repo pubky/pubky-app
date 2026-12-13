@@ -4,7 +4,12 @@ import { customFeedFormDefaults, withPageResourceFilters } from '@/hooks/useCust
 import { pickResourceKind, useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useSearchResourceQuery } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
-import { getResourceEventRange, getResourceTypesQuery, type TResourceQuery } from '@/pipes/resource/resource.search';
+import {
+  buildResourceSearchParams,
+  getResourceEventRange,
+  getResourceTypesQuery,
+  type TResourceQuery,
+} from '@/pipes/resource/resource.search';
 import type { TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import { useCustomResourceFeed, useSeedCustomResourceFeed } from './useCustomResourceFeed';
@@ -673,6 +678,60 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     expect(result.current.search).toMatchObject({ isPending: false, kindsFailed: false });
     expect(result.current.search.query).toMatchObject({ excludeTypes: ['Article', 'Event'] });
     expect(result.current.search.query).not.toHaveProperty('types');
+  });
+
+  describe('what a feed saved that its page’s panel has no control for', () => {
+    /** The feed's page, ready: what the panel shows and the request Pinakes gets. */
+    const openPage = (feed: FeedModelSchema) => {
+      open(`/feed/${feed.id}`);
+      const page = renderFeedPage(feed);
+      reportUrl();
+      page.rerender();
+      expect(page.result.current.isReady).toBe(true);
+      const request = () => {
+        const { query } = page.result.current;
+        return query ? buildResourceSearchParams(query, { limit: 20 }) : null;
+      };
+      return { page, request };
+    };
+
+    it('leaves out the types a feed excludes beside the types it lists', () => {
+      // Events but concerts: the data model keeps both
+      const feed: FeedModelSchema = {
+        ...FEED,
+        id: 'feed-12',
+        resource_types: ['Event'],
+        resource_filters: { exclude_types: 'MusicEvent,TheaterEvent' },
+      };
+      const { page, request } = openPage(feed);
+
+      expect(page.result.current.query).toMatchObject({
+        types: ['Event'],
+        excludeTypes: ['MusicEvent', 'TheaterEvent'],
+      });
+      expect(request()).toMatchObject({ type: 'Event', exclude_type: 'MusicEvent,TheaterEvent' });
+
+      // Another Kind picked on the panel is the viewer's own search: nothing of the feed's is left out of it
+      const { filters, setFilters } = page.result.current.filters;
+      act(() => setFilters(pickResourceKind(filters, 'place')));
+      reportUrl();
+      page.rerender();
+      expect(page.result.current.query).toMatchObject({ types: ['Place'] });
+      expect(page.result.current.query).not.toHaveProperty('excludeTypes');
+    });
+
+    it('saves the excluded types with the feed while its page lists the feed’s types, and not with others', () => {
+      const stored = { when: 'week', exclude_types: 'MusicEvent' };
+      const values = { ...customFeedFormDefaults, resource_types: 'Event', resource_filters: stored };
+      const save = (search: string) => withPageResourceFilters(values, new URLSearchParams(search)).resource_filters;
+
+      // As opened, and with another When picked: still events but concerts
+      expect(save('kind=event&sort=recent&when=week')).toEqual(stored);
+      expect(save('kind=event&sort=recent&when=today')).toEqual({ when: 'today', exclude_types: 'MusicEvent' });
+      // A Type or another Kind picked: the feed lists other types now
+      expect(save('kind=event&type=BusinessEvent&sort=recent&when=week')).toEqual({ when: 'week' });
+      expect(save('kind=place&sort=recent')).toBeNull();
+    });
   });
 
   it('needs the index for a feed that saved types or filters, never for one of tags alone', () => {

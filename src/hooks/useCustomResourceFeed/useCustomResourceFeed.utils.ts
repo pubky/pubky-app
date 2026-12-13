@@ -19,6 +19,7 @@ import {
 import {
   getResourceSearchDefaultSort,
   getResourceSearchSorts,
+  type TResourceFeedKept,
 } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { TFeedResourceFilterName, TFeedResourceFilters } from '@/models/feed/feed.schema';
 import {
@@ -141,6 +142,34 @@ export function mergeFeedResourceParams(saved: URLSearchParams, url: Pick<URLSea
     if (value !== null) next.set(name, value);
   }
   return next;
+}
+
+/**
+ * The members of a feed's saved filters its page's filter panel has no control for, kept while the page
+ * still reads as the feed: its Kind and Type are the ones the feed was written into the URL as
+ * (`seeded`, `toFeedResourceParams`; `url` is the page's URL now). A kept member is searched, and saved
+ * again, as stored. A Kind or a Type picked on the panel is the viewer's own search: it keeps none.
+ *
+ * The types a feed leaves out beside the types it lists are one: More kinds says the ones of a feed of
+ * every type, and no control says them for a feed of some types.
+ */
+export function getKeptFeedFilters(
+  types: readonly string[] | null | undefined,
+  filters: TFeedResourceFilters | null | undefined,
+  seeded: Pick<URLSearchParams, 'get'>,
+  url: Pick<URLSearchParams, 'get'>,
+): TFeedResourceFilters {
+  if (!filters) return {};
+  const isAsSeeded = (name: string) => url.get(name) === seeded.get(name);
+  if (!isAsSeeded(RESOURCE_SEARCH_PARAMS.kind) || !isAsSeeded(RESOURCE_SEARCH_PARAMS.types)) return {};
+  const kept: TFeedResourceFilters = {};
+  if (filters.exclude_types && types?.length) kept.exclude_types = filters.exclude_types;
+  return kept;
+}
+
+/** Kept members (`getKeptFeedFilters`) as the search sends them. */
+export function toKeptFeedQuery(kept: TFeedResourceFilters): TResourceFeedKept {
+  return { ...(kept.exclude_types ? { excludeTypes: kept.exclude_types.split(',') } : {}) };
 }
 
 /** A place name as the specs keep it: trimmed, no control character, at most 120 code points. */

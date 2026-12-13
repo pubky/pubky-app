@@ -1251,6 +1251,10 @@ Until the filters are there, and while the list's code (`SearchResourceResults`)
 loading rows: `CustomResourceTimelineFeed` renders its children (the composer) once, above one `Suspense` for the
 rows (`ResourceFeedStack`), which both states and the list share, so the composer is never remounted
 and what is typed in it stays.
+A feed can save what the panel has no control for: the types it leaves out beside the types it lists (`exclude_types`
+with `content`; More kinds says only the ones of a feed of every type). Such a member is searched, and saved again by
+Edit feed, as stored while the page's Kind and Type are still the ones the feed opened under (`getKeptFeedFilters`,
+the feed search's `kept`); a Kind or a Type picked on the panel is the viewer's own search and keeps none.
 On load, a feed whose target the data model does not know is skipped and the rest are kept
 (`FeedApplication.fetchFeeds`). Without Pinakes a feed that saved a type or a filter has no source and says it is not
 available (`needsIndex`: what it saved is what it lists, so nothing is dropped as a panel pick is), while a feed of

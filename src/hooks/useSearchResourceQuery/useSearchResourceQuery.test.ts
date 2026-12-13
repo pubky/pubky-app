@@ -771,6 +771,18 @@ describe('useSearchResourceQuery with a feed', () => {
     expect(run().query?.types).toEqual(music);
   });
 
+  it('sends what a custom feed keeps beside the panel’s picks: the types it leaves out with the types it lists', () => {
+    withFilters('kind=event');
+    const kept = { excludeTypes: ['MusicEvent'] };
+    const { query } = run({ feed: { tags: [], reach: REACH.ALL, sort: 'recent', kept } });
+
+    expect(query).toMatchObject({ types: ['Event'], excludeTypes: ['MusicEvent'] });
+    expect(query && buildResourceSearchParams(query, { limit: 20 })).toMatchObject({
+      type: 'Event',
+      exclude_type: 'MusicEvent',
+    });
+  });
+
   it('searches a feed from everyone signed out', () => {
     useAuthStore.setState({ currentUserPubky: null });
     const current = run({ feed: { tags: [], reach: REACH.FOLLOWING, sort: 'timeline' } });
