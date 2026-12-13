@@ -46,7 +46,7 @@ export type TResourceFeedSearch = {
   sort: string;
 };
 
-export interface UseSearchResourceQueryOptions {
+interface UseSearchResourceQueryOptions {
   /** Also read the kinds of the whole search (each type and its links), for the filters that offer them. */
   withKinds?: boolean;
   /** Apply the URL's filters (the tab); the All tab's section searches the box's query as it is. */

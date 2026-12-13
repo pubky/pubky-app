@@ -651,7 +651,7 @@ function IngredientsSection() {
   );
 }
 
-export interface SearchResourceKindFiltersProps {
+interface SearchResourceKindFiltersProps {
   /** The picked kind's own sections. */
   sections: readonly TResourceKindSection[];
   /** The services of the whole result without the picked ones (`facet=host`), `null` until read. */
