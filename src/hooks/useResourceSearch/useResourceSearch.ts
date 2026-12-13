@@ -11,7 +11,7 @@ import { Logger } from '@/libs/logger/logger';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
 import type { TPinakesCategoryFacet, TPinakesHostFacet, TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
 
-export interface UseResourceSearchOptions {
+interface UseResourceSearchOptions {
   /** Rows one page asks for. */
   limit?: number;
   /**
