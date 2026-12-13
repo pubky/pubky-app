@@ -530,7 +530,17 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
               render={({ field }) => (
                 <Select
                   value={String(field.value)}
-                  onValueChange={(v) => field.onChange(v as KnownFeedSort)}
+                  onValueChange={(v) => {
+                    // A Sort picked replaces the order a resources feed saved in its place (and its window)
+                    if (resourceFilters?.sort) {
+                      form.setValue(
+                        CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS,
+                        removeFeedResourceFilter(resourceFilters, 'sort'),
+                        { shouldValidate: true, shouldDirty: true },
+                      );
+                    }
+                    field.onChange(v as KnownFeedSort);
+                  }}
                   disabled={loading}
                   data-testid="sort-select"
                 >
