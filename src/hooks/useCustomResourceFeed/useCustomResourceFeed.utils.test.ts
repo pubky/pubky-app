@@ -255,6 +255,15 @@ describe('a resources feed’s saved filters and the URL', () => {
     });
   });
 
+  it('keeps the filters of a sub-kind only the index lists while the Type stays in the kind known for it', () => {
+    const filters = { when: 'weekend', rows: 'links' };
+    expect(keepFeedResourceFilters(filters, ['BusinessEvent'], ['Event'], 'event')).toEqual(filters);
+    expect(keepFeedResourceFilters(filters, ['BusinessEvent'], ['MusicEvent'], 'event')).toEqual(filters);
+    expect(keepFeedResourceFilters(filters, ['BusinessEvent'], ['Place'], 'event')).toEqual({ rows: 'links' });
+    // With no kind known for it the filter is one of no section, as before
+    expect(keepFeedResourceFilters(filters, ['BusinessEvent'], ['Event'])).toEqual({ rows: 'links' });
+  });
+
   it('removes a row with what reads with it', () => {
     const filters = {
       from: '2026-11-01',
