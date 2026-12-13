@@ -7,6 +7,7 @@ import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { Logger } from '@/libs/logger/logger';
+import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
 import { CompositeIdDomain } from '@/models/models.types';
 import { buildCompositeIdFromPubkyUri } from '@/models/models.utils';
 import { toast } from '@/molecules/Toaster/toast';
@@ -111,7 +112,9 @@ export function useReorderCollection({
 
   const draftEntries: ReorderDraftEntry[] = (draftItems ?? []).map((uri) => ({
     uri,
-    postId: buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS }),
+    // A resource item first, as the collection page reads it (`mergeCollectionItems`): another app's
+    // object can have a `posts` path segment and is no post.
+    postId: isResourceItemUri(uri) ? null : buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS }),
   }));
 
   return {
