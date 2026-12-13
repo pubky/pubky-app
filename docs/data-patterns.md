@@ -522,7 +522,8 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   (`resolveFeedLayout`): a phone draws a Visual collection as Cards, with its links among the posts and no notice.
   In reorder mode an item that is no post is a row
   that names it (`CollectionReorderResource`: the name Pinakes has for it, else the link as written, over its site;
-  a file by its file name), dragged and saved like a post (`commitReorderCollectionItems`), never a missing post:
+  a file by its file name; a profile by its user's name, else their shortened key, over "Profile" and, next to a
+  name, that key), dragged and saved like a post (`commitReorderCollectionItems`), never a missing post:
   a draft entry is tested for a resource item first (`isResourceItemUri`), so another app's object with a `posts`
   path segment is one too.
 - Reply: `PostController.commitCreate({ parentUri })` → the post's `parent` is the resource's URI as written,

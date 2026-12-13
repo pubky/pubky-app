@@ -3370,6 +3370,7 @@
     "webPageMany": "Web pages"
   },
   "CollectionReorderResource": {
-    "profile": "Profile"
+    "profile": "Profile",
+    "profileKey": "Profile · {key}"
   }
 }
