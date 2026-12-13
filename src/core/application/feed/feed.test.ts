@@ -17,7 +17,7 @@ import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { FeedModel } from '@/models/feed/feed';
 import { buildFeedStreamId } from '@/models/feed/feed.helpers';
-import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { FEED_ROW_RESOURCES_CONTENT, type FeedModelSchema } from '@/models/feed/feed.schema';
 import type { Pubky } from '@/models/models.types';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
 import { UnreadPostStreamModel } from '@/models/stream/post/tables/postStream.unread';
@@ -667,7 +667,7 @@ describe('FeedApplication', () => {
         created_at: VRT_FROZEN_NOW_MS,
         updated_at: VRT_FROZEN_NOW_MS,
       });
-      const secondRow = await FeedModel.table.get(second.id);
+      const secondRow = await FeedModel.findByIdOrThrow(second.id);
       expect(secondRow).toMatchObject({
         tags: [],
         domain_tags: ['bitcoiner'],
@@ -676,7 +676,7 @@ describe('FeedApplication', () => {
         content: 'article',
         created_at: VRT_FROZEN_NOW_MS,
       });
-      expect(buildFeedStreamId(secondRow!, owner)).toBe('timeline:wot_domain:0:long:bitcoiner');
+      expect(buildFeedStreamId(secondRow, owner)).toBe('timeline:wot_domain:0:long:bitcoiner');
       expect(homeserver.spies.putBlob).not.toHaveBeenCalled();
     });
 
@@ -1201,7 +1201,9 @@ describe('FeedApplication', () => {
       expect(bodyJson(cleared).feed).not.toHaveProperty('filters');
       // The feed under the old id is gone: its row and its stored object
       expect(await FeedModel.table.get(feed.id)).toBeUndefined();
-      expect(await FeedModel.table.get(plain.id)).toEqual(moved);
+      expect(await FeedModel.findById(plain.id)).toEqual(moved);
+      // The row an edit moves is marked for older builds as every other write's
+      expect((await FeedModel.table.get(plain.id))?.content).toBe(FEED_ROW_RESOURCES_CONTENT);
       expect(await storedExists(feedPaths(feed.id).private)).toBe(false);
       expect(homeserver.spies.deleteIdempotent).toHaveBeenCalledWith(`pubky://${owner}${feedPaths(feed.id).private}`);
     });
@@ -1223,7 +1225,7 @@ describe('FeedApplication', () => {
       const edited = await FeedApplication.persist({ userId: owner, params: { feed: renamed, existingId: feed.id } });
 
       expect(edited).toMatchObject({ id: feed.id, resource_filters: { ...filters, place: 'Zürich Altstadt' } });
-      expect(await FeedModel.table.get(feed.id)).toEqual(edited);
+      expect(await FeedModel.findById(feed.id)).toEqual(edited);
       expect(await FeedModel.table.count()).toBe(1);
       expect(homeserver.spies.deleteIdempotent).not.toHaveBeenCalled();
       expect(homeserver.spies.putBlob).toHaveBeenCalledTimes(1);

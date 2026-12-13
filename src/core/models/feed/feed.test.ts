@@ -1,7 +1,9 @@
+import { isOneOf, postKinds } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
 import { FeedModel } from '@/models/feed/feed';
-import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { FEED_ROW_RESOURCES_CONTENT, type FeedModelSchema } from '@/models/feed/feed.schema';
+import { toStoredPostKind } from '@/pipes/post/post.kind';
 
 describe('FeedModel', () => {
   const createFeedSchema = (overrides: Partial<FeedModelSchema> = {}): FeedModelSchema => ({
@@ -128,6 +130,54 @@ describe('FeedModel', () => {
       });
 
       spy.mockRestore();
+    });
+  });
+
+  describe('a feed of external resources in a database an older build shares', () => {
+    const resources = (overrides: Partial<FeedModelSchema> = {}) =>
+      createFeedSchema({
+        id: 'feed-resources',
+        target: 'resources',
+        resource_types: ['Event'],
+        resource_filters: { when: 'week' },
+        ...overrides,
+      });
+
+    it('stores a content no post kind is, which a build from before such feeds cannot save', async () => {
+      const posts = createFeedSchema({ id: 'feed-posts' });
+      await FeedModel.upsert(resources());
+      await FeedModel.bulkSave([resources({ id: 'feed-listed' }), posts]);
+
+      // The row itself, as any build reads it from the table
+      expect((await FeedModel.table.get('feed-resources'))?.content).toBe(FEED_ROW_RESOURCES_CONTENT);
+      expect((await FeedModel.table.get('feed-listed'))?.content).toBe(FEED_ROW_RESOURCES_CONTENT);
+      // A post feed's row is the one it always was
+      expect(await FeedModel.table.get('feed-posts')).toEqual(posts);
+      expect(await FeedModel.table.get('feed-posts')).not.toHaveProperty('target');
+    });
+
+    it('marks it with what an older build refuses twice: no kind its form offers, none its normalizer stores', () => {
+      // That build's form validates `content` against the post kinds, and its normalizer stores only
+      // what `toStoredPostKind` knows: either way a rename there saves nothing
+      expect(isOneOf(postKinds, FEED_ROW_RESOURCES_CONTENT)).toBe(false);
+      expect(toStoredPostKind(FEED_ROW_RESOURCES_CONTENT)).toBeNull();
+    });
+
+    it('reads it back as the feed it is: no post kind, its types and filters as saved', async () => {
+      const feed = resources();
+      await FeedModel.upsert(feed);
+
+      expect({ ...(await FeedModel.findById(feed.id)) }).toEqual(feed);
+      expect({ ...(await FeedModel.findByIdOrThrow(feed.id)) }).toEqual(feed);
+      expect(await FeedModel.findAllSorted()).toEqual([feed]);
+    });
+
+    it('reads a row written before the marker, with no content, the same', async () => {
+      const feed = resources();
+      await FeedModel.table.put(feed);
+
+      expect({ ...(await FeedModel.findById(feed.id)) }).toEqual(feed);
+      expect(await FeedModel.findAllSorted()).toEqual([feed]);
     });
   });
 
