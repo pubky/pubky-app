@@ -85,6 +85,9 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const needsSignIn = restoreStatus === 'temporary-error' || restoreStatus === 'reauth-required';
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
+  // Covers public pages too: after AuthController.logout clears the session, /profile would redraw as signed out until
+  // the caller opens /logout (#3368). /logout and /migration run the logout themselves and stay visible.
+  const holdsForLogout = isLoggingOut && pathname !== AUTH_ROUTES.LOGOUT && pathname !== AUTH_ROUTES.MIGRATION;
   const wasDbReset = useMigrationStore((state) => state.wasDbReset);
   const isPublic = PUBLIC_ROUTES.includes(pathname) || isDynamicPublicRoute(pathname);
   // The migration gate holds the account; a public page could act as it through a mounted hook.
@@ -322,8 +325,10 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   // 2. Route access check has completed but user doesn't have access (will trigger redirect)
   // 3. Migration re-sync is in progress (wasDbReset = true), unless the account is held behind the social
   //    migration gate or may be: the resync waits for a ready session, which the gate's screen has to produce first
+  // 4. A logout is running (holdsForLogout)
   if (
     !isRouteAccessible ||
+    holdsForLogout ||
     (wasDbReset &&
       !isGated &&
       !isGatePending &&

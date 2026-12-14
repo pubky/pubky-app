@@ -239,12 +239,10 @@ describe('mounted recovery context', () => {
     expect(mocks.push).toHaveBeenCalledWith(ROOT_ROUTES);
     expect(screen.queryByText('Public content')).not.toBeInTheDocument();
   });
-  it('waits for a logout on a private page, then redirects (#3368)', () => {
-    mocks.pathname = APP_ROUTES.SETTINGS;
-    renderRoute();
+  // AuthController.logout sets the flag and clears the session before its remote cleanup.
+  const startLogout = () =>
     act(() => {
       useAuthStore.getState().setIsLoggingOut(true);
-      // AuthController.logout clears the session before its remote cleanup.
       useAuthStore.getState().init({
         session: null,
         currentUserPubky: null,
@@ -253,12 +251,34 @@ describe('mounted recovery context', () => {
         generation: 'after-logout',
       });
     });
+  it('waits for a logout on a private page, then redirects (#3368)', () => {
+    mocks.pathname = APP_ROUTES.SETTINGS;
+    renderRoute();
+    startLogout();
     expect(screen.queryByText('Public content')).not.toBeInTheDocument();
     expect(mocks.push).not.toHaveBeenCalled();
     // The useSignOut error path opens no page, so the guard still leaves the private page.
     act(() => useAuthStore.getState().setIsLoggingOut(false));
     expect(mocks.push).toHaveBeenCalledWith(ROOT_ROUTES);
   });
+  it('hides a public page while a logout runs (#3368)', () => {
+    mocks.pathname = APP_ROUTES.PROFILE;
+    renderRoute();
+    startLogout();
+    expect(screen.queryByText('Public content')).not.toBeInTheDocument();
+    act(() => useAuthStore.getState().setIsLoggingOut(false));
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+  it.each([AUTH_ROUTES.LOGOUT, AUTH_ROUTES.MIGRATION])(
+    'keeps %s visible while it runs the logout itself',
+    (pathname) => {
+      mocks.pathname = pathname;
+      renderRoute();
+      startLogout();
+      expect(screen.getByText('Public content')).toBeInTheDocument();
+    },
+  );
   it.each([AUTH_ROUTES.SIGN_IN, ONBOARDING_ROUTES.PROFILE])(
     'keeps interactive bootstrap progress mounted on %s',
     (pathname) => {
