@@ -204,6 +204,55 @@ describe('LocalProfileService', () => {
       });
     });
 
+    it('should keep indexed_at when the image is unchanged, so the avatar URL stays the same', async () => {
+      await UserDetailsModel.upsert({
+        id: userId,
+        name: 'Cached',
+        bio: '',
+        image: 'pubky://test-user-id/pub/pubky.app/files/avatar',
+        status: null,
+        links: null,
+        indexed_at: 5,
+      });
+
+      await LocalProfileService.updateDetails(
+        asOpaque<User>({
+          name: 'Cached',
+          image: 'pubky://test-user-id/pub/pubky.app/files/avatar',
+          status: '🏖vacationing',
+        }),
+        userId,
+      );
+
+      expect(await UserDetailsModel.findById(userId)).toMatchObject({ status: '🏖vacationing', indexed_at: 5 });
+    });
+
+    it.each([
+      ['replaced', 'pubky://test-user-id/pub/pubky.app/files/old', 'pubky://test-user-id/pub/pubky.app/files/new'],
+      ['added', null, 'pubky://test-user-id/pub/pubky.app/files/new'],
+      ['removed', 'pubky://test-user-id/pub/pubky.app/files/old', null],
+    ])('should bump indexed_at when the image is %s, so the avatar URL changes', async (_change, cached, published) => {
+      await UserDetailsModel.upsert({
+        id: userId,
+        name: 'Cached',
+        bio: '',
+        image: cached,
+        status: null,
+        links: null,
+        indexed_at: 5,
+      });
+
+      await LocalProfileService.updateDetails(asOpaque<User>({ name: 'Cached', image: published }), userId);
+
+      expect((await UserDetailsModel.findById(userId))!.indexed_at).toBeGreaterThan(5);
+    });
+
+    it('should set indexed_at when it creates the row', async () => {
+      await LocalProfileService.updateDetails(asOpaque<User>({ name: 'Published' }), userId);
+
+      expect((await UserDetailsModel.findById(userId))!.indexed_at).toEqual(expect.any(Number));
+    });
+
     it('should clear a cached tombstone when the profile is written', async () => {
       await UserDetailsModel.upsert({
         id: userId,
