@@ -5,6 +5,9 @@ import meetupDateJan6Fixture from '@/services/pinakes/fixtures/by-uri.meetup-dat
 import meetupGroupFixture from '@/services/pinakes/fixtures/group.meetup-date.json';
 import meetupDatesFixture from '@/services/pinakes/fixtures/occurrences.meetup.json';
 import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
+import meetupSearchFixture from '@/services/pinakes/fixtures/search.meetup.json';
+import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
+import nearbyFixture from '@/services/pinakes/fixtures/search.places-nearby.json';
 import type { TPinakesCard, TPinakesCardView, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { englishTranslations } from '@/test-utils/english-messages';
 import {
@@ -21,6 +24,7 @@ import {
   groupEventsByDay,
   hasEventStarted,
   hasSameSummary,
+  isResourceSearchCard,
   isSameEventDate,
   mergeResourceInstances,
   splitFeedDates,
@@ -90,6 +94,215 @@ describe('getResourceInstanceKey', () => {
 
   it('is the card’s id for anything that is no occurrence', () => {
     expect(getResourceInstanceKey(CONCERT)).toBe(CONCERT.id);
+  });
+});
+
+describe('isResourceSearchCard', () => {
+  const row = eventsFixture.items[0];
+  const feedDate = { ...row, occurrence: { feed_id: 'feed', feed_uri: 'https://example.com/feed.ics', uid: 'u1' } };
+  const EMBED = { provider: 'youtube', kind: 'video', src: 'https://www.youtube-nocookie.com/embed/x', allow: [] };
+  const POST = {
+    network: 'x',
+    url: 'https://x.com/alice/status/1',
+    author: { name: 'Alice Example', handle: 'alice', verified: true },
+    text: 'see you there https://example.com',
+    entities: [{ kind: 'url', start: 14, end: 33, href: 'https://example.com' }],
+    media: [{ kind: 'photo', url: 'https://example.com/a.jpg', width: 10, height: 10 }],
+    counts: { likes: 3, replies: '2', read_at: '2026-12-01T00:00:00Z' },
+    quoted: { network: 'x', text: 'quoted', quoted: { network: 'x', text: 5 } },
+  };
+
+  it('takes every row Pinakes answers a search with as a card to show: events, a calendar’s dates, places', () => {
+    const rows: TPinakesCard[] = [
+      ...eventsFixture.items,
+      ...meetupSearchFixture.items,
+      ...meetupCollapsedFixture.items,
+      ...nearbyFixture.items,
+    ];
+    expect(rows.some((card) => card.occurrence)).toBe(true);
+    expect(rows.every(isResourceSearchCard)).toBe(true);
+    expect(isResourceSearchCard({ ...feedDate, group: { id: 'g', size: 2 }, name: null, start: undefined })).toBe(true);
+    expect(
+      isResourceSearchCard({ ...row, embed: EMBED, post: POST, labels: ['music'], point: { lat: 91, lon: 8.54 } }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['no card', null],
+    ['no link to show', { ...row, uri: ' ', refs: [] }],
+    ['links people wrote that are no list', { ...row, refs: 'https://example.com' }],
+    ['a link people wrote that is no text', { ...row, refs: [...row.refs, 5] }],
+    ['no id', { ...row, id: undefined }],
+    ['a status that is no text', { ...row, status: 1 }],
+    ['a type path that is no list', { ...row, type_path: 'Event' }],
+    ['no also on', { ...row, also_on: undefined }],
+    ['no open in', { ...row, open_in: null }],
+    ['a name that is no text', { ...row, name: 5 }],
+    ['an end that is no text', { ...row, end: 20261115 }],
+    ['a group that is no group', { ...row, group: 'g' }],
+    ['a group without its size', { ...row, group: { id: 'g' } }],
+    ['a calendar’s date without its calendar', { ...feedDate, occurrence: { uid: 'u1' } }],
+    [
+      'a calendar’s date with a lifecycle that is no text',
+      { ...feedDate, occurrence: { ...feedDate.occurrence, status: 1 } },
+    ],
+    [
+      'a calendar’s date whose date in the series is no text',
+      { ...feedDate, occurrence: { ...feedDate.occurrence, recurrence_id: 5 } },
+    ],
+    ['a site that is no text', { ...row, site: 5 }],
+    ['a description that is no text', { ...row, description: 5 }],
+    ['a type that is no text', { ...row, type: ['Event'] }],
+    ['an image that is no text', { ...row, image: { url: 'https://example.com/a.jpg' } }],
+    ['an attribution that is no text', { ...row, attribution: 1 }],
+    ['a point whose latitude is text', { ...row, point: { lat: '47.37', lon: 8.54 } }],
+    ['a point without its longitude', { ...row, point: { lat: 47.37 } }],
+    ['labels that are no texts', { ...row, labels: [5] }],
+    ['a count of collections that is no number', { ...row, collections: '3' }],
+    ['an also on without its link', { ...row, also_on: [{ site: 'Spotify' }] }],
+    ['an also on whose service is no text', { ...row, also_on: [{ uri: 'https://example.com/a', site: 5 }] }],
+    ['an open in without its address', { ...row, open_in: [{ client: 'Pubky' }] }],
+    ['an embed without its address', { ...row, embed: { ...EMBED, src: undefined } }],
+    ['an embed whose permissions are no list', { ...row, embed: { ...EMBED, allow: 'autoplay' } }],
+    ['a post that is no post', { ...row, post: 'x' }],
+    ['a post whose network is no text', { ...row, post: { ...POST, network: 1 } }],
+    ['a post whose author’s name is no text', { ...row, post: { ...POST, author: { name: 5 } } }],
+    ['a post whose media kind is no text', { ...row, post: { ...POST, media: [{ kind: 1 }] } }],
+    ['a post whose link in the text has no start', { ...row, post: { ...POST, entities: [{ kind: 'url', end: 3 }] } }],
+    ['a post whose count is no number or digits', { ...row, post: { ...POST, counts: { likes: {} } } }],
+    ['a quoted post whose text is no text', { ...row, post: { ...POST, quoted: { network: 'x', text: 5 } } }],
+  ])('takes a row with %s as no card to show', (_name, card) => {
+    expect(isResourceSearchCard(card)).toBe(false);
+  });
+});
+
+describe('getResourceSearchRow', () => {
+  const FEED = 'https://cal.example/%7Euser%40group/basic.ics';
+  const date = (uri: string, feedUri = FEED): TPinakesCard => ({
+    id: 'feed',
+    uri,
+    status: 'ok',
+    type: 'Event',
+    type_path: ['Thing', 'Event'],
+    name: 'Meetup',
+    also_on: [],
+    open_in: [],
+    refs: [feedUri],
+    collections: 3,
+    occurrence: { feed_id: 'feed', feed_uri: feedUri, uid: 'u1', status: 'scheduled' },
+  });
+
+  it('is a date’s own link, its card without what the calendar’s are: the links people wrote and the collections', () => {
+    const row = date('https://cal.example/dates/1');
+
+    expect(getResourceSearchRow(row)).toEqual({
+      uri: row.uri,
+      card: { ...row, refs: [], collections: 0, event_status: 'scheduled' },
+    });
+  });
+
+  it.each([
+    // No web link: the row is the calendar at its web spelling
+    ['webcal://cal.example/team.ics', 'https://cal.example/team.ics', 'https://cal.example/team.ics'],
+    ['https://cloud.example/index.php/apps/calendar/p/Ab12/', 'https://cloud.example/apps/calendar/p/Ab12'],
+    [
+      'https://cloud.example/remote.php/dav/public-calendars/Ab12/?export',
+      'https://cloud.example/remote.php/dav/public-calendars/Ab12?export',
+    ],
+  ])('is the calendar for a date on the link Pinakes gives a calendar written %s', (written, uri, row = written) => {
+    expect(getResourceSearchRow(date(uri, written))).toEqual({ uri: row, card: null });
+  });
+
+  it.each([
+    ['https://cal.example/index.php/a', 'https://cal.example/a'],
+    ['https://cal.example/a/', 'https://cal.example/a'],
+  ])('keeps a date apart from a calendar at another path of the site (%s)', (written, uri) => {
+    expect(getResourceSearchRow(date(uri, written)).uri).toBe(uri);
+  });
+
+  it.each([FEED, 'https://cal.example/~user@group/basic.ics', 'https://cal.example/%7euser%40group/basic.ics'])(
+    'is the calendar, without the date’s card, for a date whose link is the calendar’s (%s)',
+    (uri) => {
+      expect(getResourceSearchRow(date(uri))).toEqual({ uri: FEED, card: null });
+    },
+  );
+
+  it('keeps a date whose link differs from the calendar’s by a reserved escape: `%2F` is not `/`', () => {
+    expect(getResourceSearchRow(date('https://cal.example/a/b', 'https://cal.example/a%2Fb')).uri).toBe(
+      'https://cal.example/a/b',
+    );
+  });
+
+  it('is the first web link people wrote for anything that is no calendar’s date, its card as it came', () => {
+    const book = { ...date('isbn:9780140328721', 'https://openlibrary.org/books/OL1M'), occurrence: null };
+
+    expect(getResourceSearchRow(book)).toEqual({ uri: 'https://openlibrary.org/books/OL1M', card: book });
+  });
+
+  const EMBED = { provider: 'youtube', kind: 'video', src: 'https://www.youtube-nocookie.com/embed/x', allow: [] };
+  const STREAM = { url: 'https://example.com/a.mp3', type: 'audio/mpeg', preview: false, duration_s: 60 };
+  const POST = {
+    network: 'x',
+    author: { name: 'Alice Example', verified: true },
+    entities: [{ kind: 'url', start: 0, end: 3, href: 'https://example.com' }],
+    media: [{ kind: 'photo', url: 'https://example.com/a.jpg', width: 10, height: 10 }],
+    counts: { likes: 3, replies: 2 },
+    quoted: { network: 'x', text: 'quoted' },
+  };
+  const FULL: TPinakesCardView = {
+    ...date('https://example.com/a', 'https://example.com/a'),
+    occurrence: null,
+    group: { id: 'g', size: 2 },
+    point: { lat: 47.37, lon: 8.54 },
+    also_on: [{ uri: 'https://example.com/b', site: 'B', refs: ['https://example.com/c'], embed: EMBED }],
+    open_in: [{ client: 'Pubky', url: 'https://example.com/open' }],
+    embed: EMBED,
+    post: POST,
+    labels: ['music'],
+    credits: [{ field: 'image', provider: 'wikipedia', source_url: 'https://en.wikipedia.org/wiki/A' }],
+    aliases: ['https://example.com/d'],
+    tz: 'Europe/Zurich',
+    all_day: false,
+    stream: STREAM,
+    episodes: [{ uri: 'https://example.com/e', guid: '1', name: 'One', stream: STREAM, aliases: [] }],
+  };
+  const row = (fields: object) => getResourceSearchRow({ ...FULL, ...fields } as TPinakesCard);
+
+  it('keeps every field of a card as specified, a show’s episodes and a link’s other spellings too', () => {
+    expect(getResourceSearchRow(FULL)).toEqual({ uri: 'https://example.com/a', card: FULL });
+  });
+
+  it.each([
+    ['a type path that is null', { type_path: null }],
+    ['a status that is no text', { status: 1 }],
+    ['a type that is no text', { type: {} }],
+    ['a name that is no text', { name: {} }],
+    ['no also on', { also_on: undefined }],
+    ['an also on without its link', { also_on: [{ site: 'Spotify' }] }],
+    [
+      'an also on whose frame has no address',
+      { also_on: [{ uri: 'https://example.com/b', embed: { ...EMBED, src: null } }] },
+    ],
+    ['no open in', { open_in: null }],
+    ['a frame whose permissions are no list', { embed: { ...EMBED, allow: 'autoplay' } }],
+    ['a post whose media kind is no text', { post: { ...POST, media: [{ kind: 1 }] } }],
+    ['a point without its longitude', { point: { lat: 47.37 } }],
+    ['a link people wrote that is no text', { refs: ['https://example.com/a', 5] }],
+    ['a date without its calendar', { occurrence: { uid: 'u1' } }],
+  ])('gives the link of a row with %s, without its card', (_, fields) => {
+    expect(row(fields)).toEqual({ uri: 'https://example.com/a', card: null });
+  });
+
+  it.each([
+    ['aliases', {}],
+    ['aliases', [5]],
+    ['tz', 1],
+    ['all_day', 'no'],
+    ['stream', { url: 5 }],
+    ['episodes', {}],
+    ['episodes', [{ guid: '1' }]],
+  ])('leaves out only `%s` when it is %j', (name, value) => {
+    expect(row({ [name]: value }).card).toEqual({ ...FULL, [name]: undefined });
   });
 });
 
@@ -424,136 +637,6 @@ describe('hasSameSummary', () => {
     ['another read status', { status: 'missing' }],
   ])('does not hold for a read that says %s: it is of the event as it was', (_name, other) => {
     expect(hasSameSummary(CONCERT, { ...details, ...other })).toBe(false);
-  });
-});
-
-describe('getResourceSearchRow', () => {
-  const FEED = 'https://cal.example/%7Euser%40group/basic.ics';
-  const date = (uri: string, feedUri = FEED): TPinakesCard => ({
-    id: 'feed',
-    uri,
-    status: 'ok',
-    type: 'Event',
-    type_path: ['Thing', 'Event'],
-    name: 'Meetup',
-    also_on: [],
-    open_in: [],
-    refs: [feedUri],
-    collections: 3,
-    occurrence: { feed_id: 'feed', feed_uri: feedUri, uid: 'u1', status: 'scheduled' },
-  });
-
-  it('is a date’s own link, its card without what the calendar’s are: the links people wrote and the collections', () => {
-    const row = date('https://cal.example/dates/1');
-
-    expect(getResourceSearchRow(row)).toEqual({
-      uri: row.uri,
-      card: { ...row, refs: [], collections: 0, event_status: 'scheduled' },
-    });
-  });
-
-  it.each([
-    // No web link: the row is the calendar at its web spelling
-    ['webcal://cal.example/team.ics', 'https://cal.example/team.ics', 'https://cal.example/team.ics'],
-    ['https://cloud.example/index.php/apps/calendar/p/Ab12/', 'https://cloud.example/apps/calendar/p/Ab12'],
-    [
-      'https://cloud.example/remote.php/dav/public-calendars/Ab12/?export',
-      'https://cloud.example/remote.php/dav/public-calendars/Ab12?export',
-    ],
-  ])('is the calendar for a date on the link Pinakes gives a calendar written %s', (written, uri, row = written) => {
-    expect(getResourceSearchRow(date(uri, written))).toEqual({ uri: row, card: null });
-  });
-
-  it.each([
-    ['https://cal.example/index.php/a', 'https://cal.example/a'],
-    ['https://cal.example/a/', 'https://cal.example/a'],
-  ])('keeps a date apart from a calendar at another path of the site (%s)', (written, uri) => {
-    expect(getResourceSearchRow(date(uri, written)).uri).toBe(uri);
-  });
-
-  it.each([FEED, 'https://cal.example/~user@group/basic.ics', 'https://cal.example/%7euser%40group/basic.ics'])(
-    'is the calendar, without the date’s card, for a date whose link is the calendar’s (%s)',
-    (uri) => {
-      expect(getResourceSearchRow(date(uri))).toEqual({ uri: FEED, card: null });
-    },
-  );
-
-  it('keeps a date whose link differs from the calendar’s by a reserved escape: `%2F` is not `/`', () => {
-    expect(getResourceSearchRow(date('https://cal.example/a/b', 'https://cal.example/a%2Fb')).uri).toBe(
-      'https://cal.example/a/b',
-    );
-  });
-
-  it('is the first web link people wrote for anything that is no calendar’s date, its card as it came', () => {
-    const book = { ...date('isbn:9780140328721', 'https://openlibrary.org/books/OL1M'), occurrence: null };
-
-    expect(getResourceSearchRow(book)).toEqual({ uri: 'https://openlibrary.org/books/OL1M', card: book });
-  });
-
-  const EMBED = { provider: 'youtube', kind: 'video', src: 'https://www.youtube-nocookie.com/embed/x', allow: [] };
-  const STREAM = { url: 'https://example.com/a.mp3', type: 'audio/mpeg', preview: false, duration_s: 60 };
-  const POST = {
-    network: 'x',
-    author: { name: 'Alice Example', verified: true },
-    entities: [{ kind: 'url', start: 0, end: 3, href: 'https://example.com' }],
-    media: [{ kind: 'photo', url: 'https://example.com/a.jpg', width: 10, height: 10 }],
-    counts: { likes: 3, replies: 2 },
-    quoted: { network: 'x', text: 'quoted' },
-  };
-  const FULL: TPinakesCardView = {
-    ...date('https://example.com/a', 'https://example.com/a'),
-    occurrence: null,
-    group: { id: 'g', size: 2 },
-    point: { lat: 47.37, lon: 8.54 },
-    also_on: [{ uri: 'https://example.com/b', site: 'B', refs: ['https://example.com/c'], embed: EMBED }],
-    open_in: [{ client: 'Pubky', url: 'https://example.com/open' }],
-    embed: EMBED,
-    post: POST,
-    labels: ['music'],
-    credits: [{ field: 'image', provider: 'wikipedia', source_url: 'https://en.wikipedia.org/wiki/A' }],
-    aliases: ['https://example.com/d'],
-    tz: 'Europe/Zurich',
-    all_day: false,
-    stream: STREAM,
-    episodes: [{ uri: 'https://example.com/e', guid: '1', name: 'One', stream: STREAM, aliases: [] }],
-  };
-  const row = (fields: object) => getResourceSearchRow({ ...FULL, ...fields } as TPinakesCard);
-
-  it('keeps every field of a card as specified, a show’s episodes and a link’s other spellings too', () => {
-    expect(getResourceSearchRow(FULL)).toEqual({ uri: 'https://example.com/a', card: FULL });
-  });
-
-  it.each([
-    ['a type path that is null', { type_path: null }],
-    ['a status that is no text', { status: 1 }],
-    ['a type that is no text', { type: {} }],
-    ['a name that is no text', { name: {} }],
-    ['no also on', { also_on: undefined }],
-    ['an also on without its link', { also_on: [{ site: 'Spotify' }] }],
-    [
-      'an also on whose frame has no address',
-      { also_on: [{ uri: 'https://example.com/b', embed: { ...EMBED, src: null } }] },
-    ],
-    ['no open in', { open_in: null }],
-    ['a frame whose permissions are no list', { embed: { ...EMBED, allow: 'autoplay' } }],
-    ['a post whose media kind is no text', { post: { ...POST, media: [{ kind: 1 }] } }],
-    ['a point without its longitude', { point: { lat: 47.37 } }],
-    ['a link people wrote that is no text', { refs: ['https://example.com/a', 5] }],
-    ['a date without its calendar', { occurrence: { uid: 'u1' } }],
-  ])('gives the link of a row with %s, without its card', (_, fields) => {
-    expect(row(fields)).toEqual({ uri: 'https://example.com/a', card: null });
-  });
-
-  it.each([
-    ['aliases', {}],
-    ['aliases', [5]],
-    ['tz', 1],
-    ['all_day', 'no'],
-    ['stream', { url: 5 }],
-    ['episodes', {}],
-    ['episodes', [{ guid: '1' }]],
-  ])('leaves out only `%s` when it is %j', (name, value) => {
-    expect(row({ [name]: value }).card).toEqual({ ...FULL, [name]: undefined });
   });
 });
 

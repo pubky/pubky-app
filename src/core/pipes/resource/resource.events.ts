@@ -54,6 +54,50 @@ const LIFECYCLE_LABELS: Readonly<Record<string, TEventLifecycleKey>> = {
   moved_online: 'movedOnline',
 };
 
+function parseTime(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * What tells one search row from another, as a list key and to keep each row once: the card's id,
+ * and for a calendar occurrence its instance too (`uid`, the date of a repeating event it is, its
+ * start). Every occurrence of a calendar carries the calendar's `id`, `uri` and `refs`, so none of
+ * those tells two of them apart.
+ */
+export function getResourceInstanceKey(card: Pick<TPinakesCard, 'id' | 'start' | 'occurrence'>): string {
+  const { occurrence } = card;
+  if (!occurrence) return card.id;
+  return JSON.stringify([card.id, occurrence.uid, occurrence.recurrence_id ?? null, card.start ?? null]);
+}
+
+/** A card's own links: its canonical one, the links people wrote for it and its other spellings. */
+function getOwnLinks(card: Pick<TPinakesCard, 'uri' | 'refs'> & { aliases?: readonly string[] | null }): Set<string> {
+  return new Set([card.uri, ...(card.refs ?? []), ...(card.aliases ?? [])]);
+}
+
+/**
+ * Whether a row is the same date as an event's card: one of the card's links (`uri`, `refs`,
+ * `aliases`; a date page has a number and a token link), the card's group (a date page and the
+ * feed's date of it are one group), or, for a feed's date, the same instance. Two feed's dates are
+ * never the same by a link: the dates of a calendar carry the calendar's, the dates of a repeating
+ * event the event's, so only the instance (or the group) says which date each is. For the same
+ * reason a page and a feed's date are the same by a link only when they start at the same moment:
+ * a repeating event's page has the link all its dates carry, and is one of them at most.
+ */
+export function isSameEventDate(
+  card: Pick<TPinakesCard, 'id' | 'uri' | 'refs' | 'start' | 'group' | 'occurrence'> & {
+    aliases?: readonly string[] | null;
+  },
+  row: Pick<TPinakesCard, 'id' | 'uri' | 'start' | 'group' | 'occurrence'>,
+): boolean {
+  if (card.group?.id && row.group?.id === card.group.id) return true;
+  if (card.occurrence && row.occurrence) return getResourceInstanceKey(card) === getResourceInstanceKey(row);
+  if (!getOwnLinks(card).has(row.uri)) return false;
+  return (!card.occurrence && !row.occurrence) || parseTime(card.start) === parseTime(row.start);
+}
+
 const text = z.string();
 const textOrNone = z.string().nullish();
 const numberOrNone = z.number().nullish();
@@ -185,48 +229,18 @@ const searchCard = z.object({
     .catch(undefined),
 });
 
-function parseTime(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  return Number.isNaN(time) ? null : time;
-}
-
 /**
- * What tells one search row from another, as a list key and to keep each row once: the card's id,
- * and for a calendar occurrence its instance too (`uid`, the date of a repeating event it is, its
- * start). Every occurrence of a calendar carries the calendar's `id`, `uri` and `refs`, so none of
- * those tells two of them apart.
+ * Whether a search row is a card a list of events or a map of places can show (`withCards`): a link
+ * to show (`isResourceSearchRowUri`), and the card's fields (`TPinakesCard`) as its type says, an
+ * optional one also absent or `null` (`searchCard`): its texts (`site`, `description`, `type`,
+ * `image`, `attribution`, ...), its lists, its `point` as two numbers, its `group`, a calendar
+ * date's `occurrence`, its `embed`, its `post` with the post it quotes, its `also_on` and `open_in`
+ * entries. Not checked: `credits` (normalized where the page is read), `because` (related rows
+ * only) and `aliases`. A page with a row that is not such a card is a failed read.
  */
-export function getResourceInstanceKey(card: Pick<TPinakesCard, 'id' | 'start' | 'occurrence'>): string {
-  const { occurrence } = card;
-  if (!occurrence) return card.id;
-  return JSON.stringify([card.id, occurrence.uid, occurrence.recurrence_id ?? null, card.start ?? null]);
-}
-
-/** A card's own links: its canonical one, the links people wrote for it and its other spellings. */
-function getOwnLinks(card: Pick<TPinakesCard, 'uri' | 'refs'> & { aliases?: readonly string[] | null }): Set<string> {
-  return new Set([card.uri, ...(card.refs ?? []), ...(card.aliases ?? [])]);
-}
-
-/**
- * Whether a row is the same date as an event's card: one of the card's links (`uri`, `refs`,
- * `aliases`; a date page has a number and a token link), the card's group (a date page and the
- * feed's date of it are one group), or, for a feed's date, the same instance. Two feed's dates are
- * never the same by a link: the dates of a calendar carry the calendar's, the dates of a repeating
- * event the event's, so only the instance (or the group) says which date each is. For the same
- * reason a page and a feed's date are the same by a link only when they start at the same moment:
- * a repeating event's page has the link all its dates carry, and is one of them at most.
- */
-export function isSameEventDate(
-  card: Pick<TPinakesCard, 'id' | 'uri' | 'refs' | 'start' | 'group' | 'occurrence'> & {
-    aliases?: readonly string[] | null;
-  },
-  row: Pick<TPinakesCard, 'id' | 'uri' | 'start' | 'group' | 'occurrence'>,
-): boolean {
-  if (card.group?.id && row.group?.id === card.group.id) return true;
-  if (card.occurrence && row.occurrence) return getResourceInstanceKey(card) === getResourceInstanceKey(row);
-  if (!getOwnLinks(card).has(row.uri)) return false;
-  return (!card.occurrence && !row.occurrence) || parseTime(card.start) === parseTime(row.start);
+export function isResourceSearchCard(card: unknown): card is TPinakesCard {
+  const read = searchCard.safeParse(card);
+  return read.success && isResourceSearchRowUri(getResourceSearchRowUri(read.data));
 }
 
 /**
