@@ -6,6 +6,7 @@ import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
+import { isResourceSearchCard } from '@/pipes/resource/resource.events';
 import { getNearbyPlacesQuery, pickNearbyPlaces, RESOURCE_NEARBY_LIMIT } from '@/pipes/resource/resource.places';
 import {
   areResourceSearchFacetsReadable,
@@ -169,10 +170,12 @@ export class ResourceController {
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
       // Each row, tag and facet is read here: a page with one that is not as specified (a row without
-      // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler
+      // `refs` or a link, `facets: { type: {} }`, with `withCards` a row's card the list of events and
+      // the map read, `isResourceSearchCard`) is a failed read too, never an error past this handler
       uris = page ? page.items.map(getResourceSearchRowUri) : [];
       if (
         !uris.every(isResourceSearchRowUri) ||
+        (page && withCards && !page.items.every(isResourceSearchCard)) ||
         (page && asksFacets && !areResourceSearchFacetsReadable(page.facets))
       ) {
         throw searchFailure();
@@ -233,8 +236,8 @@ export class ResourceController {
   /**
    * The places around a place, nearest first, as links to show as cards (each the first web link
    * people wrote for it, as a search row's): at most `RESOURCE_NEARBY_SHOWN`, never the place
-   * itself (`pickNearbyPlaces`). One more row is asked than is shown, since the place itself is the
-   * nearest. `[]` when Pinakes is not configured.
+   * itself, never a row without a link to show (`pickNearbyPlaces`). One more row is asked than is
+   * shown, since the place itself is the nearest. `[]` when Pinakes is not configured.
    *
    * @param params.point - The place's point
    * @param params.self - The place's own card: its id, and its group (the same place elsewhere)

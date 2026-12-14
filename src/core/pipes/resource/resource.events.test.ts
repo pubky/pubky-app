@@ -5,6 +5,9 @@ import meetupDateJan6Fixture from '@/services/pinakes/fixtures/by-uri.meetup-dat
 import meetupGroupFixture from '@/services/pinakes/fixtures/group.meetup-date.json';
 import meetupDatesFixture from '@/services/pinakes/fixtures/occurrences.meetup.json';
 import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
+import meetupSearchFixture from '@/services/pinakes/fixtures/search.meetup.json';
+import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
+import nearbyFixture from '@/services/pinakes/fixtures/search.places-nearby.json';
 import type { TPinakesCard, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { englishTranslations } from '@/test-utils/english-messages';
 import {
@@ -20,6 +23,7 @@ import {
   groupEventsByDay,
   hasEventStarted,
   hasSameSummary,
+  isResourceSearchCard,
   isSameEventDate,
   mergeResourceInstances,
   splitFeedDates,
@@ -89,6 +93,85 @@ describe('getResourceInstanceKey', () => {
 
   it('is the card’s id for anything that is no occurrence', () => {
     expect(getResourceInstanceKey(CONCERT)).toBe(CONCERT.id);
+  });
+});
+
+describe('isResourceSearchCard', () => {
+  const row = eventsFixture.items[0];
+  const feedDate = { ...row, occurrence: { feed_id: 'feed', feed_uri: 'https://example.com/feed.ics', uid: 'u1' } };
+  const EMBED = { provider: 'youtube', kind: 'video', src: 'https://www.youtube-nocookie.com/embed/x', allow: [] };
+  const POST = {
+    network: 'x',
+    url: 'https://x.com/alice/status/1',
+    author: { name: 'Alice Example', handle: 'alice', verified: true },
+    text: 'see you there https://example.com',
+    entities: [{ kind: 'url', start: 14, end: 33, href: 'https://example.com' }],
+    media: [{ kind: 'photo', url: 'https://example.com/a.jpg', width: 10, height: 10 }],
+    counts: { likes: 3, replies: '2', read_at: '2026-12-01T00:00:00Z' },
+    quoted: { network: 'x', text: 'quoted', quoted: { network: 'x', text: 5 } },
+  };
+
+  it('takes every row Pinakes answers a search with as a card to show: events, a calendar’s dates, places', () => {
+    const rows: TPinakesCard[] = [
+      ...eventsFixture.items,
+      ...meetupSearchFixture.items,
+      ...meetupCollapsedFixture.items,
+      ...nearbyFixture.items,
+    ];
+    expect(rows.some((card) => card.occurrence)).toBe(true);
+    expect(rows.every(isResourceSearchCard)).toBe(true);
+    expect(isResourceSearchCard({ ...feedDate, group: { id: 'g', size: 2 }, name: null, start: undefined })).toBe(true);
+    expect(
+      isResourceSearchCard({ ...row, embed: EMBED, post: POST, labels: ['music'], point: { lat: 91, lon: 8.54 } }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['no card', null],
+    ['no link to show', { ...row, uri: ' ', refs: [] }],
+    ['links people wrote that are no list', { ...row, refs: 'https://example.com' }],
+    ['a link people wrote that is no text', { ...row, refs: [...row.refs, 5] }],
+    ['no id', { ...row, id: undefined }],
+    ['a status that is no text', { ...row, status: 1 }],
+    ['a type path that is no list', { ...row, type_path: 'Event' }],
+    ['no also on', { ...row, also_on: undefined }],
+    ['no open in', { ...row, open_in: null }],
+    ['a name that is no text', { ...row, name: 5 }],
+    ['an end that is no text', { ...row, end: 20261115 }],
+    ['a group that is no group', { ...row, group: 'g' }],
+    ['a group without its size', { ...row, group: { id: 'g' } }],
+    ['a calendar’s date without its calendar', { ...feedDate, occurrence: { uid: 'u1' } }],
+    [
+      'a calendar’s date with a lifecycle that is no text',
+      { ...feedDate, occurrence: { ...feedDate.occurrence, status: 1 } },
+    ],
+    [
+      'a calendar’s date whose date in the series is no text',
+      { ...feedDate, occurrence: { ...feedDate.occurrence, recurrence_id: 5 } },
+    ],
+    ['a site that is no text', { ...row, site: 5 }],
+    ['a description that is no text', { ...row, description: 5 }],
+    ['a type that is no text', { ...row, type: ['Event'] }],
+    ['an image that is no text', { ...row, image: { url: 'https://example.com/a.jpg' } }],
+    ['an attribution that is no text', { ...row, attribution: 1 }],
+    ['a point whose latitude is text', { ...row, point: { lat: '47.37', lon: 8.54 } }],
+    ['a point without its longitude', { ...row, point: { lat: 47.37 } }],
+    ['labels that are no texts', { ...row, labels: [5] }],
+    ['a count of collections that is no number', { ...row, collections: '3' }],
+    ['an also on without its link', { ...row, also_on: [{ site: 'Spotify' }] }],
+    ['an also on whose service is no text', { ...row, also_on: [{ uri: 'https://example.com/a', site: 5 }] }],
+    ['an open in without its address', { ...row, open_in: [{ client: 'Pubky' }] }],
+    ['an embed without its address', { ...row, embed: { ...EMBED, src: undefined } }],
+    ['an embed whose permissions are no list', { ...row, embed: { ...EMBED, allow: 'autoplay' } }],
+    ['a post that is no post', { ...row, post: 'x' }],
+    ['a post whose network is no text', { ...row, post: { ...POST, network: 1 } }],
+    ['a post whose author’s name is no text', { ...row, post: { ...POST, author: { name: 5 } } }],
+    ['a post whose media kind is no text', { ...row, post: { ...POST, media: [{ kind: 1 }] } }],
+    ['a post whose link in the text has no start', { ...row, post: { ...POST, entities: [{ kind: 'url', end: 3 }] } }],
+    ['a post whose count is no number or digits', { ...row, post: { ...POST, counts: { likes: {} } } }],
+    ['a quoted post whose text is no text', { ...row, post: { ...POST, quoted: { network: 'x', text: 5 } } }],
+  ])('takes a row with %s as no card to show', (_name, card) => {
+    expect(isResourceSearchCard(card)).toBe(false);
   });
 });
 

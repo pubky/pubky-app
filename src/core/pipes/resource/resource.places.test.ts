@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import nearbyFixture from '@/services/pinakes/fixtures/search.places-nearby.json';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import { asInvalid } from '@/test-utils/type-assertions';
 import { getMapPoint, getNearbyPlacesQuery, pickNearbyPlaces, RESOURCE_NEARBY_LIMIT } from './resource.places';
 import { buildResourceSearchParams } from './resource.search';
 
@@ -52,6 +53,25 @@ describe('pickNearbyPlaces', () => {
 
     expect(picked).toHaveLength(6);
     expect(picked.map((card) => card.id)).not.toContain(CAFE_ID);
+    expect(picked.map((card) => card.id)).toEqual(
+      DISTINCT.filter((card) => card.id !== CAFE_ID)
+        .slice(0, 6)
+        .map((card) => card.id),
+    );
+  });
+
+  it('leaves out a row without a link to show, which takes none of the six (`{ refs: [] }`, no `refs`, no card)', () => {
+    const point = DISTINCT[1].point;
+    const rows = asInvalid<TPinakesCard[]>([
+      { id: 'no-link', refs: [], point },
+      { id: 'no-refs', uri: 'https://www.openstreetmap.org/node/1', point },
+      { ...DISTINCT[1], id: 'blank', uri: ' ', refs: [] },
+      null,
+      ...DISTINCT,
+    ]);
+
+    const picked = pickNearbyPlaces(rows, { id: CAFE_ID });
+
     expect(picked.map((card) => card.id)).toEqual(
       DISTINCT.filter((card) => card.id !== CAFE_ID)
         .slice(0, 6)

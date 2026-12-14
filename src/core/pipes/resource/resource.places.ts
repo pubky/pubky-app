@@ -1,6 +1,6 @@
 import { RESOURCE_NEARBY_RADIUS_KM, RESOURCE_NEARBY_SHOWN } from '@/config/maps';
 import type { TPinakesCard, TPinakesPoint } from '@/services/pinakes/pinakes.types';
-import type { TResourceQuery } from './resource.search';
+import { getResourceSearchRowUri, isResourceSearchRowUri, type TResourceQuery } from './resource.search';
 
 /**
  * `point` when it can be put on a map: both numbers finite, the latitude within ±90 and the
@@ -36,10 +36,21 @@ export function getNearbyPlacesQuery(point: TPinakesPoint): TResourceQuery {
 }
 
 /**
+ * Whether a row is a card with a link to show (`getResourceSearchRowUri`): `{ refs: [] }`, a row
+ * without `refs` and a row that is no card are not.
+ */
+function hasRowLink(card: unknown): card is TPinakesCard {
+  if (typeof card !== 'object' || card === null) return false;
+  const { uri, refs } = card as Partial<Pick<TPinakesCard, 'uri' | 'refs'>>;
+  return Array.isArray(refs) && isResourceSearchRowUri(getResourceSearchRowUri({ uri: uri ?? '', refs }));
+}
+
+/**
  * The rows a place's Nearby shows, in Pinakes' order (nearest first), at most
  * `RESOURCE_NEARBY_SHOWN`: without the place itself (its own card, or another member of its group:
- * the same place on another service), without a row that has no point on the map, each row and
- * each thing once (two rows of one group are one place on two services: the first is kept).
+ * the same place on another service), without a row that has no point on the map or no link to
+ * show (`hasRowLink`: such a row is not as specified, and takes none of the places shown), each row
+ * and each thing once (two rows of one group are one place on two services: the first is kept).
  */
 export function pickNearbyPlaces(
   cards: readonly TPinakesCard[],
@@ -50,6 +61,7 @@ export function pickNearbyPlaces(
   const seenGroups = new Set<string>(self.group?.id != null ? [self.group.id] : []);
   const picked: TPinakesCard[] = [];
   for (const card of cards) {
+    if (!hasRowLink(card)) continue;
     const group = card.group?.id ?? null;
     if (seen.has(card.id) || (group !== null && seenGroups.has(group)) || !getMapPoint(card.point)) continue;
     seen.add(card.id);

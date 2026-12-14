@@ -1,5 +1,7 @@
+import { z } from 'zod';
 import type { TPinakesCard, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import type { EventLifecycle } from '../../../../messages/en-US.json';
+import { getResourceSearchRowUri, isResourceSearchRowUri } from './resource.search';
 
 /** The resource read's fields an event's row shows when it has them. */
 type TEventDetailField =
@@ -73,6 +75,127 @@ export function isSameEventDate(
   if (card.occurrence && row.occurrence) return getResourceInstanceKey(card) === getResourceInstanceKey(row);
   if (!getOwnLinks(card).has(row.uri)) return false;
   return (!card.occurrence && !row.occurrence) || parseTime(card.start) === parseTime(row.start);
+}
+
+const text = z.string();
+const textOrNone = z.string().nullish();
+const numberOrNone = z.number().nullish();
+const textList = z.array(z.string());
+
+/** A social post's parts (`TPinakesPost`) the card's post look reads; its quoted post has the same. */
+const postParts = z.object({
+  network: text,
+  url: textOrNone,
+  author: z
+    .object({
+      name: textOrNone,
+      handle: textOrNone,
+      avatar: textOrNone,
+      verified: z.boolean().nullish(),
+      verified_type: textOrNone,
+      avatar_shape: textOrNone,
+      url: textOrNone,
+    })
+    .nullish(),
+  text: textOrNone,
+  entities: z.array(z.object({ kind: text, start: z.number(), end: z.number(), href: textOrNone })).nullish(),
+  published: textOrNone,
+  media: z
+    .array(
+      z.object({
+        kind: text,
+        url: textOrNone,
+        width: numberOrNone,
+        height: numberOrNone,
+        alt: textOrNone,
+        poster: textOrNone,
+        video_url: textOrNone,
+        video_type: textOrNone,
+      }),
+    )
+    .nullish(),
+  // A count as a number, or as digits (`getPostCounts`)
+  counts: z
+    .object({
+      likes: z.union([z.number(), z.string()]).nullish(),
+      replies: z.union([z.number(), z.string()]).nullish(),
+      reposts: z.union([z.number(), z.string()]).nullish(),
+      read_at: textOrNone,
+    })
+    .nullish(),
+  language: textOrNone,
+  content_warning: textOrNone,
+  sensitive: z.boolean().nullish(),
+});
+
+/**
+ * A search row's card (`TPinakesCard`) as the list of events, the map and the row's card read it:
+ * each field as its type says, an optional one also absent or `null`. `credits` are checked where
+ * the page is read (`withNormalizedCredits`); `because` is on a related row only, which no list of
+ * events or map shows.
+ */
+const searchCard = z.object({
+  id: text,
+  uri: text,
+  status: text,
+  type: textOrNone,
+  type_path: textList,
+  name: textOrNone,
+  description: textOrNone,
+  image: textOrNone,
+  site: textOrNone,
+  // Any numbers: the map leaves a point off the map out (`getMapPoint`); the card writes it as it is
+  point: z.object({ lat: z.number(), lon: z.number() }).nullish(),
+  start: textOrNone,
+  end: textOrNone,
+  attribution: textOrNone,
+  group: z.object({ id: text, size: z.number() }).nullish(),
+  also_on: z.array(
+    z.object({
+      uri: text,
+      id: textOrNone,
+      site: textOrNone,
+      refs: textList.nullish(),
+      derived: z.boolean().nullish(),
+      kind: textOrNone,
+      via: textOrNone,
+      at: textOrNone,
+    }),
+  ),
+  embed: z
+    .object({
+      provider: text,
+      kind: text,
+      src: text,
+      height: numberOrNone,
+      aspect: numberOrNone,
+      allow: textList,
+      autoplay_param: textOrNone,
+    })
+    .nullish(),
+  post: postParts.extend({ quoted: postParts.nullish() }).nullish(),
+  open_in: z.array(z.object({ client: text, url: text })),
+  occurrence: z
+    .object({ feed_id: text, feed_uri: text, uid: text, recurrence_id: textOrNone, status: textOrNone })
+    .nullish(),
+  labels: textList.nullish(),
+  refs: textList,
+  collections: numberOrNone,
+});
+
+/**
+ * Whether a search row is a card a list of events or a map of places can show (`withCards`): a link
+ * to show (`isResourceSearchRowUri`), and the card's fields (`TPinakesCard`) as its type says, an
+ * optional one also absent or `null` (`searchCard`): its texts (`site`, `description`, `type`,
+ * `image`, `attribution`, ...), its lists, its `point` as two numbers, its `group`, a calendar
+ * date's `occurrence`, its `embed`, its `post` with the post it quotes, its `also_on` and `open_in`
+ * entries. Not checked: `credits` (normalized where the page is read), `because` (related rows
+ * only) and an `also_on` entry's `embed` (only a player reads it, and these cards build none). A
+ * page with a row that is not such a card is a failed read.
+ */
+export function isResourceSearchCard(card: unknown): card is TPinakesCard {
+  const read = searchCard.safeParse(card);
+  return read.success && isResourceSearchRowUri(getResourceSearchRowUri(read.data));
 }
 
 /**
