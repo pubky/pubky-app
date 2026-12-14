@@ -7,9 +7,11 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
 import {
+  areResourceSearchFacetsReadable,
   getRelatedResourceTags,
   getResourceSearchRowUri,
   isNexusRepresentable,
+  isResourceSearchRowUri,
   type TResourceQuery,
 } from '@/pipes/resource/resource.search';
 import type { TResourceCounts } from '@/services/nexus/resource/resource.types';
@@ -136,26 +138,29 @@ export class ResourceController {
     if (cursor?.source === 'nexus') return this.fetchStreamPage(query, cursor.skip, limit);
     const canStreamAnswer = isNexusRepresentable(latestOnFailure ? { ...query, sort: 'recent' } : query);
     const searched = query.input.kind === 'tags' ? query.input.tags : [];
+    const searchFailure = (cause?: unknown) =>
+      Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Failed to search external resources', {
+        service: ErrorService.Pinakes,
+        operation: 'searchResources',
+        cause,
+      });
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
     let uris: string[] = [];
     let relatedTags: string[] = [];
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
-      // Each row and tag is read here: a page with one that is not as specified (a row without `refs`)
-      // is a failed read too, never an error thrown past this handler
+      // Each row, tag and facet is read here: a page with one that is not as specified (a row without
+      // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler
       uris = page ? page.items.map(getResourceSearchRowUri) : [];
+      if (!uris.every(isResourceSearchRowUri) || (page && facets && !areResourceSearchFacetsReadable(page.facets))) {
+        throw searchFailure();
+      }
       relatedTags = page && facets ? getRelatedResourceTags(page.facets?.tags ?? [], searched) : [];
     } catch (error) {
       // An AppError was reported by its factory; anything else (a body that is no search page, a row
       // that is no card) is reported here, once, before the stream may stand in. Its own message is
       // for the report (it is the cause): the list shows this fixed one. A later page keeps its own source.
-      const failure = isAppError(error)
-        ? error
-        : Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Failed to search external resources', {
-            service: ErrorService.Pinakes,
-            operation: 'searchResources',
-            cause: error,
-          });
+      const failure = isAppError(error) ? error : searchFailure(error);
       if (cursor || !canStreamAnswer) throw failure;
       return this.fetchStreamPage(query, 0, limit);
     }

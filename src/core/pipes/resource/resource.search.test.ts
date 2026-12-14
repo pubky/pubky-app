@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pubky } from '@/models/models.types';
+import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import { asInvalid } from '@/test-utils/type-assertions';
 import {
+  areResourceSearchFacetsReadable,
   buildResourceSearchParams,
   classifyResourceSearchInput,
   getRelatedResourceTags,
@@ -14,6 +17,7 @@ import {
   hasCredentialLink,
   isNexusRepresentable,
   isResolvableLink,
+  isResourceSearchRowUri,
   isResourceTypeName,
   parseResourceIdentifier,
   parseResourceIngredient,
@@ -351,6 +355,46 @@ describe('the rest of the query', () => {
       'https://example.com/book',
     );
     expect(getResourceSearchRowUri({ uri: 'isbn:9780262033848', refs: [] })).toBe('isbn:9780262033848');
+  });
+
+  it.each([
+    ['no link at all', { refs: [] }],
+    ['a link that is no text', { uri: 1, refs: [] }],
+    ['an empty link', { uri: ' ', refs: [] }],
+  ])('shows no row for a card with %s', (_name, card) => {
+    expect(isResourceSearchRowUri(getResourceSearchRowUri(asInvalid<TPinakesCard>(card)))).toBe(false);
+  });
+
+  it('shows a row with a link', () => {
+    expect(isResourceSearchRowUri(getResourceSearchRowUri({ uri: 'isbn:9780262033848', refs: [] }))).toBe(true);
+  });
+
+  it('reads facets as specified, each list left out or a list of facets with the fields the filters read', () => {
+    expect(areResourceSearchFacetsReadable(undefined)).toBe(true);
+    expect(areResourceSearchFacetsReadable(null)).toBe(true);
+    expect(
+      areResourceSearchFacetsReadable({
+        type: [{ type: 'Book', type_path: ['Thing', 'CreativeWork'], count: 2 }],
+        tags: [{ label: 'music', count: 1 }],
+        host: [
+          { host: 'open.spotify.com', site: 'Spotify', count: 3 },
+          { host: 'example.com', site: null, count: 1 },
+        ],
+        category: null,
+      }),
+    ).toBe(true);
+    for (const facets of [
+      'type',
+      { type: {} },
+      { type: [{ type: 'Book', count: 1 }] },
+      { type: [null] },
+      { tags: [{ count: 1 }] },
+      { tags: [{ label: 'music', count: '1' }] },
+      { host: [{ site: 'Spotify', count: 1 }] },
+      { category: 'amenity/cafe' },
+    ]) {
+      expect(areResourceSearchFacetsReadable(facets)).toBe(false);
+    }
   });
 
   it('maps My network to wot_2 where Pinakes serves it', () => {

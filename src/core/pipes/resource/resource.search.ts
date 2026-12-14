@@ -407,6 +407,38 @@ export function getResourceSearchRowUri(card: Pick<TPinakesCard, 'uri' | 'refs'>
 }
 
 /**
+ * Whether a row's link (`getResourceSearchRowUri`) is one to show: a row with neither link (`{ refs: [] }`)
+ * is not as specified, and there is no card to show for it.
+ */
+export const isResourceSearchRowUri = (uri: unknown): boolean => typeof uri === 'string' && uri.trim() !== '';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isCount = (value: unknown) => typeof value === 'number' && Number.isFinite(value);
+
+/** The fields the search's filters read of each facet, by the facet list that holds it. */
+const FACET_FIELDS: Record<string, (facet: Record<string, unknown>) => boolean> = {
+  type: ({ type, type_path: path, count }) =>
+    typeof type === 'string' && Array.isArray(path) && path.every((name) => typeof name === 'string') && isCount(count),
+  tags: ({ label, count }) => typeof label === 'string' && isCount(count),
+  host: ({ host, site, count }) =>
+    typeof host === 'string' && (site == null || typeof site === 'string') && isCount(count),
+  category: ({ category, count }) => typeof category === 'string' && isCount(count),
+};
+
+/**
+ * Whether a search page's facets are as specified: each list a list of facets with the fields the filters
+ * read (`facets: { type: {} }` is not), or left out. A page with facets that are not is a failed read.
+ */
+export function areResourceSearchFacetsReadable(facets: unknown): boolean {
+  if (facets == null) return true;
+  if (!isRecord(facets)) return false;
+  return Object.entries(FACET_FIELDS).every(([name, isFacet]) => {
+    const list = facets[name];
+    return list == null || (Array.isArray(list) && list.every((facet) => isRecord(facet) && isFacet(facet)));
+  });
+}
+
+/**
  * The Pinakes reach of a feed's or the Home filter's reach: everyone, Following, Friends, or My
  * network (`network`, a feed's `wot`) as `wot_2` where the configured Pinakes serves it. `null` for
  * one Pinakes serves no reach for: Me and Followers, and My network elsewhere (`wot_2` needs a
