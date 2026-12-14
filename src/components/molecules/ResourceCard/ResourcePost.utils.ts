@@ -94,18 +94,31 @@ export function getPostCounts(card: TPostCard): TResourcePostCounts | null {
 const TEXT_LINK_SCHEME = /https?:\/\//gi;
 
 /**
- * The sign-in an address carries before its host (`https://user:pw@`): after the scheme, up to an `@`, only what
- * a user name and password may hold (RFC 3986's userinfo: letters and digits, of any script, `-._~`, `%` and
- * `!$&'()*+,;=:`). Other punctuation ends it, so an `@` further on in text without spaces is the text's
- * (`https://example.jp、info@example.jp`).
+ * How much of an address its sign-in takes (`https://user:pw@`), as a browser's URL parser reads it: its authority
+ * (after the scheme, up to `/`, `?`, `#` or `\`) up to its last `@`, when the parser finds a user name or password
+ * there, or refuses the address; `0` when it carries none. The parser takes into a user name what RFC 3986 does not
+ * (`[`, `"`, `<`, an emoji), so a link that stops there is still the sign-in's.
  */
-const SIGN_IN = /^https?:\/\/[\p{L}\p{N}\p{M}_.~%!$&'()*+,;=:-]*@/iu;
+function getSignInLength(address: string): number {
+  const scheme = /^https?:[/\\]*/i.exec(address)?.[0].length ?? 0;
+  const at = address
+    .slice(scheme)
+    .split(/[/?#\\]/, 1)[0]
+    .lastIndexOf('@');
+  if (at < 0) return 0;
+  const url = URL.canParse(address) ? new URL(address) : null;
+  return !url || url.username || url.password ? scheme + at + 1 : 0;
+}
+
+/** Punctuation that ends a clause in CJK text (`、`, `，`, `。`), so an `@` further on is the text's. */
+const CLAUSE_END = /^(?=\p{P})[\u3000-\u303f\ufe10-\ufe1f\ufe30-\ufe6f\uff01-\uff65]/u;
 
 /**
  * The links in a text without `entities`, so they still lead somewhere: those written with their scheme
  * (`https://…`), wherever it stands, each ended as the app ends a link in a post's text (`getLinkRanges`: a closing
  * bracket the link opens is its own, `/wiki/Foo_(bar)`; one that closes the text around it, and a sentence's end,
- * are not). Nothing of an address with a sign-in is a link: the parser would read its user as the host.
+ * are not). Nothing of an address with a sign-in is a link: the parser would read its user as the host. Only a link
+ * that CJK punctuation ends before the `@` is the text's own (`https://example.jp、info@example.jp`).
  */
 export function findTextLinks(text: string): TResourcePostEntity[] {
   const links: TResourcePostEntity[] = [];
@@ -115,15 +128,17 @@ export function findTextLinks(text: string): TResourcePostEntity[] {
     if (index < readTo) continue;
     // Read from the scheme up to the next space, so what stands before it (an emoji, a word) does not hide it.
     const address = text.slice(index).split(/\s/, 1)[0];
-    const signIn = SIGN_IN.exec(address)?.[0];
-    if (signIn) {
+    const signIn = getSignInLength(address);
+    const [link] = getLinkRanges(address);
+    const isOwn =
+      link?.index === 0 && (!signIn || (link.lastIndex < signIn && CLAUSE_END.test(address.slice(link.lastIndex))));
+    if (signIn && !isOwn) {
       // It ends where it would as a link without the sign-in: a link after that is read on its own.
-      const [rest] = getLinkRanges(`https://${address.slice(signIn.length)}`);
-      readTo = index + signIn.length + (rest?.index === 0 ? rest.lastIndex - 'https://'.length : 0);
+      const [rest] = getLinkRanges(`https://${address.slice(signIn)}`);
+      readTo = index + signIn + (rest?.index === 0 ? rest.lastIndex - 'https://'.length : 0);
       continue;
     }
-    const [link] = getLinkRanges(address);
-    const href = link?.index === 0 ? getHttpUrl(link.url) : null;
+    const href = link && isOwn ? getHttpUrl(link.url) : null;
     if (!link || !href) continue;
     readTo = index + link.lastIndex;
     links.push({ start: index, end: readTo, href });
