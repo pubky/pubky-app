@@ -618,8 +618,10 @@ read along (the card's `refs` and `aliases`) carries a reveal, so two written li
 their own, and no record is left under a link no card reads its tags on. The read that removes a record asks the same
 for the own link, so a reveal kept there goes with its label (a record the page's wider read wrote stays that read's).
 The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
-as gone (on a read that covers the record, or with the record already removed), so a label set again later blurs that
-card too, still mounted, as it does every other; a read that still carries the label keeps the reveal.
+as gone (on a read that covers the record, or with the record already removed), or once a record it showed is removed
+(another card's covering read) while its own read, cut at the limit or failed, is without the label, so a label set
+again later blurs that card too, still mounted, as it does every other; a read that still carries the label or is
+still loading, or a narrower one while the record stands, keeps the reveal.
 A tap on a card blurred by the stored record alone (its own read without the label, cut or failed) writes its reveal
 only while that record is stored: one a covering read removed between the tap and the write leaves nothing to reveal,
 so no revealed record is left to meet a label set again. The same holds for a reveal kept on the other link
