@@ -4520,6 +4520,58 @@ describe('usePostInput', () => {
       expect(result.current.articleEditorKey).not.toBe(key);
     });
 
+    it('keeps an article composer an article, with a post draft as its body, and saves it as a new draft', async () => {
+      mockIsArticle = true;
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      expect(mockRestoreDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'saved-1', isArticle: true, articleTitle: '', content: 'saved text' }),
+      );
+
+      mockContent = 'saved text';
+      rerender();
+      await act(() => result.current.saveDraft());
+      expect(mockDraftController.commitCreate).toHaveBeenCalled();
+      expect(mockDraftController.commitUpdate).not.toHaveBeenCalled();
+    });
+
+    it('leaves a post draft it holds as an article alone when the draft is picked again', async () => {
+      mockIsArticle = true;
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'saved text';
+      rerender();
+      mockRestoreDraft.mockClear();
+      mockDraftController.isSameContent.mockImplementation(
+        (_current: DraftContent, picked: DraftContent) => picked.isArticle,
+      );
+
+      act(() => {
+        result.current.selectDraft(savedDraft());
+      });
+      expect(result.current.draftToLoad).toBeNull();
+      expect(mockRestoreDraft).not.toHaveBeenCalled();
+
+      await act(() => result.current.saveDraft());
+      expect(mockDraftController.commitUpdate).not.toHaveBeenCalled();
+    });
+
+    it('opens a post draft with files as a post, since an article holds no file but its cover', () => {
+      mockIsArticle = true;
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      act(() => {
+        result.current.loadDraft(savedDraft({ attachments: [new File(['a'], 'a.pdf')] }));
+      });
+
+      expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-1', isArticle: false }));
+    });
+
     it('loads a picked draft at once into an empty composer', () => {
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
 
@@ -4604,7 +4656,24 @@ describe('usePostInput', () => {
       expect(mockDraftController.commitDeleteAutosave).not.toHaveBeenCalled();
     });
 
-    it('leaves the composer as it is when the draft it was loaded from is picked again', () => {
+    it('loads the draft it was loaded from again into a composer emptied since', () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = '';
+      rerender();
+      mockRestoreDraft.mockClear();
+
+      act(() => {
+        result.current.selectDraft(savedDraft());
+      });
+
+      expect(result.current.draftToLoad).toBeNull();
+      expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-1' }));
+    });
+
+    it('asks before it loads the draft it was loaded from over the edits made since', async () => {
       const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
       act(() => {
         result.current.loadDraft(savedDraft());
@@ -4616,8 +4685,71 @@ describe('usePostInput', () => {
       act(() => {
         result.current.selectDraft(savedDraft());
       });
+      expect(result.current.draftToLoad).toMatchObject({ id: 'saved-1' });
 
-      expect(result.current.draftToLoad).toBeNull();
+      await act(() => result.current.resolveDraftLoad('discard'));
+      expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-1' }));
+    });
+
+    it('saves the edits into the draft it was loaded from, then loads another picked draft', async () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+      mockRestoreDraft.mockClear();
+
+      act(() => {
+        result.current.selectDraft(savedDraft({ id: 'saved-2', content: 'other' }));
+      });
+      await act(() => result.current.resolveDraftLoad('save'));
+
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith(
+        'saved-1',
+        expect.objectContaining({ content: 'edited' }),
+        [],
+      );
+      expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-2' }));
+    });
+
+    it('keeps the edits in the composer when their save into the picked draft fails', async () => {
+      mockDraftController.commitUpdate.mockRejectedValue(new TypeError('quota'));
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+      mockRestoreDraft.mockClear();
+
+      act(() => {
+        result.current.selectDraft(savedDraft());
+      });
+      await act(() => result.current.resolveDraftLoad('save'));
+
+      expect(mockRestoreDraft).not.toHaveBeenCalled();
+    });
+
+    it('keeps the edits it saved into the draft it was loaded from, without loading the older copy', async () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+      mockRestoreDraft.mockClear();
+
+      act(() => {
+        result.current.selectDraft(savedDraft());
+      });
+      await act(() => result.current.resolveDraftLoad('save'));
+
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith(
+        'saved-1',
+        expect.objectContaining({ content: 'edited' }),
+        [],
+      );
       expect(mockRestoreDraft).not.toHaveBeenCalled();
     });
 

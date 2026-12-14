@@ -28,9 +28,11 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    mount (on the home feed the inline composer, not the new post dialog). A publish, a save or a discard clears
    it, but only from a composer that wrote it: the row may hold another composer's text, which then lives only in
    that composer's state. Picking a draft from the list over unsaved work asks first, as closing does, to save or
-   discard that work: the autosave would otherwise overwrite it with the picked draft. Picking the draft already in
-   the composer does nothing, and picking one the composer holds unchanged (restored from the autosave) links the
-   composer to it without asking or loading it again, so a save updates it. An autosave that holds a saved draft
+   discard that work: the autosave would otherwise overwrite it with the picked draft. Picking the draft the composer
+   was loaded from goes the same way: it loads into an emptied composer, and over edits it asks first, a save keeping
+   the edits in that draft. Picking one the composer holds unchanged (restored from the autosave) links the composer
+   to it without asking or loading it again, so a save updates it. An article composer stays an article: a post draft
+   with no files loads as its body, unlinked, so a save makes a new draft and the post draft stays. An autosave that holds a saved draft
    unchanged (loaded before a reload) restores as that draft, linked the same way. Loading a draft writes it to the autosave, so the list leaves out an autosave that
    holds a saved draft unchanged. A lock pauses it: the composer then holds only the teaser. Writing it to the homeserver would mean a write every few
    seconds while someone types. Nothing is written with no session or during a sign-out. A write is also dropped, in its
@@ -46,7 +48,7 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    media (ADR-0027); one that is gone stays referenced, since nothing is left to delete. A failed homeserver write is logged and the draft stays on the device; its next save writes it
    again.
 4. **Only the user deletes a draft.** Every private note or article is a draft, whichever client wrote it, so nothing
-   deletes one by itself: the user deletes it from the list (its X, with no confirmation), agrees to at the limit
+   deletes one by itself: the user deletes it from the list (its trash button, with no confirmation), agrees to at the limit
    (decision 3), or publishes it. A fetch deletes nothing, so drafts other devices saved can take the list past the
    limit until the next new save asks to delete them. An agreed delete keeps a draft whose head another device wrote
    since this device's row: it was picked as the oldest by a stale time, and the next fetch lists it again. A private

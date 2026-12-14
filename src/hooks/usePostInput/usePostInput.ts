@@ -756,6 +756,11 @@ export function usePostInput({
     pendingArticleBodyRef.current = null;
   };
 
+  // An article composer stays one: a post draft becomes its body, under the title it has, if any. One with files
+  // opens as a post, since an article takes a single cover image and no other file
+  const toComposerDraft = (draft: Draft): Draft =>
+    isArticle && !draft.isArticle && draft.attachments.length === 0 ? { ...draft, isArticle: true } : draft;
+
   const loadDraft = (draft: Draft): boolean => {
     if (!draftTarget) return false;
     if (!DraftController.canLoad(draft, draftTarget)) {
@@ -764,8 +769,10 @@ export function usePostInput({
     }
     discardPendingArticle();
     setArticleEditorKey((key) => key + 1);
-    restoreDraft(draft);
-    loadedDraftIdRef.current = draft.isAutosave ? null : draft.id;
+    const loaded = toComposerDraft(draft);
+    restoreDraft(loaded);
+    // A post draft turned into an article is not linked, so a save makes a new draft instead of overwriting the post
+    loadedDraftIdRef.current = draft.isAutosave || loaded !== draft ? null : draft.id;
     setIsExpanded(true);
     return true;
   };
@@ -823,16 +830,16 @@ export function usePostInput({
 
   const selectDraft = (draft: Draft): boolean => {
     if (!draftTarget) return false;
-    // Already in the composer: loading the list's copy would bring back what it held before this edit
-    if (draft.id === loadedDraftIdRef.current) return true;
+    if (!DraftController.canLoad(draft, draftTarget)) return loadDraft(draft);
+    const picked = toComposerDraft(draft);
     const current = captureDraft(isArticle ? getLatestArticle() : undefined);
     // Holding the picked draft already (restored from the autosave), there is nothing to load: a saved draft
     // links the composer to it, which a save then updates, and the autosave's copy keeps the link it has
-    if (DraftController.canLoad(draft, draftTarget) && DraftController.isSameContent(current, draft)) {
-      if (!draft.isAutosave) loadedDraftIdRef.current = draft.id;
+    if (DraftController.isSameContent(current, picked)) {
+      if (!draft.isAutosave && picked === draft) loadedDraftIdRef.current = draft.id;
       return true;
     }
-    if (!DraftController.canLoad(draft, draftTarget) || DraftController.isEmpty(current)) return loadDraft(draft);
+    if (DraftController.isEmpty(current)) return loadDraft(draft);
     setDraftToLoad(draft);
     return true;
   };
@@ -843,6 +850,8 @@ export function usePostInput({
     if (!draft || choice === 'cancel') return;
     if (choice === 'save') {
       if (!(await saveDraft())) return;
+      // The edits just went into the picked draft, so the composer already holds it; the list's copy is older
+      if (draft.id === loadedDraftIdRef.current) return;
     } else {
       await discardDraft();
     }
