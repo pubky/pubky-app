@@ -99,12 +99,13 @@ const resourceSearch = vi.hoisted(() => ({
   // The index's types with their paths, for a search of types (a feed's types the app's lists do not have)
   typeFacets: null as { type: string; type_path: string[]; count: number }[] | null,
   loading: false,
+  typesLoading: false,
   queries: [] as unknown[],
 }));
 vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({
   useResourceSearch: (query: { types?: string[] } | null) => {
     // A search of types is the read of their kind, not of the services' names
-    if (query?.types) return { typeFacets: resourceSearch.typeFacets, loading: false };
+    if (query?.types) return { typeFacets: resourceSearch.typeFacets, loading: resourceSearch.typesLoading };
     resourceSearch.queries.push(query);
     return { hostFacets: query ? resourceSearch.hostFacets : null, loading: !!query && resourceSearch.loading };
   },
@@ -113,6 +114,7 @@ beforeEach(() => {
   resourceSearch.hostFacets = null;
   resourceSearch.typeFacets = null;
   resourceSearch.loading = false;
+  resourceSearch.typesLoading = false;
   resourceSearch.queries = [];
 });
 
@@ -1676,6 +1678,69 @@ describe('CustomFeedDialog', () => {
           }),
         }),
       );
+    });
+
+    it('decides what a Type picked while the kind of the saved one is read keeps once the index said it', async () => {
+      resourceSearch.typesLoading = true;
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['BusinessEvent'],
+        resource_filters: { when: 'weekend', rows: 'links' },
+        content: null,
+      });
+      const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+
+      // Picked before the index answered: nothing is dropped yet, and nothing can be saved
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      await waitFor(() =>
+        expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'MusicEvent'),
+      );
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+      expect(screen.getByTestId('save-feed-button')).toBeDisabled();
+
+      // The index says Business events are Events: When is still the kind's own
+      resourceSearch.typesLoading = false;
+      resourceSearch.typeFacets = [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }];
+      rerender(
+        <TooltipProvider delayDuration={0}>
+          <CustomFeedDialog mode="edit" open feed={feed} />
+        </TooltipProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({
+            resource_types: ['MusicEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+          }),
+        }),
+      );
+    });
+
+    it('drops them once a read the Type was picked during fails, as when it failed before', async () => {
+      resourceSearch.typesLoading = true;
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['BusinessEvent'],
+        resource_filters: { when: 'weekend', rows: 'links' },
+        content: null,
+      });
+      const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      expect(screen.getByTestId('resource-filter-row-when')).toBeInTheDocument();
+
+      resourceSearch.typesLoading = false;
+      rerender(
+        <TooltipProvider delayDuration={0}>
+          <CustomFeedDialog mode="edit" open feed={feed} />
+        </TooltipProvider>,
+      );
+      await waitFor(() => expect(screen.queryByTestId('resource-filter-row-when')).not.toBeInTheDocument());
+      expect(screen.getByTestId('resource-filter-row-rows')).toBeInTheDocument();
     });
 
     it('drops them when the index cannot say the kind of such a type, as for a Type of another kind', async () => {
