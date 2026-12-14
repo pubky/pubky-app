@@ -70,6 +70,21 @@ describe('parseAddContentInput', () => {
       `pubky://${AUTHOR}/pub/social/v1/profile.json`,
       'Only Pubky posts can be added.',
     ],
+    [
+      'another app’s object with a `posts` path',
+      `pubky://${AUTHOR}/pub/eventky.app/posts/${POST_ID}`,
+      'Only Pubky posts can be added.',
+    ],
+    [
+      'another app’s object with a `posts` path and a trailing slash',
+      `pubky://${AUTHOR}/pub/eventky.app/posts/${POST_ID}/`,
+      'Only Pubky posts can be added.',
+    ],
+    [
+      'another app’s object with a `posts` path and an escape in it',
+      `pubky://${AUTHOR}/pub/eventky.app/a%20b/posts/${POST_ID}`,
+      'Only Pubky posts can be added.',
+    ],
     ['a profile link', `${HERE}/profile/${AUTHOR}`, 'Only Pubky posts can be added.'],
     ['a collection link', `${HERE}/collections/${AUTHOR}/${POST_ID}`, 'Collection can not be added to a collection.'],
     ['a post link cut short', `${HERE}/post/${AUTHOR}/0035`, 'Enter a valid post URL.'],

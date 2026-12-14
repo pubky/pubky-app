@@ -461,6 +461,25 @@ describe('CollectionPostContent', () => {
       ]);
     });
 
+    it.each([
+      ['', `pubky://${ITEM_AUTHOR}/pub/eventky.app/posts/0034A0X7NJ52A`],
+      [', with a trailing slash', `pubky://${ITEM_AUTHOR}/pub/eventky.app/posts/0034A0X7NJ52A/`],
+    ])('keeps another app’s object with a `posts` path%s apart from the post of the same id', (_, foreignUri) => {
+      const head = storedCollection([{ uri: VALID_ITEM_URI, note: 'start here' }]);
+
+      const next = CollectionPostContent.toStored(head, {
+        name: 'Stored',
+        description: '',
+        items: [foreignUri, VALID_ITEM_URI],
+        layout: COLLECTION_LAYOUT.CARDS,
+      });
+
+      expect(next.items).toEqual([
+        { uri: foreignUri, note: null },
+        { uri: VALID_ITEM_URI, note: 'start here' },
+      ]);
+    });
+
     it('spells an empty description as null and a cover as given', () => {
       const base: StoredCollectionContent = {
         name: 'B',

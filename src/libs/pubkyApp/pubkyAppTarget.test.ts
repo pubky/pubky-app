@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getPubkyAppTarget, isPubkyAppAddress, isResourceItemUri } from './pubkyAppTarget';
+import { getPubkyAppPostId, getPubkyAppTarget, isPubkyAppAddress, isResourceItemUri } from './pubkyAppTarget';
 
 const KEY = 'apuij4kxbsj1wnh4douy7jptoscrttnkoz9zfo6k8dge1mfyadso';
 const ROOT = `pubky://${KEY}`;
@@ -115,6 +115,33 @@ describe('getPubkyAppTarget', () => {
       ['an address with no key', 'pubky://bad/pub/pubky.app/posts/a'],
     ])('does not list %s: posts are listed as posts, the rest names nothing to show', (_, uri) => {
       expect(isResourceItemUri(uri)).toBe(false);
+    });
+  });
+
+  describe('getPubkyAppPostId', () => {
+    it.each([
+      ['a 0.x post', `${ROOT}/pub/pubky.app/posts/00360YV6W3NZG`],
+      ['a v1 post', `${ROOT}/pub/social/v1/posts/00360YV6W3NZG`],
+    ])('names %s by its composite id', (_, uri) => {
+      expect(getPubkyAppPostId(uri)).toBe(`${KEY}:00360YV6W3NZG`);
+    });
+
+    it('reads an address of pubky.app’s trees the data model refuses by its `posts/<id>` path, as the stores do', () => {
+      expect(getPubkyAppPostId('pubky://author/pub/pubky.app/posts/post-a')).toBe('author:post-a');
+      expect(getPubkyAppPostId(`${ROOT}/pub/pubky.app/posts/00360YV6W3NZG/`)).toBe(`${KEY}:00360YV6W3NZG`);
+    });
+
+    it.each([
+      ['another app’s object with a `posts` path', `${ROOT}/pub/eventky.app/posts/00360YV6W3NZG`],
+      ['the same with a trailing slash', `${ROOT}/pub/eventky.app/posts/00360YV6W3NZG/`],
+      ['the same with an escape in its path', `${ROOT}/pub/eventky.app/a%20b/posts/00360YV6W3NZG`],
+      ['a private post path', `${ROOT}/priv/social/v1/posts/00360YV6W3NZG`],
+      ['a private post path with a trailing slash', `${ROOT}/priv/social/v1/posts/00360YV6W3NZG/`],
+      ['a 0.x post path with an id no post has, and a trailing slash', `${ROOT}/pub/pubky.app/posts/a.b/`],
+      ['a 0.x file', `${ROOT}/pub/pubky.app/files/00360YV6W3NZG`],
+      ['a web link', 'https://example.com/posts/00360YV6W3NZG'],
+    ])('names no post for %s', (_, uri) => {
+      expect(getPubkyAppPostId(uri)).toBeNull();
     });
   });
 });

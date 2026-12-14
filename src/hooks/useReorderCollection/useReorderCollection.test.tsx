@@ -133,6 +133,25 @@ describe('useReorderCollection', () => {
     expect(StreamPostsController.fetchMissingPostsByUris).toHaveBeenCalledWith({ uris: [post] });
   });
 
+  it('reads a post id as the collection page does, so an item it shows as no post is none here', () => {
+    const owner = fakeOwner(1);
+    const foreign = `pubky://${owner}/pub/eventky.app/posts/0034A0X7NJ52G/`;
+    const privatePath = `pubky://${owner}/priv/social/v1/posts/0034A0X7NJ52G`;
+    const privateWithSlash = `${privatePath}/`;
+    const post = `pubky://${owner}/pub/pubky.app/posts/0034A0X7NJ52G`;
+    const { result } = renderReorderHook([foreign, privatePath, privateWithSlash, post]);
+
+    act(() => result.current.enterReorder());
+
+    expect(result.current.draftEntries).toEqual([
+      { uri: foreign, postId: null },
+      { uri: privatePath, postId: null },
+      { uri: privateWithSlash, postId: null },
+      { uri: post, postId: `${owner}:0034A0X7NJ52G` },
+    ]);
+    expect(StreamPostsController.fetchMissingPostsByUris).toHaveBeenCalledWith({ uris: [post] });
+  });
+
   it('moveItem places the dragged URI at the target index', () => {
     const { result } = renderReorderHook();
 

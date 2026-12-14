@@ -2,9 +2,10 @@ import { matchSingleCollectionRoute } from '@/app/routes';
 import { isExternalParentUri } from '@/libs/post/externalParent';
 import { removeTracking } from '@/libs/post/linkRules';
 import { getAppLinkReference, isRunningHostUrl } from '@/libs/pubkyApp/appLink';
+import { getPubkyAppPostId } from '@/libs/pubkyApp/pubkyAppTarget';
 import { isPubkyIdentifier, isValidPostCompositeId } from '@/libs/utils/utils';
-import { CompositeIdDomain, type Pubky } from '@/models/models.types';
-import { buildCompositeId, buildCompositeIdFromPubkyUri, parsePubkyUri } from '@/models/models.utils';
+import type { Pubky } from '@/models/models.types';
+import { buildCompositeId, parsePubkyUri } from '@/models/models.utils';
 import type { Validation } from '../../../messages/en-US.json';
 
 /** A message of the `Validation` namespace by its catalog path, as `useLocalizedManualError` takes it. */
@@ -46,8 +47,8 @@ const REFUSALS = {
  * any other web link adds the link, as written but without its tracking parameters (`removeTracking`),
  * as an external resource (a post link on another host included). Refused: text that is no URL, a
  * collection (`/collections/{author}/{id}`), a profile or a post link still being typed on this app's
- * host, and other Pubky objects (a collection lists them as posts, so one that is no post would never
- * show). Runs on every keystroke, so it never throws.
+ * host, and any other Pubky object (a file, a profile, another app's object: `getPubkyAppPostId`).
+ * Runs on every keystroke, so it never throws.
  */
 export function parseAddContentInput(value: string): AddContentInput {
   // A phone keyboard may capitalise the scheme (`Https://`): links are spelled with it in lower case.
@@ -58,7 +59,8 @@ export function parseAddContentInput(value: string): AddContentInput {
   if (appLink) return REFUSALS.onlyPosts;
 
   if (parsePubkyUri(input)) {
-    const compositeId = buildCompositeIdFromPubkyUri({ uri: input, domain: CompositeIdDomain.POSTS });
+    // A post of pubky.app's own trees only: another app's `posts/<id>` is no post of the same id.
+    const compositeId = getPubkyAppPostId(input);
     return compositeId && isValidPostCompositeId(compositeId) ? { type: 'post', compositeId } : REFUSALS.onlyPosts;
   }
 
