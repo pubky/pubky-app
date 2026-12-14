@@ -847,6 +847,13 @@ describe('grant-only session lifecycle', () => {
     remote.resolve();
     await vi.advanceTimersByTimeAsync(1);
   });
+  it('clears the logout flag when logout fails before its first step', async () => {
+    vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => {
+      throw new TypeError('crypto.randomUUID is unavailable');
+    });
+    await expect(AuthController.logout()).rejects.toThrow(TypeError);
+    expect(useAuthStore.getState().isLoggingOut).toBe(false);
+  });
   it('uses the saved grant for logout after a reload', async () => {
     seed(null, grantReference());
     const next = grantSession();

@@ -84,6 +84,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const restoreStatus = useAuthStore((state) => state.restoreStatus);
   const needsSignIn = restoreStatus === 'temporary-error' || restoreStatus === 'reauth-required';
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
+  const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
   const wasDbReset = useMigrationStore((state) => state.wasDbReset);
   const isPublic = PUBLIC_ROUTES.includes(pathname) || isDynamicPublicRoute(pathname);
   // The migration gate holds the account; a public page could act as it through a mounted hook.
@@ -264,8 +265,9 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
     // Dynamic public routes never redirect, with the same exception
     if (!isGated && isDynamicPublicRoute(pathname)) return;
 
-    // Wait for authentication status to be determined for protected routes
-    if (isLoading) return;
+    // Wait for the auth status, and for a logout (#3368): AuthController.logout clears the session before useSignOut and
+    // useDeleteAccount open /logout. When isLoggingOut clears, their /logout push comes after this redirect and wins.
+    if (isLoading || isLoggingOut) return;
 
     // No redirect needed if user has access to current route
     if (isRouteAccessible) return;
@@ -302,7 +304,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       const keepsQuery = pathname === AUTH_ROUTES.SIGN_IN && redirectTo === AUTH_ROUTES.MIGRATION && search !== '';
       router.push(keepsQuery ? `${redirectTo}?${search}` : redirectTo);
     }
-  }, [status, pathname, search, router, isLoading, isRouteAccessible, isGated, owesSignedOutExplanation]);
+  }, [status, pathname, search, router, isLoading, isLoggingOut, isRouteAccessible, isGated, owesSignedOutExplanation]);
 
   // A signed-in account owes no explanation. A notice survives when another tab of the profile signs in: the session
   // syncs across and the gate passes on the local record or the flag, with no engine run to clear it; left alone it

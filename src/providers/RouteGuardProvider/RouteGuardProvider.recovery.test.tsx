@@ -239,6 +239,26 @@ describe('mounted recovery context', () => {
     expect(mocks.push).toHaveBeenCalledWith(ROOT_ROUTES);
     expect(screen.queryByText('Public content')).not.toBeInTheDocument();
   });
+  it('waits for a logout on a private page, then redirects (#3368)', () => {
+    mocks.pathname = APP_ROUTES.SETTINGS;
+    renderRoute();
+    act(() => {
+      useAuthStore.getState().setIsLoggingOut(true);
+      // AuthController.logout clears the session before its remote cleanup.
+      useAuthStore.getState().init({
+        session: null,
+        currentUserPubky: null,
+        hasProfile: null,
+        sessionReference: null,
+        generation: 'after-logout',
+      });
+    });
+    expect(screen.queryByText('Public content')).not.toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+    // The useSignOut error path opens no page, so the guard still leaves the private page.
+    act(() => useAuthStore.getState().setIsLoggingOut(false));
+    expect(mocks.push).toHaveBeenCalledWith(ROOT_ROUTES);
+  });
   it.each([AUTH_ROUTES.SIGN_IN, ONBOARDING_ROUTES.PROFILE])(
     'keeps interactive bootstrap progress mounted on %s',
     (pathname) => {

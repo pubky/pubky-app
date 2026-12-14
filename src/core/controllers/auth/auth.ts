@@ -1218,7 +1218,6 @@ export class AuthController {
     this.cancelModerationFollow();
     const epoch = this.epoch;
     const snapshot = useAuthStore.getState();
-    snapshot.setIsLoggingOut(true);
     const generation = crypto.randomUUID();
     let record: PersistedAuth = {
       currentUserPubky: null,
@@ -1234,6 +1233,8 @@ export class AuthController {
     let canCommit = true;
     let persisted = false;
     let localGeneration = generation;
+    // Set inside the finally's reach: RouteGuardProvider holds a private page while the flag is true.
+    snapshot.setIsLoggingOut(true);
     try {
       try {
         await this.bounded(
