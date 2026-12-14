@@ -506,6 +506,16 @@ describe('ResourceController.getCachedHostFacets', () => {
     mocks.cachedFacets.mockReturnValue(undefined);
     expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
   });
+
+  it('gives nothing for a cached page whose facets are not as specified', () => {
+    const query = recentTags({ hosts: ['open.spotify.com'], extraFacets: ['host'] });
+    mocks.cachedFacets.mockReturnValue({ host: {} });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+    mocks.cachedFacets.mockReturnValue({ host: [{ host: 'open.spotify.com', count: 'many' }] });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+    mocks.cachedFacets.mockReturnValue({ host: [{ host: 'open.spotify.com', site: null, count: 3 }], type: {} });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+  });
 });
 
 describe('ResourceController.fetchNearbyPlaces', () => {
