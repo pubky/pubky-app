@@ -330,10 +330,9 @@ async function readByUriInTurn<T>(read: () => Promise<T>): Promise<T> {
 }
 
 /**
- * One GET; retries come from `nexusQueryClient`. `endpoint` (error context of an HTTP error) is
- * the request without its query string, which carries a link from someone's post. A connection
- * failure or timeout is built by `safeFetch` with the full request as `context.url`; the
- * `nexus-resource-tags-transport` Sentry drop rule keeps it out of telemetry.
+ * One GET; retries come from `nexusQueryClient`. `endpoint` (the error context of an HTTP error,
+ * of a failed connection and of a timeout alike: `safeFetch`'s `reportUrl`) is the request without
+ * its query string, which carries a link from someone's post and the viewer.
  */
 async function fetchResourceOrNull(url: string): Promise<NexusResourceTags | null> {
   const endpoint = resourceApi.byUriEndpoint();
@@ -343,6 +342,7 @@ async function fetchResourceOrNull(url: string): Promise<NexusResourceTags | nul
     { method: HttpMethod.GET, signal: AbortSignal.timeout(RESOURCE_READ_TIMEOUT_MS) },
     ErrorService.Nexus,
     OPERATION,
+    endpoint,
   );
   if (response.status === HttpStatusCode.NOT_FOUND) {
     response.body?.cancel().catch(() => {});

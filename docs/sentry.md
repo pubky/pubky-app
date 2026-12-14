@@ -107,9 +107,10 @@ which never becomes an `AppError`, remain reportable.
 The tag bar of an external resource card reads its tags from Nexus by the link, and its counts and the batched read
 of the links on screen (`POST /v1/stream/resources/by_ids`) are the same read under the same operation
 (`fetchResourceTagsByUri`, `NEXUS_RESOURCE_TAGS_OPERATION`). The `nexus-resource-tags-transport` rule drops network
-and timeout errors of that operation only: `safeFetch` puts the full request in `context.url`, whose by-uri query
-carries the post's link and the viewer. Its HTTP errors, which name the endpoint
-without the query, and every other Nexus operation remain reportable.
+and timeout errors of that operation only: one per link on every feed view, mostly from the viewer (offline, a stalled
+connection). Their `context.url` names the endpoint only, as in its HTTP errors: the by-uri read passes it to
+`safeFetch` as `reportUrl`, so its query (the post's link and the viewer) is in no error context. Its HTTP errors and
+every other Nexus operation remain reportable.
 
 The `/api/og-metadata` fallback paths use `Logger.warn`, which is currently platform/server logging. Sentry Logs are disabled in this app, so
 these warnings are not Sentry aggregate events unless logging infrastructure is enabled separately.

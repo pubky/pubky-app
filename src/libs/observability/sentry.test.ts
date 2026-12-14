@@ -737,8 +737,9 @@ describe('Nexus resource tags transport expected-error policy', () => {
         expect(error).toBeInstanceOf(PipelineAppError);
         if (!(error instanceof PipelineAppError)) return;
         expect(error).toMatchObject({ service: ErrorService.Nexus, operation: 'fetchResourceTagsByUri' });
-        // What the rule keeps out of telemetry: the post's link and the viewer in the request.
-        expect(String(error.context?.url)).toContain(encodeURIComponent(LINK));
+        // Its context names the endpoint only: the post's link and the viewer stay out of it.
+        expect(String(error.context?.url)).toMatch(/\/v1\/resource\/by-uri$/);
+        expect(JSON.stringify(error.context)).not.toContain(VIEWER);
         const isBatched = fetchSpy.mock.calls.some(([url]) => String(url).includes('/v1/stream/resources/by_ids'));
         expect(isBatched).toBe(read === 'by_ids');
         expect(fetchSpy.mock.calls.length).toBeGreaterThan(1);
