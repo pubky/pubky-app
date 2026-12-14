@@ -251,34 +251,78 @@ describe('mounted recovery context', () => {
         generation: 'after-logout',
       });
     });
-  it('waits for a logout on a private page, then redirects (#3368)', () => {
-    mocks.pathname = APP_ROUTES.SETTINGS;
-    renderRoute();
-    startLogout();
-    expect(screen.queryByText('Public content')).not.toBeInTheDocument();
-    expect(mocks.push).not.toHaveBeenCalled();
-    // The useSignOut error path opens no page, so the guard still leaves the private page.
-    act(() => useAuthStore.getState().setIsLoggingOut(false));
-    expect(mocks.push).toHaveBeenCalledWith(ROOT_ROUTES);
-  });
-  it('hides a public page while a logout runs (#3368)', () => {
-    mocks.pathname = APP_ROUTES.PROFILE;
-    renderRoute();
-    startLogout();
-    expect(screen.queryByText('Public content')).not.toBeInTheDocument();
-    act(() => useAuthStore.getState().setIsLoggingOut(false));
-    expect(screen.getByText('Public content')).toBeInTheDocument();
-    expect(mocks.push).not.toHaveBeenCalled();
-  });
-  it.each([AUTH_ROUTES.LOGOUT, AUTH_ROUTES.MIGRATION])(
-    'keeps %s visible while it runs the logout itself',
+  const endLogout = () => act(() => useAuthStore.getState().setIsLoggingOut(false));
+  it.each([APP_ROUTES.SETTINGS, APP_ROUTES.PROFILE])(
+    'hides %s from a logout until /logout opens (#3368)',
     (pathname) => {
       mocks.pathname = pathname;
       renderRoute();
       startLogout();
-      expect(screen.getByText('Public content')).toBeInTheDocument();
+      expect(screen.queryByText('Public content')).not.toBeInTheDocument();
+      expect(mocks.push).not.toHaveBeenCalled();
+      endLogout();
+      expect(screen.queryByText('Public content')).not.toBeInTheDocument();
+      expect(mocks.push).toHaveBeenCalledWith(AUTH_ROUTES.LOGOUT);
+      expect(mocks.push).not.toHaveBeenCalledWith(ROOT_ROUTES);
     },
   );
+  it('shows a later visit to the page after the logout (#3368)', () => {
+    mocks.pathname = APP_ROUTES.PROFILE;
+    const view = renderRoute();
+    startLogout();
+    endLogout();
+    mocks.pathname = AUTH_ROUTES.LOGOUT;
+    view.rerender(
+      <RouteGuardProvider>
+        <ExplorePage />
+      </RouteGuardProvider>,
+    );
+    mocks.pathname = APP_ROUTES.PROFILE;
+    view.rerender(
+      <RouteGuardProvider>
+        <ExplorePage />
+      </RouteGuardProvider>,
+    );
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+  });
+  it('shows the page again when the logout is canceled (#3368)', () => {
+    mocks.pathname = APP_ROUTES.PROFILE;
+    renderRoute();
+    startLogout();
+    act(() => {
+      // A canceled logout restores the account from storage before it clears the flag.
+      useAuthStore.setState({
+        currentUserPubky: 'account',
+        session: mockSession(),
+        hasProfile: true,
+        restoreStatus: 'ready',
+      });
+      useAuthStore.getState().setIsLoggingOut(false);
+    });
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+  it.each([AUTH_ROUTES.LOGOUT, APP_ROUTES.SHOP])('keeps %s through a logout (#3368)', (pathname) => {
+    mocks.pathname = pathname;
+    renderRoute();
+    startLogout();
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    endLogout();
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+  it('keeps the migration gate through its own logout (#3368)', () => {
+    mocks.pathname = AUTH_ROUTES.MIGRATION;
+    useAuthStore.setState({ session: null, restoreStatus: 'social-migration' });
+    renderRoute();
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    startLogout();
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    endLogout();
+    expect(screen.getByText('Public content')).toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
   it.each([AUTH_ROUTES.SIGN_IN, ONBOARDING_ROUTES.PROFILE])(
     'keeps interactive bootstrap progress mounted on %s',
     (pathname) => {

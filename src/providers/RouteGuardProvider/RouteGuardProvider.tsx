@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState, useSyncExt
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
+  APP_ROUTES,
   AUTH_ROUTES,
   isCoreExploreRoute,
   isDynamicPublicRoute,
@@ -85,9 +86,26 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const needsSignIn = restoreStatus === 'temporary-error' || restoreStatus === 'reauth-required';
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
-  // Covers public pages too: after AuthController.logout clears the session, /profile would redraw as signed out until
-  // the caller opens /logout (#3368). /logout and /migration run the logout themselves and stay visible.
-  const holdsForLogout = isLoggingOut && pathname !== AUTH_ROUTES.LOGOUT && pathname !== AUTH_ROUTES.MIGRATION;
+  // /logout and /migration run the logout themselves. /shop keeps its frame: the bridge shows the logout to Shop, and a
+  // failed logout must not reload it.
+  const keepsPageInLogout =
+    pathname === AUTH_ROUTES.LOGOUT ||
+    pathname === AUTH_ROUTES.MIGRATION ||
+    pathname === APP_ROUTES.SHOP ||
+    pathname.startsWith(`${APP_ROUTES.SHOP}/`);
+  // The page a logout ran on, until the tab leaves it or is signed in again.
+  const [logoutPage, setLogoutPage] = useState<string | null>(null);
+  useEffect(() => {
+    setLogoutPage((page) =>
+      isLoggingOut ? pathname : page === pathname && status === AuthStatus.UNAUTHENTICATED ? page : null,
+    );
+  }, [isLoggingOut, pathname, status]);
+  // AuthController.logout clears the session before its remote cleanup, so a page, public ones like /profile included,
+  // would redraw as signed out. The guard hides it until /logout opens, and opens /logout itself when the logout ends
+  // signed out, so no other redirect races the caller's own /logout push (#3368).
+  const leavesForLogout =
+    !keepsPageInLogout && !isLoggingOut && logoutPage === pathname && status === AuthStatus.UNAUTHENTICATED;
+  const holdsForLogout = (!keepsPageInLogout && isLoggingOut) || leavesForLogout;
   const wasDbReset = useMigrationStore((state) => state.wasDbReset);
   const isPublic = PUBLIC_ROUTES.includes(pathname) || isDynamicPublicRoute(pathname);
   // The migration gate holds the account; a public page could act as it through a mounted hook.
@@ -262,14 +280,18 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       return;
     }
 
+    if (leavesForLogout) {
+      router.push(AUTH_ROUTES.LOGOUT);
+      return;
+    }
+
     // Static public routes never redirect, except away from an account held behind the gate
     if (!isGated && PUBLIC_ROUTES.includes(pathname)) return;
 
     // Dynamic public routes never redirect, with the same exception
     if (!isGated && isDynamicPublicRoute(pathname)) return;
 
-    // Wait for the auth status, and for a logout (#3368): AuthController.logout clears the session before useSignOut and
-    // useDeleteAccount open /logout. When isLoggingOut clears, their /logout push comes after this redirect and wins.
+    // Wait for the auth status, and for a logout, which ends in the /logout push above (#3368)
     if (isLoading || isLoggingOut) return;
 
     // No redirect needed if user has access to current route
@@ -307,7 +329,18 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       const keepsQuery = pathname === AUTH_ROUTES.SIGN_IN && redirectTo === AUTH_ROUTES.MIGRATION && search !== '';
       router.push(keepsQuery ? `${redirectTo}?${search}` : redirectTo);
     }
-  }, [status, pathname, search, router, isLoading, isLoggingOut, isRouteAccessible, isGated, owesSignedOutExplanation]);
+  }, [
+    status,
+    pathname,
+    search,
+    router,
+    isLoading,
+    isLoggingOut,
+    leavesForLogout,
+    isRouteAccessible,
+    isGated,
+    owesSignedOutExplanation,
+  ]);
 
   // A signed-in account owes no explanation. A notice survives when another tab of the profile signs in: the session
   // syncs across and the gate passes on the local record or the flag, with no engine run to clear it; left alone it
