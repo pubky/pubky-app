@@ -71,19 +71,27 @@ export interface FeedModelSchema {
 /**
  * What the IndexedDB row of a feed of external resources holds as `content`, where the feed itself
  * has none (`null`). It is no post kind, on purpose: a build from before such feeds existed that shares
- * the database (a tab still open after an update, a rollback) reads every row as a post feed, and a
- * rename there would store a post feed in its place and delete the feed's file. With this value its
- * form does not validate and its normalizer refuses the content, so it saves nothing. Only `FeedModel`
- * writes and reads it: every reader above the model sees `content: null`.
+ * the database (a tab still open after an update, a rollback) reads every row as a post feed, and its
+ * normalizer refuses this content. Only `FeedModel` writes and reads it: every reader above the model
+ * sees `content: null`.
  */
 export const FEED_ROW_RESOURCES_CONTENT = 'resources';
 
-/** A feed as its IndexedDB row holds it (`FEED_ROW_RESOURCES_CONTENT`). */
-export type TFeedRow = Omit<FeedModelSchema, 'content'> & {
+/**
+ * A feed as its IndexedDB row holds it. The row of a feed of external resources has
+ * `FEED_ROW_RESOURCES_CONTENT` and keeps its creation time in `resource_created_at`, with no
+ * `created_at`: so it is not in the `created_at` index, which is the only way that older build lists
+ * its feeds, and that build offers no Edit and no Delete for it (its form turns a Visual feed's
+ * unknown content into All on its own, so a rename there would store a post feed under another id and
+ * delete the feed's file). `FeedModel` reads such a row back as the feed it is.
+ */
+export type TFeedRow = Omit<FeedModelSchema, 'content' | 'created_at'> & {
   content: FeedModelSchema['content'] | typeof FEED_ROW_RESOURCES_CONTENT;
+  created_at?: number;
+  resource_created_at?: number;
 };
 
 // Schema design rationale:
 // - &id: Primary key (string, HashId-derived)
-// - created_at: For sorting feeds by creation time
+// - created_at: Kept for older builds, which list feeds by it; this build sorts a full read (findAllSorted)
 export const feedTableSchema = '&id, created_at';
