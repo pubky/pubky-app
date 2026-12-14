@@ -79,6 +79,10 @@ describe('DraftNormalizer', () => {
   it.each([
     ['blank text', content({ content: '  \n' }), true],
     ['tags only', content({ tags: ['pubky'] }), false],
+    ['markup alone', content({ content: '<b />\n<i></i>' }), true],
+    ['text in markup', content({ content: '<b>hi</b>' }), false],
+    ['a less-than sign', content({ content: '1 < 2' }), false],
+    ['an autolink', content({ content: '<https://pubky.app>' }), false],
     ['text', content({ content: 'hi' }), false],
     ['an article title', content({ articleTitle: 'Title' }), false],
     ['an image', content({ attachments: [new File([], 'a.png')] }), false],

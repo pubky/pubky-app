@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { stripMarkupTags } from '@/libs/post/stripMarkupTags';
 import type { UseConfirmableDialogOptions, UseConfirmableDialogReturn } from './useConfirmableDialog.types';
 
 /**
@@ -44,7 +45,8 @@ export function useConfirmableDialog({
 
   const internalHasContent = () => {
     return (
-      contentRef.current.content.trim().length > 0 ||
+      // Markup alone is no draft (`DraftNormalizer.isEmpty`), so closing asks nothing to save
+      stripMarkupTags(contentRef.current.content).trim().length > 0 ||
       contentRef.current.tags.length > 0 ||
       contentRef.current.attachments.length > 0 ||
       contentRef.current.articleTitle.trim().length > 0 ||

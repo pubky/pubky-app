@@ -7,10 +7,12 @@ import { Button } from '@/atoms/Button/Button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/atoms/Dialog/Dialog';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useDrafts } from '@/hooks/useDrafts/useDrafts';
+import { stripMarkupTags } from '@/libs/post/stripMarkupTags';
+import { cn } from '@/libs/utils/utils';
 import type { Draft } from '@/pipes/draft/draft.types';
 import type { DraftsMenuProps } from './DraftsMenu.types';
 
-export function DraftsMenu({ onSelect, onDelete, disabled = false }: DraftsMenuProps) {
+export function DraftsMenu({ onSelect, onDelete, disabled = false, isArticle = false }: DraftsMenuProps) {
   const ui = useTranslations('DraftsMenu');
   const [open, setOpen] = useState(false);
 
@@ -26,7 +28,7 @@ export function DraftsMenu({ onSelect, onDelete, disabled = false }: DraftsMenuP
           {ui('drafts')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="w-3xl">
+      <DialogContent className={isArticle ? 'w-4xl' : 'w-3xl'}>
         <DialogHeader>
           <DialogTitle>{ui('drafts')}</DialogTitle>
         </DialogHeader>
@@ -42,7 +44,9 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
   const drafts = useDrafts();
 
   const labelOf = (draft: Draft) =>
-    (draft.isArticle && draft.articleTitle.trim()) || draft.content.trim().split('\n')[0] || ui('noText');
+    (draft.isArticle && draft.articleTitle.trim()) ||
+    stripMarkupTags(draft.content).trim().split('\n')[0] ||
+    ui('noText');
 
   // Nothing until the read settles, so an open never flashes "No drafts yet"
   if (!drafts) return null;
@@ -50,10 +54,17 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
   return (
     <ul className="flex min-w-0 flex-col gap-3">
       {drafts.map((draft) => (
-        <li key={draft.id} className="flex items-center rounded-md border border-dashed border-input pr-4">
+        // The hover sits on the card, so it stays while the pointer is on the trash button
+        <li
+          key={draft.id}
+          className="relative rounded-md border border-dashed border-input transition-colors hover:bg-accent/50"
+        >
           <Button
             variant="ghost"
-            className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md p-6 text-left"
+            className={cn(
+              'flex h-auto w-full min-w-0 flex-col items-start gap-0.5 rounded-md p-6 text-left hover:bg-transparent',
+              !draft.isAutosave && 'pr-20',
+            )}
             onClick={() => onSelect(draft)}
           >
             <Typography as="span" id={`draft-label-${draft.id}`} className="w-full truncate">
@@ -73,6 +84,7 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
               size="sm"
               aria-label={ui('delete')}
               aria-describedby={`draft-label-${draft.id}`}
+              className="absolute top-1/2 right-4 -translate-y-1/2"
               onClick={() => onDelete(draft.id)}
             >
               <Trash2 className="size-4" />

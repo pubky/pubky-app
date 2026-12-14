@@ -6,4 +6,6 @@ export interface DraftsMenuProps {
   /** Deletes a saved draft, with no confirmation. */
   onDelete: (id: string) => void;
   disabled?: boolean;
+  /** Opens the dialog as wide as the article dialog (`w-4xl`) instead of the post one (`w-3xl`). */
+  isArticle?: boolean;
 }

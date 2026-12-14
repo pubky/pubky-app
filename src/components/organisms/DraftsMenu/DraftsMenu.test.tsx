@@ -53,6 +53,27 @@ describe('DraftsMenu', () => {
     expect(screen.getByRole('listitem').textContent).toBe('first');
   });
 
+  it.each([
+    [false, 'w-3xl'],
+    [true, 'w-4xl'],
+  ])('matches the composer dialog width when isArticle is %s', (isArticle, width) => {
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} isArticle={isArticle} />);
+    openMenu();
+
+    expect(screen.getByRole('dialog')).toHaveClass(width);
+  });
+
+  it('names a draft by its text without markup', () => {
+    mockUseDrafts.mockReturnValue([
+      draft({ id: 'a', content: '<b />\nhello' }),
+      draft({ id: 'b', content: '<b />', tags: ['pubky'] }),
+    ]);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
+    openMenu();
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['hello', 'No text']);
+  });
+
   it('says there are no drafts yet', () => {
     render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
     openMenu();

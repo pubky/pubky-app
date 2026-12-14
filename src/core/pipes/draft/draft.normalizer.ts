@@ -21,6 +21,7 @@ import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { deserializeArticleBody, serializeArticleBody } from '@/libs/post/articleInlineMedia';
+import { stripMarkupTags } from '@/libs/post/stripMarkupTags';
 import { DRAFT_AUTOSAVE_ID, type DraftFileSchema, type DraftModelSchema } from '@/models/draft/draft.schema';
 import type { Pubky } from '@/models/models.types';
 import type { Draft, DraftContent, DraftTarget } from '@/pipes/draft/draft.types';
@@ -68,8 +69,9 @@ export class DraftNormalizer {
     ];
   }
 
+  // Markup with no text, such as `<b />`, counts as no text
   static isEmpty({ content, articleTitle, tags, attachments }: DraftContent): boolean {
-    return !content.trim() && !articleTitle.trim() && tags.length === 0 && attachments.length === 0;
+    return !stripMarkupTags(content).trim() && !articleTitle.trim() && tags.length === 0 && attachments.length === 0;
   }
 
   /** Whether the data model takes the draft as a post: an article needs a title, a note text or a file. */

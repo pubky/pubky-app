@@ -344,7 +344,12 @@ export function PostInput({
   // A lock holds the body outside the composer, so a draft would keep only its teaser
   const draftsMenu =
     variant !== POST_INPUT_VARIANT.EDIT && !isLockMode ? (
-      <DraftsMenu onSelect={selectDraft} onDelete={deleteDraft} disabled={isSubmitting || !isAuthenticated} />
+      <DraftsMenu
+        onSelect={selectDraft}
+        onDelete={deleteDraft}
+        disabled={isSubmitting || !isAuthenticated}
+        isArticle={isArticle}
+      />
     ) : undefined;
   const activeLockTitle = editSeed.lock ? editLockTitle : lockTitle;
   const activeLockContentKind = editSeed.lock ? editSeed.lock.contentKind : lockContentKind;
