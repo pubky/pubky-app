@@ -135,6 +135,59 @@ describe('MapTileApplication', () => {
     await expect(MapTileApplication.fetchFile(tile(5, NEW_SET))).resolves.toBe(BYTES);
   });
 
+  it('keeps serving the set named before for two days from the rotation it saw, after idling past them', async () => {
+    vi.useFakeTimers();
+    const NEW_SET = '20261122_080022_pt';
+    const tileJsonOf = (set: string) =>
+      new TextEncoder().encode(
+        JSON.stringify({ tiles: [`https://tiles.openfreemap.org/planet/${set}/{z}/{x}/{y}.pbf`] }),
+      );
+    let current = TILESET;
+    vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) =>
+      request.path === 'planet' ? tileJsonOf(current) : BYTES,
+    );
+    const readsOf = (tileset: string) => tileReads().filter(([request]) => request.path.includes(tileset)).length;
+    await expect(MapTileApplication.fetchFile(tile(1))).resolves.toBe(BYTES);
+
+    // No traffic here past two days; OpenFreeMap publishes a new set just before a browser that got the older
+    // TileJSON from another instance asks this one an older-set tile it never read.
+    vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+    current = NEW_SET;
+    await expect(MapTileApplication.fetchFile(tile(2))).resolves.toBe(BYTES);
+    expect(readsOf(TILESET)).toBe(2);
+    await expect(MapTileApplication.fetchFile(tile(3, NEW_SET))).resolves.toBe(BYTES);
+
+    // Two days from the rotation seen, the older set is no longer named anywhere: missing, with no read. A
+    // TileJSON naming the same set again (read for a made-up newer one too) does not keep it longer.
+    vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+    await expect(MapTileApplication.fetchFile(tile(6, '20991231_000000_pt'))).resolves.toBeNull();
+    await expect(MapTileApplication.fetchFile(tile(4))).resolves.toBeNull();
+    expect(readsOf(TILESET)).toBe(2);
+    await expect(MapTileApplication.fetchFile(tile(5, NEW_SET))).resolves.toBe(BYTES);
+  });
+
+  it('answers a set not named lately as not read now, never missing, while its TileJSON cannot be read again', async () => {
+    vi.useFakeTimers();
+    let failing = false;
+    vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) =>
+      request.path === 'planet' && failing ? 'failed' : request.path === 'planet' ? TILE_JSON : BYTES,
+    );
+    await expect(MapTileApplication.fetchFile(tile(1))).resolves.toBe(BYTES);
+
+    // No traffic here past two days, then the host fails: the TileJSON kept is too old to tell what it names.
+    vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+    failing = true;
+    await expect(MapTileApplication.fetchFile(tile(2))).resolves.toBe(MAP_TILE_UNAVAILABLE);
+    // The host is not asked while paused: busy, uncached too.
+    await expect(MapTileApplication.fetchFile(tile(3))).resolves.toBe(MAP_TILE_BUSY);
+    expect(tileReads()).toHaveLength(1);
+
+    // Once the host is asked again and answers, the set is named and its tiles are served.
+    failing = false;
+    vi.advanceTimersByTime(MAP_TILE_PAUSE_MS);
+    await expect(MapTileApplication.fetchFile(tile(2))).resolves.toBe(BYTES);
+  });
+
   it('reads the TileJSON again past the cache for a set newer than every one seen, at most once a minute', async () => {
     vi.useFakeTimers();
     const NEWER = '20261129_080022_pt';
