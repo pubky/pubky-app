@@ -152,8 +152,9 @@ export function useResourceTypesKind(
  * on its page starts with (`TReadyFeedSource`). Leaving the page forgets it, so the feed opens as
  * saved the next time; so does a navigation on its page that drops them from the URL (a press on the
  * feed's own tab, `useIsFeedSearchDropped`): they are written again, and nothing is searched until
- * they are. Without Pinakes the URL is left as it is and the feed is ready at once: none of them
- * applies there.
+ * they are. Nothing is written while a post is open over the feed (its page stays mounted under the
+ * post's URL): the feed is seeded once the viewer is back on its page. Without Pinakes the URL is
+ * left as it is and the feed is ready at once: none of them applies there.
  *
  * Types the app's own lists do not have (a sub-kind the Type filter found in the index, `BusinessEvent`
  * under Events) are first asked of the index (`useResourceTypesKind`): its type paths say their kind,
@@ -176,6 +177,8 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const reach = feed.reach;
   const { kind: indexKind, isReading: isReadingKind } = useResourceTypesKind(resourceTypes);
   const isDropped = useIsFeedSearchDropped(feed.id);
+  // A post opened over the feed keeps its page mounted under the post's URL, which takes none of them
+  const isOnFeedPage = usePathname() === `${APP_ROUTES.FEED}/${feed.id}`;
 
   useEffect(() => {
     const stored = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
@@ -191,8 +194,9 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
       ready(feed.id, [], sort, { ...stored, search: '' });
       return;
     }
-    // Nothing is written until the index said the kind of the types it is asked for
-    if (isReadingKind) return;
+    // Nothing is written until the index said the kind of the types it is asked for, nor while a post
+    // is open over the feed: it is seeded when the viewer is back on its page
+    if (isReadingKind || !isOnFeedPage) return;
     const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort);
     const merged = mergeFeedResourceParams(saved, new URLSearchParams(window.location.search));
     const next = new URLSearchParams(window.location.search);
@@ -214,6 +218,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     sort,
     reach,
     isReadingKind,
+    isOnFeedPage,
     indexKind,
     searchParams,
     write,

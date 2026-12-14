@@ -561,6 +561,36 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
       });
     });
 
+    it('writes nothing on a post opened over the feed while the type is read, and seeds on return', () => {
+      const located: FeedModelSchema = {
+        ...business,
+        resource_filters: { ...business.resource_filters, near: '47.37,8.54', radius: '25' },
+      };
+      answerTypes({ typeFacets: null, loading: true });
+      open('/feed/feed-5');
+      const { result, rerender } = renderHook(() => {
+        useSeedCustomResourceFeed(located);
+        return useCustomResourceFeed(located);
+      });
+      // A post opened over the feed (the dock's Back) before the index answered: the feed stays mounted
+      act(() => open('/post/author/post-1'));
+      answerTypes({
+        typeFacets: [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }],
+        loading: false,
+      });
+      rerender();
+      expect(window.location.pathname + window.location.search).toBe('/post/author/post-1');
+      expect(result.current.isReady).toBe(false);
+
+      // Back on the feed, it is seeded as on opening
+      act(() => open('/feed/feed-5'));
+      rerender();
+      expect(addressBar().get('near')).toBe('47.37,8.54');
+      reportUrl();
+      rerender();
+      expect(result.current.isReady).toBe(true);
+    });
+
     it('lists every kind once All kinds is picked on the panel, not the saved type again', () => {
       answerTypes({
         typeFacets: [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }],
