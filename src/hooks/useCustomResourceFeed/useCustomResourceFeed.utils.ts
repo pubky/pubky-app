@@ -191,7 +191,7 @@ const KEPT_FILTERS: readonly {
  *   a feed of every type, This week on a type the index cannot place), an identifier in a namespace the
  *   kind's Identifier box does not take, an order the panel does not offer there (by start for past
  *   events). Kept only while the URL still holds it as the feed wrote it: one a link changes or holds
- *   as empty is the viewer's, as for every other saved filter.
+ *   as empty is the viewer's, as for every other saved filter. Nearest is not kept without a point.
  */
 export function getKeptFeedFilters(
   types: readonly string[] | null | undefined,
@@ -211,6 +211,9 @@ export function getKeptFeedFilters(
       if (filters[name] !== undefined) kept[name] = filters[name];
     }
   }
+  // Nearest goes with the point it lists around: a Where cleared on the page clears it, as removing
+  // Where in the dialog does (`removeFeedResourceFilter`)
+  if (kept.sort === 'nearest' && shown.near === undefined && kept.near === undefined) delete kept.sort;
   return kept;
 }
 
