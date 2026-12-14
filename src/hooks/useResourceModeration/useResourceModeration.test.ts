@@ -272,6 +272,96 @@ describe('useResourceModeration', () => {
       await waitFor(() => expect(tapped.result.current.status).toBe('blurred'));
     });
 
+    it.each([
+      ['cut at the read limit', read([tag('art', ['someone'])], true)],
+      ['failed', { tags: [], isLoading: false, isError: true, isAtReadLimit: false }],
+    ])(
+      'blurs it again where its own read was %s and another card’s read removed the record',
+      async (_, ownRead: TResourceModerationTags) => {
+        let wideTags = MODERATED;
+        // A wider card found the label; the tapped card's own read proves nothing about it.
+        const other = renderHook(() => useResourceModeration(URI, wideTags, { spellings: [ALIAS] }));
+        const seen: string[] = [];
+        const tapped = renderHook(() => {
+          const moderation = useResourceModeration(URI, ownRead);
+          seen.push(moderation.status);
+          return moderation;
+        });
+        await waitFor(() => expect(tapped.result.current.status).toBe('blurred'));
+        const revealedFrom = seen.length;
+        act(() => tapped.result.current.reveal());
+        await waitFor(async () => expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: false }));
+
+        // The moderator removed the tag: the wider card's read removes the record, the reveal with it.
+        wideTags = CLEARED;
+        other.rerender();
+        await waitFor(async () => expect(await ModerationModel.table.get(URI)).toBeUndefined());
+        await act(async () => {});
+        // From the tap on, through the reveal read back and the label gone: clear all the way.
+        expect(seen.slice(revealedFrom)).toEqual(seen.slice(revealedFrom).map(() => 'clear'));
+
+        // The same tag again, later: the new record says blurred, on both cards.
+        wideTags = MODERATED;
+        other.rerender();
+        await waitFor(async () => expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: true }));
+        await waitFor(() => expect(other.result.current.status).toBe('blurred'));
+        await waitFor(() => expect(tapped.result.current.status).toBe('blurred'));
+      },
+    );
+
+    it('keeps the tap where its own read still carries the label another card’s read removed', async () => {
+      const seen: string[] = [];
+      // A card mounted for long: its answer is older, the label still on it.
+      const tapped = renderHook(() => {
+        const moderation = useResourceModeration(URI, MODERATED);
+        seen.push(moderation.status);
+        return moderation;
+      });
+      await waitFor(() => expect(tapped.result.current.status).toBe('blurred'));
+      const revealedFrom = seen.length;
+      act(() => tapped.result.current.reveal());
+      await waitFor(async () => expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: false }));
+
+      // A fresher, wider card's read, without the label, covers the record and removes it.
+      const other = renderHook(() => useResourceModeration(URI, CLEARED, { spellings: [ALIAS] }));
+      await waitFor(() => expect(other.result.current.status).toBe('clear'));
+      for (let round = 0; round < 10; round += 1) await act(async () => {});
+
+      // The tapped card's own read still has the label: its tap holds, clear in every render.
+      expect(seen.slice(revealedFrom)).toEqual(seen.slice(revealedFrom).map(() => 'clear'));
+      expect(tapped.result.current.status).toBe('clear');
+    });
+
+    it('keeps the tap while its own read is loading and another card’s read removes the record', async () => {
+      let wideTags = MODERATED;
+      let tags = LOADING;
+      const other = renderHook(() => useResourceModeration(URI, wideTags, { spellings: [ALIAS] }));
+      const seen: string[] = [];
+      // Its tags are read again (the viewer signed in, its other links arrived): blurred by the record.
+      const tapped = renderHook(() => {
+        const moderation = useResourceModeration(URI, tags);
+        seen.push(moderation.status);
+        return moderation;
+      });
+      await waitFor(() => expect(tapped.result.current.status).toBe('blurred'));
+      const revealedFrom = seen.length;
+      act(() => tapped.result.current.reveal());
+      await waitFor(async () => expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: false }));
+
+      // The wider card's read, without the label, removes the record while this one is still read.
+      wideTags = CLEARED;
+      other.rerender();
+      await waitFor(async () => expect(await ModerationModel.table.get(URI)).toBeUndefined());
+      await act(async () => {});
+      // Its read comes back with the label (older than the other's): the tap holds, clear in every render.
+      tags = MODERATED;
+      tapped.rerender();
+      for (let round = 0; round < 10; round += 1) await act(async () => {});
+
+      expect(seen.slice(revealedFrom)).toEqual(seen.slice(revealedFrom).map(() => 'clear'));
+      expect(tapped.result.current.status).toBe('clear');
+    });
+
     it('keeps the tap while the tags are read again and still carry the label', async () => {
       let tags = MODERATED;
       const seen: string[] = [];

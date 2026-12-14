@@ -40,7 +40,9 @@ export function isResourceModerationConfigured(): boolean {
  * a reveal on one card shows on every card of the resource; a reveal writes the record itself
  * (`revealResource`), so a tap before its first write stays revealed. The card that was tapped shows at
  * once, before that write is read back, and forgets the tap once the label is read as gone (by a read
- * that covers the record, or with the record already removed): a label set again later blurs it again.
+ * that covers the record, or with the record already removed), or once a record it showed is removed
+ * while its own read, cut or failed, is without the label (another card's read found it gone): a label
+ * set again later blurs it again. A read that still carries the label, or is still loading, keeps the tap.
  * A tap on a card blurred by the record alone writes no reveal once that record is removed.
  *
  * A reveal is the resource's, not one link's: it is written under `uri` and the resource's own link
@@ -88,8 +90,10 @@ export function useResourceModeration(
   const scopeKey = JSON.stringify(scope);
   // The resource's own link, where this card reads its tags on another: a reveal is shared through it.
   const ownLink = own && own !== uri ? own : null;
-  // A tap shows the media at once, before the record's write is read back.
-  const [revealedUri, setRevealedUri] = useState<string | null>(null);
+  // A tap shows the media at once, before the record's write is read back; `held` once a record of the
+  // resource is read while it lasts, so that record's removal ends it.
+  const [revealed, setRevealed] = useState<{ uri: string; held: boolean } | null>(null);
+  const isTapped = revealed?.uri === uri;
   const isRead = !tags.isLoading && !tags.isError;
   const detected = isOn && isRead ? detectModerationFromTags(tags.tags) : null;
   // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit.
@@ -121,8 +125,14 @@ export function useResourceModeration(
   const isCovered = Boolean(record && scope && coversModerationResourceScope(scope, record.scope));
   // The tap's answer ends with the label it revealed: once this read is without it and no record of a
   // wider read's finding is left (covered here, or already removed), the record alone decides again, so
-  // a label set again later blurs this card as it does every other.
-  if (revealedUri === uri && isCleared && (isCovered || record === null)) setRevealedUri(null);
+  // a label set again later blurs this card as it does every other. So does the removal of a record it
+  // showed, where this read is answered without the label (cut) or failed: another card's covering read
+  // found it gone. A read still loading waits for its answer, and a record not written yet at the tap is
+  // no removal: the tap holds until its write is read back.
+  const isRemoved = revealed?.held === true && record === null && (detected === false || tags.isError);
+  if (isTapped && ((isCleared && (isCovered || record === null)) || isRemoved)) {
+    setRevealed(null);
+  } else if (isTapped && !revealed.held && record) setRevealed({ uri: revealed.uri, held: true });
 
   // The record follows the tags as last read, written only where the two disagree. With the label: written
   // when there is none, or to keep the narrowest read that found it (a failed write was reported and is
@@ -168,7 +178,7 @@ export function useResourceModeration(
 
   const reveal = () => {
     if (!uri) return;
-    setRevealedUri(uri);
+    setRevealed({ uri, held: false });
     // Blurred by the stored record alone (this read without the label, cut or not answered): the reveal is
     // written only while that record is stored, not after a covering read removed it with its label.
     ModerationController.revealResource(uri, ownLink, detected === true).catch(() => {});
@@ -176,7 +186,7 @@ export function useResourceModeration(
 
   // What the tags and the stored answers say now; `pending` while either is being read.
   const found = ((): TResourceModerationStatus => {
-    if (!isOn || revealedUri === uri || isRevealedOnOwn) return 'clear';
+    if (!isOn || isTapped || isRevealedOnOwn) return 'clear';
     // Blurred once the stored answers are read: until then a reveal may still be found.
     const blurred = isStored ? 'blurred' : 'pending';
     if (detected) return record && !record.is_blurred ? 'clear' : blurred;
