@@ -3,7 +3,12 @@ import * as intl from 'next-intl';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import type { ClipboardEvent } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NetworkErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
+import { Logger } from '@/libs/logger/logger';
 import { toast } from '@/molecules/Toaster/toast';
+import { BookmarkNormalizer } from '@/pipes/bookmark/bookmark.normalizer';
 import type { AuthStore } from '@/stores/auth/auth.types';
 import { mockSession } from '@/test-utils/pubky';
 import { mockAuthStore } from '@/test-utils/stores';
@@ -83,6 +88,16 @@ vi.mock('@/stores/auth/auth.store', () => {
 });
 
 vi.mock('@/molecules/Toaster/toast');
+
+/** The error `run` throws. */
+function caughtError(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new TypeError('expected a throw');
+}
 
 function livePost() {
   return {
@@ -806,6 +821,53 @@ describe('useAddContentForm', () => {
       expect(saved).toBe(false);
       expect(error).toBe('Could not add this link.');
       expect(mocks.onSuccess).not.toHaveBeenCalled();
+    });
+
+    describe('when saving a private bookmark fails', () => {
+      const privateLink = 'https://example.org/private/report?token=secret';
+      const bookmarker = fakeOwner(2);
+      /** The bookmark file a homeserver write names: the viewer's key and the link, base64url. */
+      const bookmarkFile = BookmarkNormalizer.toResource(privateLink, bookmarker).url;
+
+      it.each([
+        // Each built before the log is watched: its own factory reported it once already.
+        [
+          'the bookmark builder refuses it',
+          () => caughtError(() => BookmarkNormalizer.toResource(`${privateLink} x`, bookmarker)),
+          0,
+        ],
+        [
+          'the homeserver write fails',
+          () =>
+            Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Failed to fetch', {
+              service: ErrorService.Homeserver,
+              operation: 'putBlob',
+              context: { url: bookmarkFile },
+            }),
+          0,
+        ],
+        ['an unexpected error is thrown', () => new TypeError('Failed to fetch'), 1],
+      ])('keeps the link out of the log when %s', async (_, failure, logged) => {
+        mocks.commitCreateResourceBookmark.mockRejectedValue(failure());
+        const logError = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+        try {
+          const { saved, error } = await submitTo({ type: 'bookmarks' }, privateLink);
+
+          expect(saved).toBe(false);
+          expect(error).toBe('Could not add this link.');
+          expect(logError).toHaveBeenCalledTimes(logged);
+          const logs = JSON.stringify(logError.mock.calls);
+          expect(logs).not.toContain('example.org');
+          expect(logs).not.toContain(
+            bookmarkFile
+              .split('/')
+              .pop()!
+              .replace(/\.json$/, ''),
+          );
+        } finally {
+          logError.mockRestore();
+        }
+      });
     });
 
     it('adds a pubky:// post reference as the post', async () => {
