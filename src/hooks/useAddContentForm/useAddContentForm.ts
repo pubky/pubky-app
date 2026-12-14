@@ -9,6 +9,7 @@ import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useLocalizedForm, useLocalizedManualError } from '@/i18n/useLocalizedFormResolver';
+import { isAppError } from '@/libs/error/error';
 import { Logger } from '@/libs/logger/logger';
 import { isPostDeleted, readFromClipboard } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
@@ -113,7 +114,9 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
         try {
           return await addLink(parsed.uri, currentUserPubky);
         } catch (error) {
-          Logger.error('[useAddContentForm] Failed to add link', { error, target, uri: parsed.uri });
+          // The link stays out: a private bookmark's path and query are the viewer's own. An AppError
+          // was reported by its factory, its context (a bookmark file names the link) not logged again.
+          if (!isAppError(error)) Logger.error('[useAddContentForm] Failed to add link', { error, target });
           setFieldError('useAddContentForm.couldNotAddThisLink');
           return false;
         } finally {

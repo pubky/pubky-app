@@ -1,4 +1,17 @@
-import { type Bookmark, buildBookmark, buildUri, type Built, decodeObject, parseUri } from 'pubky-social-specs';
+import {
+  ArgumentError,
+  type Bookmark,
+  buildBookmark,
+  buildUri,
+  type Built,
+  decodeObject,
+  parseUri,
+  ValidationError,
+} from 'pubky-social-specs';
+import { AppError } from '@/libs/error/error';
+import { ValidationErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
 import type { CompositeIdResult, Pubky } from '@/models/models.types';
 import { buildCompositeId } from '@/models/models.utils';
@@ -30,7 +43,20 @@ export class BookmarkNormalizer {
     try {
       return buildBookmark(userId, uri);
     } catch (error) {
-      throw toSpecsValidationError(error, 'buildBookmark', { uri, userId });
+      if (error instanceof AppError) throw error;
+      // The data model's refusal quotes the link, which may be a private bookmark's: only what it
+      // refused is reported (no message, cause or context of it names the link or the viewer).
+      const refusal =
+        error instanceof ValidationError
+          ? { code: error.code, field: error.field, limit: error.limit }
+          : error instanceof ArgumentError
+            ? { field: error.field }
+            : {};
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'The bookmark target is refused by the data model', {
+        service: ErrorService.SocialSpecs,
+        operation: 'buildBookmark',
+        context: refusal,
+      });
     }
   }
 

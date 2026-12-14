@@ -1,13 +1,15 @@
 import { buildBookmark, buildUri, decodeObject, listPrefix, parseUri } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/libs/error/error';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { ErrorService } from '@/libs/error/error.types';
+import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import { buildCompositeId } from '@/models/models.utils';
 import { BookmarkNormalizer } from '@/pipes/bookmark/bookmark.normalizer';
 import { freezeSpecClock, restoreSpecClock } from '@/test-utils/spec-clock';
+import { asInvalid } from '@/test-utils/type-assertions';
 
 const owner = fakeOwner(1) as Pubky;
 const author = fakeOwner(2) as Pubky;
@@ -59,6 +61,36 @@ describe('BookmarkNormalizer', () => {
       expect((error as AppError).code).toBe(ValidationErrorCode.INVALID_INPUT);
       expect((error as AppError).service).toBe(ErrorService.SocialSpecs);
       expect((error as AppError).operation).toBe('buildBookmark');
+    });
+  });
+
+  describe('toResource', () => {
+    it('keeps the field an argument the data model refuses names', () => {
+      const error = caught(() => BookmarkNormalizer.toResource('https://example.org/private', asInvalid<Pubky>(1)));
+
+      expect(error).toBeInstanceOf(AppError);
+      expect((error as AppError).context).toEqual({ field: 'owner' });
+    });
+
+    it('refuses a link the data model refuses with an AppError that names nothing of it', () => {
+      // The data model refuses a link with a space; its own refusal quotes the link.
+      const refused = 'https://example.org/private/report?token=secret value';
+      const logError = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      try {
+        const error = caught(() => BookmarkNormalizer.toResource(refused, owner));
+
+        expect(error).toBeInstanceOf(AppError);
+        expect((error as AppError).code).toBe(ValidationErrorCode.INVALID_INPUT);
+        expect((error as AppError).operation).toBe('buildBookmark');
+        expect((error as AppError).context).toMatchObject({ field: 'target' });
+        expect(JSON.stringify([(error as AppError).message, (error as AppError).context])).not.toContain('example.org');
+        expect((error as AppError).cause).toBeUndefined();
+        expect(logError).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(logError.mock.calls)).not.toContain('example.org');
+        expect(JSON.stringify(logError.mock.calls)).not.toContain(owner);
+      } finally {
+        logError.mockRestore();
+      }
     });
   });
 
