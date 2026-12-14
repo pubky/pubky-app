@@ -1313,36 +1313,39 @@ describe('CustomFeedDialog', () => {
         );
       });
 
-      it('keeps the reach and order a feed was saved with when it is edited there, beside the stream’s own', async () => {
-        mockCommitUpdate.mockResolvedValue(createMockFeed());
-        render(
-          <CustomFeedDialog
-            mode="edit"
-            open
-            feed={createMockFeed({ target: 'resources', content: null, reach: 'friends', sort: 'popularity' })}
-          />,
-        );
+      it.each(['friends', 'wot'] as const)(
+        'keeps the reach (%s) and order a feed was saved with when it is edited there, beside the stream’s own',
+        async (reach) => {
+          mockCommitUpdate.mockResolvedValue(createMockFeed());
+          render(
+            <CustomFeedDialog
+              mode="edit"
+              open
+              feed={createMockFeed({ target: 'resources', content: null, reach, sort: 'popularity' })}
+            />,
+          );
 
-        expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', 'friends');
-        expect(screen.getByTestId('sort-select')).toHaveAttribute('data-value', 'popularity');
-        const values = (section: string) =>
-          within(screen.getByTestId(section))
-            .getAllByTestId(/^select-item-/)
-            .map((item) => item.getAttribute('data-value'));
-        expect(values('reach-filter-section')).toEqual(['friends', 'all']);
-        expect(values('sort-filter-section')).toEqual(['recent', 'popularity']);
+          expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', reach);
+          expect(screen.getByTestId('sort-select')).toHaveAttribute('data-value', 'popularity');
+          const values = (section: string) =>
+            within(screen.getByTestId(section))
+              .getAllByTestId(/^select-item-/)
+              .map((item) => item.getAttribute('data-value'));
+          expect(values('reach-filter-section')).toEqual([reach, 'all']);
+          expect(values('sort-filter-section')).toEqual(['recent', 'popularity']);
 
-        // A rename does not rewrite what another deployment, with Pinakes, lists it by
-        fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
-        await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
-        fireEvent.click(screen.getByTestId('save-feed-button'));
-        await waitFor(() =>
-          expect(mockCommitUpdate).toHaveBeenCalledWith({
-            feedId: 'feed-abc123',
-            changes: expect.objectContaining({ name: 'Renamed', reach: 'friends', sort: 'popularity' }),
-          }),
-        );
-      });
+          // A rename does not rewrite what another deployment, with Pinakes, lists it by
+          fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+          await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+          fireEvent.click(screen.getByTestId('save-feed-button'));
+          await waitFor(() =>
+            expect(mockCommitUpdate).toHaveBeenCalledWith({
+              feedId: 'feed-abc123',
+              changes: expect.objectContaining({ name: 'Renamed', reach, sort: 'popularity' }),
+            }),
+          );
+        },
+      );
 
       it('shows no Type or filter of a feed saved with them, asks no service names, and saves them as stored', async () => {
         mockCommitUpdate.mockResolvedValue(createMockFeed());
