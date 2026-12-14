@@ -19,7 +19,7 @@ interaction tests for those).
   `*-webkit-linux.png` files; do not add them.
 - Harness: `src/test-utils/vrt.tsx` (`renderForVRT`, `matchVrtFrameScreenshot`,
   `matchVrtElementScreenshot`), `vrt.setup.ts` (global mocks), `vrt.clock.ts`,
-  `vrt.viewports.ts`, `vrt.scroll.ts` (`scrollElementToEnd`).
+  `vrt.viewports.ts`.
 - Reference example: `src/test/vrt/feed/Home.vrt.test.tsx`.
 - Run one browser only: `npx vitest run --project "vrt (chromium)"` (CI runs one
   job per browser this way).
@@ -105,8 +105,8 @@ PNGs first so they are regenerated from scratch.
 - **Time** — `renderForVRT` calls `freezeNow()`; mock any relative-time hook to
   the stable formatter in `vrt.clock.ts`.
 - **Waits** — every wait in the harness is bounded (`fonts`, viewport ack,
-  image preload/decode, dynamic icons, cursor park, sentinel intersection) and
-  rejects with a message naming the wait, so a stall is never reported as a generic
+  image preload/decode, dynamic icons, cursor park) and rejects with a message
+  naming the wait, so a stall is never reported as a generic
   `Test timed out in 30000ms`. An untimed `document.fonts.ready` or
   `image.decode()` has no limit at all, and a Playwright action without
   `timeout` is given whatever is left of the test budget by Vitest, so its
@@ -116,25 +116,6 @@ PNGs first so they are regenerated from scratch.
   a surface whose first capture legitimately runs long on a busy macOS runner
   (the `next/dynamic` markdown editor, the Collections overview) gets its own
   `it`/`describe` timeout rather than a change to the project `testTimeout`.
-- **Programmatic scroll** — `element.scrollTop = element.scrollHeight` does
-  scroll the element. WebKit can still miss the next page. A write taken
-  before layout finishes clamps above the sentinel. The viewport
-  `IntersectionObserver` that `useInfiniteScroll` uses can also deliver late
-  for an overflow list, and later again when that list sits in a transformed
-  popover. The list's load debounce, 300ms for taggers, then no longer fits
-  in `expect.poll`'s default one second, so the row count stays on the
-  previous page (`expected 50 to be 51`). Paging tests scroll with
-  `scrollElementToEnd` from `vrt.scroll.ts`. It writes the position after a
-  layout read, again on the next frame, and waits until a real
-  `IntersectionObserver` reports the sentinel (or the sentinel has unmounted).
-  Calling `observe()` schedules a document-wide intersection update, which
-  flushes an observer that missed the programmatic scroll. The following
-  `expect.poll` measures the page load, including that debounce, rather than
-  the missed observation. The
-  sentinel defaults to the descendant whose `data-testid` ends in `sentinel`;
-  pass `{ sentinel }` when the node has no such id (the Cards feed). The wait
-  is bounded at 2 seconds. A timeout names the scroll position and how far
-  the sentinel overlaps the scroller.
 - **Randomness** — `Math.random` is seeded by the harness, so name generators
   and placeholders stay stable.
 - **Images** — `next/image` is mocked to a plain `<img>` in `vrt.setup.ts` (the
