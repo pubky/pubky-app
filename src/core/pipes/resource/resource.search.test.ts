@@ -118,9 +118,38 @@ describe('hasCredentialLink', () => {
     ['  https://alice:p w@example.invalid/a  ', true],
     ['HTTPS://my user@example.invalid', true],
     ['http:\\\\my user@example.invalid', true],
-    // The parser's own reading, so refused too: a text that starts with a link with no `/`, `?` or `#`
-    // and later has an `@` is one address to it (username `example.invalid%20thanks%20`, host `alice`)
-    ['https://example.invalid thanks @alice', true],
+    // A link with a username and password that a space splits, anywhere in the text: the parser reads it
+    // whole (password `p%20w`), so the words do not end it there
+    ['listen https://a:p w@b.co', true],
+    ['listen https://alice:p w@example.invalid/a b', true],
+    ['listen https://alice: p@example.invalid and more', true],
+    ['listen https://my user:p w@example.invalid', true],
+    ['listen https://alice:p w@example.invalid thanks @bob', true],
+    ['listen https://example.invalid:8080 thanks @alice', true],
+    // A mention after a link is no username: its `@` starts a word, and no `:` holds a password before it
+    ['https://example.invalid thanks @alice', false],
+    ['listen https://example.invalid thanks @alice', false],
+    ['https://example.invalid thanks @alice and @bob', false],
+    ['https://example.invalid note: thanks @alice', false],
+    ['https://example.invalid thanks @alice: great', false],
+    ['listen https://example.invalid at 10:30 @alice', false],
+    ['music https://a.example.invalid ratio 3:2 @bob', false],
+    ['https://example.invalid meeting at 10:30 with @alice', false],
+    ['listen https://example.invalid thanks :) @alice', false],
+    ['read https://example.invalid John 3:16 @alice', false],
+    // An address after a link is read as its username only where the link starts the text; after other
+    // words a username alone with a space cannot be told from such an address, so it is sent too
+    ['https://example.invalid contact info@example.invalid', true],
+    ['listen https://example.invalid contact info@example.invalid', false],
+    ['listen https://my user@example.invalid', false],
+    // Still refused: a `:` in the first word after the link (a password, a port or a bare `:`), wherever the
+    // link sits and whatever the `@` is
+    ['https://example.invalid: thanks @alice', true],
+    ['listen https://a:p w @example.invalid', true],
+    ['listen https://alice\tpw:x y@example.invalid', true],
+    ['listen <https://alice:p w@example.invalid>', true],
+    ['listen (https://alice:p w@example.invalid)', true],
+    ['see https://outer.invalid/?u=https://alice:p w@example.invalid', true],
     // Past the host a space and an `@` are the path's, and a text that is no address is read word by word
     ['https://example.invalid/ a@b', false],
     ['https://example.invalid is down', false],
