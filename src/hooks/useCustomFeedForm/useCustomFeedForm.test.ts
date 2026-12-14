@@ -1103,6 +1103,28 @@ describe('useCustomFeedForm', () => {
       });
     });
 
+    it.each(['friends', 'wot'] as const)(
+      'keeps an edited feed of External resources in %s without Pinakes, as it was saved',
+      async (reach) => {
+        reachSet.configured = false;
+        const feed = createFeed({ target: 'resources', content: null, reach });
+        mocks.commitUpdate.mockResolvedValue(feed);
+        const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+        await act(async () => {
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.NAME, 'Renamed');
+          await result.current.form.trigger();
+        });
+
+        await act(async () => {
+          expect(await result.current.submit()).toBe(true);
+        });
+        expect(mocks.commitUpdate).toHaveBeenCalledWith({
+          feedId: feed.id,
+          changes: expect.objectContaining({ name: 'Renamed', reach }),
+        });
+      },
+    );
+
     it('refuses External resources with profile tags', async () => {
       const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       await fillValidForm(result.current.form);

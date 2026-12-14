@@ -57,17 +57,27 @@ export function getCustomFeedResourceReaches(): readonly string[] {
   return isPinakesReachSetServed() ? ['all', 'wot', 'following', 'friends'] : ['all', 'following', 'friends'];
 }
 
+/** Every reach a feed of external resources can be saved with: the ones a Pinakes can search it in. */
+const RESOURCE_FEED_REACHES: readonly string[] = ['all', 'wot', 'following', 'friends'];
+
 /**
  * The reaches the dialog offers a feed of external resources: the ones its source lists in. Without
  * Pinakes only Nexus' resource stream answers, from everyone, so All is the one reach. The reach an
- * edited feed was saved with (`held`) stays offered where a feed can hold it, so an edit there does not
- * rewrite what a deployment with Pinakes lists it by.
+ * edited feed was saved with (`held`) stays offered where a feed can hold it, My network too, so an
+ * edit there does not rewrite what a deployment with Pinakes lists it by.
  */
 export function getCustomFeedResourceReachOptions(held?: string | null): readonly string[] {
-  const reaches = getCustomFeedResourceReaches();
-  if (isPinakesConfigured()) return reaches;
-  return held && held !== 'all' && reaches.includes(held) ? ['all', held] : ['all'];
+  if (isPinakesConfigured()) return getCustomFeedResourceReaches();
+  return held && held !== 'all' && RESOURCE_FEED_REACHES.includes(held) ? ['all', held] : ['all'];
 }
+
+/**
+ * Whether a feed of external resources can be saved in `reach`: one it is searched in, and without
+ * Pinakes any a feed can hold, as the dialog offers there only All and the reach the feed was saved with
+ * (`getCustomFeedResourceReachOptions`).
+ */
+const isCustomFeedResourceReach = (reach: string) =>
+  (isPinakesConfigured() ? getCustomFeedResourceReaches() : RESOURCE_FEED_REACHES).includes(reach);
 
 /**
  * The sorts the dialog offers a feed of external resources: Recent and Popularity, and without Pinakes
@@ -116,7 +126,7 @@ export const customFeedFormSchema = z
   .refine(
     (data) =>
       data.content !== CUSTOM_FEED_CONTENT_RESOURCES ||
-      (data.domain_tags.length === 0 && getCustomFeedResourceReaches().includes(data.reach)),
+      (data.domain_tags.length === 0 && isCustomFeedResourceReach(data.reach)),
   );
 
 export type CustomFeedFormData = z.infer<typeof customFeedFormSchema>;
