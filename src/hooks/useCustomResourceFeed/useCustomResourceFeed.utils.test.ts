@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  CUSTOM_FEED_CONTENT_RESOURCES,
+  customFeedFormDefaults,
+  withPageResourceFilters,
+} from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { getResourceKindsTypes, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import {
@@ -294,6 +299,29 @@ describe('a resources feed’s saved filters and the URL', () => {
     expect(kept(null, { host: 'open.spotify.com' }, 'kind=book&service=open.spotify.com')).toEqual({});
     expect(kept(['Event'], { exclude_types: 'MusicEvent' }, 'kind=event&type=MusicEvent&sort=recent')).toEqual({});
     expect(getKeptFeedFilters(['Event'], null, new URLSearchParams(), new URLSearchParams())).toEqual({});
+  });
+
+  it('keeps no Nearest once the page holds no point: it goes with the Where cleared, as the dialog drops it', () => {
+    const filters = { near: '47.37,8.54', radius: '25', sort: 'nearest' };
+    const seeded = toFeedResourceParams(['Place'], filters, null, 'recent');
+    expect(seeded.toString()).toBe('kind=place&near=47.37%2C8.54&radius=25&sort=nearest');
+
+    const cleared = new URLSearchParams('kind=place&near=&radius=&sort=nearest');
+    expect(getKeptFeedFilters(['Place'], filters, seeded, cleared)).toEqual({});
+    // Saved from there, the feed keeps no order it cannot list in
+    const page = withPageResourceFilters(
+      {
+        ...customFeedFormDefaults,
+        content: CUSTOM_FEED_CONTENT_RESOURCES,
+        resource_types: 'Place',
+        resource_filters: filters,
+      },
+      cleared,
+    );
+    expect(page.resource_filters).toBeNull();
+    // A point kept beside it (one the panel does not show there) keeps it
+    const book = toFeedResourceParams(['Book'], filters, null, 'recent');
+    expect(getKeptFeedFilters(['Book'], filters, book, book)).toEqual(filters);
   });
 
   it('sends each kept member as the search takes it, and none the search would refuse', () => {
