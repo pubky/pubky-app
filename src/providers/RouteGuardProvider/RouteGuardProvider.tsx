@@ -32,6 +32,7 @@ import {
 } from '@/libs/social-migration/signed-out-notice';
 import { toast } from '@/molecules/Toaster/toast';
 import { ROUTE_ACCESS_MAP } from '@/providers/RouteGuardProvider/RouteGuardProvider.constants';
+import { hasAccountState } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useMigrationStore } from '@/stores/migration/migration.store';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
@@ -91,20 +92,20 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const keepsPageInLogout =
     pathname === AUTH_ROUTES.LOGOUT ||
     pathname === AUTH_ROUTES.MIGRATION ||
-    pathname === APP_ROUTES.SHOP ||
-    pathname.startsWith(`${APP_ROUTES.SHOP}/`);
+    matchesAllowedRoute(pathname, APP_ROUTES.SHOP);
+  // The /logout page's own test. An account left to restore (a logout canceled by another tab's sign-in) is not signed
+  // out, and /logout would sign it out.
+  const hasAccount = useAuthStore(hasAccountState);
+  const isSignedOut = !hasAccount && currentUserPubky === null;
   // The page a logout ran on, until the tab leaves it or is signed in again.
   const [logoutPage, setLogoutPage] = useState<string | null>(null);
   useEffect(() => {
-    setLogoutPage((page) =>
-      isLoggingOut ? pathname : page === pathname && status === AuthStatus.UNAUTHENTICATED ? page : null,
-    );
-  }, [isLoggingOut, pathname, status]);
+    setLogoutPage((page) => (isLoggingOut ? pathname : page === pathname && isSignedOut ? page : null));
+  }, [isLoggingOut, pathname, isSignedOut]);
   // AuthController.logout clears the session before its remote cleanup, so a page, public ones like /profile included,
   // would redraw as signed out. The guard hides it until /logout opens, and opens /logout itself when the logout ends
   // signed out, so no other redirect races the caller's own /logout push (#3368).
-  const leavesForLogout =
-    !keepsPageInLogout && !isLoggingOut && logoutPage === pathname && status === AuthStatus.UNAUTHENTICATED;
+  const leavesForLogout = !keepsPageInLogout && !isLoggingOut && logoutPage === pathname && isSignedOut;
   const holdsForLogout = (!keepsPageInLogout && isLoggingOut) || leavesForLogout;
   const wasDbReset = useMigrationStore((state) => state.wasDbReset);
   const isPublic = PUBLIC_ROUTES.includes(pathname) || isDynamicPublicRoute(pathname);

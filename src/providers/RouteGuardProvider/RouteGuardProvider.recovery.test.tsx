@@ -303,6 +303,24 @@ describe('mounted recovery context', () => {
     expect(screen.getByText('Public content')).toBeInTheDocument();
     expect(mocks.push).not.toHaveBeenCalled();
   });
+  it.each(['temporary-error', 'reauth-required'] as const)(
+    'does not open /logout when a canceled logout leaves an account in %s (#3368)',
+    (restoreStatus) => {
+      mocks.pathname = APP_ROUTES.PROFILE;
+      renderRoute();
+      startLogout();
+      act(() => {
+        // Another tab signed in meanwhile, and this tab could not restore that account yet.
+        useAuthStore.setState({
+          currentUserPubky: 'another-account',
+          sessionReference: mockGrantReference(),
+          restoreStatus,
+        });
+        useAuthStore.getState().setIsLoggingOut(false);
+      });
+      expect(mocks.push).not.toHaveBeenCalledWith(AUTH_ROUTES.LOGOUT);
+    },
+  );
   it.each([AUTH_ROUTES.LOGOUT, APP_ROUTES.SHOP])('keeps %s through a logout (#3368)', (pathname) => {
     mocks.pathname = pathname;
     renderRoute();
