@@ -106,17 +106,19 @@ export class MapTileApplication {
   /**
    * The map file `request` names (validated by `toMapTileRequest`). A vector tile is served only from a
    * tile set a TileJSON (its copy's, read through the same cache) named within `MAP_TILESET_KEPT_MS`, the
-   * current one or one before it that browsers or the CDN may still ask for: any other set's address is
-   * `null` with no tile read, so made-up addresses cannot each cost a read. A set older than the first one
-   * this instance saw named is the exception while the instance cannot know whether it was named in that
-   * time (`takeEarlierTileset`): served when it is the one taken, else busy, never `null`.
+   * current one or one before it that browsers or the CDN may still ask for (counted from the rotation this
+   * instance saw, `noteTileset`): any other set's address is `null` with no tile read, so made-up addresses
+   * cannot each cost a read. A set older than the first one this instance saw named is the exception while
+   * the instance cannot know whether it was named in that time (`takeEarlierTileset`): served when it is the
+   * one taken, else busy, never `null`.
    */
   static async fetchFile(request: TMapTileRequest): Promise<TMapTileRead> {
     if (request.tileset && !MapTileApplication.isRecentTileset(request.tileset)) {
       const tileJsonRequest = getTileJsonRequest(request.tileset);
       if (!tileJsonRequest) return null;
-      // A set not named lately: its copy's TileJSON (read through the same cache) may name it now.
-      const tileJson = await MapTileApplication.readCached(tileJsonRequest);
+      // A set not named lately: its copy's TileJSON (read through the same cache) may name it now. One kept
+      // past its time cannot tell, so a read not made now answers so, never with it: the set may be named.
+      const tileJson = await MapTileApplication.readCached(tileJsonRequest, { keptAnswers: false });
       if (isNotNow(tileJson)) return tileJson;
       if (!MapTileApplication.isRecentTileset(request.tileset)) {
         // Not newer than every set seen: no TileJSON will name it. Missing, unless it may have been named
@@ -235,7 +237,12 @@ export class MapTileApplication {
   /** The tile sets (`<copy>/<date>_pt`) the TileJSONs named, and when they last did (epoch ms). */
   private static readonly tilesets = new Map<string, number>();
 
-  /** Notes the tile set a TileJSON just read names, the oldest forgotten past `MAP_TILESETS_KEPT`. */
+  /**
+   * Notes the tile set a TileJSON just read names, the oldest forgotten past `MAP_TILESETS_KEPT`. When it is
+   * newer than every set seen in its copy, the newest of those was named until some time since this
+   * instance last read the TileJSON, which it cannot tell (it may have seen no traffic for days): that set
+   * is kept as named until now, the rotation seen. Only a TileJSON the host sent moves it, once a new set.
+   */
   private static noteTileset(tileJson: Uint8Array): void {
     const tileset = getTileset(tileJson);
     if (!tileset) return;
@@ -243,7 +250,20 @@ export class MapTileApplication {
     if (!MapTileApplication.firstTilesets.has(copy)) {
       MapTileApplication.firstTilesets.set(copy, { tileset, at: Date.now() });
     }
+    if (MapTileApplication.isNewerTileset(tileset)) {
+      const before = MapTileApplication.newestTileset(copy);
+      if (before !== undefined) MapTileApplication.keepTileset(before, Date.now());
+    }
     MapTileApplication.keepTileset(tileset, Date.now());
+  }
+
+  /** The newest tile set seen in `copy` (`<copy>/`), if any. */
+  private static newestTileset(copy: string): string | undefined {
+    let newest: string | undefined;
+    for (const known of MapTileApplication.tilesets.keys()) {
+      if (known.startsWith(copy) && (newest === undefined || known > newest)) newest = known;
+    }
+    return newest;
   }
 
   /** Keeps `tileset` as named at `at` (epoch ms), the oldest forgotten past `MAP_TILESETS_KEPT`. */

@@ -964,16 +964,19 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   drawn at once, with nothing asked from another host. The route reads
   `tiles.openfreemap.org` only, and only the paths `toMapTileRequest` allows (the two styles, the planet's TileJSON
   in either of its copies, `planet` and `backup_planet`, which the styles switch between, and vector tiles to zoom 14
-  of a tile set a TileJSON named in the last two days; a set newer than every one seen in its copy has that copy's
-  TileJSON read again past the cache, at most once a minute per copy, before it is refused (the set's tiles asked
-  while that read runs wait for it, so none of them is answered 404 before the set is noted; when that read cannot
-  be made now, the host failing or paused or the budget spent, they are answered 502 or 503, uncached, not 404,
-  until a later minute's read); a set older than the first one an instance saw named may have been named just before
-  the instance started, which it cannot know for its first two days: the first such set asked in a copy is taken as
-  that one and served for those two days (first come, first served: the instance cannot tell it from a made-up one,
-  and asking the host for each would cost a read for every made-up name, so a made-up address costs one more set a
-  copy at most), any other is answered 503, uncached, never a 404 the CDN would keep (the real set too, when a
-  made-up one was asked first), and after the two days it is a 404 as on an instance that saw every set named;
+  of a tile set a TileJSON named in the last two days, the set named before a new one counted as named until the
+  instance saw the new one, so an instance that saw no traffic for days still serves it (a tile of a set not named
+  lately has its copy's TileJSON read again once the kept one expired; when that read cannot be made now, the tile is
+  answered 502 or 503, uncached, never from the expired TileJSON); a set newer than every one seen in its copy has
+  that copy's TileJSON read again past the cache, at most once a minute per copy, before it is refused (the set's
+  tiles asked while that read runs wait for it, so none of them is answered 404 before the set is noted; when that
+  read cannot be made now, the host failing or paused or the budget spent, they are answered 502 or 503, uncached,
+  not 404, until a later minute's read); a set older than the first one an instance saw named may have been named just
+  before the instance started, which it cannot know for its first two days: the first such set asked in a copy is
+  taken as that one and served for those two days (first come, first served: the instance cannot tell it from a
+  made-up one, and asking the host for each would cost a read for every made-up name, so a made-up address costs one
+  more set a copy at most), any other is answered 503, uncached, never a 404 the CDN would keep (the real set too,
+  when a made-up one was asked first), and after the two days it is a 404 as on an instance that saw every set named;
   Natural Earth relief to zoom 6, the styles' Noto Sans font ranges, the sprites; any
   other path is a 400 with nothing read), no redirect, 2 MB and 8 s per file, each served as its pattern's type
   (a PNG only when its bytes are one) with nosniff, sandbox and same-origin headers, the app naming itself
