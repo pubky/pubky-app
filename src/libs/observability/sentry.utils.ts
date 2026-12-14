@@ -169,11 +169,11 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
     reason:
       'The tag bar of an external resource card reads its tags from Nexus by the link (POST ' +
       '/v1/stream/resources/by_ids for the links on screen, else GET /v1/resource/by-uri per link); on a failure ' +
-      'the bar shows no tags and its add button. safeFetch builds connection and timeout errors with the full ' +
-      "request in context.url, whose by-uri query carries the link from someone's post and the viewer, one event " +
-      'per link on every feed view, and they come mostly from the viewer (offline, a stalled connection). Nexus ' +
-      'outages stay visible through every other Nexus operation; HTTP errors of this one (4xx other than 404, 5xx, ' +
-      'malformed bodies), whose context names the endpoint without the query, remain reportable.',
+      'the bar shows no tags and its add button. safeFetch builds connection and timeout errors before that ' +
+      'fallback runs, one event per link on every feed view, and they come mostly from the viewer (offline, a ' +
+      "stalled connection); their context names the endpoint without the query (the link from someone's post and " +
+      'the viewer). Nexus outages stay visible through every other Nexus operation; HTTP errors of this one (4xx ' +
+      'other than 404, 5xx, malformed bodies) remain reportable.',
     matches: (error) =>
       error.service === ErrorService.Nexus &&
       error.operation === NEXUS_RESOURCE_TAGS_OPERATION &&

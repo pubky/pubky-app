@@ -137,6 +137,18 @@ describe('NexusResourceService', () => {
     expect(JSON.stringify((error as TAppError).context)).not.toContain('openstreetmap');
   });
 
+  it('names the endpoint alone in a failed connection, never the link or the viewer', async () => {
+    nexusQueryClient.setDefaultOptions({ queries: { retry: false } });
+    fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const error = await NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: VIEWER }).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as TAppError).context?.url).toBe(resourceApi.byUriEndpoint());
+  });
+
   it('applies the viewer’s write to the cached answer', async () => {
     fetchSpy.mockResolvedValue(jsonResponse(BY_URI_RESPONSE));
     await NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: VIEWER });
