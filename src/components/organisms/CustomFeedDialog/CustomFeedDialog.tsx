@@ -103,6 +103,9 @@ function parseReachValue(value: string): CustomFeedFormReach {
   return value === TAGGED_AS_FILTER_KEY ? TAGGED_AS_FILTER_KEY : (value as KnownFeedReach);
 }
 
+/** The types a Type option stands for: none for All types. */
+const toOptionTypes = (option: string) => (option === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : option.split(','));
+
 const REACH_OPTION_VALUES: CustomFeedFormReach[] = ['wot', TAGGED_AS_FILTER_KEY, 'following', 'friends', 'me', 'all'];
 
 export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
@@ -154,13 +157,27 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const resourceSorts = getCustomFeedResourceSortOptions(savedResourceFeed?.sort);
   const isOtherResourceReach = !resourceReaches.includes(reach);
   const isOtherResourceSort = !resourceSorts.includes(sort);
+  // A Type picked while the index is still saying the kind of the one it moved from: which filters stay
+  // is decided once it has said it (below), and that kind is read on meanwhile
+  const [typeMovedFrom, setTypeMovedFrom] = useState<string | null>(null);
   // The kind of types the app's own lists do not have (a sub-kind only the index lists): the Kind the
   // feed's own page shows them under, else what the index says of them, read while the dialog is open
-  const { kind: indexKind } = useResourceTypesKind(
-    resourceTypes === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : resourceTypes.split(','),
+  const { kind: indexKind, isReading: isReadingKind } = useResourceTypesKind(
+    toOptionTypes(typeMovedFrom ?? resourceTypes),
     open && hasIndexFilters && pageKind === null,
   );
   const typesKind = pageKind ?? indexKind;
+  useEffect(() => {
+    if (typeMovedFrom === null || isReadingKind) return;
+    setTypeMovedFrom(null);
+    // Closed meanwhile: the form is seeded again
+    if (!open) return;
+    form.setValue(
+      CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS,
+      keepFeedResourceFilters(resourceFilters, toOptionTypes(typeMovedFrom), toOptionTypes(resourceTypes), typesKind),
+      { shouldValidate: true, shouldDirty: true },
+    );
+  }, [typeMovedFrom, isReadingKind, open, resourceFilters, resourceTypes, typesKind, form]);
   // The saved services' names, as the Service filter shows them: Pinakes names each host's service
   const savedHosts = resourceFilters?.host ? resourceFilters.host.split(',') : [];
   const servicesQuery = open && hasIndexFilters && savedHosts.length > 0 ? getResourceServicesQuery(savedHosts) : null;
@@ -676,15 +693,18 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   const isOther =
                     value !== CUSTOM_FEED_RESOURCE_TYPES_ALL &&
                     !resourceTypeOptions.some((option) => option.value === value);
-                  // Filters of a kind's own (When, Where, a Service…) go with a Type of another kind
+                  // Filters of a kind's own (When, Where, a Service…) go with a Type of another kind; while
+                  // the kind of the Type it moves from is read, they stay until it is said
                   const handleTypeChange = (next: string) => {
-                    const toTypes = (option: string) =>
-                      option === CUSTOM_FEED_RESOURCE_TYPES_ALL ? null : option.split(',');
-                    form.setValue(
-                      CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS,
-                      keepFeedResourceFilters(resourceFilters, toTypes(value), toTypes(next), typesKind),
-                      { shouldValidate: true, shouldDirty: true },
-                    );
+                    if (isReadingKind || typeMovedFrom !== null) {
+                      if (typeMovedFrom === null) setTypeMovedFrom(value);
+                    } else {
+                      form.setValue(
+                        CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS,
+                        keepFeedResourceFilters(resourceFilters, toOptionTypes(value), toOptionTypes(next), typesKind),
+                        { shouldValidate: true, shouldDirty: true },
+                      );
+                    }
                     field.onChange(next);
                   };
                   return (
@@ -888,7 +908,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
             variant="secondary"
             size="lg"
             onClick={handleSaveFeed}
-            disabled={loading || !form.formState.isValid}
+            disabled={loading || !form.formState.isValid || typeMovedFrom !== null}
             className="h-15 w-full"
             data-testid="save-feed-button"
             data-cy="custom-feed-save-btn"
