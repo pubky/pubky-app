@@ -2722,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Paste a post or link URL.",
     "onlyPubkyPostsCanBeAdded": "Only Pubky posts can be added.",
     "enterAValidUrl": "Enter a valid URL.",
-    "collectionCanNotBeAddedToACollection": "Collection can not be added to a collection."
+    "collectionCanNotBeAddedToACollection": "Collection can not be added to a collection.",
+    "aFeedCannotSaveThisIdentifier": "A feed cannot save this identifier. Change or remove it."
   },
   "NotificationActions": {
     "follow": "followed you",

@@ -2722,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Cole o URL de uma publicação ou de uma ligação.",
     "onlyPubkyPostsCanBeAdded": "Só é possível adicionar publicações do Pubky.",
     "enterAValidUrl": "Introduza um URL válido.",
-    "collectionCanNotBeAddedToACollection": "Não é possível adicionar uma coleção a outra."
+    "collectionCanNotBeAddedToACollection": "Não é possível adicionar uma coleção a outra.",
+    "aFeedCannotSaveThisIdentifier": "Um feed não pode guardar este identificador. Altere-o ou remova-o."
   },
   "NotificationActions": {
     "follow": "começou a seguir o seu perfil",

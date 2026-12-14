@@ -2722,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Tempel URL postingan atau tautan.",
     "onlyPubkyPostsCanBeAdded": "Hanya postingan Pubky yang dapat ditambahkan.",
     "enterAValidUrl": "Masukkan URL yang valid.",
-    "collectionCanNotBeAddedToACollection": "Koleksi tidak dapat ditambahkan ke koleksi lain."
+    "collectionCanNotBeAddedToACollection": "Koleksi tidak dapat ditambahkan ke koleksi lain.",
+    "aFeedCannotSaveThisIdentifier": "Linimasa tidak dapat menyimpan pengenal ini. Ubah atau hapus."
   },
   "NotificationActions": {
     "follow": "mengikuti Anda",

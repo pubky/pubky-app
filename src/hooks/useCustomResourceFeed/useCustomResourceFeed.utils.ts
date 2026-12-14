@@ -27,6 +27,7 @@ import type { TFeedResourceFilterName, TFeedResourceFilters } from '@/models/fee
 import {
   classifyResourceSearchInput,
   getResourceKindsTypes,
+  KEY_NAMESPACES,
   parseResourceIdentifier,
   RESOURCE_SEARCH_TRENDING_WINDOW,
   toResourceFeedTypesValue,
@@ -239,6 +240,26 @@ export function toKeptFeedQuery(kept: TFeedResourceFilters, now: Date): TResourc
     ...(members.sort && stored.sort ? { sort: stored.sort } : {}),
     ...(kept.exclude_types ? { excludeTypes: kept.exclude_types.split(',') } : {}),
   };
+}
+
+/**
+ * Whether a feed can save `key` as its identifier, by the specs' own rule for `filters.key`: a namespace
+ * Pinakes reads, in lower case, before the first colon, and a value that is not empty, has no space
+ * (U+0020), comma or control character and is at most 256 bytes. Other whitespace is not refused, so
+ * a feed another client saved with such a key stays savable. The search reads any DOI; a feed cannot
+ * save one with a comma (`10.1234/a,b`), which the form then asks to change or remove rather than save
+ * another DOI.
+ */
+export function isFeedIdentifier(key: string): boolean {
+  const colon = key.indexOf(':');
+  const value = key.slice(colon + 1);
+  return (
+    colon > 0 &&
+    KEY_NAMESPACES.includes(key.slice(0, colon)) &&
+    value !== '' &&
+    !/[\p{Cc}, ]/u.test(value) &&
+    new TextEncoder().encode(value).length <= limits.feedFilterTextMaxBytes
+  );
 }
 
 /** A place name as the specs keep it: trimmed, no control character, at most 120 code points. */

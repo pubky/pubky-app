@@ -152,6 +152,38 @@ describe('useCustomFeedForm', () => {
       );
     });
 
+    it('saves no identifier a feed cannot hold, and never another one in its place', async () => {
+      // Papers take a DOI with a comma, which the feed's format refuses
+      mocks.search = 'kind=paper&id=doi%3A10.1234%2Fa%2Cb';
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toEqual({
+        key: 'doi:10.1234/a,b',
+      });
+      await fillValidForm(result.current.form);
+      await act(async () => {
+        expect(await result.current.submit()).toBe(false);
+      });
+      expect(mocks.commitCreate).not.toHaveBeenCalled();
+      expect(result.current.form.formState.errors[CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]?.message).toBe(
+        'A feed cannot save this identifier. Change or remove it.',
+      );
+      expect(result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toEqual({
+        key: 'doi:10.1234/a,b',
+      });
+
+      // The same DOI without the comma is saved as it is
+      mocks.search = 'kind=paper&id=doi%3A10.1234%2Fab';
+      mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
+      const valid = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      await fillValidForm(valid.result.current.form);
+      await act(async () => {
+        expect(await valid.result.current.submit()).toBe(true);
+      });
+      expect(mocks.commitCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ resource_filters: { key: 'doi:10.1234/ab' } }),
+      );
+    });
+
     it('starts a feed created on Home’s External resources as one, with no filter in the URL', async () => {
       mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
       useHomeStore.setState({ content: CONTENT.RESOURCES });

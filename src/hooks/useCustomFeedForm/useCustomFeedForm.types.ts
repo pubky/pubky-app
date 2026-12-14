@@ -8,6 +8,7 @@ import { isPinakesConfigured, isPinakesReachSetServed, RESOURCE_MORE_KINDS } fro
 import {
   getKeptFeedFilters,
   getResourceKindOrder,
+  isFeedIdentifier,
   parseFeedResourceFilters,
   toFeedResourceFilters,
   toFeedResourceParams,
@@ -96,10 +97,11 @@ export type CustomFeedFormReach = KnownFeedReach | typeof TAGGED_AS_FILTER_KEY;
 /**
  * Schema for the create/edit custom feed form.
  *
- * Unlike `useCreateCollection`, this is not a translator factory: the dialog
- * surfaces validation by disabling the save button rather than rendering field
- * messages, so zod's default messages are never shown to a user and there is
- * nothing to localize. Add a factory here if a field ever renders its error.
+ * The dialog surfaces validation by disabling the save button rather than
+ * rendering field messages, so zod's default messages are never shown to a
+ * user. The one message it renders, under the saved filters, is an identifier
+ * a feed cannot save: its English sentence is a `Validation` key, which
+ * `useLocalizedForm` translates.
  */
 export const customFeedFormSchema = z
   .object({
@@ -127,6 +129,17 @@ export const customFeedFormSchema = z
     (data) =>
       data.content !== CUSTOM_FEED_CONTENT_RESOURCES ||
       (data.domain_tags.length === 0 && isCustomFeedResourceReach(data.reach)),
+  )
+  // An identifier a feed cannot save (a DOI with a comma) is changed or removed, never saved as another
+  .refine(
+    (data) =>
+      data.content !== CUSTOM_FEED_CONTENT_RESOURCES ||
+      !data.resource_filters?.key ||
+      isFeedIdentifier(data.resource_filters.key),
+    {
+      message: 'A feed cannot save this identifier. Change or remove it.',
+      path: [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS],
+    },
   );
 
 export type CustomFeedFormData = z.infer<typeof customFeedFormSchema>;

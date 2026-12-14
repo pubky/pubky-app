@@ -10,6 +10,7 @@ import {
   getKeptFeedFilters,
   getResourceKindOrder,
   hasUnlistedType,
+  isFeedIdentifier,
   keepFeedResourceFilters,
   mergeFeedResourceParams,
   parseFeedResourceFilters,
@@ -362,6 +363,24 @@ describe('a resources feed’s saved filters and the URL', () => {
     });
     expect(toKeptFeedQuery({}, now)).toEqual({});
     expect(toKeptFeedQuery({ key: 'not an identifier', near: 'nowhere', sort: 'sideways' }, now)).toEqual({});
+  });
+
+  it('tells an identifier a feed can save from one its format refuses', () => {
+    expect(isFeedIdentifier('doi:10.1234/ab')).toBe(true);
+    expect(isFeedIdentifier('isrc:USQX91300108')).toBe(true);
+    expect(isFeedIdentifier('imdb:tt0111161')).toBe(true);
+    // The specs refuse only a plain space of the whitespace, so another client may save the rest
+    expect(isFeedIdentifier('isbn:978\u00a00140328721')).toBe(true);
+    expect(isFeedIdentifier('doi:10.1234/a\u3000b')).toBe(true);
+    expect(isFeedIdentifier('doi:10.1234/a b')).toBe(false);
+    expect(isFeedIdentifier('doi:')).toBe(false);
+    expect(isFeedIdentifier(':10.1234/ab')).toBe(false);
+    // A comma, a control character, more than 256 bytes, a namespace in capitals or none
+    expect(isFeedIdentifier('doi:10.1234/a,b')).toBe(false);
+    expect(isFeedIdentifier('doi:10.1234/a\u0007b')).toBe(false);
+    expect(isFeedIdentifier(`doi:10.1234/${'a'.repeat(250)}`)).toBe(false);
+    expect(isFeedIdentifier('DOI:10.1234/ab')).toBe(false);
+    expect(isFeedIdentifier('10.1234/ab')).toBe(false);
   });
 
   it('removes a row with what reads with it', () => {

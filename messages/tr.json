@@ -2722,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Bir gönderi bağlantısı veya web bağlantısı yapıştırın.",
     "onlyPubkyPostsCanBeAdded": "Yalnızca Pubky gönderileri eklenebilir.",
     "enterAValidUrl": "Geçerli bir URL girin.",
-    "collectionCanNotBeAddedToACollection": "Bir koleksiyona başka bir koleksiyon eklenemez."
+    "collectionCanNotBeAddedToACollection": "Bir koleksiyona başka bir koleksiyon eklenemez.",
+    "aFeedCannotSaveThisIdentifier": "Bir akış bu tanımlayıcıyı kaydedemez. Değiştirin veya kaldırın."
   },
   "NotificationActions": {
     "follow": "sizi takip etmeye başladı",

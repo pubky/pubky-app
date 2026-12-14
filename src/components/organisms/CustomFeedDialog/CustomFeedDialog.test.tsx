@@ -397,13 +397,15 @@ vi.mock('@/atoms/Typography/Typography', () => {
       overrideDefaults,
       as: _as,
       className,
+      role,
     }: {
       children: React.ReactNode;
       overrideDefaults?: boolean;
       as?: React.ElementType;
       className?: string;
+      role?: string;
     }) => (
-      <span data-testid="typography" data-override-defaults={overrideDefaults} className={className}>
+      <span data-testid="typography" data-override-defaults={overrideDefaults} className={className} role={role}>
         {children}
       </span>
     ),
@@ -1763,6 +1765,40 @@ describe('CustomFeedDialog', () => {
       changeSelectValue('resource-type-select', 'MusicEvent');
       await waitFor(() => expect(screen.queryByTestId('resource-filter-row-when')).not.toBeInTheDocument());
       expect(screen.getByTestId('resource-filter-row-rows')).toBeInTheDocument();
+    });
+
+    it('says an identifier a feed cannot save, and saves once it is removed, never another one', async () => {
+      // Papers take a DOI with a comma, which the feed's format refuses: the page put it here
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['ScholarlyArticle'],
+            resource_filters: { key: 'doi:10.1234/a,b', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'A feed cannot save this identifier. Change or remove it.',
+      );
+      expect(screen.getByTestId('resource-filter-row-key')).toHaveTextContent('doi:10.1234/a,b');
+      expect(screen.getByTestId('save-feed-button')).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId('resource-filter-row-key'));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ resource_filters: { rows: 'links' } }),
+        }),
+      );
     });
 
     it('names the saved services, read with them from Pinakes while the dialog is open', () => {
