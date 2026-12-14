@@ -85,7 +85,7 @@ export class NexusUserStreamService {
       }
     }
 
-    let force = false;
+    let forceKey: string | null = null;
     if (
       (params.skip ?? 0) === 0 &&
       (reach === UserStreamSource.FOLLOWING ||
@@ -96,11 +96,20 @@ export class NexusUserStreamService {
       const key = `${userId}:${reach}`;
       if (this.forceNextPageOne.has(key)) {
         this.forceNextPageOne.delete(key);
-        force = true;
+        forceKey = key;
       }
     }
 
-    return await queryNexus<NexusUserIdsStream>(force ? { url, force: true } : { url });
+    if (!forceKey) {
+      return await queryNexus<NexusUserIdsStream>({ url });
+    }
+
+    try {
+      return await queryNexus<NexusUserIdsStream>({ url, force: true });
+    } catch (error) {
+      this.forceNextPageOne.add(forceKey);
+      throw error;
+    }
   }
 
   /**

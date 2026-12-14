@@ -278,8 +278,11 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         const nextSkip = result.skip ?? currentSkip + pageIds.length;
         setSkip(nextSkip);
 
-        // Check hasMore based on response length
-        const hasMoreConnections = pageIds.length >= NEXUS_USERS_PER_PAGE;
+        // For Nexus responses (`result.skip !== undefined`), trust `isExhausted` derived from the raw
+        // Nexus page size before local filtering; for cache hits (`skip === undefined`), keep the
+        // page-length check so cache-hit pagination behaviour stays identical.
+        const hasMoreConnections =
+          result.skip !== undefined ? !result.isExhausted : pageIds.length >= NEXUS_USERS_PER_PAGE;
         setHasMore(hasMoreConnections);
 
         // Update state with all IDs (including duplicates for cursor tracking)

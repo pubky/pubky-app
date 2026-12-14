@@ -124,6 +124,7 @@ describe('useProfileConnections', () => {
     mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
       nextPageIds: [],
       skip: 0,
+      isExhausted: true,
     });
     mockMocks.mockGetCachedStream.mockResolvedValue(null);
     mockUserDetailsMap = new Map();
@@ -207,6 +208,7 @@ describe('useProfileConnections', () => {
       mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
         nextPageIds: userIds,
         skip: 2,
+        isExhausted: true,
       });
 
       mockUserDetailsMap = new Map<Pubky, NexusUserDetails>([
@@ -350,6 +352,7 @@ describe('useProfileConnections', () => {
       mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
         nextPageIds: fullPageIds,
         skip: 20,
+        isExhausted: false,
       });
 
       const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWERS));
@@ -367,6 +370,7 @@ describe('useProfileConnections', () => {
       mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
         nextPageIds: smallPageIds,
         skip: 2,
+        isExhausted: true,
       });
 
       const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWERS));
@@ -375,6 +379,47 @@ describe('useProfileConnections', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('keeps hasMore true and loads page 2 when a non-exhausted Nexus page 1 is shortened by local filtering', async () => {
+      const filteredPage1 = Array.from({ length: 19 }, (_, i) => `user-${i + 2}` as Pubky);
+      const page2 = Array.from({ length: 5 }, (_, i) => `user-${i + 21}` as Pubky);
+
+      mockMocks.mockGetOrFetchStreamSlice
+        .mockResolvedValueOnce({
+          nextPageIds: filteredPage1,
+          skip: 20,
+          isExhausted: false,
+        })
+        .mockResolvedValueOnce({
+          nextPageIds: page2,
+          skip: 25,
+          isExhausted: true,
+        });
+
+      const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.connections).toHaveLength(19);
+      expect(result.current.hasMore).toBe(true);
+
+      await act(async () => {
+        await result.current.loadMore();
+      });
+
+      await waitFor(() => {
+        expect(result.current.connections).toHaveLength(24);
+      });
+
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenLastCalledWith({
+        streamId: 'user123:following',
+        skip: 20,
+        limit: 20,
+      });
       expect(result.current.hasMore).toBe(false);
     });
 
@@ -387,14 +432,17 @@ describe('useProfileConnections', () => {
         .mockResolvedValueOnce({
           nextPageIds: page1,
           skip: 20,
+          isExhausted: false,
         })
         .mockResolvedValueOnce({
           nextPageIds: page2,
           skip: 40,
+          isExhausted: false,
         })
         .mockResolvedValueOnce({
           nextPageIds: page3,
           skip: 45,
+          isExhausted: true,
         });
 
       const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
@@ -570,6 +618,7 @@ describe('useProfileConnections', () => {
       mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
         nextPageIds: following,
         skip: following.length,
+        isExhausted: true,
       });
 
       const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));

@@ -517,7 +517,7 @@ describe('NexusUserStreamService.fetch', () => {
     });
   });
 
-  it('forces the next page-1 fetch after invalidateFollowStreams and clears the flag afterwards', async () => {
+  it('forces the next page-1 fetch after invalidateFollowStreams, retains the flag on failure, and clears it after success', async () => {
     const follower = 'force-follower' as Pubky;
     const followee = 'force-followee' as Pubky;
     const followingStream = buildUserCompositeId({ userId: follower, reach: 'following' });
@@ -531,19 +531,30 @@ describe('NexusUserStreamService.fetch', () => {
     });
     expect(vi.mocked(queryNexus).mock.calls[0][0]).not.toHaveProperty('force');
 
-    // First page-1 fetch passes force: true
+    // A rejected forced page-1 fetch rethrows and preserves the flag for the retry
+    const fetchError = new Error('transient-nexus-error');
+    vi.mocked(queryNexus).mockRejectedValueOnce(fetchError);
+    await expect(
+      NexusUserStreamService.fetch({
+        streamId: followingStream,
+        params: { skip: 0, limit: 10, viewer_id: follower },
+      }),
+    ).rejects.toBe(fetchError);
+    expect(vi.mocked(queryNexus).mock.calls[1][0]).toMatchObject({ force: true });
+
+    // Next page-1 fetch still passes force: true and clears the flag on success
     await NexusUserStreamService.fetch({
       streamId: followingStream,
       params: { skip: 0, limit: 10, viewer_id: follower },
     });
-    expect(vi.mocked(queryNexus).mock.calls[1][0]).toMatchObject({ force: true });
+    expect(vi.mocked(queryNexus).mock.calls[2][0]).toMatchObject({ force: true });
 
     // Subsequent page-1 fetch returns to normal caching
     await NexusUserStreamService.fetch({
       streamId: followingStream,
       params: { skip: 0, limit: 10, viewer_id: follower },
     });
-    expect(vi.mocked(queryNexus).mock.calls[2][0]).not.toHaveProperty('force');
+    expect(vi.mocked(queryNexus).mock.calls[3][0]).not.toHaveProperty('force');
   });
 
   describe('URL structure validation', () => {
