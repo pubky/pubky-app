@@ -258,6 +258,20 @@ describe('ResourceController.fetchSearchPage', () => {
     ['a row without `refs`', { items: [card('https://example.com/a'), { id: 'b', uri: 'https://example.com/b' }] }],
     ['a row that is no card', { items: [null] }],
     ['tags that are no list', { items: [card('https://example.com/a')], facets: { tags: {} } }],
+    ['a row without a link', { items: [card('https://example.com/a'), { id: 'b', refs: [] }] }],
+    ['a row whose link is no text', { items: [{ ...card('https://example.com/a'), uri: 1, refs: [] }] }],
+    ['types that are no list', { items: [card('https://example.com/a')], facets: { type: {} } }],
+    [
+      'a type without its path',
+      { items: [card('https://example.com/a')], facets: { type: [{ type: 'Book', count: 1 }] } },
+    ],
+    ['a tag without its label', { items: [card('https://example.com/a')], facets: { tags: [{ count: 1 }] } }],
+    [
+      'a service without its host',
+      { items: [card('https://example.com/a')], facets: { host: [{ site: 'X', count: 1 }] } },
+    ],
+    ['categories that are no list', { items: [card('https://example.com/a')], facets: { category: 'amenity/cafe' } }],
+    ['facets that are no object', { items: [card('https://example.com/a')], facets: 'type' }],
   ])(
     'takes a page Pinakes answered with %s as a failed read: reported once, then the stream or the failure',
     async (_name, body) => {
