@@ -7,6 +7,7 @@ import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
 import { FeedNormalizer } from '@/pipes/feed/feed.normalizer';
+import { KEY_NAMESPACES } from '@/pipes/resource/resource.search';
 import { asOpaque } from '@/test-utils/type-assertions';
 
 describe('FeedNormalizer', () => {
@@ -22,6 +23,16 @@ describe('FeedNormalizer', () => {
     content: null,
     layout: 'columns',
     ...overrides,
+  });
+
+  // Contract with the pinned specs, which keep their own list of `filters.key` namespaces: every namespace the
+  // search reads (and a feed's form accepts) is one a feed can save, and one it does not list is refused.
+  it.each(KEY_NAMESPACES)('lets a resources feed save an identifier in %s, as the search reads it', (namespace) => {
+    const params = (key: string) =>
+      createValidParams({ target: 'resources', resource_types: null, resource_filters: { key } });
+
+    expect(() => FeedNormalizer.to({ params: params(`${namespace}:x1`), userId })).not.toThrow();
+    expect(() => FeedNormalizer.to({ params: params(`not${namespace}:x1`), userId })).toThrow();
   });
 
   describe('to', () => {

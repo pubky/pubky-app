@@ -1246,7 +1246,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
 dialog's Content "External resources"; `useCustomFeedForm` sends `posts` otherwise). `FeedNormalizer.to` stores its
 schema.org types where a post feed keeps its post kind (`content`, comma-joined, sorted, `null` for every type) and
 its saved search filters in `filters` (`TFeedResourceFilters`, each a string); the data model refuses profile tags on
-it, and `CustomFeedDialog` drops them. A post feed keeps the id and the bytes it always had (no `target` is written);
+it, and `CustomFeedDialog` drops them. An identifier the search reads but a feed cannot hold (a DOI with a comma) is
+not saved as another: the form refuses it (`isFeedIdentifier`) and the dialog says so under the filters, to change on
+the page or remove. A post feed keeps the id and the bytes it always had (no `target` is written);
 the resources feed of the same filter has its own, and its types and filters each give another (the place's name alone
 does not). A feed the data model refuses says in its error how many types it lists and which filters it set, never
 their values: a point, a place's name, a category, an identifier and ingredients are the owner's own and stay out of

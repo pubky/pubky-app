@@ -112,8 +112,13 @@ export const RESOURCE_SEARCH_MAX_HOSTS = 10;
 /** The window of the Trending order, without one picked. */
 export const RESOURCE_SEARCH_TRENDING_WINDOW: TResourceTrendingWindow = '7d';
 
-/** The identifier namespaces Pinakes `key=` reads (its `/llms.txt`), as typed: `isbn:978…`. */
-const KEY_NAMESPACES = ['mbid', 'wikidata', 'isrc', 'upc', 'gtin', 'isbn', 'imdb', 'podcast', 'osm', 'doi'];
+/**
+ * The identifier namespaces Pinakes `key=` reads (its `/llms.txt`), as typed: `isbn:978…`. A saved feed keeps the
+ * same list as the specs' `filters.key` namespaces (they do not export theirs): add one only where both read it
+ * (`feed.normalizer.test.ts` checks that the specs accept each of these; it does not see a namespace only the specs
+ * add).
+ */
+export const KEY_NAMESPACES = ['mbid', 'wikidata', 'isrc', 'upc', 'gtin', 'isbn', 'imdb', 'podcast', 'osm', 'doi'];
 const KEY_PATTERN = new RegExp(`^(${KEY_NAMESPACES.join('|')}):\\S+$`, 'i');
 const WIKIDATA_ID = /^Q\d+$/i;
 const IMDB_ID = /^tt\d{7,8}$/i;

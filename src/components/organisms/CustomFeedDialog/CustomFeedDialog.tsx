@@ -146,6 +146,10 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
   const isTaggedAsReach = reach === TAGGED_AS_FILTER_KEY;
   const isResources = content === CUSTOM_FEED_CONTENT_RESOURCES;
+  // The saved filters' one message: an identifier a feed cannot save (the schema's), to change or remove
+  // (a record's errors are keyed by its members, so `message` is read as the string the schema sets)
+  const filtersIssue = form.formState.errors[CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]?.message;
+  const filtersError = typeof filtersIssue === 'string' ? filtersIssue : undefined;
   // The Type and the saved filters are the index's: only Pinakes applies them, so without it they are not
   // offered, as the search's own panel is not (`SearchResourceFilters`). A feed of external resources is
   // then one of every type, listed from the stream; what a feed saved before stays as saved.
@@ -167,6 +171,10 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
     open && hasIndexFilters && pageKind === null,
   );
   const typesKind = pageKind ?? indexKind;
+  // Said as the dialog opens, not once a field changes: the page may have set one a feed cannot save
+  useEffect(() => {
+    if (open && isResources) void form.trigger(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS);
+  }, [open, isResources, form]);
   useEffect(() => {
     if (typeMovedFrom === null || isReadingKind) return;
     setTypeMovedFrom(null);
@@ -789,6 +797,16 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   />
                 ))}
               </FilterList>
+              {filtersError && (
+                <Typography
+                  id="custom-feed-resource-filters-error"
+                  size="sm"
+                  className="font-normal text-destructive"
+                  role="alert"
+                >
+                  {filtersError}
+                </Typography>
+              )}
             </Container>
           )}
         </Container>
