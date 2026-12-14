@@ -28,7 +28,7 @@ describe('DraftsMenu', () => {
   });
 
   it('reads the drafts only while open', () => {
-    render(<DraftsMenu onSelect={vi.fn()} />);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
     expect(mockUseDrafts).not.toHaveBeenCalled();
 
     openMenu();
@@ -36,8 +36,25 @@ describe('DraftsMenu', () => {
     expect(mockUseDrafts).toHaveBeenCalled();
   });
 
+  it('shows nothing until the drafts are read', () => {
+    mockUseDrafts.mockReturnValue(undefined);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
+    openMenu();
+
+    expect(screen.queryByText('No drafts yet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
+  it('names an untitled article by its first line', () => {
+    mockUseDrafts.mockReturnValue([draft({ isArticle: true, articleTitle: '   ', content: 'first\nsecond' })]);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
+    openMenu();
+
+    expect(screen.getByRole('listitem').textContent).toBe('first');
+  });
+
   it('says there are no drafts yet', () => {
-    render(<DraftsMenu onSelect={vi.fn()} />);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
     openMenu();
 
     expect(screen.getByText('No drafts yet')).toBeInTheDocument();
@@ -49,20 +66,38 @@ describe('DraftsMenu', () => {
       draft({ id: 'b', isArticle: true, articleTitle: 'My article', content: 'body' }),
       draft({ id: 'c', attachments: [new File([], 'a.png')] }),
     ]);
-    render(<DraftsMenu onSelect={vi.fn()} />);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
     openMenu();
 
     const [autosave, article, imageOnly] = screen.getAllByRole('listitem');
     expect(autosave.textContent).toBe('still typingAutosaved');
-    expect(article.textContent).toBe('My articleArticle');
+    expect(article.textContent).toBe('My article');
     expect(imageOnly.textContent).toBe('No text');
+  });
+
+  it('deletes a saved draft from its trash button, and offers none for the autosave', () => {
+    mockUseDrafts.mockReturnValue([
+      draft({ id: 'autosave', isAutosave: true, content: 'typing' }),
+      draft({ id: 'b', content: 'hello' }),
+    ]);
+    const onSelect = vi.fn();
+    const onDelete = vi.fn();
+    render(<DraftsMenu onSelect={onSelect} onDelete={onDelete} />);
+    openMenu();
+
+    const deletes = screen.getAllByRole('button', { name: 'Delete draft' });
+    expect(deletes).toHaveLength(1);
+    fireEvent.click(deletes[0]);
+
+    expect(onDelete).toHaveBeenCalledWith('b');
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('closes once the composer took the draft', () => {
     const picked = draft({ content: 'hello' });
     mockUseDrafts.mockReturnValue([picked]);
     const onSelect = vi.fn(() => true);
-    render(<DraftsMenu onSelect={onSelect} />);
+    render(<DraftsMenu onSelect={onSelect} onDelete={vi.fn()} />);
     openMenu();
 
     fireEvent.click(screen.getByRole('button', { name: 'hello' }));
@@ -73,7 +108,7 @@ describe('DraftsMenu', () => {
 
   it('stays open when the composer refused the draft', () => {
     mockUseDrafts.mockReturnValue([draft({ content: 'hello' })]);
-    render(<DraftsMenu onSelect={() => false} />);
+    render(<DraftsMenu onSelect={() => false} onDelete={vi.fn()} />);
     openMenu();
 
     fireEvent.click(screen.getByRole('button', { name: 'hello' }));

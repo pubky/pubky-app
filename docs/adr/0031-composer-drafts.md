@@ -20,7 +20,8 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    IndexedDB). An article body keeps its staged image URIs and the files they name.
 2. **Autosave stays on the device.** One row, id `autosave`, written `DRAFT_AUTOSAVE_DEBOUNCE_MS` after typing stops.
    When the page is hidden or the composer unmounts the write starts at once, with what was typed even where the
-   state has not caught up (an article's title and body reach it after a debounce), as a best effort: a closing tab
+   state has not caught up (on unmount before the composer's other cleanups, so the article images it stages are still
+   there) (an article's title and body reach it after a debounce), as a best effort: a closing tab
    can end before IndexedDB commits it. The debounce is a timer in a hook, which the no-timers rule for local-first
    reads does not cover: this is a write. It is not counted toward the limit and holds what the last composer to change
    wrote, a reply's text included. It is restored by itself only in new-post composers, into the first one to
@@ -36,36 +37,36 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    transaction, when the account changed after the write was queued. The local database belongs to the signed-in
    account, and a composer that unmounts while a sign-out clears it would otherwise leave its text for the next
    account.
-3. **Saved drafts follow the account.** At most `DRAFTS_MAX_SAVED` (10); an eleventh save deletes the oldest in the
-   same transaction, never the draft being saved: a fetched row carries another device's clock, which may run ahead. The row is written first. Then, for a signed-in user and in the background, the draft is
+3. **Saved drafts follow the account.** `DRAFTS_MAX_SAVED` (10) is the most a new save keeps: saving a new draft at
+   the limit first asks the user to delete the oldest drafts, as many as bring the list back under it, and a cancel
+   saves nothing and leaves the composer open. A save of a draft already in the list takes no new place and asks
+   nothing. The row is written first, deleting in the same transaction only the drafts the user agreed to. Then, for a signed-in user and in the background, the draft is
    stored as a private post (`root: 'private'`) under `/priv/social/v1/posts/`, its files as private media. A body
    image that is the author's public media gets a private copy too, since a private object never references public
    media (ADR-0027); one that is gone stays referenced, since nothing is left to delete. A failed homeserver write is logged and the draft stays on the device; its next save writes it
    again.
-4. **A fetch brings the homeserver back to the limit.** Every private note or article is a draft, so a draft the
-   limit pushes out, on a save or a fetch, loses its homeserver copy whichever device wrote it, and a fetch deletes
-   the drafts past the newest `DRAFTS_MAX_SAVED` that the device holds no row for. Otherwise a draft one device
-   pushed out would stay on the homeserver with no device listing it. A save counts this device's rows only, so
-   after another device saved, the homeserver can hold more until the next fetch. A private collection is no
-   composer's draft: it is neither listed, counted nor deleted. A draft
-   another device pushed out leaves this device at its next fetch; saved here before that, it is written again as a
-   new one.
+4. **Only the user deletes a draft.** Every private note or article is a draft, whichever client wrote it, so nothing
+   deletes one by itself: the user deletes it from the list (its X, with no confirmation), agrees to at the limit
+   (decision 3), or publishes it. A fetch deletes nothing, so drafts other devices saved can take the list past the
+   limit until the next new save asks to delete them. An agreed delete keeps a draft whose head another device wrote
+   since this device's row: it was picked as the oldest by a stale time, and the next fetch lists it again. A private
+   collection is no composer's draft and is not listed. A draft another device deleted leaves this device at its next
+   fetch; saved here before that, it is written again as a new one.
 5. **One version per draft, written over the head.** A save reads the head, writes the next version over it
    (`editPost`, spread, so what another client stored on it stays) and deletes the versions before it. The read and
    the PUTs run in `retryHomeserverWriteAfterReread` behind a write fence taken before the lock, as a post edit does:
    a retry reads the head again, and a save that waited across a sign-out writes nothing. A save deletes
    no media: a content-addressed file is shared by every draft with the same bytes. A delete removes every listed
    version (`deletionPaths`), then each file its versions referenced (`remote_media`, kept when another device writes the head)
-   that no private head references, read fresh once however many drafts went; when a head cannot be read every file stays. A failed delete puts the row back: the post is still
-   there, and the next fetch would otherwise take it for a draft saved on another device.
+   that no private head references, read fresh once however many drafts went; when a head cannot be read every file stays. A failed delete puts the row back, unless a save wrote it again
+   meanwhile: the post is still there, and the next fetch would otherwise take it for a draft saved on another device.
 6. **Hydration.** `DraftApplication.fetchDrafts` runs at bootstrap, in the DB-reset resync, and after every session
    restore that skips the bootstrap (a page load, and a restore the app retries on focus, back online or after the
-   migration), so a reload brings in what other devices saved; an open page does not:
+   migration), and in the background when a composer opens, so a save at the limit also counts what other devices
+   saved since the page loaded:
    one LIST, a read of
-   each of the newest `DRAFTS_MAX_SAVED` heads the device does not hold (a file that is gone is left out, so the
-   draft still shows), and one transaction that writes those rows,
-   deletes the rows whose post is gone and drops the oldest past the limit; the drafts past it then go from the
-   homeserver (decision 4). Rows never written there stay, and so does a row marked `unsent` (saved since its last version
+   each head the device does not hold (a file that is gone is left out, so the draft still shows), and one
+   transaction that writes those rows and deletes the rows whose post is gone. Rows never written there stay, and so does a row marked `unsent` (saved since its last version
    was written; the save sets the mark and the sync that writes a version from that save clears it): a save takes
    no lock and can land while the listing is read, and its sync then writes it over the head. Following ADR-0028, every homeserver write, delete and fetch
    holds the user lock `pubky-drafts-sync:<pubky>` `exclusive`: a delete of unused media cannot race another draft's
@@ -92,8 +93,8 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 ### Neutral ⚠️
 
 - The autosave row goes with the rest of the local database at sign-out.
-- A private post another client writes is listed as a draft and counts toward the limit: pushed out, it is deleted
-  from the homeserver like a draft this app wrote.
+- A private post another client writes is listed as a draft and counts toward the limit: the user can delete it,
+  from the list or at the limit, like a draft this app wrote.
 
 ## Alternatives Considered
 

@@ -128,6 +128,9 @@ export function usePostInput({
   // State
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [isExpanded, setIsExpanded] = useState(expanded);
+  // The article editor reads its `markdown` prop only when it mounts, and its Markdown mode keeps a copy of
+  // its own: a loaded draft mounts it again under a new key
+  const [articleEditorKey, setArticleEditorKey] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   // Caret of the composer textarea, or null until it is known. Mention detection
   // and insertion are anchored here, so a mention completes anywhere in the text
@@ -409,6 +412,18 @@ export function usePostInput({
     },
   });
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the React Compiler memoizes it, so no useCallback
+  const clearPublishedDraft = () => {
+    const publishedDraftId = loadedDraftIdRef.current;
+    loadedDraftIdRef.current = null;
+    void autosave.clear();
+    if (publishedDraftId) {
+      DraftController.commitDelete(publishedDraftId).catch((error: unknown) =>
+        Logger.warn('[usePostInput] Could not delete the published draft', { error }),
+      );
+    }
+  };
+
   // Handle click outside to collapse (only when expanded prop is false)
   useEffect(() => {
     if (expanded) return;
@@ -542,14 +557,7 @@ export function usePostInput({
     // index-aligned with the attachment list and the cover gets its own
     // entry, which only usePost knows. Seeding here would overwrite it.
     const handleSuccess = (createdPostId: string) => {
-      const publishedDraftId = loadedDraftIdRef.current;
-      loadedDraftIdRef.current = null;
-      void autosave.clear();
-      if (publishedDraftId) {
-        DraftController.commitDelete(publishedDraftId).catch((error: unknown) =>
-          Logger.warn('[usePostInput] Could not delete the published draft', { error }),
-        );
-      }
+      clearPublishedDraft();
 
       if (variant === POST_INPUT_VARIANT.EDIT) {
         if (!isArticle) {
@@ -694,7 +702,7 @@ export function usePostInput({
     onSuccess,
     timelineFeed,
     undoRepost,
-    autosave,
+    clearPublishedDraft,
   ]);
 
   // Handle textarea change with validation
@@ -755,24 +763,36 @@ export function usePostInput({
       return false;
     }
     discardPendingArticle();
-    // The article editor only reads its `markdown` prop when it mounts
-    if (isArticle && draft.isArticle) markdownEditorRef.current?.setMarkdown(draft.content);
+    setArticleEditorKey((key) => key + 1);
     restoreDraft(draft);
     loadedDraftIdRef.current = draft.isAutosave ? null : draft.id;
     setIsExpanded(true);
     return true;
   };
 
-  /** Saves the composer to the drafts list; the autosave goes only once the save landed. */
+  // A save past the drafts limit waits here for the user to agree to delete the oldest
+  const [trimPrompt, setTrimPrompt] = useState<{ count: number; answer: (confirmed: boolean) => void } | null>(null);
+  const confirmTrim = (count: number) => new Promise<boolean>((answer) => setTrimPrompt({ count, answer }));
+  const answerTrimPrompt = (confirmed: boolean) => {
+    trimPrompt?.answer(confirmed);
+    setTrimPrompt(null);
+  };
+
+  /**
+   * Saves the composer to the drafts list; the autosave goes only once the save landed. False when it did
+   * not, a refusal to delete the oldest drafts included, so the composer stays open.
+   */
   const saveDraft = async (): Promise<boolean> => {
     const draft = captureDraft(isArticle ? getLatestArticle() : undefined);
     if (DraftController.isEmpty(draft)) return true;
     let saved: boolean;
     try {
+      const trim = await DraftController.getOverflow(loadedDraftIdRef.current);
+      if (trim.length > 0 && !(await confirmTrim(trim.length))) return false;
       if (loadedDraftIdRef.current) {
-        saved = await DraftController.commitUpdate(loadedDraftIdRef.current, draft);
+        saved = await DraftController.commitUpdate(loadedDraftIdRef.current, draft, trim);
       } else {
-        const id = await DraftController.commitCreate(draft);
+        const id = await DraftController.commitCreate(draft, trim);
         if (id) loadedDraftIdRef.current = id;
         saved = id !== null;
       }
@@ -789,6 +809,14 @@ export function usePostInput({
   };
 
   const discardDraft = () => autosave.clear();
+
+  const deleteDraft = (id: string) => {
+    // The composer keeps its text, and a save then makes a new draft of it
+    if (loadedDraftIdRef.current === id) loadedDraftIdRef.current = null;
+    DraftController.commitDelete(id).catch((error: unknown) =>
+      Logger.warn('[usePostInput] Could not delete the draft', { error }),
+    );
+  };
 
   // Loading over the composer would let the autosave overwrite its work, so that work is saved or discarded first
   const [draftToLoad, setDraftToLoad] = useState<Draft | null>(null);
@@ -843,6 +871,12 @@ export function usePostInput({
       live = false;
     };
   }, [variant, active, currentUserPubky]);
+
+  // In the background, so a save past the limit also counts the drafts other devices saved since the page loaded
+  useEffect(() => {
+    if (!draftTarget || !isExpanded || !active || !currentUserPubky) return;
+    void DraftController.fetchDrafts();
+  }, [draftTarget, isExpanded, active, currentUserPubky]);
 
   // Handle article body change - length validation is handled via MDXEditor's maxLength plugin.
   // Rich text and markdown mode both report here; the rich text editor knows nothing of markdown mode.
@@ -1106,6 +1140,7 @@ export function usePostInput({
     fileInputRef,
 
     // State
+    articleEditorKey,
     content,
     setContent,
     tags,
@@ -1137,6 +1172,10 @@ export function usePostInput({
     resolveDraftLoad,
     saveDraft,
     discardDraft,
+    deleteDraft,
+    trimPromptCount: trimPrompt?.count ?? null,
+    answerTrimPrompt,
+    clearPublishedDraft,
 
     // Mention autocomplete state
     mentionUsers,

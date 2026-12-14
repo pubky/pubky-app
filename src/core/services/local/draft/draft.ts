@@ -19,11 +19,10 @@ export class LocalDraftService {
   }
 
   /**
-   * Upserts a draft, keeping the homeserver fields of the stored row, and, for a saved one, deletes
-   * the oldest saved drafts past `maxSaved` in the same transaction, so the list never shows more.
-   * Returns the rows deleted, whose homeserver copies the caller still has to delete.
+   * Upserts a draft, keeping the homeserver fields of the stored row, and deletes the `trim` drafts in the
+   * same transaction. Returns the rows deleted, whose homeserver copies the caller still has to delete.
    */
-  static async save(draft: DraftLocalSchema, maxSaved: number, isCurrent?: () => boolean): Promise<DraftModelSchema[]> {
+  static async save(draft: DraftLocalSchema, trim: string[], isCurrent?: () => boolean): Promise<DraftModelSchema[]> {
     return this.transaction('saveDraft', { id: draft.id }, async () => {
       // Checked in the transaction: a sign-out clears the table, and a write after it would show the
       // draft to the next account
@@ -35,7 +34,11 @@ export class LocalDraftService {
         remote_media: stored?.remote_media ?? [],
         unsent: true,
       });
-      return draft.id === DRAFT_AUTOSAVE_ID ? [] : this.dropOverflow(maxSaved, draft.id);
+      const trimmed = (await DraftModel.findAllNewestFirst()).filter(
+        ({ id }) => trim.includes(id) && id !== draft.id && id !== DRAFT_AUTOSAVE_ID,
+      );
+      if (trimmed.length > 0) await DraftModel.table.bulkDelete(trimmed.map(({ id }) => id));
+      return trimmed;
     });
   }
 
@@ -64,42 +67,29 @@ export class LocalDraftService {
   }
 
   /**
-   * Applies a homeserver listing in one transaction: `put` rows are written, `remove` ids deleted,
-   * and past `maxSaved` the oldest saved drafts go. Returns those, whose homeserver copies the caller
-   * still has to delete. A row `keep` holds back, read in the transaction, is neither replaced nor
-   * deleted. Skipped when `isCurrent` says the account changed, so nothing lands for another one.
+   * Applies a homeserver listing in one transaction: `put` rows are written and `remove` ids deleted. A
+   * row `keep` holds back, read in the transaction, is neither replaced nor deleted. Skipped when
+   * `isCurrent` says the account changed, so nothing lands for another one.
    */
   static async reconcile({
     put,
     remove,
-    maxSaved,
     keep = () => false,
     isCurrent,
   }: {
     put: DraftModelSchema[];
     remove: string[];
-    maxSaved: number;
     keep?: (stored: DraftModelSchema) => boolean;
     isCurrent?: () => boolean;
-  }): Promise<DraftModelSchema[]> {
-    return this.transaction('reconcileDrafts', { put: put.length, remove: remove.length }, async () => {
-      if (isCurrent && !isCurrent()) return [];
+  }): Promise<void> {
+    await this.transaction('reconcileDrafts', { put: put.length, remove: remove.length }, async () => {
+      if (isCurrent && !isCurrent()) return;
       const kept = new Set((await DraftModel.findAllNewestFirst()).filter(keep).map(({ id }) => id));
       const removed = remove.filter((id) => !kept.has(id));
       const written = put.filter(({ id }) => !kept.has(id));
       if (removed.length > 0) await DraftModel.table.bulkDelete(removed);
       if (written.length > 0) await DraftModel.bulkSave(written);
-      return this.dropOverflow(maxSaved);
     });
-  }
-
-  /** `kept` stays whatever its time: a fetched row carries another device's clock, which may run ahead. */
-  private static async dropOverflow(maxSaved: number, kept?: string): Promise<DraftModelSchema[]> {
-    const overflow = (await DraftModel.findAllNewestFirst())
-      .filter(({ id }) => id !== DRAFT_AUTOSAVE_ID && id !== kept)
-      .slice(kept === undefined ? maxSaved : maxSaved - 1);
-    if (overflow.length > 0) await DraftModel.table.bulkDelete(overflow.map(({ id }) => id));
-    return overflow;
   }
 
   private static async transaction<T>(

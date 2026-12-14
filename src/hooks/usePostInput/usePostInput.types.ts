@@ -62,6 +62,9 @@ export interface UsePostInputReturn {
   containerRef: RefObject<HTMLDivElement | null>;
   fileInputRef: RefObject<HTMLInputElement | null>;
 
+  /** The article editor's React key: it changes when a draft is loaded, so the editor shows that draft. */
+  articleEditorKey: number;
+
   // State
   content: string;
   setContent: React.Dispatch<React.SetStateAction<string>>;
@@ -116,10 +119,18 @@ export interface UsePostInputReturn {
   draftToLoad: Draft | null;
   /** Saves or discards the composer's work, then loads `draftToLoad`; a failed save loads nothing. */
   resolveDraftLoad: (choice: 'save' | 'discard' | 'cancel') => Promise<void>;
-  /** False when the save failed. */
+  /** False when nothing was saved: the save failed, or the user kept the oldest drafts it had to delete. */
   saveDraft: () => Promise<boolean>;
   /** Drops the autosave of a composer being thrown away. */
   discardDraft: () => Promise<void>;
+  /** Deletes a saved draft here and on the homeserver; the composer keeps its text. */
+  deleteDraft: (id: string) => void;
+  /** How many of the oldest drafts a waiting save asks to delete, or null when none waits. */
+  trimPromptCount: number | null;
+  /** Answers the waiting save: true deletes the oldest drafts and saves, false saves nothing. */
+  answerTrimPrompt: (confirmed: boolean) => void;
+  /** Deletes the saved draft the composer was loaded from and the autosave, for a publish outside `handleSubmit` (a lock). */
+  clearPublishedDraft: () => void;
 
   // Mention autocomplete state
   mentionUsers: AutocompleteUserData[];

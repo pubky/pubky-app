@@ -80,17 +80,19 @@ describe('DraftController', () => {
 
     expect(first).not.toBe(second);
     expect(first).not.toBe(DRAFT_AUTOSAVE_ID);
-    expect(persist).toHaveBeenNthCalledWith(1, first, content, expect.any(Function));
-    expect(persist).toHaveBeenNthCalledWith(2, second, content, expect.any(Function));
+    expect(persist).toHaveBeenNthCalledWith(1, first, content, expect.any(Function), []);
+    expect(persist).toHaveBeenNthCalledWith(2, second, content, expect.any(Function), []);
   });
 
-  it('updates a saved draft in place', async () => {
+  it('updates a saved draft in place, deleting the drafts the user agreed to', async () => {
     signIn();
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
 
     await DraftController.commitUpdate('a', content);
+    await DraftController.commitCreate(content, ['old']);
 
-    expect(persist).toHaveBeenCalledWith('a', content, expect.any(Function));
+    expect(persist).toHaveBeenNthCalledWith(1, 'a', content, expect.any(Function), []);
+    expect(persist).toHaveBeenNthCalledWith(2, expect.any(String), content, expect.any(Function), ['old']);
   });
 
   it('syncs a saved draft and the drafts it trimmed for a signed-in user', async () => {

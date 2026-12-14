@@ -208,7 +208,7 @@
     "noDrafts": "Ainda não há rascunhos",
     "autosaved": "Guardado automaticamente",
     "noText": "Sem texto",
-    "article": "Artigo"
+    "delete": "Eliminar rascunho"
   },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Selecione um emoji",
@@ -1365,7 +1365,9 @@
     "dropFilesHere": "Arraste os ficheiros aqui",
     "writeAShortAnnouncementToTeaseYourContent": "Escreva um breve anúncio para promover o seu conteúdo.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "Foram removidos do artigo {length} anexos com referências inválidas.",
-    "lockFileLimits": "O conteúdo bloqueado permite até {count} ficheiros com um máximo de {size} cada."
+    "lockFileLimits": "O conteúdo bloqueado permite até {count} ficheiros com um máximo de {size} cada.",
+    "draftsFullTitle": "Eliminar os rascunhos mais antigos?",
+    "draftsFullDescription": "Pode manter até {max} rascunhos. Guardar este elimina {count, plural, one {o rascunho mais antigo} other {os # rascunhos mais antigos}}."
   },
   "PostInputActionBar": {
     "addEmoji": "Adicionar emoji",

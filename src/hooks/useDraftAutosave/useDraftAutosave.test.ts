@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAFT_AUTOSAVE_DEBOUNCE_MS } from '@/config/drafts';
@@ -123,6 +124,30 @@ describe('useDraftAutosave', () => {
     await settle();
 
     expect(update).toHaveBeenCalledWith(draft('hi'), isCurrent);
+  });
+
+  it('writes on unmount before an earlier hook of the composer cleans up, as its inline media session does', async () => {
+    const session = new Map([['staged', new File(['x'], 'x.png', { type: 'image/png' })]]);
+    const { rerender, unmount } = renderHook(
+      ({ value }) => {
+        useEffect(() => () => session.clear(), []);
+        return useDraftAutosave({
+          enabled: true,
+          draft: value,
+          unsent: () => ({ ...draft('typed'), inlineMedia: [...session].map(([uri, file]) => ({ uri, file })) }),
+        });
+      },
+      { initialProps: { value: draft('') } },
+    );
+    rerender({ value: draft('t') });
+
+    unmount();
+    await settle();
+
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: 'typed', inlineMedia: [expect.objectContaining({ uri: 'staged' })] }),
+      isCurrent,
+    );
   });
 
   it('writes at once when the page is hidden', async () => {

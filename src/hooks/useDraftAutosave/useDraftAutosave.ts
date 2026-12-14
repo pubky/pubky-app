@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { debounce } from 'lodash-es';
 import { DRAFT_AUTOSAVE_DEBOUNCE_MS } from '@/config/drafts';
 import { DraftController } from '@/controllers/draft/draft';
@@ -90,7 +90,9 @@ export function useDraftAutosave({
     debouncedWrite(current);
   }, [enabled, content, articleTitle, isArticle, tags, attachments, debouncedWrite]);
 
-  useEffect(() => {
+  // A layout effect, so its unmount write runs before the passive cleanups: the composer's inline media
+  // session empties in one, and `unsent` reads the files an article body references from it
+  useLayoutEffect(() => {
     const writeNow = () => {
       // Typing the state has not caught up with replaces the write the debounce holds; like any change,
       // it touches the composer unless it is empty

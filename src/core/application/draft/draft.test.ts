@@ -116,12 +116,29 @@ describe('DraftApplication', () => {
     expect(await DraftApplication.getAutosaveToRestore()).toMatchObject({ id: DRAFT_AUTOSAVE_ID, content: 'edited' });
   });
 
-  it(`keeps ${DRAFTS_MAX_SAVED} saved drafts, dropping the oldest`, async () => {
-    for (let index = 0; index <= DRAFTS_MAX_SAVED; index += 1) await persistAt(index + 1, `d${index}`);
+  it('asks a new save at the limit to delete the oldest drafts, and a save of a saved draft nothing', async () => {
+    for (let index = 0; index < DRAFTS_MAX_SAVED - 1; index += 1) await persistAt(index + 1, `d${index}`);
+    await persistAt(0, DRAFT_AUTOSAVE_ID);
+    expect(await DraftApplication.getOverflow(null)).toEqual([]);
 
-    const ids = (await DraftApplication.getAll()).map(({ id }) => id);
-    expect(ids).toHaveLength(DRAFTS_MAX_SAVED);
-    expect(ids).not.toContain('d0');
+    await persistAt(DRAFTS_MAX_SAVED, `d${DRAFTS_MAX_SAVED - 1}`);
+    expect(await DraftApplication.getOverflow(null)).toEqual(['d0']);
+    expect(await DraftApplication.getOverflow('d5')).toEqual([]);
+    expect(await DraftApplication.getOverflow('deleted')).toEqual(['d0']);
+
+    // Other devices saved past the limit
+    await persistAt(DRAFTS_MAX_SAVED + 1, 'other');
+    await persistAt(DRAFTS_MAX_SAVED + 2, 'another');
+    expect(await DraftApplication.getOverflow(null)).toEqual(['d2', 'd1', 'd0']);
+  });
+
+  it('deletes only the drafts a save is told to trim', async () => {
+    for (let index = 0; index < DRAFTS_MAX_SAVED + 2; index += 1) await persistAt(index + 1, `d${index}`);
+
+    const trimmed = await DraftApplication.persist('new', content(), undefined, ['d0']);
+
+    expect(trimmed.map(({ id }) => id)).toEqual(['d0']);
+    expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED + 2);
   });
 
   it('deletes a draft', async () => {
@@ -141,6 +158,16 @@ describe('DraftApplication', () => {
     const listed = (baseDirectory: string) => HomeserverService.listAll({ baseDirectory });
     const save = async (id: string, draft: DraftContent) => {
       const trimmed = await DraftApplication.persist(id, draft);
+      await DraftApplication.sync({ id, trimmed, ...remote });
+    };
+    /** A save of a new draft, which deletes the oldest past the limit, as the composer asks the user to. */
+    const saveNew = async (id: string) => {
+      const trimmed = await DraftApplication.persist(
+        id,
+        content(),
+        undefined,
+        await DraftApplication.getOverflow(null),
+      );
       await DraftApplication.sync({ id, trimmed, ...remote });
     };
     const headOf = async (id: string) => (await DraftModel.table.get(id))!.remote_head!;
@@ -355,14 +382,60 @@ describe('DraftApplication', () => {
       expect((await DraftApplication.getAll()).map(({ id }) => id)).toEqual(['a']);
     });
 
-    it('stores a new draft when deleting a draft the limit pushed out fails', async () => {
+    it('keeps a save made while a failed delete was in flight', async () => {
+      await save('a', content());
+      vi.spyOn(HomeserverService, 'deleteIdempotent').mockImplementationOnce(async () => {
+        await DraftApplication.persist('a', content({ content: 'saved in another tab' }));
+        throw new Error('offline');
+      });
+
+      await expect(DraftApplication.commitDelete('a', remote)).rejects.toThrow('offline');
+
+      expect((await DraftModel.table.get('a'))!.content).toBe('saved in another tab');
+    });
+
+    it('keeps a draft picked as the oldest when another device edited it since, and lists it again', async () => {
+      const saveAt = async (time: number, id: string) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(time);
+        const trimmed = await DraftApplication.persist(
+          id,
+          content(),
+          undefined,
+          await DraftApplication.getOverflow(null),
+        );
+        vi.useRealTimers();
+        await DraftApplication.sync({ id, trimmed, ...remote });
+      };
+      for (let index = 0; index < DRAFTS_MAX_SAVED; index += 1) await saveAt(index + 1, `d${index}`);
+      const head = await headOf('d0');
+      const edited = editPost(owner, head, {
+        ...decodeObject(head, await HomeserverService.getBytes(head), 'post'),
+        content: 'edited on another device',
+      });
+      await HomeserverService.putBlob({ url: edited.url, blob: edited.body });
+      await HomeserverService.deleteIdempotent(head);
+
+      await saveAt(DRAFTS_MAX_SAVED + 1, 'new');
+
+      expect(await DraftModel.table.get('d0')).toBeUndefined();
+      expect(await listed(postsDirectory)).toContain(edited.url);
+
+      await DraftApplication.fetchDrafts(owner);
+
+      expect((await DraftApplication.getAll()).map(({ content }) => content)).toContain('edited on another device');
+      expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED + 1);
+      expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED + 1);
+    });
+
+    it('stores a new draft when deleting the oldest draft fails', async () => {
       for (let index = 0; index < DRAFTS_MAX_SAVED; index += 1) await save(`d${index}`, content());
       vi.spyOn(HomeserverService, 'deleteIdempotent').mockRejectedValueOnce(new Error('offline'));
 
-      await save('new', content());
+      await saveNew('new');
 
       expect((await DraftModel.table.get('new'))!.remote_head).not.toBeNull();
-      // The pushed-out draft is back until a later save deletes it again
+      // The oldest draft is back until a later save deletes it again
       expect(await DraftModel.table.get('d0')).toBeDefined();
     });
 
@@ -377,52 +450,46 @@ describe('DraftApplication', () => {
       expect(await listed(filesDirectory)).toEqual([file]);
     });
 
-    it('keeps only the newest drafts, on the homeserver too', async () => {
+    it('lists every draft and deletes none on a fetch; a new save deletes the oldest past the limit', async () => {
       const file = buildFile(owner, { bytes: new Uint8Array([7]), type: 'image/png', root: 'private' });
       await HomeserverService.putBlob({ url: file.url, blob: new Uint8Array([7]) });
       await storeOthers(DRAFTS_MAX_SAVED + 1, (index) => (index === 0 ? [{ uri: file.url }] : []));
+      await DraftApplication.persist('unsent', content());
 
       await DraftApplication.fetchDrafts(owner);
 
-      expect((await DraftApplication.getAll()).map(({ content }) => content)).not.toContain('other 0');
-      expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED);
+      expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED + 2);
+      expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED + 1);
+      expect(await listed(filesDirectory)).toEqual([file.url]);
+
+      await saveNew('mine');
+
+      const contents = (await DraftApplication.getAll()).map(({ content }) => content);
+      expect(contents).toHaveLength(DRAFTS_MAX_SAVED);
+      expect(contents).not.toContain('other 0');
+      expect(contents).not.toContain('other 2');
+      expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED - 1);
       expect(await listed(filesDirectory)).toEqual([]);
-
-      await save('mine', content());
-
-      expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED);
-      expect((await DraftApplication.getAll()).map(({ content }) => content)).not.toContain('other 1');
-      expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED);
     });
 
-    it('checks the media of every draft past the limit in one pass', async () => {
+    it('checks the media of every trimmed draft in one pass', async () => {
       const files = [1, 2, 3].map((byte) =>
         buildFile(owner, { bytes: new Uint8Array([byte]), type: 'image/png', root: 'private' }),
       );
       for (const [index, file] of files.entries()) {
         await HomeserverService.putBlob({ url: file.url, blob: new Uint8Array([index + 1]) });
       }
-      await storeOthers(DRAFTS_MAX_SAVED + files.length, (index) =>
+      await storeOthers(DRAFTS_MAX_SAVED + files.length - 1, (index) =>
         index < files.length ? [{ uri: files[index].url }] : [],
       );
+      await DraftApplication.fetchDrafts(owner);
       const listAll = vi.spyOn(HomeserverService, 'listAll');
       listAll.mockClear();
 
-      await DraftApplication.fetchDrafts(owner);
+      await saveNew('mine');
 
       expect(await listed(filesDirectory)).toEqual([]);
-      expect(listAll.mock.calls.filter(([{ baseDirectory }]) => baseDirectory === postsDirectory)).toHaveLength(2);
-    });
-
-    it('deletes from the homeserver a fetched draft that unsent ones push past the limit', async () => {
-      await storeOthers(DRAFTS_MAX_SAVED);
-      await DraftApplication.persist('unsent', content());
-
-      await DraftApplication.fetchDrafts(owner);
-
-      expect(await DraftModel.table.get('unsent')).toBeDefined();
-      expect((await DraftApplication.getAll()).map(({ content }) => content)).not.toContain('other 0');
-      expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED - 1);
+      expect(listAll.mock.calls.filter(([{ baseDirectory }]) => baseDirectory === postsDirectory)).toHaveLength(1);
     });
 
     it('keeps media another draft still uses', async () => {
@@ -434,8 +501,8 @@ describe('DraftApplication', () => {
       expect(await listed(filesDirectory)).toHaveLength(1);
     });
 
-    it('deletes the homeserver copies of the drafts the limit pushed out', async () => {
-      for (let index = 0; index <= DRAFTS_MAX_SAVED; index += 1) await save(`d${index}`, content());
+    it('deletes the homeserver copies of the drafts a new save trims', async () => {
+      for (let index = 0; index <= DRAFTS_MAX_SAVED; index += 1) await saveNew(`d${index}`);
 
       const ids = new Set(
         (await DraftModel.table.toArray()).map(({ remote_head }) => remote_head && remote_head.split('/').at(-2)),
@@ -486,25 +553,33 @@ describe('DraftApplication', () => {
       expect(decodeObject(stored, await HomeserverService.getBytes(stored), 'post').content).toBe('mine');
     });
 
-    it('lists no private collection, and neither counts nor deletes one', async () => {
-      const storeCollection = async (at: number) => {
-        freezeSpecClock(at);
-        const collection = buildPost(owner, { kind: 'collection', name: 'Reading list', items: [], root: 'private' });
-        restoreSpecClock();
-        await HomeserverService.putBlob({ url: collection.url, blob: collection.body });
-        return collection.url;
-      };
-      const oldest = await storeCollection(Date.now() - 100_000);
-      await storeOthers(DRAFTS_MAX_SAVED + 1);
-      const newest = await storeCollection(Date.now() + 1000);
+    it('lists no private collection', async () => {
+      const collection = buildPost(owner, { kind: 'collection', name: 'Reading list', items: [], root: 'private' });
+      await HomeserverService.putBlob({ url: collection.url, blob: collection.body });
+      await storeOthers(2);
 
       await DraftApplication.fetchDrafts(owner);
 
-      expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED);
-      expect((await DraftApplication.getAll()).map(({ content }) => content)).not.toContain('other 0');
-      const urls = await listed(postsDirectory);
-      expect(urls).toEqual(expect.arrayContaining([oldest, newest]));
-      expect(urls).toHaveLength(DRAFTS_MAX_SAVED + 2);
+      expect((await DraftApplication.getAll()).map(({ content }) => content).sort()).toEqual(['other 0', 'other 1']);
+      expect(await listed(postsDirectory)).toContain(collection.url);
+    });
+
+    it('skips a draft that cannot be read, and lists it once it can be', async () => {
+      await storeOthers(2);
+      const [unreadable] = await listed(postsDirectory);
+      const getBytes = vi.spyOn(HomeserverService, 'getBytes');
+      const read = getBytes.getMockImplementation()!;
+      getBytes.mockImplementation(async (url) => {
+        if (url === unreadable) throw new Error('offline');
+        return read(url);
+      });
+
+      await DraftApplication.fetchDrafts(owner);
+      expect(await DraftModel.table.count()).toBe(1);
+
+      getBytes.mockImplementation(read);
+      await DraftApplication.fetchDrafts(owner);
+      expect(await DraftModel.table.count()).toBe(2);
     });
 
     it('applies nothing once the account changed', async () => {

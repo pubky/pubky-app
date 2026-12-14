@@ -208,7 +208,7 @@
     "noDrafts": "Belum ada draf",
     "autosaved": "Disimpan otomatis",
     "noText": "Tanpa teks",
-    "article": "Artikel"
+    "delete": "Hapus draf"
   },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Pilih emoji",
@@ -1365,7 +1365,9 @@
     "dropFilesHere": "Seret berkas ke sini",
     "writeAShortAnnouncementToTeaseYourContent": "Tulis pengumuman singkat untuk mempromosikan konten Anda.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} lampiran dengan referensi rusak telah dihapus dari artikel.",
-    "lockFileLimits": "Konten terkunci dapat memuat hingga {count} berkas, masing-masing maksimal {size}."
+    "lockFileLimits": "Konten terkunci dapat memuat hingga {count} berkas, masing-masing maksimal {size}.",
+    "draftsFullTitle": "Hapus draf terlama Anda?",
+    "draftsFullDescription": "Anda dapat menyimpan hingga {max} draf. Menyimpan draf ini akan menghapus {count, plural, =1 {draf terlama Anda} other {# draf terlama Anda}}."
   },
   "PostInputActionBar": {
     "addEmoji": "Tambahkan emoji",

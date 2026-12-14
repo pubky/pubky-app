@@ -208,7 +208,7 @@
     "noDrafts": "Henüz taslak yok",
     "autosaved": "Otomatik kaydedildi",
     "noText": "Metin yok",
-    "article": "Makale"
+    "delete": "Taslağı sil"
   },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Bir emoji seç",
@@ -1365,7 +1365,9 @@
     "dropFilesHere": "Dosyaları buraya bırak",
     "writeAShortAnnouncementToTeaseYourContent": "İçeriğinizi tanıtmak için kısa bir duyuru yazın.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "Geçersiz referansı olan {length} ek, makaleden kaldırıldı.",
-    "lockFileLimits": "Kilitli içeriğe her biri en fazla {size} olan en çok {count} dosya eklenebilir."
+    "lockFileLimits": "Kilitli içeriğe her biri en fazla {size} olan en çok {count} dosya eklenebilir.",
+    "draftsFullTitle": "En eski taslaklarınız silinsin mi?",
+    "draftsFullDescription": "En fazla {max} taslak saklayabilirsiniz. Bunu kaydetmek {count, plural, one {en eski taslağınızı} other {en eski # taslağınızı}} siler."
   },
   "PostInputActionBar": {
     "addEmoji": "Emoji Ekle",

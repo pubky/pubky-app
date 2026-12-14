@@ -68,12 +68,27 @@ export class DraftApplication {
   }
 
   /**
-   * Writes a draft locally, the autosave row too, unless `isCurrent` says the account changed; past
-   * `DRAFTS_MAX_SAVED` saved drafts the oldest goes. Returns the rows that went, for `sync` to delete
-   * their homeserver copies.
+   * The oldest saved drafts a save of `id` must delete to stay within `DRAFTS_MAX_SAVED`: none for a draft
+   * already saved, which takes no new place, and more than one when other devices saved past the limit.
    */
-  static async persist(id: string, content: DraftContent, isCurrent?: () => boolean): Promise<DraftModelSchema[]> {
-    return LocalDraftService.save(await this.toStored(id, content), DRAFTS_MAX_SAVED, isCurrent);
+  static async getOverflow(id: string | null): Promise<string[]> {
+    const saved = (await LocalDraftService.readAll()).filter((row) => row.id !== DRAFT_AUTOSAVE_ID);
+    if (id && saved.some((row) => row.id === id)) return [];
+    return saved.slice(DRAFTS_MAX_SAVED - 1).map((row) => row.id);
+  }
+
+  /**
+   * Writes a draft locally, the autosave row too, unless `isCurrent` says the account changed, and deletes
+   * the `trim` drafts the user agreed to let go. Returns the rows that went, for `sync` to delete their
+   * homeserver copies.
+   */
+  static async persist(
+    id: string,
+    content: DraftContent,
+    isCurrent?: () => boolean,
+    trim: string[] = [],
+  ): Promise<DraftModelSchema[]> {
+    return LocalDraftService.save(await this.toStored(id, content), trim, isCurrent);
   }
 
   /**
@@ -118,12 +133,11 @@ export class DraftApplication {
   }
 
   /**
-   * Replaces the saved drafts with the homeserver's newest `DRAFTS_MAX_SAVED`: LISTs the private
-   * posts, reads each of those heads this device does not hold yet, and in one transaction writes
-   * them, deletes the drafts another device deleted and drops the oldest past the limit. A draft
-   * past the limit then goes from the homeserver too, as one an eleventh save pushes out does, so
-   * the account never keeps more drafts than any device lists. Drafts never written there stay. A
-   * draft that cannot be read is skipped with a warning. Tags stay with the device that wrote them.
+   * Replaces the saved drafts with the homeserver's: LISTs the private posts, reads each head this device
+   * does not hold yet, and in one transaction writes them and deletes the drafts another device deleted.
+   * It deletes nothing on the homeserver, so drafts other devices saved can take the list past
+   * `DRAFTS_MAX_SAVED` until a new save lets the oldest go. Drafts never written there stay. A draft that
+   * cannot be read is skipped with a warning. Tags stay with the device that wrote them.
    */
   static async fetchDrafts(pubky: Pubky, { isCurrent }: { isCurrent?: () => boolean } = {}): Promise<void> {
     await withSyncLock(draftsLock(pubky), 'exclusive', async () => {
@@ -140,57 +154,28 @@ export class DraftApplication {
       );
       const heads = this.headsOf(baseDirectory, urls);
       const put: DraftModelSchema[] = [];
-      // The newest `DRAFTS_MAX_SAVED` drafts, and the collections met before them; one that cannot be
-      // read still takes its place, so it is never deleted for a failed read
-      const seen = new Set<string>();
-      let counted = 0;
-      // Edit ids sort by time, finer than the millisecond `savedAtOf` gives
-      for (const [postId, head] of [...heads].sort(([, a], [, b]) =>
-        DraftNormalizer.editIdOf(b) > DraftNormalizer.editIdOf(a) ? 1 : -1,
-      )) {
-        if (counted === DRAFTS_MAX_SAVED) break;
-        seen.add(postId);
+      for (const [postId, head] of heads) {
         const local = byPostId.get(postId);
-        if (local?.remote_head === head) {
-          counted += 1;
-          continue;
-        }
+        if (local?.remote_head === head) continue;
         try {
           const row = await awaitBounded(this.readRemote(pubky, head, local), {
             operation: 'fetchDrafts',
             context: { url: head },
           });
-          if (!row) continue;
-          put.push(row);
+          if (row) put.push(row);
         } catch (error) {
           Logger.warn('Skipping a draft that could not be read', { url: head, error });
         }
-        counted += 1;
       }
 
       const remove = [...byPostId].filter(([postId]) => !heads.has(postId)).map(([, row]) => row.id);
-      const dropped = await LocalDraftService.reconcile({
+      await LocalDraftService.reconcile({
         put,
         remove,
-        maxSaved: DRAFTS_MAX_SAVED,
         // Saves take no lock, so one can land while the listing is read: its sync writes it over the head
         keep: ({ unsent }) => unsent,
         isCurrent,
       });
-      const media = await this.deleteTrimmed(pubky, dropped, isCurrent);
-      // Older than the newest and held by no row, so no device lists it
-      for (const postId of heads.keys()) {
-        if (seen.has(postId) || byPostId.has(postId)) continue;
-        try {
-          media.push(...(await this.deleteUnheld(pubky, postId, urls, isCurrent)));
-        } catch (error) {
-          Logger.warn('[DraftApplication] Could not delete a draft past the limit from the homeserver', {
-            postId,
-            error,
-          });
-        }
-      }
-      await this.deleteUnreferencedMedia(pubky, media);
     });
   }
 
@@ -263,7 +248,7 @@ export class DraftApplication {
     const media: string[] = [];
     for (const row of rows) {
       try {
-        media.push(...(await this.deleteVersions(pubky, row, isCurrent)));
+        media.push(...(await this.deleteVersions(pubky, row, isCurrent, { unlessEdited: true })));
       } catch (error) {
         Logger.warn('[DraftApplication] Could not delete a trimmed draft from the homeserver', { id: row.id, error });
       }
@@ -272,7 +257,9 @@ export class DraftApplication {
   }
 
   /**
-   * Returns the media the deleted versions referenced. A failed delete puts the row back: the post is
+   * Returns the media the deleted versions referenced. `unlessEdited` keeps a post whose head another
+   * device wrote after this row's: it was picked as the oldest by a stale time, and the next fetch lists
+   * it again. A failed delete puts the row back, unless a save wrote it again meanwhile: the post is
    * still on the homeserver, and without its row the next fetch would take it for a draft another
    * device saved.
    */
@@ -280,40 +267,21 @@ export class DraftApplication {
     pubky: Pubky,
     row: DraftModelSchema,
     isCurrent?: () => boolean,
+    { unlessEdited = false }: { unlessEdited?: boolean } = {},
   ): Promise<string[]> {
     if (!row.remote_head || (isCurrent && !isCurrent())) return [];
     const postId = DraftNormalizer.postIdOf(row.remote_head);
     try {
       const versions = await this.listVersions(pubky, postId);
+      if (unlessEdited && pickHeadVersion(versions) !== row.remote_head) return [];
       for (const url of DraftNormalizer.deletionUrls(pubky, postId, versions)) {
         await HomeserverService.deleteIdempotent(url);
       }
     } catch (error) {
-      await LocalDraftService.reconcile({ put: [row], remove: [], maxSaved: Infinity, isCurrent });
+      await LocalDraftService.reconcile({ put: [row], remove: [], keep: ({ id }) => id === row.id, isCurrent });
       throw error;
     }
     return row.remote_media;
-  }
-
-  /** No row records its media, so every listed version is read for it. */
-  private static async deleteUnheld(
-    pubky: Pubky,
-    postId: string,
-    urls: string[],
-    isCurrent?: () => boolean,
-  ): Promise<string[]> {
-    if (isCurrent && !isCurrent()) return [];
-    const versions = pickPostVersions(urls.filter((url) => url.startsWith(`${postsDirectory(pubky)}${postId}/`)));
-    const media = new Set<string>();
-    for (const url of versions) {
-      const post = await this.readPost(url, 'trimDrafts');
-      if (url === pickHeadVersion(versions) && DraftNormalizer.isCollection(url, post)) return [];
-      for (const uri of DraftNormalizer.mediaOf(post)) media.add(uri);
-    }
-    for (const url of DraftNormalizer.deletionUrls(pubky, postId, versions)) {
-      await HomeserverService.deleteIdempotent(url);
-    }
-    return [...media];
   }
 
   /**

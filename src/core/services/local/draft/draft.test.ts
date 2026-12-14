@@ -23,9 +23,9 @@ describe('LocalDraftService', () => {
   });
 
   it('reads every draft newest first', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
-    await LocalDraftService.save(row('b', 3), 10);
-    await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 2), 10);
+    await LocalDraftService.save(row('a', 1), []);
+    await LocalDraftService.save(row('b', 3), []);
+    await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 2), []);
 
     expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['b', DRAFT_AUTOSAVE_ID, 'a']);
   });
@@ -34,46 +34,44 @@ describe('LocalDraftService', () => {
     const bytes = new Uint8Array([1, 2, 3]).buffer;
     await LocalDraftService.save(
       row('a', 1, { attachments: [{ name: 'cat.png', type: 'image/png', last_modified: 5, bytes }] }),
-      10,
+      [],
     );
 
     const stored = await LocalDraftService.read('a');
     expect(new Uint8Array(stored!.attachments[0].bytes)).toEqual(new Uint8Array([1, 2, 3]));
   });
 
-  it('deletes the oldest saved drafts past the limit and returns their rows', async () => {
-    await LocalDraftService.save(row('a', 1), 2);
-    await LocalDraftService.save(row('b', 2), 2);
+  it('deletes the drafts it is told to trim and returns their rows, never the saved one or the autosave', async () => {
+    await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 0), []);
+    await LocalDraftService.save(row('a', 1), []);
+    await LocalDraftService.save(row('b', 2), []);
 
-    const removed = await LocalDraftService.save(row('c', 3), 2);
+    const removed = await LocalDraftService.save(row('c', 3), ['a', 'c', DRAFT_AUTOSAVE_ID, 'missing']);
 
     expect(removed.map(({ id }) => id)).toEqual(['a']);
-    expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['c', 'b']);
+    expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['c', 'b', DRAFT_AUTOSAVE_ID]);
   });
 
-  it('never counts or drops the autosave row', async () => {
-    await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 0), 1);
-    await LocalDraftService.save(row('a', 1), 1);
+  it('deletes no draft it is not told to, however many there are', async () => {
+    for (let index = 0; index < 12; index += 1) await LocalDraftService.save(row(`d${index}`, index), []);
 
-    const removed = await LocalDraftService.save(row('b', 2), 1);
-
-    expect(removed.map(({ id }) => id)).toEqual(['a']);
-    expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['b', DRAFT_AUTOSAVE_ID]);
+    expect(await LocalDraftService.save(row('new', 12), [])).toEqual([]);
+    expect(await LocalDraftService.readAll()).toHaveLength(13);
   });
 
   it('overwrites a draft saved again under its id', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
-    await LocalDraftService.save(row('a', 2, { content: 'edited' }), 10);
+    await LocalDraftService.save(row('a', 1), []);
+    await LocalDraftService.save(row('a', 2, { content: 'edited' }), []);
 
     expect(await LocalDraftService.readAll()).toHaveLength(1);
     expect((await LocalDraftService.read('a'))!.content).toBe('edited');
   });
 
   it('keeps the homeserver fields when the composer saves a draft again', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
+    await LocalDraftService.save(row('a', 1), []);
     await LocalDraftService.setRemote('a', { remote_head: 'pubky://head', remote_media: ['pubky://file'] }, 1);
 
-    await LocalDraftService.save(row('a', 2, { content: 'edited' }), 10);
+    await LocalDraftService.save(row('a', 2, { content: 'edited' }), []);
 
     expect(await LocalDraftService.read('a')).toMatchObject({
       content: 'edited',
@@ -83,13 +81,13 @@ describe('LocalDraftService', () => {
   });
 
   it('marks a save unsent until the version written from it is recorded', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
+    await LocalDraftService.save(row('a', 1), []);
     expect((await LocalDraftService.read('a'))!.unsent).toBe(true);
 
     await LocalDraftService.setRemote('a', { remote_head: 'pubky://v1', remote_media: [] }, 1);
     expect((await LocalDraftService.read('a'))!.unsent).toBe(false);
 
-    await LocalDraftService.save(row('a', 2), 10);
+    await LocalDraftService.save(row('a', 2), []);
     await LocalDraftService.setRemote('a', { remote_head: 'pubky://v2', remote_media: [] }, 1);
     expect(await LocalDraftService.read('a')).toMatchObject({ remote_head: 'pubky://v2', unsent: true });
   });
@@ -101,43 +99,31 @@ describe('LocalDraftService', () => {
   });
 
   it('deletes a draft, returns the row it held, and reads a missing one as null', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
+    await LocalDraftService.save(row('a', 1), []);
 
     expect((await LocalDraftService.delete('a'))?.id).toBe('a');
     expect(await LocalDraftService.read('a')).toBeNull();
     expect(await LocalDraftService.delete('a')).toBeNull();
   });
 
-  it('keeps the draft just saved when the others carry a later time', async () => {
-    await LocalDraftService.save(row('a', 3), 10);
-    await LocalDraftService.save(row('b', 4), 10);
-
-    const dropped = await LocalDraftService.save(row('mine', 1), 2);
-
-    expect(dropped.map(({ id }) => id)).toEqual(['a']);
-    expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['b', 'mine']);
-  });
-
   it('applies a listing in one go, and nothing once the account changed', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
-    await LocalDraftService.save(row('b', 2), 10);
+    await LocalDraftService.save(row('a', 1), []);
+    await LocalDraftService.save(row('b', 2), []);
     const fetched = { ...row('c', 3), remote_head: 'pubky://c', remote_media: [], unsent: false };
 
-    expect(
-      await LocalDraftService.reconcile({ put: [fetched], remove: ['a'], maxSaved: 1, isCurrent: () => false }),
-    ).toEqual([]);
+    await LocalDraftService.reconcile({ put: [fetched], remove: ['a'], isCurrent: () => false });
     expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['b', 'a']);
 
-    await LocalDraftService.reconcile({ put: [fetched], remove: ['a'], maxSaved: 10 });
+    await LocalDraftService.reconcile({ put: [fetched], remove: ['a'] });
     expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['c', 'b']);
   });
 
   it('neither replaces nor deletes a draft the caller keeps', async () => {
-    await LocalDraftService.save(row('a', 6), 10);
-    await LocalDraftService.save(row('b', 5), 10);
+    await LocalDraftService.save(row('a', 6), []);
+    await LocalDraftService.save(row('b', 5), []);
     const fetched = { ...row('a', 3), content: 'older', remote_head: 'pubky://a', remote_media: [], unsent: false };
 
-    await LocalDraftService.reconcile({ put: [fetched], remove: ['b'], maxSaved: 10, keep: () => true });
+    await LocalDraftService.reconcile({ put: [fetched], remove: ['b'], keep: () => true });
 
     expect((await LocalDraftService.readAll()).map(({ id, content }) => [id, content])).toEqual([
       ['a', 'draft a'],
@@ -146,18 +132,8 @@ describe('LocalDraftService', () => {
   });
 
   it('writes nothing once the account changed', async () => {
-    expect(await LocalDraftService.save(row('a', 1), 10, () => false)).toEqual([]);
+    expect(await LocalDraftService.save(row('a', 1), [], () => false)).toEqual([]);
 
     expect(await LocalDraftService.read('a')).toBeNull();
-  });
-
-  it('drops and returns the oldest saved drafts past the limit when applying a listing', async () => {
-    await LocalDraftService.save(row('a', 1), 10);
-    const fetched = { ...row('c', 3), remote_head: 'pubky://c', remote_media: [], unsent: false };
-
-    const dropped = await LocalDraftService.reconcile({ put: [fetched], remove: [], maxSaved: 1 });
-
-    expect(dropped.map(({ id }) => id)).toEqual(['a']);
-    expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['c']);
   });
 });

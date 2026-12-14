@@ -10,6 +10,7 @@ import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/Post
 import { Tabs, TabsContent } from '@/atoms/Tabs/Tabs';
 import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
+import { DRAFTS_MAX_SAVED } from '@/config/drafts';
 import {
   ARTICLE_TITLE_MAX_CHARACTER_LENGTH,
   LOCK_ATTACHMENT_MAX_FILES,
@@ -41,6 +42,7 @@ import { canSubmitPost, cn, getEnforcedCharacterCount, resolveUserDisplayName } 
 import { parseCompositeId } from '@/models/models.utils';
 import { ArticleComposerTabs } from '@/molecules/ArticleComposerTabs/ArticleComposerTabs';
 import { ARTICLE_COMPOSER_TAB } from '@/molecules/ArticleComposerTabs/ArticleComposerTabs.constants';
+import { DialogConfirmDelete } from '@/molecules/DialogConfirmDelete/DialogConfirmDelete';
 import { DialogLockContent } from '@/molecules/DialogLockContent/DialogLockContent';
 import { DialogSaveDraft } from '@/molecules/DialogSaveDraft/DialogSaveDraft';
 import { LockedPostCard } from '@/molecules/LockedPostCard/LockedPostCard';
@@ -128,6 +130,7 @@ export function PostInput({
     markdownEditorRef,
     containerRef,
     fileInputRef,
+    articleEditorKey,
     content,
     setContent,
     tags,
@@ -175,6 +178,10 @@ export function PostInput({
     resolveDraftLoad,
     saveDraft,
     discardDraft,
+    clearPublishedDraft,
+    deleteDraft,
+    trimPromptCount,
+    answerTrimPrompt,
     // Mention autocomplete
     mentionUsers,
     mentionIsOpen,
@@ -323,7 +330,10 @@ export function PostInput({
     announcementAttachments: attachments,
     announcementTags: tags,
     clearTags: () => setTags([]),
-    onPublished: onSuccess,
+    onPublished: (postId) => {
+      clearPublishedDraft();
+      onSuccess?.(postId);
+    },
     onNormalSubmit: handleSubmitWithAuth,
   });
 
@@ -334,7 +344,7 @@ export function PostInput({
   // A lock holds the body outside the composer, so a draft would keep only its teaser
   const draftsMenu =
     variant !== POST_INPUT_VARIANT.EDIT && !isLockMode ? (
-      <DraftsMenu onSelect={selectDraft} disabled={isSubmitting || !isAuthenticated} />
+      <DraftsMenu onSelect={selectDraft} onDelete={deleteDraft} disabled={isSubmitting || !isAuthenticated} />
     ) : undefined;
   const activeLockTitle = editSeed.lock ? editLockTitle : lockTitle;
   const activeLockContentKind = editSeed.lock ? editSeed.lock.contentKind : lockContentKind;
@@ -729,6 +739,7 @@ export function PostInput({
                       data-testid="article-composer-panel-content"
                     >
                       <MarkdownEditor
+                        key={articleEditorKey}
                         ref={markdownEditorRef}
                         autoFocus
                         markdown={sanitizeCodeBlockLanguages(content)}
@@ -877,6 +888,16 @@ export function PostInput({
           }}
           onSave={() => void resolveDraftLoad('save')}
           onDiscard={() => void resolveDraftLoad('discard')}
+        />
+
+        <DialogConfirmDelete
+          open={trimPromptCount !== null}
+          onOpenChange={(open) => {
+            if (!open) answerTrimPrompt(false);
+          }}
+          onConfirm={() => answerTrimPrompt(true)}
+          title={ui('draftsFullTitle')}
+          description={ui('draftsFullDescription', { max: DRAFTS_MAX_SAVED, count: trimPromptCount ?? 0 })}
         />
 
         {isPostVariant && lockServerPubky && (

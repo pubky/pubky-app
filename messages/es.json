@@ -208,7 +208,7 @@
     "noDrafts": "Aún no hay borradores",
     "autosaved": "Guardado automáticamente",
     "noText": "Sin texto",
-    "article": "Artículo"
+    "delete": "Eliminar borrador"
   },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Selecciona un emoji",
@@ -1365,7 +1365,9 @@
     "dropFilesHere": "Suelta los archivos aquí",
     "writeAShortAnnouncementToTeaseYourContent": "Escribe un anuncio corto para dar un adelanto de tu contenido.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} archivos adjuntos con referencias rotas fueron eliminados del artículo.",
-    "lockFileLimits": "El contenido bloqueado admite hasta {count} archivos de {size} cada uno."
+    "lockFileLimits": "El contenido bloqueado admite hasta {count} archivos de {size} cada uno.",
+    "draftsFullTitle": "¿Eliminar tus borradores más antiguos?",
+    "draftsFullDescription": "Puedes guardar hasta {max} borradores. Al guardar este, {count, plural, one {se eliminará tu borrador más antiguo} other {se eliminarán tus # borradores más antiguos}}."
   },
   "PostInputActionBar": {
     "addEmoji": "Agregar emoji",

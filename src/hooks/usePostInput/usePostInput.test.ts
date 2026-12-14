@@ -96,6 +96,8 @@ const mockDraftController = vi.hoisted(() => ({
   isEmpty: vi.fn(),
   canLoad: vi.fn(),
   isSameContent: vi.fn(),
+  getOverflow: vi.fn(),
+  fetchDrafts: vi.fn(),
   commitCreate: vi.fn(),
   commitUpdate: vi.fn(),
   commitDelete: vi.fn(),
@@ -230,6 +232,8 @@ describe('usePostInput', () => {
     );
     mockDraftController.canLoad.mockReturnValue(true);
     mockDraftController.isSameContent.mockReturnValue(false);
+    mockDraftController.getOverflow.mockResolvedValue([]);
+    mockDraftController.fetchDrafts.mockResolvedValue(undefined);
     mockDraftController.commitCreate.mockResolvedValue('draft-1');
     mockDraftController.commitUpdate.mockResolvedValue(true);
     mockDraftController.commitDelete.mockResolvedValue(undefined);
@@ -4423,7 +4427,7 @@ describe('usePostInput', () => {
 
       await act(() => result.current.saveDraft());
 
-      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything());
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything(), []);
       expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
     });
 
@@ -4438,6 +4442,17 @@ describe('usePostInput', () => {
         await Promise.resolve();
       });
       expect(mockRestoreDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the drafts when a composer that saves drafts opens', () => {
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      expect(mockDraftController.fetchDrafts).not.toHaveBeenCalled();
+
+      act(() => result.current.handleExpand());
+      expect(mockDraftController.fetchDrafts).toHaveBeenCalledTimes(1);
+
+      renderHook(() => usePostInput({ variant: 'edit', expanded: true }));
+      expect(mockDraftController.fetchDrafts).toHaveBeenCalledTimes(1);
     });
 
     it('waits for the user before restoring the autosave', async () => {
@@ -4494,6 +4509,17 @@ describe('usePostInput', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({ variant: 'warning' }));
     });
 
+    it('mounts the article editor again for a loaded draft, whichever mode it shows', () => {
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      const key = result.current.articleEditorKey;
+
+      act(() => {
+        result.current.loadDraft(savedDraft({ isArticle: true, articleTitle: 'B', content: 'body B' }));
+      });
+
+      expect(result.current.articleEditorKey).not.toBe(key);
+    });
+
     it('loads a picked draft at once into an empty composer', () => {
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
 
@@ -4521,7 +4547,7 @@ describe('usePostInput', () => {
       expect(mockRestoreDraft).not.toHaveBeenCalled();
 
       await act(() => result.current.saveDraft());
-      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything());
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything(), []);
     });
 
     it('keeps the draft the composer is linked to when the autosave holding the same text is picked', async () => {
@@ -4539,7 +4565,7 @@ describe('usePostInput', () => {
       await act(() => result.current.saveDraft());
 
       expect(mockRestoreDraft).toHaveBeenCalledTimes(1);
-      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything());
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything(), []);
       expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
     });
 
@@ -4555,7 +4581,7 @@ describe('usePostInput', () => {
 
       await act(() => result.current.resolveDraftLoad('save'));
 
-      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'typed' }));
+      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'typed' }), []);
       expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-1' }));
       expect(result.current.draftToLoad).toBeNull();
     });
@@ -4601,7 +4627,7 @@ describe('usePostInput', () => {
 
       await act(() => result.current.saveDraft());
 
-      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'typed' }));
+      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'typed' }), []);
       expect(mockDraftController.commitDeleteAutosave).toHaveBeenCalled();
     });
 
@@ -4643,8 +4669,58 @@ describe('usePostInput', () => {
       expect(mockDraftController.commitUpdate).toHaveBeenCalledWith(
         'saved-1',
         expect.objectContaining({ content: 'edited' }),
+        [],
       );
       expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
+    });
+
+    it('saves nothing past the limit until the user agrees to delete the oldest drafts', async () => {
+      mockContent = 'typed';
+      mockDraftController.getOverflow.mockResolvedValue(['old-2', 'old-1']);
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      let kept!: Promise<boolean>;
+      act(() => {
+        kept = result.current.saveDraft();
+      });
+      await waitFor(() => expect(result.current.trimPromptCount).toBe(2));
+      act(() => result.current.answerTrimPrompt(false));
+
+      expect(await kept).toBe(false);
+      expect(result.current.trimPromptCount).toBeNull();
+      expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
+      expect(vi.mocked(toast)).not.toHaveBeenCalled();
+
+      let saved!: Promise<boolean>;
+      act(() => {
+        saved = result.current.saveDraft();
+      });
+      await waitFor(() => expect(result.current.trimPromptCount).toBe(2));
+      act(() => result.current.answerTrimPrompt(true));
+
+      expect(await saved).toBe(true);
+      expect(mockDraftController.getOverflow).toHaveBeenCalledWith(null);
+      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'typed' }), [
+        'old-2',
+        'old-1',
+      ]);
+    });
+
+    it('deletes a draft from the list, and saves the composer loaded from it as a new one', async () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+
+      act(() => result.current.deleteDraft('saved-1'));
+      await act(() => result.current.saveDraft());
+
+      expect(mockDraftController.commitDelete).toHaveBeenCalledWith('saved-1');
+      expect(mockDraftController.getOverflow).toHaveBeenCalledWith(null);
+      expect(mockDraftController.commitUpdate).not.toHaveBeenCalled();
+      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'edited' }), []);
     });
 
     it('deletes the saved draft once it is published', async () => {
@@ -4661,6 +4737,22 @@ describe('usePostInput', () => {
       });
 
       expect(mockDraftController.commitDelete).toHaveBeenCalledWith('saved-1');
+    });
+
+    it('deletes the saved draft and the autosave after a publish outside handleSubmit, as a lock makes', async () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'saved text';
+      rerender();
+
+      act(() => {
+        result.current.clearPublishedDraft();
+      });
+
+      expect(mockDraftController.commitDelete).toHaveBeenCalledWith('saved-1');
+      await waitFor(() => expect(mockDraftController.commitDeleteAutosave).toHaveBeenCalled());
     });
 
     it('drops the autosave once the composer is published', async () => {

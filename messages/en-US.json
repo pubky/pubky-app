@@ -208,7 +208,7 @@
     "noDrafts": "No drafts yet",
     "autosaved": "Autosaved",
     "noText": "No text",
-    "article": "Article"
+    "delete": "Delete draft"
   },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Select an emoji",
@@ -1365,7 +1365,9 @@
     "dropFilesHere": "Drop files here",
     "writeAShortAnnouncementToTeaseYourContent": "Write a short announcement to tease your content.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} attachments with broken references were removed from the article.",
-    "lockFileLimits": "Locked content supports up to {count} files of {size} each."
+    "lockFileLimits": "Locked content supports up to {count} files of {size} each.",
+    "draftsFullTitle": "Delete your oldest drafts?",
+    "draftsFullDescription": "You can keep up to {max} drafts. Saving this one deletes {count, plural, one {your oldest draft} other {your # oldest drafts}}."
   },
   "PostInputActionBar": {
     "addEmoji": "Add emoji",
