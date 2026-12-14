@@ -571,6 +571,7 @@ describe('PinakesService.search', () => {
   it.each([
     ['q', 'https://alice:hunter2@example.invalid/private/report'],
     ['q', 'see https://alice@example.invalid'],
+    ['q', 'listen https://alice:p w@example.invalid'],
     ['key', 'doi:10.1000/https://alice:hunter2@example.invalid'],
     ['tags', 'music,https://alice:hunter2@example.invalid'],
     ['category', 'amenity/https://alice:hunter2@example.invalid'],
@@ -585,6 +586,7 @@ describe('PinakesService.search', () => {
   it.each([
     ['q', 'alice@example.invalid'],
     ['q', 'https://example.invalid/@alice'],
+    ['q', 'https://example.invalid thanks @alice'],
     ['tags', 'music,@alice'],
     ['key', 'doi:10.1038/nature12373'],
   ])('sends a search whose %s holds no such link (%s)', async (name, value) => {

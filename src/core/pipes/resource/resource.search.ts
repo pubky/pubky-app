@@ -168,30 +168,49 @@ function hasParsedCredentials(text: string): boolean {
   }
 }
 
+const LINK_STARTS = new RegExp(LINK_START.source, 'gi');
+
+/**
+ * Whether a link in `text` (tabs and line breaks dropped) has a username or password that a space splits:
+ * the stretch from its start to its last `@` before a `/`, `?`, `#` or `\`, with a space in it. It is one
+ * where the stretch's first word holds a `:` (`listen https://alice:p w@host`, also a port:
+ * `https://host:8080 thanks @alice`). Otherwise only where the `@` ends a word, not where it starts one (a
+ * mention after the link: `https://host at 10:30 @alice`): with a later `:` (`listen https://my user:p w@host`),
+ * or in a link that starts the text, as the parser reads it whole (`https://my user@host`).
+ */
+function hasSpacedCredentials(text: string): boolean {
+  return [...text.matchAll(LINK_STARTS)].some((match) => {
+    const authority = text.slice(match.index + match[0].length).split(/[/?#\\]/, 1)[0];
+    const userinfo = authority.slice(0, Math.max(authority.lastIndexOf('@'), 0));
+    if (!/\s/.test(userinfo)) return false;
+    // The parser drops what comes before a link as spaces and control characters
+    const startsText = [...text.slice(0, match.index)].every((char) => char <= ' ');
+    return /^\S*:/.test(userinfo) || (!/\s$/.test(userinfo) && (/:\S/.test(userinfo) || startsText));
+  });
+}
+
 /**
  * Whether a text holds a link that carries a username or password (`https://user:password@…`), also
  * where the rest of it does not parse (`<https://user@host>`) or it sits inside another link
- * (`https://host/?u=https://user@…`): such a text is never sent. A text that is one address is read
- * as the browser's parser reads it too, which takes a space into a username or password
- * (`https://alice:p w@host` has the password `p%20w`) where the words below end the link. By the same
- * reading a text that starts with a link with no `/`, `?` or `#` and later has an `@` is refused
- * (`https://host thanks @alice`: the parser's username is `host%20thanks%20`).
+ * (`https://host/?u=https://user@…`): such a text is never sent. A browser's parser takes a space into a
+ * username or password (`https://alice:p w@host` has the password `p%20w`) where the words below end
+ * the link: such a link is caught before the text is split into words (`hasSpacedCredentials`), also
+ * after other words, while a mention after a link stays (`https://host thanks @alice`). A text with no
+ * space is read as the parser reads it.
  */
 export function hasCredentialLink(text: string): boolean {
-  if (hasParsedCredentials(text)) return true;
   // A browser drops tabs and line breaks inside a link (`https://ali<tab>ce:pw@…` is `alice:pw@…`)
-  return text
-    .replace(/[\t\n\r]/g, '')
-    .split(/\s+/)
-    .some((token) => {
-      const [, ...links] = token.split(LINK_START);
-      return links.some((rest, index) => {
-        // A username or password ends in `@` before the link's path, query or fragment; in a link held in
-        // another link's query, `&` ends it too (the outer link's next parameter: `?url=https://a.org&text=@me`)
-        const inQuery = /^[^#]*\?[^#]*$/.test(links.slice(0, index).join(''));
-        return rest.split(inQuery ? /[/?#\\&]/ : /[/?#\\]/, 1)[0].includes('@');
-      });
+  const joined = text.replace(/[\t\n\r]/g, '');
+  if (/\s/.test(joined.trim()) ? hasSpacedCredentials(joined) : hasParsedCredentials(text)) return true;
+  return joined.split(/\s+/).some((token) => {
+    const [, ...links] = token.split(LINK_START);
+    return links.some((rest, index) => {
+      // A username or password ends in `@` before the link's path, query or fragment; in a link held in
+      // another link's query, `&` ends it too (the outer link's next parameter: `?url=https://a.org&text=@me`)
+      const inQuery = /^[^#]*\?[^#]*$/.test(links.slice(0, index).join(''));
+      return rest.split(inQuery ? /[/?#\\&]/ : /[/?#\\]/, 1)[0].includes('@');
     });
+  });
 }
 
 /**
