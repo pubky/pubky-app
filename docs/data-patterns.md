@@ -525,8 +525,10 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   that names it (`CollectionReorderResource`: the name Pinakes has for it, else the link as written, over its site;
   a file by its file name; a profile by its user's name, else their shortened key, over "Profile" and, next to a
   name, that key), dragged and saved like a post (`commitReorderCollectionItems`), never a missing post:
-  a draft entry is tested for a resource item first (`isResourceItemUri`), so another app's object with a `posts`
-  path segment is one too, and no resource item is in the batch of posts the view asks Nexus for when it opens.
+  another app's object with a `posts` path segment is one too, and no resource item is in the batch of posts the
+  view asks Nexus for when it opens. The membership, the write, reorder and Add Post read a post in pubky.app's own
+  trees only, in any spelling (`getPubkyAppPostId`): such an object keeps its own identity beside the post of the
+  same id, and a private `posts/<id>` path names no post.
 - Reply: `PostController.commitCreate({ parentUri })` → the post's `parent` is the resource's URI as written,
   checked by `PostValidators.validateExternalParentUri` (a web link or `isbn:`/`doi:`/`osm:`/`geo:`/`urn:`), never
   with `parentPostId`. The footer's Reply button uses the same rule (`isExternalParentUri`,

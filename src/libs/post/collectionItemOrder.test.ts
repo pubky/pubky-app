@@ -1,3 +1,4 @@
+import { fakeOwner } from 'pubky-social-specs/testing';
 import { describe, expect, it } from 'vitest';
 import { collectionItemsToPostIds, mergeCollectionItems, sortPostIdsByMembership } from './collectionItemOrder';
 
@@ -58,6 +59,14 @@ describe('collectionItemsToPostIds', () => {
   it('drops malformed URIs and duplicates', () => {
     expect(collectionItemsToPostIds(['https://example.com/post', uriA, uriB, uriA])).toEqual([idA, idB]);
   });
+
+  it.each([
+    ['', `pubky://${fakeOwner(1)}/pub/eventky.app/posts/0034A0X7NJ52A`],
+    [', with a trailing slash', `pubky://${fakeOwner(1)}/pub/eventky.app/posts/0034A0X7NJ52A/`],
+    [', with an escape in its path', `pubky://${fakeOwner(1)}/pub/eventky.app/a%20b/posts/0034A0X7NJ52A`],
+  ])('derives no post from another app’s object with a `posts` path%s', (_, foreign) => {
+    expect(collectionItemsToPostIds([foreign, uriB])).toEqual([idB]);
+  });
 });
 
 describe('mergeCollectionItems', () => {
@@ -115,6 +124,16 @@ describe('mergeCollectionItems', () => {
       linkOne,
       idB,
       linkTwo,
+    ]);
+  });
+
+  it('shows another app’s object as itself beside the post of the same id', () => {
+    const [author, postId] = [fakeOwner(1), '0034A0X7NJ52A'];
+    const foreign = `pubky://${author}/pub/eventky.app/posts/${postId}`;
+    const postUri = uriFor(author, postId);
+    expect(order(mergeCollectionItems([`${author}:${postId}`], [foreign, postUri]))).toEqual([
+      foreign,
+      `${author}:${postId}`,
     ]);
   });
 

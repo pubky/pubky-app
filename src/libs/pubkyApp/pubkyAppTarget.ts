@@ -1,6 +1,7 @@
 import { parseUri } from 'pubky-social-specs';
 import { isPubkyIdentifier } from '@/libs/utils/utils';
-import { parsePubkyUri } from '@/models/models.utils';
+import { CompositeIdDomain } from '@/models/models.types';
+import { buildCompositeId, buildCompositeIdFromPubkyUri, parseCompositeId, parsePubkyUri } from '@/models/models.utils';
 
 /**
  * A pubky.app object a URI names: a post, a user (their profile) or a file. The app shows each
@@ -14,6 +15,8 @@ export type TPubkyAppTarget =
 
 /** The namespace `parseUri` names for a path of the 0.x tree (`kind: "foreign"`). */
 const LEGACY_NAMESPACE = 'pubky.app';
+/** The public roots of pubky.app's trees, v1 and 0.x (`LEGACY_NAMESPACE`), as an address spells them. */
+const PUBLIC_TREE_PATHS = ['/pub/social/v1/', `/pub/${LEGACY_NAMESPACE}/`];
 /** A 0.x object id: a post's or a file's (`00360YV6W3NZG`), nothing that could leave the route segment. */
 const LEGACY_OBJECT_ID = /^[0-9A-Za-z_-]+$/;
 
@@ -57,6 +60,24 @@ export function getPubkyAppTarget(uri: string): TPubkyAppTarget | null {
     default:
       return null;
   }
+}
+
+/**
+ * The composite id of the post `uri` names, in either spelling; `null` for anything else, another
+ * app's object with a `posts/<id>` path included, in any spelling: it keeps its own identity.
+ * `getPubkyAppTarget` decides for every address it reads; one of pubky.app's own trees it cannot
+ * read in their public root (a spelling the data model refuses, `posts/<id>/`) keeps the reading the
+ * app's stores use (`buildCompositeIdFromPubkyUri`) for an id an object can have (`LEGACY_OBJECT_ID`).
+ * Any other address names no post.
+ */
+export function getPubkyAppPostId(uri: string): string | null {
+  const target = getPubkyAppTarget(uri);
+  if (target?.kind === 'post') return buildCompositeId({ pubky: target.authorId, id: target.postId });
+  const trimmed = uri.trim();
+  const path = parsePubkyUri(trimmed)?.path ?? '';
+  if (!PUBLIC_TREE_PATHS.some((root) => path.startsWith(root)) || parsePubkyAddress(trimmed)) return null;
+  const compositeId = buildCompositeIdFromPubkyUri({ uri: trimmed, domain: CompositeIdDomain.POSTS });
+  return compositeId !== null && LEGACY_OBJECT_ID.test(parseCompositeId(compositeId).id) ? compositeId : null;
 }
 
 /** A 0.x object by the path segments under its namespace: `posts/<id>`, `profile.json`, `files/<id>`. */

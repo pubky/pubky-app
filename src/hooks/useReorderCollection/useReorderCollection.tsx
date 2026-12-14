@@ -7,9 +7,7 @@ import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { Logger } from '@/libs/logger/logger';
-import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
-import { CompositeIdDomain } from '@/models/models.types';
-import { buildCompositeIdFromPubkyUri } from '@/models/models.utils';
+import { getPubkyAppPostId } from '@/libs/pubkyApp/pubkyAppTarget';
 import { toast } from '@/molecules/Toaster/toast';
 import { useCollectionReorderStore } from '@/stores/collectionReorder/collectionReorder.store';
 import type {
@@ -64,7 +62,7 @@ export function useReorderCollection({
     setDraftItems(uris);
     useCollectionReorderStore.getState().enter(compositeCollectionId);
     // The posts only: a resource item is no post, whatever its path (`draftEntries`).
-    const postUris = uris.filter((uri) => !isResourceItemUri(uri));
+    const postUris = uris.filter((uri) => getPubkyAppPostId(uri) !== null);
     void StreamPostsController.fetchMissingPostsByUris({ uris: postUris }).catch((error) => {
       Logger.warn('[useReorderCollection] Failed to warm post cache for reorder', { compositeCollectionId, error });
     });
@@ -114,9 +112,9 @@ export function useReorderCollection({
 
   const draftEntries: ReorderDraftEntry[] = (draftItems ?? []).map((uri) => ({
     uri,
-    // A resource item first, as the collection page reads it (`mergeCollectionItems`): another app's
-    // object can have a `posts` path segment and is no post.
-    postId: isResourceItemUri(uri) ? null : buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS }),
+    // As the collection page reads it (`mergeCollectionItems`): another app's object can have a
+    // `posts` path segment and is no post.
+    postId: getPubkyAppPostId(uri),
   }));
 
   return {

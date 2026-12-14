@@ -1,6 +1,4 @@
-import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
-import { CompositeIdDomain } from '@/models/models.types';
-import { buildCompositeIdFromPubkyUri } from '@/models/models.utils';
+import { getPubkyAppPostId, isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
 
 /**
  * Sorts a collection feed's post ids to match the collection's membership
@@ -39,7 +37,8 @@ export function sortPostIdsByMembership(postIds: string[], membershipPostIds: st
 
 /**
  * Maps a collection envelope's `items` (`pubky://` post URIs) to composite
- * post ids, dropping malformed URIs and duplicates while preserving order.
+ * post ids, dropping duplicates and every URI that names no post (`getPubkyAppPostId`: another
+ * app's object with a `posts/<id>` path too) while preserving order.
  * Returns `undefined` when the envelope has not resolved yet so callers can
  * tell "unknown" apart from "empty".
  *
@@ -51,7 +50,7 @@ export function collectionItemsToPostIds(envelopeItems: string[] | undefined): s
   const postIds: string[] = [];
   const seen = new Set<string>();
   for (const uri of envelopeItems) {
-    const compositeId = buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS });
+    const compositeId = getPubkyAppPostId(uri);
     if (compositeId !== null && !seen.has(compositeId)) {
       seen.add(compositeId);
       postIds.push(compositeId);
@@ -97,7 +96,7 @@ export function mergeCollectionItems(
       else following.set(anchor, [...(following.get(anchor) ?? []), uri]);
       continue;
     }
-    const postId = buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS });
+    const postId = getPubkyAppPostId(uri);
     // A post's first copy is its place (`collectionItemsToPostIds`): one listed again is no anchor.
     if (postId === null || seenPosts.has(postId)) continue;
     seenPosts.add(postId);
