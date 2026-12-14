@@ -321,6 +321,9 @@ describe('matchAlsoOnLanguages', () => {
 
   it('reads a tag with an extended language by that language: zh-yue is Cantonese', () => {
     expect(matchAlsoOnLanguages(['zh', 'zh-yue'], ['zh-yue'])).toEqual(['zh-yue']);
+    expect(matchAlsoOnLanguages(['zh', 'zh-yue'], ['zh-yue-HK'])).toEqual(['zh-yue']);
+    expect(matchAlsoOnLanguages(['zh', 'zh-yue'], ['yue-HK'])).toEqual(['zh-yue']);
+    expect(matchAlsoOnLanguages(['zh', 'en'], ['zh-yue-HK'])).toEqual(['zh']);
     expect(matchAlsoOnLanguages(['zh', 'zh-yue'], ['zh-cmn-Hans-CN'])).toEqual(['zh']);
   });
 

@@ -77,15 +77,19 @@ function toLocale(tag: string): Intl.Locale | null {
  * as written and its canonical BCP 47 form (`als-AL` is `sq-AL`, Albanian; `iw` is `he`), then the
  * language of each. As written too, because the canonical form folds languages with a Wikipedia of
  * their own into another (`tw` into `ak`, `sh` into `sr-Latn`). Norwegian (`no`) is Bokmål, the
- * edition `no`. Never a Wikimedia code: a browser's `als` is not the Alemannic edition. What is no
- * tag to the runtime is matched as written.
+ * edition `no`. A tag with an extended language is read by that language before its macrolanguage
+ * (`zh-yue-HK` is `yue-HK`, then `yue`, then `zh`). Never a Wikimedia code: a browser's `als` is not
+ * the Alemannic edition. What is no tag to the runtime is matched as written.
  */
 function toBrowserTags(language: string): string[] {
   const written = language.toLowerCase();
-  const locale = toLocale(language) ?? toLocale(language.replace(EXTENDED_LANGUAGE_PREFIX, ''));
-  if (!locale) return [written, written.split('-')[0]];
+  const primary = written.split('-')[0];
+  const asWritten = toLocale(language);
+  const locale = asWritten ?? toLocale(language.replace(EXTENDED_LANGUAGE_PREFIX, ''));
+  if (!locale) return [written, primary];
   const base = locale.language === 'no' ? 'nb' : locale.language;
-  return [written, locale.baseName.toLowerCase(), written.split('-')[0], base];
+  const languages = asWritten ? [primary, base] : [base, primary];
+  return [written, locale.baseName.toLowerCase(), ...languages];
 }
 
 /**
