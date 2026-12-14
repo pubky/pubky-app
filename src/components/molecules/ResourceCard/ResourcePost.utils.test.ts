@@ -100,6 +100,16 @@ describe('post text', () => {
     // reads as a sign-in too, as a browser would read it.
     expect(findTextLinks('https://a.example,me@b.example')).toEqual([]);
     expect(findTextLinks('https://example.jpからinfo@example.jpへ')).toEqual([]);
+    // A browser's parser takes into a user name or password what RFC 3986 does not (brackets, quotes, an emoji or
+    // a symbol): the link that stops there is no link either, as the host the browser opens is the one after `@`.
+    for (const part of ['🙂', '[x]', '{x}', '"x', '<x>', '`x', '|x', '^x', '★', '€']) {
+      expect(findTextLinks(`https://a.example:p${part}@b.example`)).toEqual([]);
+      expect(findTextLinks(`see https://a.example${part}@b.example/x.`)).toEqual([]);
+    }
+    // So is an address the browser's parser refuses after its `@`.
+    expect(findTextLinks('https://a.example:p🙂@[b.example')).toEqual([]);
+    // CJK punctuation inside a password does not end the link before it: the link already stopped at the `:`.
+    expect(findTextLinks('https://a.example:p🙂、@b.example')).toEqual([]);
     // Nothing of it is a link, a second address inside it neither; the next one in the text still is.
     expect(findTextLinks('https://user:pw@a.example/?next=https://b.example/y https://c.example/z')).toEqual([
       { start: 52, end: 71, href: 'https://c.example/z' },
