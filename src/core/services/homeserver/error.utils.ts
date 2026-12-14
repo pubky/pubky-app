@@ -47,6 +47,12 @@ export const extractStatusCode = (error: unknown): number | undefined => {
   return typeof statusCode === 'number' ? statusCode : undefined;
 };
 
+/** A credential refresh can also return 404 without the file request succeeding. */
+export const isMissingFileError = (error: unknown): boolean =>
+  isPubkyErrorLike(error) &&
+  error.name === PUBKY_ERROR_NAMES.REQUEST_ERROR &&
+  extractStatusCode(error) === HttpStatusCode.NOT_FOUND;
+
 /**
  * Type guard to check if an error has the shape of a Pubky error
  * @param error - The error to check

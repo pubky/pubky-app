@@ -92,15 +92,17 @@ export class LocalProfileService {
     await db.transaction('rw', [UserDetailsModel.table, UserTtlModel.table], async () => {
       const now = Date.now();
       const existing = await UserDetailsModel.findById(pubky);
+      const image = user.image ?? null;
       await UserDetailsModel.upsert({
         ...existing,
         id: pubky,
         name: user.name,
         bio: user.bio ?? '',
-        image: user.image ?? null,
+        image,
         links: user.links ? user.links.map((link) => ({ title: link.title, url: link.url })) : [],
         status: user.status ?? null,
-        indexed_at: now,
+        // Avatar URLs are versioned by indexed_at, so bumping it without a new image reloads the avatar (#3125).
+        indexed_at: existing && existing.image === image ? existing.indexed_at : now,
         localUpdatedAt: now,
         // Writing a profile revives a tombstone on Nexus, so the cached row must stop reading as one.
         deleted: false,
