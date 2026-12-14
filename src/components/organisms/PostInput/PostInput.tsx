@@ -10,7 +10,6 @@ import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/Post
 import { Tabs, TabsContent } from '@/atoms/Tabs/Tabs';
 import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
-import { DRAFTS_MAX_SAVED } from '@/config/drafts';
 import {
   ARTICLE_TITLE_MAX_CHARACTER_LENGTH,
   LOCK_ATTACHMENT_MAX_FILES,
@@ -42,9 +41,7 @@ import { canSubmitPost, cn, getEnforcedCharacterCount, resolveUserDisplayName } 
 import { parseCompositeId } from '@/models/models.utils';
 import { ArticleComposerTabs } from '@/molecules/ArticleComposerTabs/ArticleComposerTabs';
 import { ARTICLE_COMPOSER_TAB } from '@/molecules/ArticleComposerTabs/ArticleComposerTabs.constants';
-import { DialogConfirmDelete } from '@/molecules/DialogConfirmDelete/DialogConfirmDelete';
 import { DialogLockContent } from '@/molecules/DialogLockContent/DialogLockContent';
-import { DialogSaveDraft } from '@/molecules/DialogSaveDraft/DialogSaveDraft';
 import { LockedPostCard } from '@/molecules/LockedPostCard/LockedPostCard';
 import { sanitizeCodeBlockLanguages } from '@/molecules/MarkdownEditor/InitializedMDXEditor.utils';
 import { MarkdownEditor } from '@/molecules/MarkdownEditor/MarkdownEditor';
@@ -66,6 +63,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { AvatarWithFallback } from '../AvatarWithFallback/AvatarWithFallback';
 import { DraftsMenu } from '../DraftsMenu/DraftsMenu';
 import { PostHeader } from '../PostHeader/PostHeader';
+import { PostInputDraftPrompts } from '../PostInputDraftPrompts/PostInputDraftPrompts';
 import { PostInputExpandableSection } from '../PostInputExpandableSection/PostInputExpandableSection';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
 import type { PostInputProps } from './PostInput.types';
@@ -887,23 +885,11 @@ export function PostInput({
           </motion.div>
         </Container>
 
-        <DialogSaveDraft
-          open={draftToLoad !== null}
-          onOpenChange={(open) => {
-            if (!open) void resolveDraftLoad('cancel');
-          }}
-          onSave={() => resolveDraftLoad('save')}
-          onDiscard={() => resolveDraftLoad('discard')}
-        />
-
-        <DialogConfirmDelete
-          open={trimPromptCount !== null}
-          onOpenChange={(open) => {
-            if (!open) answerTrimPrompt(false);
-          }}
-          onConfirm={() => answerTrimPrompt(true)}
-          title={ui('draftsFullTitle')}
-          description={ui('draftsFullDescription', { max: DRAFTS_MAX_SAVED, count: trimPromptCount ?? 0 })}
+        <PostInputDraftPrompts
+          draftToLoad={draftToLoad}
+          resolveDraftLoad={resolveDraftLoad}
+          trimPromptCount={trimPromptCount}
+          answerTrimPrompt={answerTrimPrompt}
         />
 
         {isPostVariant && lockServerPubky && (
