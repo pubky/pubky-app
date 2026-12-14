@@ -18,13 +18,33 @@ import {
 } from '@/models/feed/feed.schema';
 import { RecordModelBase } from '@/models/shared/base/record/baseRecord';
 
-/** The row a feed is stored as: a feed of external resources marked for older builds (`FEED_ROW_RESOURCES_CONTENT`). */
-const toRow = <TRow extends object>(feed: TRow): TRow =>
-  'target' in feed && feed.target === 'resources' ? { ...feed, content: FEED_ROW_RESOURCES_CONTENT } : feed;
+/**
+ * The row a feed is stored as: a feed of external resources marked for older builds and kept out of
+ * the `created_at` index (`TFeedRow`).
+ */
+const toRow = <TRow extends object>(feed: TRow): TRow => {
+  if (!('target' in feed) || feed.target !== 'resources') return feed;
+  const row = {
+    ...feed,
+    content: FEED_ROW_RESOURCES_CONTENT,
+    resource_created_at: 'created_at' in feed ? feed.created_at : undefined,
+  };
+  Reflect.deleteProperty(row, 'created_at');
+  return row;
+};
 
 /** The post kind a row's feed has: none on a feed of external resources, whatever its row holds there. */
 const toContent = (row: TFeedRow): FeedModelSchema['content'] =>
   row.target === 'resources' || row.content === FEED_ROW_RESOURCES_CONTENT ? null : row.content;
+
+/** When a row's feed was created: a feed of external resources keeps it beside the index (`TFeedRow`). */
+const toCreatedAt = (row: TFeedRow): number => row.created_at ?? row.resource_created_at ?? 0;
+
+/** The feed a row holds, as every reader above the model sees it. */
+const toFeed = (row: TFeedRow): FeedModelSchema => {
+  const { resource_created_at: _createdAt, ...feed } = row;
+  return { ...feed, content: toContent(row), created_at: toCreatedAt(row) };
+};
 
 export class FeedModel extends RecordModelBase<string, TFeedRow> implements FeedModelSchema {
   static table: Table<TFeedRow, string> = db.table('feeds');
@@ -57,7 +77,7 @@ export class FeedModel extends RecordModelBase<string, TFeedRow> implements Feed
     if (feed.target !== undefined) this.target = feed.target;
     if (feed.resource_types != null) this.resource_types = feed.resource_types;
     if (feed.resource_filters != null) this.resource_filters = feed.resource_filters;
-    this.created_at = feed.created_at;
+    this.created_at = toCreatedAt(feed);
     this.updated_at = feed.updated_at;
   }
 
@@ -105,10 +125,15 @@ export class FeedModel extends RecordModelBase<string, TFeedRow> implements Feed
     return record;
   }
 
+  /**
+   * Every feed, newest first (by id, descending, at the same time, as the reversed index orders
+   * them). A full read sorted here, not `orderBy('created_at')`: the row of a feed of external
+   * resources is not in that index (`TFeedRow`). A user's feeds are few.
+   */
   static async findAllSorted(): Promise<FeedModelSchema[]> {
     try {
-      const rows = await this.table.orderBy('created_at').reverse().toArray();
-      return rows.map((row) => ({ ...row, content: toContent(row) }));
+      const feeds = (await this.table.toArray()).map(toFeed);
+      return feeds.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
     } catch (error) {
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to read sorted records from ${this.table.name}`, {
         service: ErrorService.Local,

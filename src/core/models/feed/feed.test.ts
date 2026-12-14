@@ -119,9 +119,7 @@ describe('FeedModel', () => {
     });
 
     it('should throw QUERY_FAILED on database error', async () => {
-      const spy = vi.spyOn(FeedModel.table, 'orderBy').mockImplementationOnce(() => {
-        throw new Error('db-fail');
-      });
+      const spy = vi.spyOn(FeedModel.table, 'toArray').mockRejectedValueOnce(new Error('db-fail'));
 
       await expect(FeedModel.findAllSorted()).rejects.toMatchObject({
         name: 'AppError',
@@ -143,7 +141,7 @@ describe('FeedModel', () => {
         ...overrides,
       });
 
-    it('stores a content no post kind is, which a build from before such feeds cannot save', async () => {
+    it('stores a content no post kind is and no created_at, which a build from before such feeds lists not', async () => {
       const posts = createFeedSchema({ id: 'feed-posts' });
       await FeedModel.upsert(resources());
       await FeedModel.bulkSave([resources({ id: 'feed-listed' }), posts]);
@@ -156,20 +154,49 @@ describe('FeedModel', () => {
       expect(await FeedModel.table.get('feed-posts')).not.toHaveProperty('target');
     });
 
-    it('marks it with what an older build refuses twice: no kind its form offers, none its normalizer stores', () => {
-      // That build's form validates `content` against the post kinds, and its normalizer stores only
-      // what `toStoredPostKind` knows: either way a rename there saves nothing
+    it("marks it with a content no post kind is, which an older build's normalizer refuses", () => {
       expect(isOneOf(postKinds, FEED_ROW_RESOURCES_CONTENT)).toBe(false);
       expect(toStoredPostKind(FEED_ROW_RESOURCES_CONTENT)).toBeNull();
+    });
+
+    it('keeps it out of the created_at index, the only list an older build offers Edit and Delete from', async () => {
+      // That build's feed strip lists `orderBy('created_at').reverse()` (its `findAllSorted`), and its
+      // form turns a Visual feed's unknown content into All on mount: a rename there would store a post
+      // feed under another id and delete this feed's file, so it must never list the row
+      const posts = createFeedSchema({ id: 'feed-posts', created_at: 1000 });
+      const feed = resources({ created_at: 2000 });
+      await FeedModel.bulkSave([posts]);
+      await FeedModel.upsert(feed);
+      await FeedModel.bulkSave([resources({ id: 'feed-listed', created_at: 3000 })]);
+
+      expect(await FeedModel.table.orderBy('created_at').reverse().toArray()).toEqual([posts]);
+      expect(await FeedModel.table.get(feed.id)).not.toHaveProperty('created_at');
+      expect((await FeedModel.table.get(feed.id))?.resource_created_at).toBe(2000);
+      // This build lists every feed, newest first, each as the feed it is
+      expect((await FeedModel.findAllSorted()).map(({ id, created_at }) => ({ id, created_at }))).toEqual([
+        { id: 'feed-listed', created_at: 3000 },
+        { id: feed.id, created_at: 2000 },
+        { id: posts.id, created_at: 1000 },
+      ]);
+    });
+
+    it('lists feeds created at the same time by id, descending, as the reversed index did', async () => {
+      await FeedModel.bulkSave([
+        createFeedSchema({ id: 'feed-a', created_at: 1000 }),
+        resources({ id: 'feed-b', created_at: 1000 }),
+        createFeedSchema({ id: 'feed-c', created_at: 1000 }),
+      ]);
+
+      expect((await FeedModel.findAllSorted()).map((feed) => feed.id)).toEqual(['feed-c', 'feed-b', 'feed-a']);
     });
 
     it('reads it back as the feed it is: no post kind, its types and filters as saved', async () => {
       const feed = resources();
       await FeedModel.upsert(feed);
 
-      expect({ ...(await FeedModel.findById(feed.id)) }).toEqual(feed);
-      expect({ ...(await FeedModel.findByIdOrThrow(feed.id)) }).toEqual(feed);
-      expect(await FeedModel.findAllSorted()).toEqual([feed]);
+      expect({ ...(await FeedModel.findById(feed.id)) }).toStrictEqual(feed);
+      expect({ ...(await FeedModel.findByIdOrThrow(feed.id)) }).toStrictEqual(feed);
+      expect(await FeedModel.findAllSorted()).toStrictEqual([feed]);
     });
 
     it('reads a row written before the marker, with no content, the same', async () => {
