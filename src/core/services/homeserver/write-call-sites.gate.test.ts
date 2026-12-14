@@ -133,9 +133,8 @@ describe('homeserver write call sites', () => {
       'LocksApplication.replicateUnlockedContent': 'the replica bytes are fixed by the unlocked content',
       'PostApplication.commitCreate': 'the first version of a post, built from the composer, not a read',
       'PostApplication.commitDeleteUnderLock': 'a DELETE has no body to go stale',
-      'DraftApplication.syncUnderLock': 'the versions before the one just written: a DELETE has no body to go stale',
+      'DraftApplication.deleteReplacedVersions': 'the versions a save replaced: a DELETE has no body to go stale',
       'DraftApplication.deleteVersions': 'a deleted draft: a DELETE has no body to go stale',
-      'DraftApplication.deleteUnheld': 'a draft past the limit: a DELETE has no body to go stale',
       'DraftApplication.deleteUnreferencedMedia': 'media no draft references: a DELETE has no body to go stale',
     };
     const offenders = files

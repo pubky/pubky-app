@@ -210,6 +210,24 @@ describe('DraftApplication', () => {
       expect(await DraftModel.table.get('a')).toMatchObject({ remote_head: version, remote_media: [file] });
     });
 
+    it('keeps a saved version when the one it replaced cannot be deleted, and the next save deletes it', async () => {
+      await save('a', content());
+      const [first] = await listed(postsDirectory);
+      vi.spyOn(HomeserverService, 'deleteIdempotent').mockRejectedValueOnce(new Error('offline'));
+
+      await save('a', content({ content: 'edited' }));
+
+      expect(await listed(postsDirectory)).toEqual([first, await headOf('a')]);
+      expect(Logger.warn).toHaveBeenCalledWith(
+        '[DraftApplication] Kept versions a draft save replaced',
+        expect.anything(),
+      );
+
+      await save('a', content({ content: 'edited again' }));
+
+      expect(await listed(postsDirectory)).toEqual([await headOf('a')]);
+    });
+
     it('replaces the previous version and keeps its media, which the delete collects', async () => {
       await save('a', content({ attachments: [png([1])] }));
       const [first] = await listed(postsDirectory);
@@ -377,6 +395,15 @@ describe('DraftApplication', () => {
       expect(await DraftModel.table.get('a')).toBeUndefined();
       expect(await listed(postsDirectory)).toEqual([]);
       expect(await listed(filesDirectory)).toEqual([]);
+    });
+
+    it('deletes nothing once the account changed while the delete waited', async () => {
+      await save('a', content());
+
+      await DraftApplication.commitDelete('a', { pubky: owner, isCurrent: () => false });
+
+      expect(await DraftModel.table.get('a')).toBeDefined();
+      expect(await listed(postsDirectory)).not.toEqual([]);
     });
 
     it('puts a draft back when its homeserver delete fails, so a fetch does not bring it back as new', async () => {
@@ -558,6 +585,23 @@ describe('DraftApplication', () => {
       expect((await DraftModel.table.get('a'))!.content).toBe('mine');
       const stored = await headOf('a');
       expect(decodeObject(stored, await HomeserverService.getBytes(stored), 'post').content).toBe('mine');
+    });
+
+    it('keeps the file a private collection uses as its cover when a draft with the same file is deleted', async () => {
+      await save('a', content({ attachments: [png([1])] }));
+      const [file] = await listed(filesDirectory);
+      const collection = buildPost(owner, {
+        kind: 'collection',
+        name: 'Reading list',
+        items: [],
+        cover_image: file,
+        root: 'private',
+      });
+      await HomeserverService.putBlob({ url: collection.url, blob: collection.body });
+
+      await DraftApplication.commitDelete('a', remote);
+
+      expect(await listed(filesDirectory)).toEqual([file]);
     });
 
     it('lists no private collection', async () => {

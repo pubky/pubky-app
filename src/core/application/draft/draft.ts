@@ -127,6 +127,8 @@ export class DraftApplication {
     }
     const { pubky, isCurrent } = remote;
     await withSyncLock(draftsLock(pubky), 'exclusive', async () => {
+      // Signed out while it waited: deleted here only, the homeserver copy would come back on the next fetch
+      if (isCurrent && !isCurrent()) return;
       const row = await LocalDraftService.delete(id);
       if (row) await this.deleteRemote(pubky, row, isCurrent);
     });
@@ -232,7 +234,16 @@ export class DraftApplication {
       },
       row.updated_at,
     );
-    for (const url of versions) await HomeserverService.deleteIdempotent(url);
+    await this.deleteReplacedVersions(versions);
+  }
+
+  /** The new version is written by then, so a failure only leaves old ones, which the next save deletes. */
+  private static async deleteReplacedVersions(urls: string[]): Promise<void> {
+    try {
+      for (const url of urls) await HomeserverService.deleteIdempotent(url);
+    } catch (error) {
+      Logger.warn('[DraftApplication] Kept versions a draft save replaced', { error });
+    }
   }
 
   private static async deleteRemote(pubky: Pubky, row: DraftModelSchema, isCurrent?: () => boolean): Promise<void> {

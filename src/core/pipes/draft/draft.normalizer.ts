@@ -166,10 +166,12 @@ export class DraftNormalizer {
     );
   }
 
-  /** The private files a stored draft references: its attachments and an article's cover. */
+  /**
+   * The private files a private post references: its attachments and its cover. A collection another
+   * client stored there counts too, so deleting a draft never deletes the cover it shares.
+   */
   static mediaOf(post: Post): string[] {
-    const envelope = decodeContent(post);
-    const cover = envelope?.kind === 'article' ? envelope.content.cover_image : null;
+    const cover = decodeContent(post)?.content.cover_image ?? null;
     return [...post.attachments.map(({ uri }) => uri), ...(cover ? [cover] : [])].filter((uri) => {
       try {
         const at = parseUri(uri);

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
 import { DraftModel } from '@/models/draft/draft';
 import { DRAFT_AUTOSAVE_ID, type DraftLocalSchema } from '@/models/draft/draft.schema';
@@ -20,6 +20,10 @@ describe('LocalDraftService', () => {
   beforeEach(async () => {
     await db.initialize();
     await DraftModel.table.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('reads every draft newest first', async () => {
@@ -57,6 +61,17 @@ describe('LocalDraftService', () => {
 
     expect(await LocalDraftService.save(row('new', 12), [])).toEqual([]);
     expect(await LocalDraftService.readAll()).toHaveLength(13);
+  });
+
+  it('reads no other draft for a save that trims nothing, such as the autosave', async () => {
+    await LocalDraftService.save(row('a', 1), []);
+    const findByIds = vi.spyOn(DraftModel, 'findByIds');
+    const findAll = vi.spyOn(DraftModel, 'findAllNewestFirst');
+
+    await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 2), []);
+
+    expect(findByIds).not.toHaveBeenCalled();
+    expect(findAll).not.toHaveBeenCalled();
   });
 
   it('overwrites a draft saved again under its id', async () => {

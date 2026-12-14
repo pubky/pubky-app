@@ -34,9 +34,10 @@ export class LocalDraftService {
         remote_media: stored?.remote_media ?? [],
         unsent: true,
       });
-      const trimmed = (await DraftModel.findAllNewestFirst()).filter(
-        ({ id }) => trim.includes(id) && id !== draft.id && id !== DRAFT_AUTOSAVE_ID,
-      );
+      // Rows carry their files' bytes, so an autosave, which trims nothing, reads none
+      const ids = trim.filter((id) => id !== draft.id && id !== DRAFT_AUTOSAVE_ID);
+      if (ids.length === 0) return [];
+      const trimmed = await DraftModel.findByIds(ids);
       if (trimmed.length > 0) await DraftModel.table.bulkDelete(trimmed.map(({ id }) => id));
       return trimmed;
     });

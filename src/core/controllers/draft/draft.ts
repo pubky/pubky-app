@@ -64,10 +64,17 @@ export class DraftController {
     return this.save(id, content, trim);
   }
 
-  /** Deletes a saved draft here and, for a signed-in user, on the homeserver. */
+  /**
+   * Deletes a saved draft here and, for a signed-in user, on the homeserver. With an account but no
+   * session, or during a sign-out, it deletes nothing: deleted here only, the homeserver copy would come
+   * back on the next fetch.
+   */
   static async commitDelete(id: string): Promise<void> {
     const pubky = useAuthStore.getState().currentUserPubky;
-    await DraftApplication.commitDelete(id, pubky ? { pubky, isCurrent: captureViewerSession() } : undefined);
+    if (!pubky) return DraftApplication.commitDelete(id);
+    // The account, not the session: a session restored meanwhile must not leave the homeserver copy behind
+    const isCurrent = this.captureSignedIn();
+    if (isCurrent) await DraftApplication.commitDelete(id, { pubky, isCurrent });
   }
 
   /**

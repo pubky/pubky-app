@@ -184,10 +184,36 @@ describe('DraftController', () => {
     const commitDelete = vi.spyOn(DraftApplication, 'commitDelete').mockResolvedValue();
 
     await DraftController.commitDelete('a');
-    useAuthStore.setState({ currentUserPubky: owner });
+    signIn();
     await DraftController.commitDelete('b');
 
-    expect(commitDelete).toHaveBeenNthCalledWith(1, 'a', undefined);
+    expect(commitDelete).toHaveBeenNthCalledWith(1, 'a');
     expect(commitDelete).toHaveBeenNthCalledWith(2, 'b', expect.objectContaining({ pubky: owner }));
+  });
+
+  it.each([
+    ['has no session yet', { session: null }],
+    ['is signing out', { isLoggingOut: true }],
+  ])('deletes nothing while the account %s', async (_, state) => {
+    const commitDelete = vi.spyOn(DraftApplication, 'commitDelete').mockResolvedValue();
+    signIn();
+    useAuthStore.setState(state);
+
+    await DraftController.commitDelete('a');
+
+    expect(commitDelete).not.toHaveBeenCalled();
+  });
+
+  it('keeps a delete for the same account when its session is restored meanwhile', async () => {
+    const commitDelete = vi.spyOn(DraftApplication, 'commitDelete').mockResolvedValue();
+    signIn();
+
+    await DraftController.commitDelete('a');
+    const isCurrent = commitDelete.mock.lastCall?.[1]?.isCurrent;
+    useAuthStore.setState({ session: mockSession() });
+
+    expect(isCurrent?.()).toBe(true);
+    useAuthStore.setState({ isLoggingOut: true });
+    expect(isCurrent?.()).toBe(false);
   });
 });
