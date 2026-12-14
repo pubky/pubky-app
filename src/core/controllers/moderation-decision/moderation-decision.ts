@@ -26,9 +26,10 @@ export class ModerationDecisionController {
    * Fenced to the active signed-in account and auth generation so logout or an account switch drops any
    * in-flight read before commit. A failed read keeps what was already on screen and is tried again after the minute.
    */
-  static async fetchDecisions(pubky: Pubky): Promise<void> {
+  static async fetchDecisions(pubky: Pubky, expectedGeneration?: string): Promise<void> {
     const auth = useAuthStore.getState();
     if (auth.isLoggingOut || auth.currentUserPubky !== pubky || !auth.session?.grant) return;
+    if (expectedGeneration !== undefined && auth.generation !== expectedGeneration) return;
     const { generation } = auth;
 
     const store = useModerationDecisionStore.getState();

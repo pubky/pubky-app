@@ -90,9 +90,13 @@ describe('ModerationDecisionController', () => {
     expect(useModerationDecisionStore.getState()).toMatchObject({ status: 'failed', forPubky: ALICE, decisions: [] });
   });
 
-  it('does not fetch when logging out, when another user is active, or when session has no grant', async () => {
+  it('does not fetch when logging out, when another user is active, when generation is stale, or when session has no grant', async () => {
     useAuthStore.setState({ isLoggingOut: true });
     await ModerationDecisionController.fetchDecisions(ALICE);
+    expect(ModerationDecisionApplication.fetchDecisions).not.toHaveBeenCalled();
+
+    signIn(ALICE, 'gen-alice-2');
+    await ModerationDecisionController.fetchDecisions(ALICE, 'gen-alice-1');
     expect(ModerationDecisionApplication.fetchDecisions).not.toHaveBeenCalled();
 
     signIn(BOB, 'gen-bob-1');

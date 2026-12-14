@@ -20,10 +20,11 @@ vi.mock('@/controllers/moderation-decision/moderation-decision', () => ({
 const ALICE = fakeOwner(1);
 const BOB = fakeOwner(2);
 
-const signIn = (pubky: string) =>
+const signIn = (pubky: string, generation = `gen-${pubky}`) =>
   act(() =>
     useAuthStore.setState({
       currentUserPubky: pubky,
+      generation,
       isLoggingOut: false,
       session: mockSession({
         info: asOpaque({ publicKey: { z32: () => pubky }, capabilities: ['/:rw'] }),
@@ -46,12 +47,18 @@ describe('useModerationDecisions', () => {
     act(() => useAuthStore.setState(authInitialState));
   });
 
-  it('asks for the signed-in user’s statements when a grant session is active', () => {
-    signIn(ALICE);
+  it('asks once for the signed-in user’s statements when a grant session is active', () => {
+    signIn(ALICE, 'gen-alice-1');
 
-    renderHook(() => useModerationDecisions());
+    const { result } = renderHook(() => useModerationDecisions());
 
-    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledWith(ALICE);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledTimes(1);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledWith(ALICE, 'gen-alice-1');
+
+    // Settling the store updates the returned list without triggering a duplicate fetch.
+    act(() => useModerationDecisionStore.getState().markReady(ALICE, [null], 1000));
+    expect(result.current).toEqual([null]);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledTimes(1);
   });
 
   it('asks nothing when no moderation service is configured', () => {
@@ -76,6 +83,7 @@ describe('useModerationDecisions', () => {
     act(() =>
       useAuthStore.setState({
         currentUserPubky: ALICE,
+        generation: 'gen-cookie',
         isLoggingOut: false,
         session: mockSession({ grant: undefined }),
       }),
@@ -85,8 +93,38 @@ describe('useModerationDecisions', () => {
     expect(ModerationDecisionController.fetchDecisions).not.toHaveBeenCalled();
     expect(result.current).toEqual([]);
 
-    signIn(ALICE);
-    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledWith(ALICE);
+    signIn(ALICE, 'gen-grant');
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledWith(ALICE, 'gen-grant');
+  });
+
+  it('re-fetches when a same-account grant replacement bumps generation and resets statements', () => {
+    signIn(ALICE, 'gen-alice-1');
+    act(() => useModerationDecisionStore.getState().markReady(ALICE, [null], 1000));
+
+    const { result } = renderHook(() => useModerationDecisions());
+    expect(result.current).toEqual([null]);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledTimes(1);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledWith(ALICE, 'gen-alice-1');
+
+    // Same account and active grant session stay unchanged; only generation bumps and store resets.
+    act(() => {
+      useAuthStore.setState({
+        generation: 'gen-alice-2',
+        session: mockSession({
+          info: asOpaque({ publicKey: { z32: () => ALICE }, capabilities: ['/:rw'] }),
+          grant: asOpaque<GrantSession>({ createCustomPop: vi.fn() }),
+        }),
+      });
+      useModerationDecisionStore.getState().reset();
+    });
+
+    expect(result.current).toEqual([]);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledTimes(2);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenLastCalledWith(ALICE, 'gen-alice-2');
+
+    act(() => useModerationDecisionStore.getState().markReady(ALICE, [null], 2000));
+    expect(result.current).toEqual([null]);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenCalledTimes(2);
   });
 
   it('asks nothing and hides statements immediately while logging out', () => {
@@ -103,15 +141,15 @@ describe('useModerationDecisions', () => {
   });
 
   it('returns the statements read for this user and none read for another', () => {
-    signIn(ALICE);
+    signIn(ALICE, 'gen-alice-1');
     act(() => useModerationDecisionStore.getState().markReady(ALICE, [null], 1000));
     const { result } = renderHook(() => useModerationDecisions());
     expect(result.current).toEqual([null]);
 
-    signIn(BOB);
+    signIn(BOB, 'gen-bob-1');
 
     expect(result.current).toEqual([]);
-    expect(ModerationDecisionController.fetchDecisions).toHaveBeenLastCalledWith(BOB);
+    expect(ModerationDecisionController.fetchDecisions).toHaveBeenLastCalledWith(BOB, 'gen-bob-1');
   });
 
   it('returns nothing after sign-out', () => {

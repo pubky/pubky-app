@@ -1,4 +1,5 @@
 import type { Session } from '@synonymdev/pubky';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { buildPost, buildUri } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,11 +8,12 @@ import { BootstrapApplication } from '@/application/bootstrap/bootstrap';
 import { ModerationDecisionApplication } from '@/application/moderation-decision/moderation-decision';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
-import { getAuthClientId } from '@/config/auth';
+import { APP_CAPABILITIES, getAuthClientId, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
 import { getHomeserverCapabilities } from '@/config/network';
 import { AuthController } from '@/controllers/auth/auth';
 import { ModerationDecisionController } from '@/controllers/moderation-decision/moderation-decision';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
+import { useModerationDecisions } from '@/hooks/useModerationDecisions/useModerationDecisions';
 import type { SessionReference } from '@/libs/auth/session.types';
 import type { TModerationDecision } from '@/services/moderation-decision/moderation-decision.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -20,6 +22,8 @@ import { useModerationDecisionStore } from '@/stores/moderationDecision/moderati
 import { moderationDecisionInitialState } from '@/stores/moderationDecision/moderationDecision.types';
 import { AUTH_PERSIST_KEY } from '@/stores/persistedKeys';
 import { asOpaque } from '@/test-utils/type-assertions';
+
+vi.mock('@/config/moderation', () => ({ getModerationDecisionsUrl: vi.fn(() => 'https://moderation.example') }));
 
 const ALICE = fakeOwner(1);
 const BOB = fakeOwner(2);
@@ -33,9 +37,13 @@ const grantReference = (grantId: string): SessionReference => ({
   tokenExpiresAt: Date.now() / 1000 + 3600,
 });
 
-const makeGrantSession = (pubky: string, grantId: string): Session =>
+const makeGrantSession = (
+  pubky: string,
+  grantId: string,
+  capabilities = getHomeserverCapabilities().split(','),
+): Session =>
   asOpaque({
-    info: { publicKey: { z32: () => pubky }, capabilities: getHomeserverCapabilities().split(',') },
+    info: { publicKey: { z32: () => pubky }, capabilities },
     grant: {
       sessionInfo: vi.fn().mockResolvedValue({ ...grantReference(grantId), publicKey: { z32: () => pubky } }),
       createCustomPop: vi.fn().mockResolvedValue({ grant: 'aaa.bbb.ccc', pop: 'ddd.eee.fff' }),
@@ -60,8 +68,13 @@ const aliceDecision: TModerationDecision = {
   explanation: 'The Community Guidelines do not allow it.',
 };
 
-function seedAuth(pubky: string, generation: string, grantId: string) {
-  const session = makeGrantSession(pubky, grantId);
+function seedAuth(
+  pubky: string,
+  generation: string,
+  grantId: string,
+  capabilities = getHomeserverCapabilities().split(','),
+) {
+  const session = makeGrantSession(pubky, grantId, capabilities);
   const reference = grantReference(grantId);
   useAuthStore.setState({
     ...authInitialState,
@@ -125,6 +138,7 @@ describe('AuthController <-> ModerationDecisionController lifecycle', () => {
   });
 
   afterEach(async () => {
+    cleanup();
     AuthController.cancelActiveAuthFlow();
     AuthController.cancelModerationFollow();
     ModerationDecisionController.reset();
@@ -228,5 +242,51 @@ describe('AuthController <-> ModerationDecisionController lifecycle', () => {
     await reauth.awaitApproval;
 
     expect(useModerationDecisionStore.getState()).toMatchObject(moderationDecisionInitialState);
+  });
+
+  it('re-fetches and restores statements in a mounted useModerationDecisions hook after a same-account grant upgrade', async () => {
+    seedAuth(ALICE, 'gen-alice-1', 'grant-alice-1', [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES]);
+    const fetchSpy = vi
+      .spyOn(ModerationDecisionApplication, 'fetchDecisions')
+      .mockResolvedValue({ status: 'ready', decisions: [aliceDecision] });
+
+    const { result } = renderHook(() => useModerationDecisions());
+
+    await waitFor(() => expect(result.current).toEqual([aliceDecision]));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(ALICE, 'gen-alice-1');
+
+    // Approve extra permissions for the same account: pubky and hasGrantSession stay unchanged,
+    // completeAuthenticatedSession clears stored statements via reset() and bumps generation.
+    let resolveUpgrade!: (session: Session) => void;
+    let requestedCapabilities: string[] = [];
+    vi.spyOn(AuthApplication, 'startGrantFlow').mockImplementationOnce(async (request) => {
+      requestedCapabilities = request.capabilities.split(',');
+      return {
+        authorizationUrl: 'pubkyauth://upgrade',
+        awaitApproval: new Promise((resolve) => {
+          resolveUpgrade = resolve;
+        }),
+        cancelAuthFlow: vi.fn(),
+        completeAuthFlow: vi.fn(),
+      };
+    });
+
+    const upgrade = await AuthController.requestCapabilities(LOCKS_CAPABILITIES);
+    expect(upgrade).not.toBeNull();
+
+    await act(async () => {
+      resolveUpgrade(makeGrantSession(ALICE, 'grant-alice-2', requestedCapabilities));
+      await upgrade!.awaitApproval;
+    });
+
+    const nextGeneration = useAuthStore.getState().generation;
+    expect(useAuthStore.getState().currentUserPubky).toBe(ALICE);
+    expect(Boolean(useAuthStore.getState().session?.grant)).toBe(true);
+    expect(nextGeneration).not.toBe('gen-alice-1');
+
+    await waitFor(() => expect(result.current).toEqual([aliceDecision]));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenLastCalledWith(ALICE, nextGeneration);
   });
 });

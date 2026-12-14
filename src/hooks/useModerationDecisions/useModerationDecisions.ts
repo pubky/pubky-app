@@ -17,14 +17,15 @@ const NONE: (TModerationDecision | null)[] = [];
  */
 export function useModerationDecisions(): (TModerationDecision | null)[] {
   const pubky = useAuthStore((state) => state.currentUserPubky);
+  const generation = useAuthStore((state) => state.generation);
   const hasGrantSession = useAuthStore((state) => Boolean(state.session?.grant) && !state.isLoggingOut);
   const forPubky = useModerationDecisionStore((state) => state.forPubky);
   const decisions = useModerationDecisionStore((state) => state.decisions);
   const configured = getModerationDecisionsUrl() !== undefined;
 
   useEffect(() => {
-    if (configured && hasGrantSession && pubky) void ModerationDecisionController.fetchDecisions(pubky);
-  }, [configured, hasGrantSession, pubky]);
+    if (configured && hasGrantSession && pubky) void ModerationDecisionController.fetchDecisions(pubky, generation);
+  }, [configured, generation, hasGrantSession, pubky]);
 
   return hasGrantSession && pubky !== null && forPubky === pubky ? decisions : NONE;
 }
