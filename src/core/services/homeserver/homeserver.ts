@@ -1,4 +1,13 @@
-import { Address, Client, Pubky, PublicKey, resolvePubky, Session } from '@synonymdev/pubky';
+import {
+  Address,
+  Client,
+  type CustomPop,
+  type JsonValue,
+  Pubky,
+  PublicKey,
+  resolvePubky,
+  Session,
+} from '@synonymdev/pubky';
 import type { MigrationLock, MigrationPort, MigrationReport, ProgressEvent } from 'pubky-social-migrator';
 import { listPrefix } from 'pubky-social-specs';
 import { getAuthClientId } from '@/config/auth';
@@ -226,6 +235,52 @@ export class HomeserverService {
       }
     }
     return this.pubkySdk;
+  }
+
+  /**
+   * Signs `data` with the signed-in grant session's client key, for a service that must know which user is
+   * asking (a custom proof of possession: it carries the root-signed grant and verifies offline). Makes no
+   * request. Fenced to `expected.pubky` (and `expected.generation` when given), and non-reporting: returns
+   * `null` when logging out, when no matching grant session is active, when the active session changes while
+   * signing, or when signing fails (logging only the error name, never reporting to Sentry or Pulse).
+   */
+  static async createCustomPop(
+    data: JsonValue,
+    expected: { pubky: string; generation?: string },
+  ): Promise<CustomPop | null> {
+    const state = useAuthStore.getState();
+    const session = state.selectSession();
+    const grant = session?.grant;
+    if (
+      state.isLoggingOut ||
+      !session ||
+      !grant ||
+      state.currentUserPubky !== expected.pubky ||
+      session.info.publicKey.z32() !== expected.pubky ||
+      (expected.generation !== undefined && state.generation !== expected.generation)
+    ) {
+      return null;
+    }
+    try {
+      const credentials = await grant.createCustomPop(data);
+      const after = useAuthStore.getState();
+      if (
+        after.isLoggingOut ||
+        after.selectSession() !== session ||
+        after.currentUserPubky !== expected.pubky ||
+        (expected.generation !== undefined && after.generation !== expected.generation)
+      ) {
+        return null;
+      }
+      return credentials;
+    } catch (error) {
+      // Non-reporting best-effort boundary (matches ClientRegionService): never emit Sentry/Pulse events
+      // and log only the error name so no grant/PoP material can leak into logs.
+      Logger.warn('[HomeserverService:createCustomPop] failed', {
+        name: error instanceof Error ? error.name : 'unknown',
+      });
+      return null;
+    }
   }
 
   private static resolveOwnedSessionPath(url: string): TOwnedSessionPath | null {

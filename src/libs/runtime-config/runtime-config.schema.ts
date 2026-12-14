@@ -56,6 +56,21 @@ const defaultHttpRelayValue = urlValue.superRefine((val, ctx) => {
     });
   }
 });
+/**
+ * An origin that a signed request is sent to: HTTPS (HTTP only for loopback development), with no credentials,
+ * path, query or fragment, so the request path is the one that was signed.
+ */
+const originValue = urlValue.refine((value) => {
+  const url = new URL(value);
+  return (
+    (isHttpsUrl(value) || isLocalhostHttpUrl(value)) &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/' &&
+    url.search === '' &&
+    url.hash === ''
+  );
+}, 'Expected an HTTPS origin (HTTP only for localhost) with no credentials, path, query or fragment');
 const homeserverValue = z.string().min(1);
 /**
  * Declared deploy identity. Drives environment-gated behavior (e.g. the staging
@@ -314,6 +329,8 @@ export const runtimeConfigValueSchema = networkConfigValueSchema.extend({
   ttlRetryDelayMs: positiveIntValue.default(APP_RUNTIME_DEFAULTS.ttlRetryDelayMs),
   profileLocalEditTtlMs: positiveIntValue.default(APP_RUNTIME_DEFAULTS.profileLocalEditTtlMs),
   moderationId: pubkyValue.optional(),
+  /** Moderation service origin. Absent leaves moderation statements of reasons unread (nothing is requested). */
+  moderationDecisionsUrl: originValue.optional(),
   moderatedTags: z.array(nonEmptyStringValue).default([...APP_RUNTIME_DEFAULTS.moderatedTags]),
   exchangeRateApi: urlValue.default(APP_RUNTIME_DEFAULTS.exchangeRateApi),
   preludeSdkKey: nonEmptyStringValue.optional(),
@@ -414,6 +431,7 @@ export const runtimeEnvInputSchema = z
     ttlRetryDelayMs: optionalPositiveIntFromString,
     profileLocalEditTtlMs: optionalPositiveIntFromString,
     moderationId: optionalTrimmedString,
+    moderationDecisionsUrl: optionalUrlFromString,
     moderatedTags: optionalStringArrayFromString('MODERATED_TAGS'),
     exchangeRateApi: optionalUrlFromString,
     preludeSdkKey: optionalTrimmedString,
@@ -456,6 +474,17 @@ export const runtimeEnvInputSchema = z
         code: 'custom',
         path: ['defaultHttpRelay'],
         message: 'PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https:// in production',
+      });
+    }
+    if (
+      config.deployEnv === 'production' &&
+      config.moderationDecisionsUrl &&
+      !isHttpsUrl(config.moderationDecisionsUrl)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['moderationDecisionsUrl'],
+        message: 'PUBKY_RUNTIME_MODERATION_DECISIONS_URL must use https:// in production',
       });
     }
   });
@@ -519,6 +548,7 @@ export const runtimeEnvInputSchemaWithDefaults = z
     ttlRetryDelayMs: optionalPositiveIntFromString,
     profileLocalEditTtlMs: optionalPositiveIntFromString,
     moderationId: optionalTrimmedString,
+    moderationDecisionsUrl: optionalUrlFromString,
     moderatedTags: optionalStringArrayFromString('MODERATED_TAGS'),
     exchangeRateApi: optionalUrlFromString,
     preludeSdkKey: optionalTrimmedString,
@@ -610,6 +640,7 @@ export const PUBKY_RUNTIME_ENV_NAMES: Record<keyof RuntimeConfig, string> = {
   ttlRetryDelayMs: 'PUBKY_RUNTIME_TTL_RETRY_DELAY_MS',
   profileLocalEditTtlMs: 'PUBKY_RUNTIME_PROFILE_LOCAL_EDIT_TTL_MS',
   moderationId: 'PUBKY_RUNTIME_MODERATION_ID',
+  moderationDecisionsUrl: 'PUBKY_RUNTIME_MODERATION_DECISIONS_URL',
   moderatedTags: 'PUBKY_RUNTIME_MODERATED_TAGS',
   exchangeRateApi: 'PUBKY_RUNTIME_EXCHANGE_RATE_API',
   preludeSdkKey: 'PUBKY_RUNTIME_PRELUDE_SDK_KEY',

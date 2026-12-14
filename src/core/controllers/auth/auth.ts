@@ -12,6 +12,7 @@ import { getModerationId } from '@/config/moderation';
 import { getHomeserverCapabilities } from '@/config/network';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
 import { LocksController } from '@/controllers/locks/locks';
+import { ModerationDecisionController } from '@/controllers/moderation-decision/moderation-decision';
 import { SocialMigrationController, type SocialMigrationEntry } from '@/controllers/social-migration/social-migration';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { NotificationCoordinator } from '@/coordinators/notifications/notifications';
@@ -570,6 +571,7 @@ export class AuthController {
       });
     }
     const current = useAuthStore.getState();
+    ModerationDecisionController.reset();
     if (previous.currentUserPubky !== current.currentUserPubky) {
       clearAllQueryClients();
       postStreamQueue.clear();
@@ -773,6 +775,7 @@ export class AuthController {
     if (gated || !preserveContext || needsAccountPreparation) useAuthStore.getState().setRestoreStatus('restoring');
     let placed = !gated;
     try {
+      ModerationDecisionController.reset();
       if (!sameAccount) {
         this.cancelModerationFollow();
         clearAllQueryClients();
@@ -1049,6 +1052,7 @@ export class AuthController {
     resetTabStore(useAuthStore, persist);
     useSignInStore.getState().reset();
     useLocalFilesStore.getState().reset();
+    ModerationDecisionController.reset();
     resetTabStore(useHomeStore, persist);
     resetTabStore(useHotStore, persist);
     resetTabStore(useSearchStore, persist);
@@ -1291,6 +1295,7 @@ export class AuthController {
       }
       // Before the remote wait: a sign-in from another tab meanwhile would skip cleanup and inherit the preference.
       clearThemePreference();
+      ModerationDecisionController.reset();
       const isCurrent = () =>
         this.epoch === epoch &&
         useAuthStore.getState().generation === localGeneration &&

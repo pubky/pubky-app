@@ -505,4 +505,69 @@ describe('runtimeEnvInputSchemaWithDefaults', () => {
     ).toBe('https://marketplace.example.com');
     expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, marketplaceUrl: 'not-a-url' })).toThrow();
   });
+
+  it('leaves moderationDecisionsUrl unset in both modes, so no statements are requested', () => {
+    expect(runtimeEnvInputSchemaWithDefaults.parse({}).moderationDecisionsUrl).toBeUndefined();
+    expect(runtimeEnvInputSchema.parse(VALID_ENV_INPUT).moderationDecisionsUrl).toBeUndefined();
+    expect(
+      runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, moderationDecisionsUrl: '  ' }).moderationDecisionsUrl,
+    ).toBeUndefined();
+  });
+
+  it('honors a provided moderationDecisionsUrl and rejects a malformed one', () => {
+    expect(
+      runtimeEnvInputSchemaWithDefaults.parse({ moderationDecisionsUrl: 'https://moderation.example.com' })
+        .moderationDecisionsUrl,
+    ).toBe('https://moderation.example.com');
+    expect(
+      runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, moderationDecisionsUrl: 'https://moderation.example.com/' })
+        .moderationDecisionsUrl,
+    ).toBe('https://moderation.example.com/');
+    expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, moderationDecisionsUrl: 'not-a-url' })).toThrow();
+  });
+
+  it.each([
+    'http://moderation.example.com',
+    'http://localhost.evil.com',
+    'https://moderation.example.com/api',
+    'https://moderation.example.com/?a=1',
+    'https://moderation.example.com/#x',
+    'https://user:pass@moderation.example.com',
+    'ftp://moderation.example.com',
+    'javascript:alert(1)',
+  ])('rejects %s as a moderationDecisionsUrl, which must be an HTTPS origin', (moderationDecisionsUrl) => {
+    expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, moderationDecisionsUrl })).toThrow();
+    expect(() => runtimeConfigValueSchema.parse({ ...NETWORK_RUNTIME_DEFAULTS, moderationDecisionsUrl })).toThrow();
+  });
+
+  it.each(['http://localhost:8091', 'http://127.0.0.1:8091', 'http://[::1]:8091'])(
+    'rejects loopback HTTP moderationDecisionsUrl %s in production',
+    (moderationDecisionsUrl) => {
+      const result = runtimeEnvInputSchema.safeParse({
+        ...VALID_ENV_INPUT,
+        deployEnv: 'production',
+        moderationDecisionsUrl,
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({
+          path: ['moderationDecisionsUrl'],
+          message: 'PUBKY_RUNTIME_MODERATION_DECISIONS_URL must use https:// in production',
+        }),
+      ]);
+    },
+  );
+
+  it.each(['http://localhost:8091', 'http://127.0.0.1:8091', 'http://[::1]:8091'])(
+    'accepts a loopback HTTP moderationDecisionsUrl %s in non-production environments',
+    (moderationDecisionsUrl) => {
+      expect(
+        runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, deployEnv: 'staging', moderationDecisionsUrl })
+          .moderationDecisionsUrl,
+      ).toBe(moderationDecisionsUrl);
+      expect(runtimeEnvInputSchemaWithDefaults.parse({ moderationDecisionsUrl }).moderationDecisionsUrl).toBe(
+        moderationDecisionsUrl,
+      );
+    },
+  );
 });
