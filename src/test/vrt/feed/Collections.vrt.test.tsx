@@ -8,6 +8,7 @@ import type { UseEntityTaggersResult } from '@/hooks/useEntityTaggers/useEntityT
 import { describe, expect, it, vi } from 'vitest';
 import { matchVrtFrameScreenshot, preloadImages, renderForVRT, waitForImagesReady } from '@/test-utils/vrt';
 import { formatStableRelative } from '@/test-utils/vrt.clock';
+import { scrollElementToEnd } from '@/test-utils/vrt.scroll';
 import { VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE } from '@/test-utils/vrt.viewports';
 import { createZustandLikeHook } from '@/test-utils/stores';
 import { Header } from '@/organisms/Header/Header';
@@ -964,18 +965,20 @@ describe('Cards cards — browser coverage', () => {
       );
       return true;
     };
-    // Allow observer delivery and the renderer's 20ms debounce before negative call-count assertions.
+    // Intersection delivery is scrollElementToEnd's job. This wait covers the
+    // renderer's 20ms debounce before a negative call-count assertion.
     const settleScroll = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const pageToEnd = () => scrollElementToEnd(scroller, { sentinel });
     await expect.poll(assertSentinelPosition).toBe(true);
     await settleScroll();
     expect(fetchPage).not.toHaveBeenCalled();
     const initialColumns = cards().map((card) => card.getBoundingClientRect().left);
 
-    scroller.scrollTop = scroller.scrollHeight;
+    await pageToEnd();
     await expect.poll(() => fetchPage.mock.calls.length).toBe(1);
     scroller.scrollTop = 0;
     await settleScroll();
-    scroller.scrollTop = scroller.scrollHeight;
+    await pageToEnd();
     await settleScroll();
     expect(fetchPage).toHaveBeenCalledTimes(1);
 
@@ -989,7 +992,7 @@ describe('Cards cards — browser coverage', () => {
         .slice(0, 2)
         .map((card) => card.getBoundingClientRect().left),
     ).toEqual(initialColumns);
-    scroller.scrollTop = scroller.scrollHeight;
+    await pageToEnd();
     await expect.poll(() => fetchPage.mock.calls.length).toBe(2);
 
     const captionCard = cards()[1];
@@ -997,7 +1000,7 @@ describe('Cards cards — browser coverage', () => {
     await page.getByRole('button', { name: 'Show full post content', exact: true }).click();
     await expect.poll(() => captionCard.getBoundingClientRect().height).toBeGreaterThan(collapsedHeight);
     await expect.poll(assertSentinelPosition).toBe(true);
-    scroller.scrollTop = scroller.scrollHeight;
+    await pageToEnd();
     await settleScroll();
     expect(fetchPage).toHaveBeenCalledTimes(2);
 
@@ -1012,7 +1015,7 @@ describe('Cards cards — browser coverage', () => {
       .toBe(true);
     scroller.scrollTop = 0;
     await settleScroll();
-    scroller.scrollTop = scroller.scrollHeight;
+    await pageToEnd();
     await settleScroll();
     expect(fetchPage).toHaveBeenCalledTimes(2);
   });
