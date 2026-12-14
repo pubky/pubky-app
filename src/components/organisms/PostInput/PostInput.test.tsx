@@ -611,6 +611,7 @@ function createUsePostInputReturn(options: UsePostInputOptions, overrides: Recor
     selectDraft: vi.fn(),
     draftToLoad: null,
     resolveDraftLoad: vi.fn(),
+    hasDraftContent: vi.fn(),
     saveDraft: vi.fn(),
     discardDraft: vi.fn(),
     clearPublishedDraft: vi.fn(),

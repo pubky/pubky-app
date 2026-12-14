@@ -248,10 +248,15 @@ describe('DraftApplication', () => {
     it('writes over the head, so what another client stored on it stays', async () => {
       const file = buildFile(owner, { bytes: new Uint8Array([1]), type: 'image/png', root: 'private' });
       await HomeserverService.putBlob({ url: file.url, blob: new Uint8Array([1]) });
-      const other = buildPost(owner, {
+      const built = buildPost(owner, {
         content: 'from another client',
         attachments: [{ uri: file.url, alt: 'a cat' }],
         root: 'private',
+      });
+      // A newer client's member on the attachment, which `buildPost` does not take
+      const other = editPost(owner, built.url, {
+        ...built.object,
+        attachments: [{ ...built.object.attachments[0], $unknown: '{"focus":[0.5,0.5]}' }],
       });
       await HomeserverService.putBlob({ url: other.url, blob: other.body });
       await DraftApplication.fetchDrafts(owner);
@@ -262,7 +267,9 @@ describe('DraftApplication', () => {
       const head = await headOf(draft.id);
       const post = decodeObject(head, await HomeserverService.getBytes(head), 'post');
       expect(post.content).toBe('edited here');
-      expect(post.attachments).toEqual([expect.objectContaining({ uri: file.url, alt: 'a cat' })]);
+      expect(post.attachments).toEqual([
+        expect.objectContaining({ uri: file.url, alt: 'a cat', $unknown: '{"focus":[0.5,0.5]}' }),
+      ]);
     });
 
     it('stores a private copy of the public media an article body references', async () => {

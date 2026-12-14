@@ -119,6 +119,8 @@ export interface UsePostInputReturn {
   draftToLoad: Draft | null;
   /** Saves or discards the composer's work, then loads `draftToLoad`; a failed save loads nothing. */
   resolveDraftLoad: (choice: 'save' | 'discard' | 'cancel') => Promise<void>;
+  /** Whether the composer holds a draft, the article title and body read as typed. */
+  hasDraftContent: () => boolean;
   /** False when nothing was saved: the save failed, or the user kept the oldest drafts it had to delete. */
   saveDraft: () => Promise<boolean>;
   /** Drops the autosave of a composer being thrown away. */

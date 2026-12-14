@@ -35,14 +35,15 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
   } else if (isArticle) {
     title = ui('newArticle');
   }
+  const draftActionsRef = useRef<PostInputDraftActions>(null);
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({
       onClose: () => onOpenChangeAction(false),
       // With the lock switch on, the written body is held in lock state and the composer only shows
       // the (possibly empty) teaser — flag it so closing still prompts before discarding the draft.
-      hasContent: () => isLockEnabled,
+      // An article title or body typed within the debounce has not reached `handleContentChange` yet.
+      hasContent: () => isLockEnabled || Boolean(draftActionsRef.current?.hasContent()),
     });
-  const draftActionsRef = useRef<PostInputDraftActions>(null);
 
   const handlePostSuccess = (createdPostId: string) => {
     void onPostCreated?.(createdPostId);
@@ -93,12 +94,12 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
           <DialogSaveDraft
             open={showConfirmDialog}
             onOpenChange={() => setShowConfirmDialog(false)}
-            onSave={() => {
+            onSave={async () => {
               // A failed save keeps the composer open, so its work is not lost
-              void draftActionsRef.current?.save().then((saved) => saved && handleDiscard());
+              if (await draftActionsRef.current?.save()) handleDiscard();
             }}
-            onDiscard={() => {
-              void draftActionsRef.current?.discard();
+            onDiscard={async () => {
+              await draftActionsRef.current?.discard();
               handleDiscard();
             }}
           />

@@ -11,6 +11,8 @@ export type PostInputVariant =
 
 /** What a dialog asks of its composer before it closes. */
 export type PostInputDraftActions = {
+  /** Reads the article title and body as typed, ahead of the debounce that reports them. */
+  hasContent: () => boolean;
   save: () => Promise<boolean>;
   discard: () => Promise<void>;
 };

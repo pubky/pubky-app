@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAFT_AUTOSAVE_DEBOUNCE_MS } from '@/config/drafts';
 import { DraftController } from '@/controllers/draft/draft';
 import type { DraftContent } from '@/pipes/draft/draft.types';
-import { useDraftAutosave } from './useDraftAutosave';
+import { resetDraftAutosaveForTests, useDraftAutosave } from './useDraftAutosave';
 
 const draft = (content: string): DraftContent => ({
   content,
@@ -19,8 +19,8 @@ describe('useDraftAutosave', () => {
   let update: ReturnType<typeof vi.spyOn>;
   let remove: ReturnType<typeof vi.spyOn>;
   const isCurrent = () => true;
-
   beforeEach(() => {
+    resetDraftAutosaveForTests();
     vi.useFakeTimers();
     update = vi.spyOn(DraftController, 'commitUpdateAutosave').mockResolvedValue();
     remove = vi.spyOn(DraftController, 'commitDeleteAutosave').mockResolvedValue();
@@ -224,6 +224,10 @@ describe('useDraftAutosave', () => {
   it('drops the waiting write and deletes the autosave when cleared', async () => {
     const { result, rerender, unmount } = render(draft(''));
     rerender({ value: draft('hi') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    update.mockClear();
+    rerender({ value: draft('hi there') });
 
     await act(() => result.current.clear());
     act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
@@ -242,9 +246,69 @@ describe('useDraftAutosave', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  it('leaves the autosave of an earlier visit when a composer that never took it is cleared', async () => {
+    const reply = render(draft(''));
+    reply.rerender({ value: draft('reply') });
+
+    await act(() => reply.result.current.clear());
+    reply.rerender({ value: draft('') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+
+    expect(update).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('leaves the autosave another composer wrote when one cleared before its first write', async () => {
+    const home = render(draft(''));
+    home.rerender({ value: draft('home') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    const reply = render(draft(''));
+    reply.rerender({ value: draft('reply') });
+
+    await act(() => reply.result.current.clear());
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('leaves the autosave another composer wrote when one is emptied before its first write', async () => {
+    const home = render(draft(''));
+    home.rerender({ value: draft('home') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    const reply = render(draft(''));
+
+    reply.rerender({ value: draft('reply') });
+    reply.rerender({ value: draft('') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('deletes the autosave when the composer that restored it is cleared before writing', async () => {
+    const home = render(draft(''));
+    home.rerender({ value: draft('home') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    home.unmount();
+    const restored = render(draft(''));
+    restored.result.current.claim();
+    restored.rerender({ value: draft('home') });
+
+    await act(() => restored.result.current.clear());
+
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
   it('writes nothing more once a cleared composer is emptied', async () => {
     const { result, rerender } = render(draft(''));
     rerender({ value: draft('hi') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    update.mockClear();
     await act(() => result.current.clear());
 
     rerender({ value: draft('') });
@@ -298,26 +362,40 @@ describe('useDraftAutosave', () => {
   });
 
   describe('restore', () => {
+    it('starts a second composer empty while the one that wrote the autosave is mounted', async () => {
+      const home = render(draft(''));
+      home.rerender({ value: draft('home') });
+      act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+      await settle();
+      const dialog = render(draft(''));
+
+      expect(dialog.result.current.claim()).toBe(false);
+
+      home.unmount();
+      expect(dialog.result.current.claim()).toBe(true);
+      dialog.unmount();
+    });
+
     it('lets one mounted composer at a time restore the autosave', () => {
       const first = render(draft(''));
       const second = render(draft(''));
 
-      expect(first.result.current.claimRestore()).toBe(true);
-      expect(second.result.current.claimRestore()).toBe(false);
+      expect(first.result.current.claim()).toBe(true);
+      expect(second.result.current.claim()).toBe(false);
 
       first.unmount();
-      expect(second.result.current.claimRestore()).toBe(true);
+      expect(second.result.current.claim()).toBe(true);
       second.unmount();
     });
 
     it('frees the autosave once the composer that restored it is cleared', async () => {
       const first = render(draft('restored'));
       const second = render(draft(''));
-      first.result.current.claimRestore();
+      first.result.current.claim();
 
       await act(() => first.result.current.clear());
 
-      expect(second.result.current.claimRestore()).toBe(true);
+      expect(second.result.current.claim()).toBe(true);
       first.unmount();
       second.unmount();
     });

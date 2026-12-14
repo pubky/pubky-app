@@ -59,12 +59,12 @@ export function DialogReply({ postId, open, onOpenChangeAction }: DialogReplyPro
         <DialogSaveDraft
           open={showConfirmDialog}
           onOpenChange={() => setShowConfirmDialog(false)}
-          onSave={() => {
+          onSave={async () => {
             // A failed save keeps the composer open, so its work is not lost
-            void draftActionsRef.current?.save().then((saved) => saved && handleDiscard());
+            if (await draftActionsRef.current?.save()) handleDiscard();
           }}
-          onDiscard={() => {
-            void draftActionsRef.current?.discard();
+          onDiscard={async () => {
+            await draftActionsRef.current?.discard();
             handleDiscard();
           }}
         />

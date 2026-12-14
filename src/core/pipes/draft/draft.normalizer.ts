@@ -317,10 +317,16 @@ export class DraftNormalizer {
         headEnvelope?.kind === 'article' && nextEnvelope?.kind === 'article'
           ? encodeContent({ ...headEnvelope.content, ...nextEnvelope.content })
           : next.content,
-      attachments: next.attachments.map((attachment) => ({
-        ...attachment,
-        alt: attachment.alt ?? head.attachments.find(({ uri }) => uri === attachment.uri)?.alt ?? null,
-      })),
+      // Spread from the head's, so what another client stored on an attachment stays
+      attachments: next.attachments.map((attachment) => {
+        const previous = head.attachments.find(({ uri }) => uri === attachment.uri);
+        return {
+          ...previous,
+          ...attachment,
+          alt: attachment.alt ?? previous?.alt ?? null,
+          name: attachment.name ?? previous?.name ?? null,
+        };
+      }),
     };
   }
 

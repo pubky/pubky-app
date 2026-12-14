@@ -58,7 +58,7 @@ vi.mock('@/atoms/Dialog/Dialog', () => {
   };
 });
 
-const mockDraftActions = vi.hoisted(() => ({ save: vi.fn(), discard: vi.fn() }));
+const mockDraftActions = vi.hoisted(() => ({ hasContent: vi.fn(), save: vi.fn(), discard: vi.fn() }));
 
 // Mock molecules
 vi.mock('@/molecules/DialogSaveDraft/DialogSaveDraft', () => ({
@@ -361,6 +361,13 @@ describe('DialogNewPost', () => {
     expect(hasContentAfter?.()).toBe(true); // now the captured draft must be guarded
   });
 
+  it('reports article text typed within the debounce to the discard guard', () => {
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+    mockDraftActions.hasContent.mockReturnValueOnce(true);
+
+    expect(vi.mocked(useConfirmableDialog).mock.lastCall?.[0].hasContent?.()).toBe(true);
+  });
+
   it('offers to keep the post as a draft when it is closed', () => {
     render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
 
@@ -417,7 +424,7 @@ describe('DialogNewPost', () => {
     expect(handleDiscard).not.toHaveBeenCalled();
   });
 
-  it('drops the autosave of a discarded post, then closes', () => {
+  it('drops the autosave of a discarded post, then closes', async () => {
     const handleDiscard = vi.fn();
     vi.mocked(useConfirmableDialog).mockReturnValue({
       showConfirmDialog: true,
@@ -433,6 +440,6 @@ describe('DialogNewPost', () => {
 
     expect(mockDraftActions.discard).toHaveBeenCalledTimes(1);
     expect(mockDraftActions.save).not.toHaveBeenCalled();
-    expect(handleDiscard).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(handleDiscard).toHaveBeenCalledTimes(1));
   });
 });

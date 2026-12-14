@@ -18,17 +18,26 @@ const enqueue = (task: () => Promise<void>): Promise<void> => {
   return queue;
 };
 
-// The composer the autosave was restored into: a second new-post composer mounted beside it (the home
-// feed's and the new post dialog's) starts empty, or publishing from one would leave the text in the other
-let restoredIn: string | null = null;
-const claimRestore = (owner: string): boolean => {
-  if (restoredIn !== null && restoredIn !== owner) return false;
-  restoredIn = owner;
+// The composer whose text the autosave holds, because it wrote, restored or loaded it on this page: only
+// that one deletes it, so a reply discarded before its first write leaves the home feed's text, and the
+// autosave of an earlier visit stays until a composer takes it
+let heldBy: string | null = null;
+const mounted = new Set<string>();
+
+// A second composer mounted beside the one showing the autosave (the home feed's and the new post
+// dialog's) starts empty, or publishing from one would leave the text in the other
+const claim = (owner: string): boolean => {
+  if (heldBy !== null && heldBy !== owner && mounted.has(heldBy)) return false;
+  heldBy = owner;
   return true;
 };
-const releaseRestore = (owner: string) => {
-  if (restoredIn === owner) restoredIn = null;
-};
+
+/** Test-only: forgets the page-wide queue, holder and mounted composers between tests. */
+export function resetDraftAutosaveForTests(): void {
+  queue = Promise.resolve();
+  heldBy = null;
+  mounted.clear();
+}
 
 // The account is captured when the write is queued: one waiting behind a slow write must not land in
 // the account signed in by then
@@ -65,8 +74,7 @@ export function useDraftAutosave({
     unsentRef.current = unsent;
   });
 
-  // An untouched composer, such as a reply box opened and left empty, must not clear the autosave
-  // another composer wrote
+  // An untouched composer, such as a reply box opened and left empty, writes nothing
   const touchedRef = useRef(false);
   // Cleared after a publish or a save: typing still pending then is the text just published or saved
   const clearedRef = useRef(false);
@@ -75,7 +83,12 @@ export function useDraftAutosave({
   // holds the change not written yet, and `flush` writes that at once.
   const [debouncedWrite] = useState(() =>
     debounce((pending: DraftContent) => {
-      if (DraftController.isEmpty(pending)) releaseRestore(owner);
+      if (DraftController.isEmpty(pending)) {
+        if (heldBy !== owner) return;
+        heldBy = null;
+      } else {
+        heldBy = owner;
+      }
       void write(pending);
     }, DRAFT_AUTOSAVE_DEBOUNCE_MS),
   );
@@ -93,6 +106,7 @@ export function useDraftAutosave({
   // A layout effect, so its unmount write runs before the passive cleanups: the composer's inline media
   // session empties in one, and `unsent` reads the files an article body references from it
   useLayoutEffect(() => {
+    mounted.add(owner);
     const writeNow = () => {
       // Typing the state has not caught up with replaces the write the debounce holds; like any change,
       // it touches the composer unless it is empty
@@ -113,20 +127,20 @@ export function useDraftAutosave({
       window.removeEventListener('pagehide', writeNow);
       document.removeEventListener('visibilitychange', writeIfHidden);
       writeNow();
-      releaseRestore(owner);
+      mounted.delete(owner);
     };
   }, [owner, debouncedWrite]);
 
   return {
-    claimRestore: () => claimRestore(owner),
+    claim: () => claim(owner),
     clear: async () => {
       debouncedWrite.cancel();
-      releaseRestore(owner);
       clearedRef.current = true;
-      // A composer that never wrote the row, such as a repost with no text, leaves another's autosave
-      if (!touchedRef.current) return;
       // Emptied after a publish, the composer is untouched again and writes nothing more
       touchedRef.current = false;
+      // One that does not hold the autosave, such as a repost with no text, leaves it
+      if (heldBy !== owner) return;
+      heldBy = null;
       const isCurrent = DraftController.captureSignedIn();
       await enqueue(() => DraftController.commitDeleteAutosave(isCurrent));
     },

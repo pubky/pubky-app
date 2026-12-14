@@ -14,10 +14,13 @@ export interface UseDraftAutosaveOptions {
 }
 
 export interface UseDraftAutosaveReturn {
-  /** Takes the autosave for this composer to restore; false while another mounted composer shows it. */
-  claimRestore: () => boolean;
   /**
-   * Drops the write still waiting and, if this composer wrote the autosave, deletes it: for a composer
+   * Takes the autosave as this composer's, for a restore or a load from the drafts list: a clear then deletes
+   * it. False while another mounted composer shows it.
+   */
+  claim: () => boolean;
+  /**
+   * Drops the write still waiting and, if this composer holds the autosave, deletes it: for a composer
    * published, saved or discarded. The delete is skipped if another account signed in before its turn.
    */
   clear: () => Promise<void>;

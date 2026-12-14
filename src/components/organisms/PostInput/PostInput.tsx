@@ -176,6 +176,7 @@ export function PostInput({
     selectDraft,
     draftToLoad,
     resolveDraftLoad,
+    hasDraftContent,
     saveDraft,
     discardDraft,
     clearPublishedDraft,
@@ -340,7 +341,7 @@ export function PostInput({
   const { price: editLockPrice } = useLockFile(editSeed.lock?.lockUrl);
   const isLockMode = isLockEnabled || editSeed.lock != null;
 
-  useImperativeHandle(draftActionsRef, () => ({ save: saveDraft, discard: discardDraft }));
+  useImperativeHandle(draftActionsRef, () => ({ hasContent: hasDraftContent, save: saveDraft, discard: discardDraft }));
   // A lock holds the body outside the composer, so a draft would keep only its teaser
   const draftsMenu =
     variant !== POST_INPUT_VARIANT.EDIT && !isLockMode ? (
@@ -891,8 +892,8 @@ export function PostInput({
           onOpenChange={(open) => {
             if (!open) void resolveDraftLoad('cancel');
           }}
-          onSave={() => void resolveDraftLoad('save')}
-          onDiscard={() => void resolveDraftLoad('discard')}
+          onSave={() => resolveDraftLoad('save')}
+          onDiscard={() => resolveDraftLoad('discard')}
         />
 
         <DialogConfirmDelete

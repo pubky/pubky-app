@@ -14,6 +14,7 @@ import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
+import { resetDraftAutosaveForTests } from '@/hooks/useDraftAutosave/useDraftAutosave';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { usePost } from '@/hooks/usePost/usePost';
 import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
@@ -239,6 +240,7 @@ describe('usePostInput', () => {
     mockDraftController.commitDelete.mockResolvedValue(undefined);
     mockDraftController.commitUpdateAutosave.mockResolvedValue(undefined);
     mockDraftController.commitDeleteAutosave.mockResolvedValue(undefined);
+    resetDraftAutosaveForTests();
   });
 
   describe('initial state', () => {
@@ -4397,6 +4399,9 @@ describe('usePostInput', () => {
   });
 
   describe('drafts', () => {
+    // Leaving the page writes the autosave at once, so the composer holds it without waiting for the debounce
+    const writeAutosave = () => act(() => void window.dispatchEvent(new Event('pagehide')));
+
     const savedDraft = (overrides: Partial<Draft> = {}): Draft => ({
       id: 'saved-1',
       isAutosave: false,
@@ -4713,6 +4718,33 @@ describe('usePostInput', () => {
       expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-2' }));
     });
 
+    it('keeps the prompt open until the save settles', async () => {
+      let finishSave = (_saved: boolean) => {};
+      mockDraftController.commitUpdate.mockReturnValue(new Promise<boolean>((resolve) => (finishSave = resolve)));
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+      act(() => {
+        result.current.selectDraft(savedDraft({ id: 'saved-2', content: 'other' }));
+      });
+
+      let resolved!: Promise<void>;
+      act(() => {
+        resolved = result.current.resolveDraftLoad('save');
+      });
+      await act(async () => {});
+      expect(result.current.draftToLoad).toEqual(expect.objectContaining({ id: 'saved-2' }));
+
+      await act(async () => {
+        finishSave(true);
+        await resolved;
+      });
+      expect(result.current.draftToLoad).toBeNull();
+    });
+
     it('keeps the edits in the composer when their save into the picked draft fails', async () => {
       mockDraftController.commitUpdate.mockRejectedValue(new TypeError('quota'));
       const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
@@ -4756,6 +4788,7 @@ describe('usePostInput', () => {
     it('saves the composer as a new draft, then drops the autosave', async () => {
       mockContent = 'typed';
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      writeAutosave();
 
       await act(() => result.current.saveDraft());
 
@@ -4878,6 +4911,7 @@ describe('usePostInput', () => {
       });
       mockContent = 'saved text';
       rerender();
+      writeAutosave();
 
       act(() => {
         result.current.clearPublishedDraft();
@@ -4891,6 +4925,7 @@ describe('usePostInput', () => {
       mockPost.mockImplementation(async ({ onSuccess }: { onSuccess: (id: string) => void }) => onSuccess('a:b'));
       mockContent = 'typed';
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      writeAutosave();
 
       await act(async () => {
         await result.current.handleSubmit();
@@ -4923,9 +4958,21 @@ describe('usePostInput', () => {
       expect(mockDraftController.commitUpdateAutosave).not.toHaveBeenCalled();
     });
 
+    it('drops the autosave it loaded from the list once the composer is discarded', async () => {
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft({ isAutosave: true }));
+      });
+
+      await act(() => result.current.discardDraft());
+
+      expect(mockDraftController.commitDeleteAutosave).toHaveBeenCalled();
+    });
+
     it('drops the autosave when the composer is discarded', async () => {
       mockContent = 'typed';
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      writeAutosave();
 
       await act(() => result.current.discardDraft());
 

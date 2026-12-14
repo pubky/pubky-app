@@ -498,6 +498,7 @@ export function usePostInput({
     title: pendingArticleTitleRef.current ?? articleTitle,
     body: pendingArticleBodyRef.current ?? content,
   });
+  const captureLatestDraft = () => captureDraft(isArticle ? getLatestArticle() : undefined);
 
   // Leaving article mode means the composer was emptied (a publish, a lock capture, a reset); the
   // pending values went out with it, and a commit still on its timer must not write them back
@@ -771,6 +772,8 @@ export function usePostInput({
     setArticleEditorKey((key) => key + 1);
     const loaded = toComposerDraft(draft);
     restoreDraft(loaded);
+    // Publishing or discarding it then deletes the autosave, unless a mounted composer still shows that text
+    if (draft.isAutosave) autosave.claim();
     // A post draft turned into an article is not linked, so a save makes a new draft instead of overwriting the post
     loadedDraftIdRef.current = draft.isAutosave || loaded !== draft ? null : draft.id;
     setIsExpanded(true);
@@ -790,7 +793,7 @@ export function usePostInput({
    * not, a refusal to delete the oldest drafts included, so the composer stays open.
    */
   const saveDraft = async (): Promise<boolean> => {
-    const draft = captureDraft(isArticle ? getLatestArticle() : undefined);
+    const draft = captureLatestDraft();
     if (DraftController.isEmpty(draft)) return true;
     let saved: boolean;
     try {
@@ -817,6 +820,8 @@ export function usePostInput({
 
   const discardDraft = () => autosave.clear();
 
+  const hasDraftContent = () => !DraftController.isEmpty(captureLatestDraft());
+
   const deleteDraft = (id: string) => {
     // The composer keeps its text, and a save then makes a new draft of it
     if (loadedDraftIdRef.current === id) loadedDraftIdRef.current = null;
@@ -832,7 +837,7 @@ export function usePostInput({
     if (!draftTarget) return false;
     if (!DraftController.canLoad(draft, draftTarget)) return loadDraft(draft);
     const picked = toComposerDraft(draft);
-    const current = captureDraft(isArticle ? getLatestArticle() : undefined);
+    const current = captureLatestDraft();
     // Holding the picked draft already (restored from the autosave), there is nothing to load: a saved draft
     // links the composer to it, which a save then updates, and the autosave's copy keeps the link it has
     if (DraftController.isSameContent(current, picked)) {
@@ -844,18 +849,22 @@ export function usePostInput({
     return true;
   };
 
+  // The prompt stays open until the save or discard settles, so nothing is typed into a composer about to be replaced
   const resolveDraftLoad = async (choice: 'save' | 'discard' | 'cancel') => {
     const draft = draftToLoad;
-    setDraftToLoad(null);
-    if (!draft || choice === 'cancel') return;
-    if (choice === 'save') {
-      if (!(await saveDraft())) return;
-      // The edits just went into the picked draft, so the composer already holds it; the list's copy is older
-      if (draft.id === loadedDraftIdRef.current) return;
-    } else {
-      await discardDraft();
+    try {
+      if (!draft || choice === 'cancel') return;
+      if (choice === 'save') {
+        if (!(await saveDraft())) return;
+        // The edits just went into the picked draft, so the composer already holds it; the list's copy is older
+        if (draft.id === loadedDraftIdRef.current) return;
+      } else {
+        await discardDraft();
+      }
+      loadDraft(draft);
+    } finally {
+      setDraftToLoad(null);
     }
-    loadDraft(draft);
   };
 
   // New post composers pick up the autosave; replies and reposts load it from the list, since it does
@@ -864,7 +873,7 @@ export function usePostInput({
   const restoreAutosaveRef = useRef<(draft: Draft) => void>(() => {});
   useEffect(() => {
     restoreAutosaveRef.current = (draft) => {
-      if (DraftController.isEmpty(captureDraft()) && autosave.claimRestore()) loadDraft(draft);
+      if (DraftController.isEmpty(captureDraft()) && autosave.claim()) loadDraft(draft);
     };
   });
   // Waits for the user: an article's images are staged under the author's URIs
@@ -1179,6 +1188,7 @@ export function usePostInput({
     selectDraft,
     draftToLoad,
     resolveDraftLoad,
+    hasDraftContent,
     saveDraft,
     discardDraft,
     deleteDraft,
