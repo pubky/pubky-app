@@ -1106,19 +1106,36 @@ describe('useCustomFeedForm', () => {
       expect(mocks.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: null, target: 'posts' }));
     });
 
-    it('refuses External resources with a reach the resource search has none for', async () => {
-      const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
-      await fillValidForm(result.current.form);
+    it.each(['me', 'followers'] as const)(
+      'refuses a new feed of External resources with a reach the resource search has none for (%s)',
+      async (reach) => {
+        const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+        await fillValidForm(result.current.form);
+        await act(async () => {
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.CONTENT, CUSTOM_FEED_CONTENT_RESOURCES);
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, reach);
+          await result.current.form.trigger();
+        });
+
+        await act(async () => {
+          expect(await result.current.submit()).toBe(false);
+        });
+        expect(mocks.commitCreate).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses a post feed in Me edited into External resources, as a new one', async () => {
+      const feed = createFeed({ reach: 'me' });
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
       await act(async () => {
         result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.CONTENT, CUSTOM_FEED_CONTENT_RESOURCES);
-        result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, 'me');
         await result.current.form.trigger();
       });
 
       await act(async () => {
         expect(await result.current.submit()).toBe(false);
       });
-      expect(mocks.commitCreate).not.toHaveBeenCalled();
+      expect(mocks.commitUpdate).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -1139,11 +1156,20 @@ describe('useCustomFeedForm', () => {
       });
     });
 
-    // Me and Followers are reaches only another client saves such a feed with: the specs take them
-    it.each(['friends', 'wot', 'me', 'followers'] as const)(
-      'keeps an edited feed of External resources in %s without Pinakes, as it was saved',
-      async (reach) => {
-        reachSet.configured = false;
+    // Me and Followers are reaches only another client saves such a feed with: the specs take them. With
+    // Pinakes, a reach it does not search in (Me, Followers, My network where it serves no reach set) is kept too
+    it.each([
+      ['friends', false],
+      ['wot', false],
+      ['me', false],
+      ['followers', false],
+      ['wot', true],
+      ['me', true],
+      ['followers', true],
+    ] as const)(
+      'keeps an edited feed of External resources in %s (Pinakes: %s), as it was saved',
+      async (reach, configured) => {
+        reachSet.configured = configured;
         const feed = createFeed({ target: 'resources', content: null, reach });
         mocks.commitUpdate.mockResolvedValue(feed);
         const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));

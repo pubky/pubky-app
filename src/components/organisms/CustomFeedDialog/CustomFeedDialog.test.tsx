@@ -1423,29 +1423,46 @@ describe('CustomFeedDialog', () => {
       );
     });
 
-    it('reads a stored reach a feed of external resources has no counterpart for as All, with no note', async () => {
-      mockCommitUpdate.mockResolvedValue(createMockFeed());
-      render(
-        <CustomFeedDialog
-          mode="edit"
-          open
-          feed={createMockFeed({ target: 'resources', content: null, reach: 'wot', sort: 'recent', layout: 'columns' })}
-        />,
-      );
+    // A reach Pinakes does not search a feed in (My network where it serves no reach set; Me and Followers,
+    // which only another client saves such a feed with) stays as saved, so a rename keeps the feed's id
+    it.each([
+      ['wot', 'My network'],
+      ['me', 'Me'],
+      ['followers', 'Unsupported (set elsewhere)'],
+    ] as const)(
+      'keeps a stored reach (%s) Pinakes does not search a feed of external resources in',
+      async (reach, label) => {
+        mockCommitUpdate.mockResolvedValue(createMockFeed());
+        render(
+          <CustomFeedDialog
+            mode="edit"
+            open
+            feed={createMockFeed({ target: 'resources', content: null, reach, sort: 'recent', layout: 'columns' })}
+          />,
+        );
 
-      await waitFor(() => expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', 'all'));
-      expect(
-        within(screen.getByTestId('reach-filter-section')).queryByTestId('select-item-wot'),
-      ).not.toBeInTheDocument();
-      expect(screen.queryByText(/have no My network/)).not.toBeInTheDocument();
-      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
-      fireEvent.click(screen.getByTestId('save-feed-button'));
-      await waitFor(() =>
-        expect(mockCommitUpdate).toHaveBeenCalledWith(
-          expect.objectContaining({ changes: expect.objectContaining({ reach: 'all', target: 'resources' }) }),
-        ),
-      );
-    });
+        const reachSection = within(screen.getByTestId('reach-filter-section'));
+        expect(reachSection.getByTestId(`select-item-${reach}`)).toHaveTextContent(label);
+        // The searched reaches beside it, and no other Pinakes does not search in
+        for (const value of ['all', 'following', 'friends']) {
+          expect(reachSection.getByTestId(`select-item-${value}`)).toBeInTheDocument();
+        }
+        for (const value of ['wot', TAGGED_AS_FILTER_KEY, 'me'].filter((value) => value !== reach)) {
+          expect(reachSection.queryByTestId(`select-item-${value}`)).not.toBeInTheDocument();
+        }
+        expect(screen.queryByText(/have no My network/)).not.toBeInTheDocument();
+        fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+        await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+        expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', reach);
+        fireEvent.click(screen.getByTestId('save-feed-button'));
+        await waitFor(() =>
+          expect(mockCommitUpdate).toHaveBeenCalledWith({
+            feedId: 'feed-abc123',
+            changes: expect.objectContaining({ name: 'Renamed', reach, target: 'resources' }),
+          }),
+        );
+      },
+    );
 
     it('keeps and lists My network on a feed of external resources where Pinakes serves it', async () => {
       reachSet.served = true;

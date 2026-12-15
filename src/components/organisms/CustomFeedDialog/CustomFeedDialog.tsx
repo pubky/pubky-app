@@ -365,8 +365,8 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
   // External resources are searched in the network reaches, with no profile tags: choosing them
   // moves a Me or Tagged-as reach (and My network where Pinakes serves none) to All, and the dialog
-  // does not list those. Without Pinakes the stream lists everyone's, the latest first: any other reach
-  // moves to All and Popularity to Recent.
+  // does not list those, but for the reach a feed of them being edited was saved with. Without Pinakes
+  // the stream lists everyone's, the latest first: any other reach moves to All and Popularity to Recent.
   const handleContentChange = (value: string, onChange: (next: CustomFeedFormContent) => void) => {
     onChange(
       value === CUSTOM_FEED_CONTENT_ALL || value === CUSTOM_FEED_CONTENT_RESOURCES ? value : (value as KnownPostKind),
@@ -382,9 +382,9 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   };
 
   // A feed of external resources is searched in All, Following, Friends or My network (where Pinakes
-  // serves it), with no profile tags: a reach it has no counterpart for (one another client stored)
-  // reads as All, as in the feed's own filters, and stored profile tags are dropped, as choosing
-  // External resources does
+  // serves it), with no profile tags: the reach it was saved with stays, also one its source does not
+  // search in (one another client stored, Me or Followers), so a rename keeps its id; any other reads as
+  // All, and stored profile tags are dropped, as choosing External resources does
   const hasDomainTags = domainTags.length > 0;
   useEffect(() => {
     if (!isResources) return;
@@ -533,7 +533,8 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                     )}
                     {reachFilters
                       // A feed of external resources lists the reaches Pinakes searches in (All,
-                      // Following, Friends, and My network where it serves it); without Pinakes, All
+                      // Following, Friends, and My network where it serves it), without Pinakes All,
+                      // and the reach a feed of them being edited was saved with
                       .filter((r) => !isResources || resourceReaches.includes(r.value))
                       .map((r) => (
                         <SelectItem key={r.value} value={String(r.value)} data-cy="custom-feed-select-option">
