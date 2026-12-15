@@ -36,6 +36,7 @@ describe('tryResolveFeedsShellConfig', () => {
     expect(config?.classNameRightDrawer).toBe('w-64 p-6 sm:w-64 sm:p-6');
     expect(config?.hasGradientBackground).toBe(false);
     expect(config?.classNameMobileHeader).toBe('pb-0');
+    expect(config?.hideMobileHeaderOnScroll).toBe(true);
   });
 
   it('returns the customFeed config for /feed/<id>', () => {
@@ -47,6 +48,7 @@ describe('tryResolveFeedsShellConfig', () => {
     expect(config?.classNameRightDrawer).toBe('w-64 p-6 sm:w-64 sm:p-6');
     expect(config?.hasGradientBackground).toBe(false);
     expect(config?.classNameMobileHeader).toBe('pb-0');
+    expect(config?.hideMobileHeaderOnScroll).toBe(true);
   });
 
   it('returns the search config with showRightMobileButton=false and no mobile right drawer', () => {
@@ -56,6 +58,8 @@ describe('tryResolveFeedsShellConfig', () => {
     expect(config?.showRightMobileButton).toBe(false);
     expect(config?.rightDrawerContentMobile).toBeUndefined();
     expect(config?.classNameRightDrawer).toBeUndefined();
+    // Search has no FeedNavigation strip under its header.
+    expect(config?.hideMobileHeaderOnScroll).toBeUndefined();
   });
 
   it('returns null for the intercepted-post pathname', () => {

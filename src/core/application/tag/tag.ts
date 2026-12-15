@@ -7,8 +7,7 @@ import {
 } from '@/application/tag/tag.types';
 import { createTagMutationId } from '@/application/tag/tag.utils';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
-import { AppError } from '@/libs/error/error';
-import { AuthErrorCode, ClientErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
@@ -188,12 +187,9 @@ export class TagApplication {
               });
             }
             if (isCurrent && !isCurrent()) return false;
-            await HomeserverService.request({ method: HttpMethod.DELETE, url: resolvedUri, fence });
+            await HomeserverService.request({ method: HttpMethod.DELETE, url: resolvedUri, fence, notFoundOk: true });
             return true;
           });
-        }).catch((error: unknown) => {
-          if (!(error instanceof AppError && error.code === ClientErrorCode.NOT_FOUND)) throw error;
-          return true;
         });
         if (!completed) {
           await this.undo(local, 'delete', { ...write, tagUri });
@@ -238,7 +234,7 @@ export class TagApplication {
   /** Ordinary actions have a fixed body; HomeserverService owns their retries. */
   private static async writeFixedTag(url: string, blob: Uint8Array | null): Promise<void> {
     if (blob !== null) await HomeserverService.putBlob({ url, blob });
-    else await HomeserverService.request({ method: HttpMethod.DELETE, url });
+    else await HomeserverService.request({ method: HttpMethod.DELETE, url, notFoundOk: true });
   }
 
   /**

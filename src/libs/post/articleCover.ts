@@ -64,7 +64,7 @@ export function settleArticleSlotZero(resolved: ResolvedArticleCover, slotZeroIs
  * Where an article's cover and inline media are, for the two shapes a reader meets (ADR-0023 as
  * amended by ADR-0027):
  *
- * - **A** (written by this app, and by `pubky-social-migrator` 1.0.0-rc.2, the pinned one, when it
+ * - **A** (written by this app, and by `pubky-social-migrator` 1.0.0, the pinned one, when it
  *   promotes a 0.x cover): `cover_image` set, `attachments` hold the inline media only and
  *   `attachment:{n}` indexes them directly, whichever slots the body names. rc.2 (transform
  *   revision 4) promotes `attachments[0]` only when it is an image the body does not reference,

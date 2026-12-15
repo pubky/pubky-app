@@ -81,6 +81,12 @@ vi.mock('@/molecules/DialogConfirmDiscard/DialogConfirmDiscard', () => {
   };
 });
 
+vi.mock('@/molecules/DialogFullscreenToggle/DialogFullscreenToggle', () => ({
+  DialogFullscreenToggle: ({ enabled, disabled }: { enabled: boolean; disabled?: boolean }) => (
+    <div data-testid="dialog-fullscreen-toggle" data-enabled={String(enabled)} data-disabled={String(disabled)} />
+  ),
+}));
+
 // Mock organisms
 vi.mock('@/organisms/PostInput/PostInput', () => {
   return {
@@ -92,7 +98,9 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
         onContentChange,
         onArticleModeChange,
         onLockModeChange,
+        onSubmittingChange,
         layoutOverride,
+        hideFullscreenToggle,
       }: {
         variant: string;
         onSuccess?: (createdPostId: string) => void;
@@ -100,13 +108,16 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
         onContentChange?: (content: string, tags: string[]) => void;
         onArticleModeChange?: (isArticle: boolean) => void;
         onLockModeChange?: (isLockEnabled: boolean) => void;
+        onSubmittingChange?: (isSubmitting: boolean) => void;
         layoutOverride?: string;
+        hideFullscreenToggle?: boolean;
       }) => (
         <div
           data-testid="post-input"
           data-variant={variant}
           data-expanded={expanded}
           data-layout-override={layoutOverride}
+          data-hide-fullscreen-toggle={String(hideFullscreenToggle)}
         >
           <button data-testid="mock-success-btn" onClick={() => onSuccess?.('author:post123')}>
             Success
@@ -122,6 +133,9 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
           </button>
           <button data-testid="mock-lock-mode-btn" onClick={() => onLockModeChange?.(true)}>
             Enable Lock Mode
+          </button>
+          <button data-testid="mock-submitting-btn" onClick={() => onSubmittingChange?.(true)}>
+            Start Submitting
           </button>
         </div>
       ),
@@ -272,6 +286,28 @@ describe('DialogNewPost', () => {
       expect(screen.getByTestId('dialog-title')).toHaveTextContent('New Post');
       expect(screen.getByText('New Post dialog')).toBeInTheDocument();
     });
+  });
+
+  it('shows the fullscreen toggle in the header instead of the composer action bar for an article', () => {
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(screen.getByTestId('post-input')).toHaveAttribute('data-hide-fullscreen-toggle', 'true');
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-enabled', 'false');
+
+    fireEvent.click(screen.getByTestId('mock-article-mode-btn'));
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-enabled', 'true');
+
+    fireEvent.click(screen.getByTestId('mock-article-mode-off-btn'));
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-enabled', 'false');
+  });
+
+  it('disables the header fullscreen toggle while the composer saves', () => {
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-disabled', 'false');
+
+    fireEvent.click(screen.getByTestId('mock-submitting-btn'));
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-disabled', 'true');
   });
 
   it('enables keyboard avoidance on DialogContent', async () => {

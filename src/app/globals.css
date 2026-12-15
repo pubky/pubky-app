@@ -259,6 +259,16 @@ body:has([data-slot='shop-route']) {
   --settings-mobile-chrome-height: calc(var(--header-height-settings) + var(--mobile-tab-bar-height));
 
   /**
+   * Mobile feed bars height (compact header + feed tab strip + the strip's fade)
+   * - Matches --header-height-settings + FeedNavigation tab `min-h-12` +
+   *   `.mobile-menu-gradient-fade` `h-6` (144px); JS twin LAYOUT_DIMENSIONS.MOBILE_FEED_BARS_HEIGHT
+   * - Applied: MobileHeader and FeedNavigation slide up by this same distance on
+   *   scroll down, so they move as one unit and the fade leaves the screen too
+   * - Responsive: Mobile only (below lg)
+   */
+  --mobile-feed-bars-height: calc(var(--header-height-settings) + var(--spacing) * 12 + var(--spacing) * 6);
+
+  /**
    * Main content header offset
    * - Vertical offset for sticky sidebars and floating elements below main header
    * - Used by: ContentLayout sidebars, NewPostsButton when in fixed/floating mode

@@ -11,6 +11,7 @@ import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { installHomeserverWriteRetryDependenciesForTests } from '@/services/homeserver/write-retry';
 import { LocalPostTagService } from '@/services/local/tag/post/tag.post';
+import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 
 vi.mock('@/services/homeserver/homeserver', () => ({
   HomeserverService: { request: vi.fn(), getFreshBytes: vi.fn(), putBlob: vi.fn(), createWriteFence: vi.fn() },
@@ -143,9 +144,34 @@ describe('Pubchi tag adoption', () => {
     const proof = await sha256Hex(tag.tagBody);
     vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(tag.tagBody);
     await TagApplication.commitDeleteIfUnchanged({ ...tag, canWrite: () => true }, proof);
-    expect(HomeserverService.request).toHaveBeenCalledWith(
-      expect.objectContaining({ method: HttpMethod.DELETE, url: tag.tagUrl }),
+    expect(HomeserverService.request).toHaveBeenCalledExactlyOnceWith({
+      method: HttpMethod.DELETE,
+      url: tag.tagUrl,
+      fence: expect.any(Object),
+      notFoundOk: true,
+    });
+    expect(LocalTagCacheService.completeMutation).toHaveBeenCalledOnce();
+  });
+
+  it('restores the optimistic deletion when grant refresh returns 404 during assisted undo', async () => {
+    const proof = await sha256Hex(tag.tagBody);
+    const notFound = Err.client(ClientErrorCode.NOT_FOUND, 'Grant not found', {
+      service: ErrorService.Homeserver,
+      operation: 'request',
+      context: { statusCode: 404 },
+    });
+    vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(tag.tagBody);
+    vi.mocked(HomeserverService.request).mockRejectedValueOnce(notFound);
+
+    await expect(TagApplication.commitDeleteIfUnchanged({ ...tag, canWrite: () => true }, proof)).rejects.toBe(
+      notFound,
     );
+
+    const { mutationId } = vi.mocked(LocalPostTagService.delete).mock.calls[0][0];
+    expect(LocalPostTagService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedMutationId: mutationId, tagUri: tag.tagUrl, synced: true }),
+    );
+    expect(LocalTagCacheService.completeMutation).not.toHaveBeenCalled();
   });
 
   it('preserves even a whitespace-only rewrite', async () => {

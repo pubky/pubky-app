@@ -102,11 +102,13 @@ vi.mock('@/molecules/MobileHeader/MobileHeader', () => {
     MobileHeader: ({
       onLeftIconClick,
       onRightIconClick,
+      hideOnScroll,
     }: {
       onLeftIconClick?: () => void;
       onRightIconClick?: () => void;
+      hideOnScroll?: boolean;
     }) => (
-      <div data-testid="mobile-header">
+      <div data-testid="mobile-header" data-hide-on-scroll={String(Boolean(hideOnScroll))}>
         <button onClick={onLeftIconClick}>Left</button>
         <button onClick={onRightIconClick}>Right</button>
       </div>
@@ -287,6 +289,26 @@ describe('ContentLayout', () => {
     );
 
     expect(screen.getByTestId('mobile-header')).toBeInTheDocument();
+  });
+
+  it('keeps the MobileHeader in place on scroll by default', () => {
+    render(
+      <ContentLayout>
+        <div>Test Content</div>
+      </ContentLayout>,
+    );
+
+    expect(screen.getByTestId('mobile-header')).toHaveAttribute('data-hide-on-scroll', 'false');
+  });
+
+  it('passes hideMobileHeaderOnScroll to the MobileHeader', () => {
+    render(
+      <ContentLayout hideMobileHeaderOnScroll>
+        <div>Test Content</div>
+      </ContentLayout>,
+    );
+
+    expect(screen.getByTestId('mobile-header')).toHaveAttribute('data-hide-on-scroll', 'true');
   });
 
   it('does not render MobileHeader when renderMobileHeader is false', () => {

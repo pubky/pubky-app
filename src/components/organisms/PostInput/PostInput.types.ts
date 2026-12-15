@@ -52,8 +52,12 @@ interface PostInputBaseProps {
   ) => void;
   /** Callback when article mode changes */
   onArticleModeChange?: (isArticle: boolean) => void;
+  /** Leaves the article fullscreen toggle out of the action bar, for a host dialog that shows it in its header. */
+  hideFullscreenToggle?: boolean;
   /** Fires when the lock switch flips, so the compose dialog can retitle itself. */
   onLockModeChange?: (isLockEnabled: boolean) => void;
+  /** Fires when a write or sign-in starts or ends, so a host dialog can disable its own controls meanwhile. */
+  onSubmittingChange?: (isSubmitting: boolean) => void;
   /** Data Cy for the post input */
   dataCy?: string;
   /** ID to access the post input */

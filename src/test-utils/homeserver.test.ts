@@ -50,7 +50,38 @@ describe('stubMemoryHomeserver', () => {
     const error = await HomeserverService.getBytes(url).catch((caught: unknown) => caught);
     expect(hasHttpStatus(error, HttpStatusCode.NOT_FOUND)).toBe(true);
     expect(await HomeserverService.list({ baseDirectory: `${listPrefix(owner, 'public')}posts/` })).toEqual([]);
+  });
+
+  it('accepts a DELETE 404 only when requested', async () => {
+    const { session } = stubMemoryHomeserver(owner);
+    // The memory store silently deletes missing files. Supply the rejection the SDK would send.
+    vi.spyOn(session.storage, 'delete').mockRejectedValue({
+      name: 'RequestError',
+      message: 'File not found',
+      data: { statusCode: HttpStatusCode.NOT_FOUND },
+    });
+    const url = buildUri(owner, 'post', '0032PARTQP4G0');
+    const request = { method: HttpMethod.DELETE, url };
+    const missing = (error: unknown) => hasHttpStatus(error, HttpStatusCode.NOT_FOUND);
+
+    await expect(HomeserverService.delete(url)).rejects.toSatisfy(missing);
+    await expect(HomeserverService.request(request)).rejects.toSatisfy(missing);
+    await expect(HomeserverService.delete(url, { notFoundOk: true })).resolves.toBeUndefined();
+    await expect(HomeserverService.request({ ...request, notFoundOk: true })).resolves.toBeUndefined();
     await expect(HomeserverService.deleteIdempotent(url)).resolves.toBeUndefined();
+  });
+
+  it('propagates a credential refresh 404 during an idempotent delete', async () => {
+    const { session } = stubMemoryHomeserver(owner);
+    vi.spyOn(session.storage, 'delete').mockRejectedValue({
+      name: 'CredentialRefreshError',
+      message: 'Grant not found',
+      data: { statusCode: HttpStatusCode.NOT_FOUND },
+    });
+
+    await expect(HomeserverService.deleteIdempotent(buildUri(owner, 'post', '0032PARTQP4G0'))).rejects.toSatisfy(
+      (error) => hasHttpStatus(error, HttpStatusCode.NOT_FOUND),
+    );
   });
 
   it("reads a friend's public tree and refuses to write to it", async () => {

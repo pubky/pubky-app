@@ -34,6 +34,12 @@ vi.mock('@/stores/auth/auth.store', () => ({
   }),
 }));
 
+let mockIsHiddenOnScroll = false;
+const mockUseHideOnScroll = vi.fn((enabled: boolean) => enabled && mockIsHiddenOnScroll);
+vi.mock('@/hooks/useHideOnScroll/useHideOnScroll', () => ({
+  useHideOnScroll: (enabled: boolean) => mockUseHideOnScroll(enabled),
+}));
+
 vi.mock('@/hooks/usePublicRoute/usePublicRoute', () => ({
   usePublicRoute: vi.fn(() => ({
     isPublicRoute: false,
@@ -50,6 +56,7 @@ describe('MobileHeader', () => {
     mockRestoreStatus = 'ready';
     mockIsCoreExploreRoute = false;
     mockIsPublicExploreRoute = false;
+    mockIsHiddenOnScroll = false;
   });
 
   it('renders with default props', () => {
@@ -228,6 +235,32 @@ describe('MobileHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Join Pubky' }));
 
     expect(mockSetShowSignInDialog).toHaveBeenCalledWith(true);
+  });
+
+  it('stays in place on scroll unless hideOnScroll is set', () => {
+    mockIsHiddenOnScroll = true;
+    const { container } = render(<MobileHeader />);
+
+    expect(mockUseHideOnScroll).toHaveBeenCalledWith(false);
+    expect(container.firstChild).not.toHaveClass('transition-transform');
+    expect(container.firstChild).not.toHaveClass('max-lg:-translate-y-(--mobile-feed-bars-height)');
+    expect(container.firstChild).not.toHaveAttribute('data-hide-on-scroll');
+  });
+
+  it('slides up by the feed bars height while scrolled down, without unmounting', () => {
+    const { container, rerender } = render(<MobileHeader hideOnScroll />);
+    const outerContainer = container.firstChild as HTMLElement;
+
+    expect(mockUseHideOnScroll).toHaveBeenCalledWith(true);
+    expect(outerContainer).toHaveAttribute('data-hide-on-scroll');
+    expect(outerContainer).toHaveClass('transition-transform', 'motion-reduce:transition-none');
+    expect(outerContainer).not.toHaveClass('max-lg:-translate-y-(--mobile-feed-bars-height)');
+
+    mockIsHiddenOnScroll = true;
+    rerender(<MobileHeader hideOnScroll />);
+    expect(container.firstChild).toBe(outerContainer);
+    expect(outerContainer).toHaveClass('max-lg:-translate-y-(--mobile-feed-bars-height)');
+    expect(screen.getByTestId('logo')).toBeInTheDocument();
   });
 
   it('offers Join Pubky after the key step generated a pubky without a session (#2882)', () => {

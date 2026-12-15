@@ -1263,6 +1263,22 @@ describe('PostInput', () => {
       expect(mockToggleFullscreen).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves the fullscreen toggle out of the action bar when the host dialog shows it', () => {
+      render(<PostInput variant={POST_INPUT_VARIANT.POST} hideFullscreenToggle />);
+
+      expect(screen.queryByTestId('fullscreen-button')).not.toBeInTheDocument();
+    });
+
+    it('reports a pending save to the host dialog', () => {
+      mockUsePostReturn.isSubmitting = true;
+      const onSubmittingChange = vi.fn();
+      render(
+        <PostInput variant={POST_INPUT_VARIANT.POST} hideFullscreenToggle onSubmittingChange={onSubmittingChange} />,
+      );
+
+      expect(onSubmittingChange).toHaveBeenLastCalledWith(true);
+    });
+
     it('leaves the fullscreen toggle out where the browser has no Fullscreen API', () => {
       mockUseFullscreenReturn.isSupported = false;
       render(<PostInput variant={POST_INPUT_VARIANT.POST} />);

@@ -196,7 +196,7 @@ describe('model read connection recovery', () => {
       }
       const failure = new DOMException('No live transaction', 'UnknownError');
       pending.reject(failure);
-      await expect(read).rejects.toMatchObject({ cause: failure });
+      await expect(read).rejects.toMatchObject({ cause: { name: failure.name, inner: failure } });
       expect(get).toHaveBeenCalledTimes(1);
     },
   );

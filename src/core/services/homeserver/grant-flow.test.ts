@@ -53,10 +53,12 @@ describe('pending Ring grant flow', () => {
     'saves the actual %s mode before displaying a link and resumes with the matching SDK method',
     async (mode) => {
       const sdk = makeSdk(makeFlow(mode));
-      await GrantFlowService.start(sdk, request);
+      const first = await GrantFlowService.start(sdk, request);
       const record = JSON.parse(sessionStorage.getItem(savedKey)!);
       expect(record.mode).toBe(mode);
-      await GrantFlowService.start(sdk, request);
+      expect(first.flowId).toBe(record.id);
+      const resumed = await GrantFlowService.start(sdk, request);
+      expect(resumed.flowId).toBe(first.flowId);
       expect(sdk.startGrantAuthFlow).toHaveBeenCalledOnce();
       expect(mode === 'delegated' ? sdk.resumeDelegatedGrantAuthFlow : sdk.resumeGrantAuthFlow).toHaveBeenCalledWith(
         `${mode}-state`,
@@ -106,6 +108,19 @@ describe('pending Ring grant flow', () => {
     );
     expect(sdk.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
   });
+  it('returns the validated session relay used to start or resume the grant flow', async () => {
+    const sdk = makeSdk();
+    const started = await GrantFlowService.start(sdk, request);
+    expect(started.relay).toBeTruthy();
+    expect(sdk.startGrantAuthFlow).toHaveBeenCalledWith(
+      request.capabilities,
+      expect.anything(),
+      expect.objectContaining({ relay: started.relay }),
+    );
+
+    const resumed = await GrantFlowService.start(sdk, request);
+    expect(resumed.relay).toBe(started.relay);
+  });
   it('passes Passport callbacks to the SDK and binds resume to the popup attempt', async () => {
     const sdk = makeSdk();
     const xCallback = { xSource: 'Pubky', xSuccess: 'https://app.example/passport/return?attempt=1' };
@@ -118,6 +133,29 @@ describe('pending Ring grant flow', () => {
     await GrantFlowService.start(sdk, request);
     expect(sdk.startGrantAuthFlow).toHaveBeenCalledTimes(2);
     expect(sdk.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
+  });
+  it('uses signedApprovalV1 for passkey flows and never writes flow key material to sessionStorage', async () => {
+    const sdk = makeSdk();
+    await GrantFlowService.start(sdk, request);
+    expect(sessionStorage.getItem(savedKey)).not.toBeNull();
+
+    await GrantFlowService.start(sdk, { ...request, fresh: true, passkey: true });
+
+    expect(sdk.startGrantAuthFlow).toHaveBeenLastCalledWith(
+      request.capabilities,
+      expect.anything(),
+      expect.objectContaining({ approvalFormat: 'signedApprovalV1' }),
+    );
+    expect(sessionStorage.getItem(savedKey)).toBeNull();
+
+    await GrantFlowService.start(sdk, { ...request, fresh: true, passkey: true, expectedSigner: 'expected-pubky' });
+
+    expect(sdk.startGrantAuthFlow).toHaveBeenLastCalledWith(
+      request.capabilities,
+      expect.anything(),
+      expect.objectContaining({ approvalFormat: 'signedApprovalV1', expectedSigner: 'expected-pubky' }),
+    );
+    expect(sessionStorage.getItem(savedKey)).toBeNull();
   });
   it('does not duplicate a plaintext invite in binding metadata', async () => {
     const sdk = makeSdk();
