@@ -4,7 +4,9 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
+import { mergeResourceInstances } from '@/pipes/resource/resource.events';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
+import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ResourceController } from './resource';
 
@@ -379,6 +381,19 @@ describe('ResourceController.fetchSearchPage', () => {
     await expect(
       ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10, withCards: true }),
     ).resolves.toMatchObject({ source: 'pinakes', cards: items });
+  });
+
+  it('drops a row’s other spellings that are no list of texts, so the list merging a calendar’s dates shows every row', async () => {
+    const items = eventsFixture.items.map((item) =>
+      item.uri === 'https://luma.com/example-meetup' ? { ...item, aliases: {} } : item,
+    );
+    mocks.search.mockResolvedValue({ items, cursor: null, reach_truncated: false });
+
+    const page = await ResourceController.fetchSearchPage({ query: recentTags(), limit: 10, withCards: true });
+
+    expect(page.cards).toHaveLength(items.length);
+    expect(mergeResourceInstances([], page.cards ?? []).map((row) => row.uri)).toEqual(items.map((item) => item.uri));
+    expect(page.cards?.find((row) => row.uri === 'https://luma.com/example-meetup')).not.toHaveProperty('aliases');
   });
 
   it('gives the list a fixed sentence for a failure that is no AppError, never the thrown message', async () => {
