@@ -331,10 +331,10 @@ describe('PubchiPanel', () => {
     expect(screen.queryByRole('button', { name: 'Retry sync' })).not.toBeInTheDocument();
   });
 
-  it('submits immediately when opened from the post menu', () => {
+  it('submits the readable prompt with the selected post when opened from the post menu', () => {
     const target = { kind: 'post' as const, uri: buildUri(TEST_OWNER, 'post', '0035Q0HAH8V20') };
     const prefill = {
-      question: `Summarize this thread ${target.uri}`,
+      question: 'Summarize this thread',
       source: 'post-menu' as const,
       target,
     };
@@ -453,15 +453,31 @@ describe('PubchiPanel', () => {
     expect(screen.getByTestId(`pubchi-tag-already-applied-${superseded}`)).toBeInTheDocument();
   });
 
-  it('does not suggest tags for a user target', () => {
+  it.each(['send', 'suggest'])('keeps the selected v1 profile when submitting with %s', (action) => {
     const target = { kind: 'user' as const, uri: buildUri(TEST_OWNER, 'user') };
     const prefill = { question: 'Suggest tags for this user', source: 'chip' as const, target };
     watchedQuestion.value = prefill.question;
     PubchiController.openFlyout(prefill);
     render(<PubchiPanel open onOpenChange={() => {}} />);
-    expect(screen.getByTestId('pubchi-suggest-tags')).toBeDisabled();
-    fireEvent.click(screen.getByTestId('pubchi-suggest-tags'));
     expect(submit).not.toHaveBeenCalled();
+    const button = screen.getByTestId('pubchi-suggest-tags');
+    if (action === 'send') fireEvent.submit(button.closest('form')!);
+    else fireEvent.click(button);
+    expect(submit).toHaveBeenCalledExactlyOnceWith('ask', { target });
+    expect(watchedQuestion.value).toBe(prefill.question);
+  });
+
+  it('clears the selected profile when the question switches to a thread', () => {
+    const target = { kind: 'user' as const, uri: buildUri(TEST_OWNER, 'user') };
+    watchedQuestion.value = 'Suggest tags for this user';
+    PubchiController.openFlyout({ question: watchedQuestion.value, source: 'chip', target });
+    const view = render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.getByTestId('pubchi-context')).toHaveTextContent('Selected profile');
+    watchedQuestion.value = 'Summarize this thread';
+    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.queryByTestId('pubchi-context')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    expect(submit).toHaveBeenCalledWith('ask', undefined);
   });
 
   it('drops a consumed target when the question changes or the flyout closes', async () => {

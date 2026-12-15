@@ -8,9 +8,15 @@ import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { Logger } from '@/libs/logger/logger';
 import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { readLocalCursor, writeLocalCursor } from '@/libs/pubchi/capabilities-v1';
+import { parsePubchiCursor } from '@/libs/pubchi/cursor';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
-import type { PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
+import { isPubchiKnownAnswerBasis } from '@/libs/pubchi/schemas/answer';
+import {
+  type Conversation,
+  MAX_CONVERSATION_TURN_CODE_POINTS,
+  type PubchiTarget,
+} from '@/libs/pubchi/schemas/ask-body';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -26,6 +32,21 @@ const SIGNING_UNAVAILABLE = "This browser isn't set up for Pubchi yet. Set it up
 
 function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException || error instanceof Error) && error.name === 'AbortError';
+}
+
+/** Display answers in full. Follow-up requests accept shorter turns and only known basis values. */
+function conversationForRequest({ turns }: Conversation): Conversation {
+  return {
+    turns: turns.map((turn) => {
+      if (turn.role !== 'assistant') return turn;
+      const { basis, text, ...rest } = turn;
+      return {
+        ...rest,
+        text: Array.from(text).slice(0, MAX_CONVERSATION_TURN_CODE_POINTS).join(''),
+        ...(basis && isPubchiKnownAnswerBasis(basis) ? { basis } : {}),
+      };
+    }),
+  };
 }
 
 export function usePubchiQuery() {
@@ -195,23 +216,25 @@ export function usePubchiQuery() {
               return;
             }
             const rawQuestion = values[QUERY_FORM_FIELDS.QUESTION];
+            const catchUp = purpose === 'ask' && rawQuestion === 'What did I miss?';
             const remoteCursorAvailable = Boolean(
               owner &&
-              rawQuestion === 'What did I miss?' &&
+              catchUp &&
               sessionCovers(useAuthStore.getState().selectSession()?.info.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY),
             );
             const requestOwner = owner;
-            const remoteCursor = remoteCursorAvailable ? await PubchiController.loadPubchiCursor() : null;
+            const remoteCursor = remoteCursorAvailable
+              ? parsePubchiCursor(await PubchiController.loadPubchiCursor())
+              : null;
             if (!isCurrent()) return;
-            const cursor =
-              remoteCursor ?? (owner && rawQuestion === 'What did I miss?' ? readLocalCursor(owner) : null);
-            setCursorSource(remoteCursorAvailable && remoteCursor ? 'remote' : cursor ? 'device' : 'none');
+            const cursor = remoteCursor ?? (owner && catchUp ? parsePubchiCursor(readLocalCursor(owner)) : null);
+            setCursorSource(remoteCursor ? 'remote' : cursor ? 'device' : 'none');
             const conversation = usePubchiStore.getState().conversation;
             const next = await PubchiController.fetchPubchiQuery({
-              question: cursor ? `What did I miss since ${cursor}` : rawQuestion,
+              question: cursor ? `What did I miss since ${new Date(cursor).toISOString()}` : rawQuestion,
               purpose,
               signal: controller.signal,
-              ...(purpose === 'ask' ? { conversation } : {}),
+              ...(purpose === 'ask' ? { conversation: conversationForRequest(conversation) } : {}),
               ...(purpose === 'build-feed' ? { proposalVersion: 2 as const } : {}),
               ...requestOptions,
             });
@@ -223,22 +246,23 @@ export function usePubchiQuery() {
               }
               ok = true;
             };
-            const nextUntil = next.kind === 'answer' ? next.result.continuation?.until : undefined;
-            const cursorTime = cursor ? Date.parse(cursor) : Number.NaN;
-            const nextUntilTime = nextUntil ? Date.parse(nextUntil) : Number.NaN;
+            const nextUntil = next.kind === 'answer' ? parsePubchiCursor(next.result.continuation?.until) : null;
             if (
               requestOwner &&
               next.kind === 'answer' &&
               next.result.owner === requestOwner &&
-              rawQuestion === 'What did I miss?' &&
+              catchUp &&
               next.result.continuation?.complete &&
-              !Number.isNaN(nextUntilTime) &&
-              (cursor === null || (!Number.isNaN(cursorTime) && nextUntilTime > cursorTime))
+              nextUntil &&
+              (cursor === null || Date.parse(nextUntil) > Date.parse(cursor))
             ) {
               acceptResult();
               try {
-                if (remoteCursorAvailable) await PubchiController.savePubchiCursor(requestOwner, nextUntil!);
-                else writeLocalCursor(requestOwner, nextUntil!);
+                if (remoteCursorAvailable) await PubchiController.savePubchiCursor(requestOwner, nextUntil);
+                else {
+                  const latest = parsePubchiCursor(readLocalCursor(requestOwner));
+                  if (!latest || Date.parse(nextUntil) > Date.parse(latest)) writeLocalCursor(requestOwner, nextUntil);
+                }
               } catch (error) {
                 if (!isCurrent()) return;
                 Logger.warn('Failed to save Pubchi catch-up position', { error });

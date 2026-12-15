@@ -18,6 +18,7 @@ import { Logger } from '@/libs/logger/logger';
 import { getPubchiAudience } from '@/libs/pubchi/audience';
 import { mintBotKey, phraseToBot } from '@/libs/pubchi/bot-key-custody';
 import { capabilitiesCoverPubchiWrite, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
+import { parsePubchiCursor } from '@/libs/pubchi/cursor';
 import {
   deleteDeviceKey,
   DEVICE_DELEGATION_MAX_SECONDS,
@@ -695,9 +696,7 @@ export class PubchiApplication {
       return null;
     try {
       const value = await HomeserverService.request<unknown>({ method: HttpMethod.GET, url: pubchiCursorUri(owner) });
-      if (!value || typeof value !== 'object' || typeof (value as { cursor?: unknown }).cursor !== 'string')
-        return null;
-      return (value as { cursor: string }).cursor;
+      return value && typeof value === 'object' && 'cursor' in value ? parsePubchiCursor(value.cursor) : null;
     } catch (error) {
       if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) return null;
       throw error;
@@ -712,13 +711,9 @@ export class PubchiApplication {
       if (!session || sessionPubky !== owner || !sessionCovers(session.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY)) {
         throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiCursor');
       }
-      const nextTime = Date.parse(cursor);
-      if (Number.isNaN(nextTime)) return;
+      if (!parsePubchiCursor(cursor)) return;
       const existing = await this.loadPubchiCursor(owner);
-      if (existing !== null) {
-        const existingTime = Date.parse(existing);
-        if (Number.isNaN(existingTime) || nextTime <= existingTime) return;
-      }
+      if (existing !== null && Date.parse(cursor) <= Date.parse(existing)) return;
       await HomeserverService.request({
         fence,
         method: HttpMethod.PUT,
@@ -2490,13 +2485,20 @@ export class PubchiApplication {
     }
     const servedPurpose = purpose as 'ask' | 'who-tagged-me' | 'build-feed';
 
+    // The thread planner reads the URI from the signed question. Tag suggestions use the exact phrase and target.
+    const target = params.target;
+    const summarizePost =
+      servedPurpose === 'ask' &&
+      question === 'Summarize this thread' &&
+      target?.kind === 'post' &&
+      parsePubchiTarget(target) !== null;
     const body: PubchiAskBody = {
-      question,
+      question: summarizePost ? `${question} ${target.uri}` : question,
       ...(servedPurpose === 'ask' && params.conversation ? { conversation: params.conversation } : {}),
       ...(params.proposalVersion ? { proposal_version: params.proposalVersion } : {}),
       ...(params.targetFeedId ? { target_feed_id: params.targetFeedId } : {}),
       ...(params.currentFeed ? { current_feed: params.currentFeed } : {}),
-      ...(params.target ? { target: params.target } : {}),
+      ...(target ? { target } : {}),
     };
     const submittedAt = Date.now();
     if (body.conversation) {

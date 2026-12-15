@@ -5,6 +5,8 @@ import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
 import { AppError } from '@/libs/error/error';
 import { NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import unknownBasisFixture from '@/libs/pubchi/schemas/__fixtures__/answer.basis.unknown.json';
+import { parsePubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
 import type { FeedProposalV1 } from '@/libs/pubchi/schemas/feed';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
@@ -546,6 +548,31 @@ describe('usePubchiQuery', () => {
     expect(result.current.form.formState.errors[QUERY_FORM_FIELDS.QUESTION]?.message).toBe('Enter a question.');
   });
 
+  it('preserves long answers for display and limits prior assistant turns to the service contract', async () => {
+    mocks.authOwner = OWNER;
+    usePubchiStore.getState().setConfig(null, OWNER);
+    const text = 'a'.repeat(599) + '😀';
+    const parsed = parsePubchiAnswerV1({ ...unknownBasisFixture, summary: text + ' more' });
+    if (!parsed.ok) throw new Error(parsed.code);
+    mocks.fetchPubchiQuery.mockResolvedValueOnce({ kind: 'answer', result: parsed.value });
+    const { result } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, parsed.value.question);
+      await result.current.submit('ask');
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Tell me more');
+      await result.current.submit('ask');
+    });
+
+    expect(mocks.fetchPubchiQuery.mock.lastCall![0].conversation.turns[1]).toEqual({ role: 'assistant', text });
+    expect(usePubchiStore.getState().conversation.turns[1]).toEqual({
+      role: 'assistant',
+      text: parsed.value.summary,
+      basis: unknownBasisFixture.basis,
+    });
+  });
+
   it('advances the local cursor only for a complete answer', async () => {
     mocks.fetchPubchiQuery.mockResolvedValue(answer());
     const { result } = renderHook(() => usePubchiQuery());
@@ -721,7 +748,44 @@ describe('usePubchiQuery', () => {
       await result.current.submit('ask');
     });
 
+    expect(mocks.fetchPubchiQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ question: 'What did I miss since 2026-09-10T07:00:00.000Z' }),
+    );
     expect(localStorage.getItem(`pubchi-cursor:${'a'.repeat(52)}`)).toBe('2026-09-10T07:30:00Z');
+  });
+
+  it('never sends a malformed stored cursor and can advance again after a complete answer', async () => {
+    const key = `pubchi-cursor:${mocks.authOwner}`;
+    localStorage.setItem(key, 'not a timestamp');
+    mocks.fetchPubchiQuery.mockResolvedValue(answer());
+    const { result } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
+      await result.current.submit('ask');
+    });
+
+    expect(mocks.fetchPubchiQuery).toHaveBeenCalledWith(expect.objectContaining({ question: 'What did I miss?' }));
+    expect(localStorage.getItem(key)).toBe('2026-09-10T07:00:00Z');
+  });
+
+  it('keeps a newer local cursor written while the request was in flight', async () => {
+    const key = `pubchi-cursor:${mocks.authOwner}`;
+    const newer = '2026-09-10T08:00:00Z';
+    mocks.fetchPubchiQuery.mockImplementationOnce(async () => {
+      localStorage.setItem(key, newer);
+      return answer();
+    });
+    const { result } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
+      await result.current.submit('ask');
+    });
+
+    expect(localStorage.getItem(key)).toBe(newer);
   });
 
   it('writes the cursor remotely when the session covers the private directory', async () => {

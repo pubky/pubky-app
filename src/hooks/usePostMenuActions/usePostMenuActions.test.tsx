@@ -78,9 +78,11 @@ vi.mock('@/hooks/useShareUrl/useShareUrl', () => ({
   useShareUrl: mockUseShareUrl,
 }));
 
+const panelEnabled = vi.hoisted(() => vi.fn(() => true));
 vi.mock('@/libs/pubchi/flags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/pubchi/flags')>()),
   isPubchiEnabled: () => true,
+  isPubchiPanelEnabled: panelEnabled,
 }));
 
 // Mock Molecules
@@ -256,6 +258,25 @@ describe('usePostMenuActions', () => {
       );
       expect(useAuthStore.getState().showSignInDialog).toBe(false);
     });
+  });
+
+  it('hides the contextual action when Pubchi has no service URL', () => {
+    panelEnabled.mockReturnValueOnce(false);
+    usePubchiStore.getState().setPubchi(
+      {
+        bot: mockAuthorId,
+        displayName: 'Pubchi',
+        createdAt: 1,
+        backupConfirmedAt: 1,
+        verified: true,
+      },
+      mockCurrentUserId,
+    );
+
+    const { result } = renderHook(() =>
+      usePostMenuActions(mockPostId, { onReportClick: vi.fn(), onEditClick: vi.fn(), onDeleteClick: vi.fn() }),
+    );
+    expect(result.current.menuItems.some((item) => item.id === POST_MENU_ACTION_IDS.SUMMARIZE_WITH_PUBCHI)).toBe(false);
   });
 
   it('offers summarization only for a verified Pubchi', async () => {

@@ -92,7 +92,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   const questionOverLimit = questionLength > PUBCHI_QUESTION_MAX_LENGTH;
   const postReference = parsePostReference(question);
   const [suggestionTarget, setSuggestionTarget] = useState<PubchiTarget | undefined>();
-  const discoveredTargetUri = suggestionTarget?.kind === 'post' ? suggestionTarget.uri : undefined;
+  const discoveredTargetUri = suggestionTarget?.uri;
   const liveTagSuggestionRecordId = result?.kind === 'answer' ? result.binding?.recordId : undefined;
   const {
     suggestions: discoveredSuggestions,
@@ -169,16 +169,17 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
       !prefilledQuestion ||
       !question ||
       question === prefilledQuestion ||
-      question === 'Suggest tags for this post' ||
-      question === 'Suggest tags for this user' ||
-      question === 'Summarize this thread' ||
-      question.startsWith('Summarize this thread ')
+      (suggestionTarget?.kind === 'user' && question === 'Suggest tags for this user') ||
+      (suggestionTarget?.kind === 'post' &&
+        (question === 'Suggest tags for this post' ||
+          question === 'Summarize this thread' ||
+          question === `Summarize this thread ${suggestionTarget.uri}`))
     ) {
       return;
     }
     setSuggestionTarget(undefined);
     setPrefilledQuestion(undefined);
-  }, [prefilledQuestion, question]);
+  }, [prefilledQuestion, question, suggestionTarget]);
 
   useEffect(() => {
     if (result === lastFeedResultRef.current) return;
@@ -248,12 +249,9 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   ): Promise<boolean> => {
     PubchiController.consumePrefill(currentUserPubky);
     if (!requestOptions?.targetFeedId) setEditFeed(undefined);
-    return submit(
-      purpose,
-      purpose === 'ask' && !requestOptions && suggestionTarget?.kind === 'post'
-        ? { target: suggestionTarget }
-        : requestOptions,
-    );
+    const target =
+      suggestionTarget?.kind === 'post' || question === 'Suggest tags for this user' ? suggestionTarget : undefined;
+    return submit(purpose, purpose === 'ask' && !requestOptions && target ? { target } : requestOptions);
   };
   const openFeedBuilder = () => {
     setEditFeed(undefined);
@@ -481,7 +479,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
               <Typography size="xs" className="text-muted-foreground">
                 Build feed opens the feed builder — pick filters or describe the feed.
               </Typography>
-              {postReference || suggestionTarget?.kind === 'post' ? (
+              {contextTarget ? (
                 <div className="flex flex-wrap gap-2">
                   {postReference || suggestionTarget?.kind === 'post' ? (
                     <Button
@@ -511,10 +509,10 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
                     type="button"
                     variant="secondary"
                     data-testid="pubchi-suggest-tags"
-                    disabled={actionsDisabled || suggestionTarget?.kind !== 'post'}
+                    disabled={actionsDisabled || !suggestionTarget}
                     onClick={() => {
                       const target = suggestionTarget;
-                      if (!target || target.kind !== 'post') return;
+                      if (!target) return;
                       form.setValue(QUERY_FORM_FIELDS.QUESTION, `Suggest tags for this ${target.kind}`, {
                         shouldValidate: true,
                       });
@@ -524,23 +522,6 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
                     Suggest tags
                   </Button>
                 </div>
-              ) : null}
-              {!postReference && suggestionTarget?.kind === 'user' ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  data-testid="pubchi-suggest-tags"
-                  disabled
-                  aria-disabled="true"
-                  onClick={() => {
-                    const target = suggestionTarget;
-                    if (target.kind !== 'post') return;
-                    form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Suggest tags for this user', { shouldValidate: true });
-                    void submitQuestion('ask', { target });
-                  }}
-                >
-                  Suggest tags
-                </Button>
               ) : null}
             </form>
 

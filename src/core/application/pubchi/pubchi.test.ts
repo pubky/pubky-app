@@ -14,6 +14,7 @@ import {
   readPendingDelegationDeletes,
   rememberPendingDelegationDeletes,
 } from '@/libs/pubchi/pending-delegation-deletes';
+import { bodySha256 } from '@/libs/pubchi/schemas/canonical';
 import { ERROR_CODES, type ErrorCode } from '@/libs/pubchi/schemas/codes';
 import { delegationUri } from '@/libs/pubchi/schemas/delegation';
 import { botUri, ownerBindingUri } from '@/libs/pubchi/schemas/paths';
@@ -238,6 +239,19 @@ describe('PubchiApplication', () => {
     expect(querySpy.mock.calls[1][0].request.context).toBeUndefined();
   });
 
+  it('signs the selected post URI in the thread question without rewriting tag requests or explicit links', async () => {
+    const querySpy = vi.spyOn(PubchiService, 'query').mockResolvedValue(QUERY_RESULT);
+    const target = { kind: 'post' as const, uri: buildUri(OWNER, 'post', '0035Q0HAH8V20') };
+    const summary = `Summarize this thread ${target.uri}`;
+    for (const question of ['Summarize this thread', summary, 'Suggest tags for this post']) {
+      await PubchiApplication.query({ isCurrent: () => true, owner: OWNER, question, purpose: 'ask', target });
+      const payload = querySpy.mock.lastCall![0];
+      const body = { question: question === 'Summarize this thread' ? summary : question, target };
+      expect(payload.body).toEqual(body);
+      expect(payload.request.body_sha256).toBe(await bodySha256(body));
+    }
+  });
+
   it('captures the signed ask body with its bounded conversation window', async () => {
     const querySpy = vi.spyOn(PubchiService, 'query').mockResolvedValue(QUERY_RESULT);
     await PubchiApplication.query({
@@ -399,6 +413,20 @@ describe('PubchiApplication', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('ignores malformed remote cursors and repairs them only with a valid timestamp', async () => {
+    sessionIdentity.capabilities = ['/priv/app.pubchi/v1/:rw'];
+    vi.mocked(HomeserverService.request).mockResolvedValue({ cursor: 'not a timestamp' });
+    expect(await PubchiApplication.loadPubchiCursor(OWNER)).toBeNull();
+    await PubchiApplication.savePubchiCursor(OWNER, '2026-09-10');
+    expect(HomeserverService.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: HttpMethod.PUT }));
+
+    const cursor = '2026-09-10T07:00:00Z';
+    await PubchiApplication.savePubchiCursor(OWNER, cursor);
+    expect(HomeserverService.request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: HttpMethod.PUT, bodyJson: { cursor } }),
+    );
   });
 
   it('does not overwrite a newer remote cursor', async () => {

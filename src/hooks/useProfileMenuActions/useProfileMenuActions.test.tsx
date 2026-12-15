@@ -61,9 +61,11 @@ vi.mock('@/hooks/useShareUrl/useShareUrl', () => ({
   useShareUrl: mockUseShareUrl,
 }));
 
+const panelEnabled = vi.hoisted(() => vi.fn(() => true));
 vi.mock('@/libs/pubchi/flags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/pubchi/flags')>()),
   isPubchiEnabled: () => true,
+  isPubchiPanelEnabled: panelEnabled,
 }));
 
 // Mock Molecules
@@ -187,6 +189,20 @@ describe('useProfileMenuActions', () => {
     mockUseShareUrl.mockReturnValue({
       shareUrl: defaultMocks.shareUrl,
     });
+  });
+
+  it('hides the contextual action when Pubchi has no service URL', () => {
+    panelEnabled.mockReturnValueOnce(false);
+    usePubchiStore
+      .getState()
+      .setPubchi(
+        { bot: PUBKY_52_STAGING_FIXTURE, displayName: 'Pubchi', createdAt: 1, backupConfirmedAt: 1, verified: true },
+        'currentUser123',
+      );
+    const { result } = renderHook(() => useProfileMenuActions(PUBKY_52_STAGING_FIXTURE));
+    expect(result.current.menuItems.some((item) => item.id === PROFILE_MENU_ACTION_IDS.SUGGEST_TAGS_WITH_PUBCHI)).toBe(
+      false,
+    );
   });
 
   it('opens tag suggestions for the Social v1 profile reference', async () => {

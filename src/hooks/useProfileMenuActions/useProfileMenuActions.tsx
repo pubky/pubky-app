@@ -14,7 +14,7 @@ import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
 import { actionErrorMessage } from '@/i18n/actionErrorMessage';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
-import { isPubchiEnabled } from '@/libs/pubchi/flags';
+import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -71,7 +71,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
     disabled: isFollowLoading || isUserLoading(userId),
   });
 
-  if (isPubchiEnabled() && currentUserPubky && ownerPubky === currentUserPubky && pubchi?.verified) {
+  if (isPubchiPanelEnabled() && currentUserPubky && ownerPubky === currentUserPubky && pubchi?.verified) {
     menuItems.push({
       id: PROFILE_MENU_ACTION_IDS.SUGGEST_TAGS_WITH_PUBCHI,
       label: ui('suggestTags'),

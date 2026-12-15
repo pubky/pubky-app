@@ -42,11 +42,18 @@ parser and still needs all nine required App network values; see [environment
 configuration](environment.md). Both Pubchi values are public. Model/provider secrets
 belong to the separately configured service and must not be added to App runtime config.
 
-Deploy a compatible service from [`BitcoinErrorLog/pubky-ai-bot`](https://github.com/BitcoinErrorLog/pubky-ai-bot),
-with the App origin allowed by its CORS policy. Frontend and service must agree on the
-vendored document schemas and signed request v2 contract, including the configured
-audience. This frontend port does not attest which service revision is running at a
-public URL. Record the backend revision with deployment evidence before enabling it.
+Jeb reads mentions and publishes replies independently of this App release.
+The Pubchi API can also be deployed and tested while the App feature is off.
+Use [the official bot repository](https://github.com/pubky/pubky-ai-bot)
+with the integration from [backend PR #6](https://github.com/pubky/pubky-ai-bot/pull/6).
+Record the exact service revision used for acceptance. A merged PR alone
+does not identify the running revision.
+
+To enable Pubchi for users, deploy an App version that includes the integration
+and configure both runtime variables above. On the service, list the exact browser
+origin in `PUBCHI_ALLOWED_ORIGINS` for CORS. Include the API origin that the App signs
+in `PUBCHI_AUDIENCE_ORIGINS`. Keep the request v2 signing fixtures in sync across
+repositories. The example origin in those fixtures is for tests only.
 
 The service must accept Social v1 profile and versionless post references in signed
 requests and return Social v1 URIs in answers. The App records those URIs in receipts
@@ -55,16 +62,15 @@ decoded version using its stored kind, such as `note` or `article`. Tag IDs bind
 target and label. Bookmarks, mutes and saved feeds live under the owner's private
 Social v1 tree and cannot serve as public graph evidence.
 
-The service changes proposed in [backend PR #49](https://github.com/BitcoinErrorLog/pubky-ai-bot/pull/49)
-are pending deployment. Before enabling this App build, verify the deployed revision
-with a contextual post query, a profile query, and an assisted action followed by undo.
+Before enabling the App, exercise the deployed service with a signed thread
+summary and a profile tag suggestion. Check that the summary cites the selected
+thread and the suggestion matches the selected profile. Approve a test tag,
+then undo it and verify the receipt. Replay a signed request and confirm the
+service rejects it. A successful health check alone cannot verify these flows.
 
 The current feed builder requires `PUBCHI_FEED_PROPOSAL_V2=1` on the **service** as
 well as the App's request-level `proposal_version: 2`. Without that service flag,
-`/v1/feed` can return a v1 proposal, which this builder cannot use. Also configure
-the service's `PUBCHI_AUDIENCE_ORIGINS` to include the App's configured API origin;
-this is separate from `PUBCHI_ALLOWED_ORIGINS`, which contains the browser App
-origins permitted by CORS. For local HTTP service testing, the service additionally
+`/v1/feed` can return a v1 proposal, which this builder cannot use. For local HTTP service testing, the service additionally
 requires `PUBCHI_ALLOW_LOOPBACK_AUDIENCE=1`.
 
 | User action                         | Endpoint         | App handling                                                            |
@@ -87,8 +93,15 @@ no export/import screen or guided move flow yet.
 The brain editor saves the user's about text and instructions under the owner's
 private `/priv/app.pubchi/v1/context.json` and includes them in signed requests.
 Ordinary conversation turns are temporary browser-memory state, bounded to eight
-turns and 4,800 code points; they are not a persisted chat history or a readable
-memory store. Operation receipts are separate from conversation history.
+turns and 4,800 code points. A follow-up sends at most 600 Unicode code points
+of each prior answer. The current answer remains visible in full. Operation
+receipts are separate from conversation history.
+
+Thread summaries keep the selected Social v1 URI outside the visible prompt.
+The App includes it in the signed question for the thread planner. Tag suggestions
+use the exact tag prompt and a separate signed post or profile target. Only
+the user can approve an assisted write. Catch-up requests use UTC timestamps
+and advance a saved cursor only after a complete answer for the same owner.
 Public graph/web context settings are visible in configuration; web context is off
 by default. The follower-history preference currently saves an opt-in only: this
 frontend has no snapshot writer or history card.

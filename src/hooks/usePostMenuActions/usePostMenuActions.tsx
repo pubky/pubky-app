@@ -41,7 +41,7 @@ import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
 import { actionErrorMessage } from '@/i18n/actionErrorMessage';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isArticleContent } from '@/libs/post/articleContent';
-import { isPubchiEnabled } from '@/libs/pubchi/flags';
+import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { stripPubkyPrefix, truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
@@ -139,7 +139,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
       variant: POST_MENU_ACTION_VARIANTS.DEFAULT,
     });
   }
-  if (isPubchiEnabled() && currentUserPubky && pubchiOwner === currentUserPubky && pubchi?.verified) {
+  if (isPubchiPanelEnabled() && currentUserPubky && pubchiOwner === currentUserPubky && pubchi?.verified) {
     menuItems.push({
       id: POST_MENU_ACTION_IDS.SUMMARIZE_WITH_PUBCHI,
       label: ui('summarizeWithPubchi'),
