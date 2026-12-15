@@ -1,7 +1,7 @@
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Iframe } from '@/atoms/Iframe/Iframe';
-import { VIDEO_EMBED_PROPS } from './Provider.constants';
+import { isAllowedVideoEmbedSrc, VIDEO_EMBED_PROPS } from './Provider.constants';
 
 export function VideoEmbedFrame({
   provider,
@@ -13,6 +13,9 @@ export function VideoEmbedFrame({
   videoId: string;
 }) {
   const ui = useTranslations('InterfaceText');
+
+  // The frame runs scripts with its own origin: never load anything but a listed player.
+  if (!isAllowedVideoEmbedSrc(src)) return null;
 
   return (
     <Container data-testid={`${provider.toLowerCase()}-aspect-ratio-wrapper`} className="relative pt-[56.25%]">
