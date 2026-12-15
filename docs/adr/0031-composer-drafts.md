@@ -63,8 +63,10 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    the PUTs run in `retryHomeserverWriteAfterReread` behind a write fence taken before the lock, as a post edit does:
    a retry reads the head again, and a save that waited across a sign-out writes nothing. A save deletes
    no media because a content-addressed file is shared by every draft with the same bytes.
-   After an unanswered first PUT, a retry checks the original post id. If a version exists, it leaves it
-   alone. Otherwise it repeats the same create with the original id and body. A delete removes every listed
+   Before the first PUT the device records the new version URL and media, keeping the row `unsent`.
+   An unanswered PUT can still have reached the server. The retry checks that post id and repeats the
+   same create only if no version exists. Even if every retry fails, a later fetch or save can still
+   match the original post. A delete removes every listed
    version (`deletionPaths`), then each file its versions referenced (`remote_media`, kept when another device writes the head)
    that no private head references, read fresh once however many drafts went; when a head cannot be read every file stays. A failed delete puts the row back, unless a save wrote it again
    meanwhile: the post is still there, and the next fetch would otherwise take it for a draft saved on another device.

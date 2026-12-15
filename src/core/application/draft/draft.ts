@@ -207,6 +207,16 @@ export class DraftApplication {
     );
     if (isCurrent && !isCurrent()) return;
 
+    const recordVersion = (post: BuiltPost, writtenFrom: number | null) =>
+      LocalDraftService.setRemote(
+        id,
+        {
+          remote_head: post.url,
+          remote_media: [...new Set([...row.remote_media, ...DraftNormalizer.mediaOf(post.object)])],
+        },
+        writtenFrom,
+      );
+
     // An unanswered first PUT may have landed. Keep its id and bytes across retries.
     let creation: BuiltPost | undefined;
     const { post, versions } = await retryHomeserverWriteAfterReread(fence, async () => {
@@ -227,18 +237,15 @@ export class DraftApplication {
         await HomeserverService.putBlob({ url, blob: new Uint8Array(file.bytes), fence });
         stored.add(url);
       }
-      if (!head) creation = post;
+      if (!head && !creation) {
+        // Even if every retry fails, a later fetch must match this post to its local draft.
+        await recordVersion(post, null);
+        creation = post;
+      }
       await HomeserverService.putBlob({ url: post.url, blob: post.body, fence });
       return { post, versions: head ? versions : [] };
     });
-    await LocalDraftService.setRemote(
-      id,
-      {
-        remote_head: post.url,
-        remote_media: [...new Set([...row.remote_media, ...DraftNormalizer.mediaOf(post.object)])],
-      },
-      row.updated_at,
-    );
+    await recordVersion(post, row.updated_at);
     await this.deleteReplacedVersions(versions);
   }
 

@@ -82,13 +82,13 @@ export class LocalDraftService {
   }
 
   /**
-   * Records the version just written from the row as it stood at `writtenFrom` (its `updated_at`). A
-   * draft deleted meanwhile stays deleted, and one saved again meanwhile stays unsent.
+   * A null `writtenFrom` reserves the first version before its PUT. Only a confirmed write
+   * of the current edit clears `unsent`. A draft deleted meanwhile stays deleted.
    */
   static async setRemote(
     id: string,
     remote: Pick<DraftModelSchema, 'remote_head' | 'remote_media'>,
-    writtenFrom: number,
+    writtenFrom: number | null,
   ): Promise<void> {
     await this.transaction('setDraftRemote', { id }, async () => {
       const stored = await DraftModel.findById(id);

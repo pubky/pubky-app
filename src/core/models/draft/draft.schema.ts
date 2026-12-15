@@ -23,7 +23,7 @@ export interface DraftModelSchema {
   attachments: DraftFileSchema[];
   inline_media: DraftInlineMediaSchema[];
   updated_at: number;
-  /** The newest version of the private post the draft is stored as on the homeserver; null until one is written. */
+  /** The last known private version, including a pending first PUT so it can be found after a lost reply. */
   remote_head: string | null;
   /** Every private file the versions this device wrote referenced: the candidates a delete collects. */
   remote_media: string[];

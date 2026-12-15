@@ -294,6 +294,38 @@ describe('DraftApplication', () => {
       ]);
     });
 
+    it.each([true, false])('preserves one draft after losing every retry (first PUT stored: %s)', async (stored) => {
+      installHomeserverWriteRetryDependenciesForTests({ sleep: async () => {}, random: () => 0 });
+      const put = vi.mocked(HomeserverService.putBlob);
+      const store = put.getMockImplementation()!;
+      const offline = async (): Promise<never> => {
+        throw Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Temporarily unavailable', {
+          service: ErrorService.Homeserver,
+          operation: 'listAll',
+          context: { statusCode: 503 },
+        });
+      };
+      const list = vi.mocked(HomeserverService.listAll);
+      list.mockImplementationOnce(offline).mockImplementationOnce(offline);
+      put.mockImplementationOnce(async (request) => {
+        if (stored) await store(request);
+        handleError({
+          error: { name: 'RequestError', message: 'Request failed: HTTP transport error: error sending request' },
+        });
+      });
+
+      await expect(save('a', content())).rejects.toThrow('Temporarily unavailable');
+      expect(list).toHaveBeenCalledTimes(2);
+      await DraftApplication.fetchDrafts(owner);
+
+      expect(await DraftApplication.getAll()).toMatchObject([{ id: 'a', content: 'hello' }]);
+      await save('a', content({ content: 'back online' }));
+      await DraftApplication.fetchDrafts(owner);
+      expect(await listed(postsDirectory)).toEqual([await headOf('a')]);
+      expect(await DraftApplication.getAll()).toMatchObject([{ id: 'a', content: 'back online' }]);
+      expect(await DraftModel.table.get('a')).toMatchObject({ unsent: false });
+    });
+
     it('writes over the head, so what another client stored on it stays', async () => {
       const file = buildFile(owner, { bytes: new Uint8Array([1]), type: 'image/png', root: 'private' });
       await HomeserverService.putBlob({ url: file.url, blob: new Uint8Array([1]) });
