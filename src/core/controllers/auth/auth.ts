@@ -1252,7 +1252,6 @@ export class AuthController {
   /** Logs out the current user from both the homeserver and local application state. */
   static async logout(): Promise<void> {
     const owner = Symbol('logout');
-    this.logoutOwner = owner;
     this.restoreVersion++;
     this.sessionRestore = null;
     this.accountPreparation?.cancel();
@@ -1262,7 +1261,6 @@ export class AuthController {
     this.cancelModerationFollow();
     const epoch = this.epoch;
     const snapshot = useAuthStore.getState();
-    snapshot.setIsLoggingOut(true);
     const generation = crypto.randomUUID();
     let record: PersistedAuth = {
       currentUserPubky: null,
@@ -1279,6 +1277,10 @@ export class AuthController {
     let persisted = false;
     let localGeneration = generation;
     try {
+      // Inside the try: only the owner's finally clears the flag, and RouteGuardProvider hides pages while it is set.
+      this.logoutOwner = owner;
+      snapshot.setIsLoggingOut(true);
+
       // Revoke browser device delegations while the outgoing session still exists.
       // The application records pending revocations before touching the network.
       if (snapshot.currentUserPubky) {

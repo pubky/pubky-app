@@ -362,13 +362,8 @@ describe('AuthController restored session lifecycle', () => {
   it('revokes Pubchi device access before dropping its session, then clears only the outgoing owner', async () => {
     useAuthStore.setState({ session: sessionA, restoreStatus: 'ready', hasProfile: true });
     persistState();
-    vi.mocked(PubchiApplication.unpublishKnownDelegations).mockImplementationOnce(async (owner, options) => {
-      expect(owner).toBe(pubkyA);
-      expect(options).toEqual({ attemptRemote: true });
-      expect(useAuthStore.getState().session).toBe(sessionA);
-      expect(HomeserverService.logout).not.toHaveBeenCalled();
-      return { failed: [] };
-    });
+    const revocation = deferred<Awaited<ReturnType<typeof PubchiApplication.unpublishKnownDelegations>>>();
+    vi.mocked(PubchiApplication.unpublishKnownDelegations).mockReturnValueOnce(revocation.promise);
     vi.mocked(PubchiApplication.clearOwnerData).mockImplementationOnce(async (owner, isCurrent) => {
       expect(owner).toBe(pubkyA);
       expect(isCurrent?.()).toBe(true);
@@ -377,8 +372,18 @@ describe('AuthController restored session lifecycle', () => {
     localStorage.setItem(`pubchi-cursor:${pubkyA}`, 'old-account');
     localStorage.setItem(`pubchi-cursor:${pubkyB}`, 'other-account');
 
-    await AuthController.logout();
+    const logout = AuthController.logout();
+    try {
+      expect(PubchiApplication.unpublishKnownDelegations).toHaveBeenCalledWith(pubkyA, { attemptRemote: true });
+      expect(useAuthStore.getState().isLoggingOut).toBe(true);
+      expect(useAuthStore.getState().session).toBe(sessionA);
+      expect(HomeserverService.logout).not.toHaveBeenCalled();
+    } finally {
+      revocation.resolve({ failed: [] });
+      await logout;
+    }
 
+    expect(useAuthStore.getState().isLoggingOut).toBe(false);
     expect(PubchiApplication.clearOwnerData).toHaveBeenCalledWith(pubkyA, expect.any(Function));
     expect(localStorage.getItem(`pubchi-cursor:${pubkyA}`)).toBeNull();
     expect(localStorage.getItem(`pubchi-cursor:${pubkyB}`)).toBe('other-account');
@@ -391,7 +396,7 @@ describe('AuthController restored session lifecycle', () => {
 
     await expect(AuthController.logout()).resolves.toBeUndefined();
 
-    expect(useAuthStore.getState().session).toBeNull();
+    expect(useAuthStore.getState()).toMatchObject({ session: null, isLoggingOut: false });
     expect(PubchiApplication.clearOwnerData).toHaveBeenCalledWith(pubkyA, expect.any(Function));
   });
 
