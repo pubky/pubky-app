@@ -1315,9 +1315,16 @@ describe('CustomFeedDialog', () => {
         );
       });
 
-      it.each(['friends', 'wot'] as const)(
+      // Me and Followers are reaches only another client saves such a feed with (Followers has no option
+      // of its own here, so it shows as the dialog shows it on any feed)
+      it.each([
+        ['friends', 'Friends'],
+        ['wot', 'My network'],
+        ['me', 'Me'],
+        ['followers', 'Unsupported (set elsewhere)'],
+      ] as const)(
         'keeps the reach (%s) and order a feed was saved with when it is edited there, beside the stream’s own',
-        async (reach) => {
+        async (reach, label) => {
           mockCommitUpdate.mockResolvedValue(createMockFeed());
           render(
             <CustomFeedDialog
@@ -1334,6 +1341,9 @@ describe('CustomFeedDialog', () => {
               .getAllByTestId(/^select-item-/)
               .map((item) => item.getAttribute('data-value'));
           expect(values('reach-filter-section')).toEqual([reach, 'all']);
+          expect(
+            within(screen.getByTestId('reach-filter-section')).getByTestId(`select-item-${reach}`),
+          ).toHaveTextContent(label);
           expect(values('sort-filter-section')).toEqual(['recent', 'popularity']);
 
           // A rename does not rewrite what another deployment, with Pinakes, lists it by

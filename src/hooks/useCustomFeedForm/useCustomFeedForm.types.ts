@@ -58,14 +58,18 @@ export function getCustomFeedResourceReaches(): readonly string[] {
   return isPinakesReachSetServed() ? ['all', 'wot', 'following', 'friends'] : ['all', 'following', 'friends'];
 }
 
-/** Every reach a feed of external resources can be saved with: the ones a Pinakes can search it in. */
-const RESOURCE_FEED_REACHES: readonly string[] = ['all', 'wot', 'following', 'friends'];
+/**
+ * Every reach a feed of external resources can be saved with: any the specs know, as another client
+ * may save one in Me or Followers, which no Pinakes searches it in.
+ */
+const RESOURCE_FEED_REACHES: readonly string[] = feedReaches;
 
 /**
  * The reaches the dialog offers a feed of external resources: the ones its source lists in. Without
  * Pinakes only Nexus' resource stream answers, from everyone, so All is the one reach. The reach an
- * edited feed was saved with (`held`) stays offered where a feed can hold it, My network too, so an
- * edit there does not rewrite what a deployment with Pinakes lists it by.
+ * edited feed was saved with (`held`) stays offered where a feed can hold it, My network, Me and
+ * Followers too, so an edit there does not rewrite the feed's id (the hash of its filter) or what a
+ * deployment with Pinakes lists it by.
  */
 export function getCustomFeedResourceReachOptions(held?: string | null): readonly string[] {
   if (isPinakesConfigured()) return getCustomFeedResourceReaches();

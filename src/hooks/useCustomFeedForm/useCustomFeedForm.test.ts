@@ -1,11 +1,15 @@
 import { act, renderHook } from '@testing-library/react';
+import { fakeOwner } from 'pubky-social-specs/testing';
 import type { UseFormReturn } from 'react-hook-form';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_ROUTES } from '@/app/routes';
 import { DEFAULT_CUSTOM_FEED_ICON } from '@/config/feed';
+import type { TFeedCreateParams, TFeedUpdateParams } from '@/controllers/feed/feed.types';
 import { useSeedCustomResourceFeed } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import type { Pubky } from '@/models/models.types';
 import { toast } from '@/molecules/Toaster/toast';
+import { FeedNormalizer } from '@/pipes/feed/feed.normalizer';
 import { getResourceKindsTypes, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
@@ -1135,7 +1139,8 @@ describe('useCustomFeedForm', () => {
       });
     });
 
-    it.each(['friends', 'wot'] as const)(
+    // Me and Followers are reaches only another client saves such a feed with: the specs take them
+    it.each(['friends', 'wot', 'me', 'followers'] as const)(
       'keeps an edited feed of External resources in %s without Pinakes, as it was saved',
       async (reach) => {
         reachSet.configured = false;
@@ -1154,6 +1159,39 @@ describe('useCustomFeedForm', () => {
           feedId: feed.id,
           changes: expect.objectContaining({ name: 'Renamed', reach }),
         });
+        // The id is the hash of the filter, so the update writes the feed where it is, as the update merges it
+        const { name, icon, tags, domain_tags, sort, content, layout, target } = feed;
+        const saved = {
+          name,
+          icon: icon ?? DEFAULT_CUSTOM_FEED_ICON,
+          tags,
+          domain_tags,
+          reach,
+          sort,
+          content,
+          layout,
+          target,
+        };
+        const { changes }: TFeedUpdateParams = mocks.commitUpdate.mock.calls[0][0];
+        const idOf = (params: TFeedCreateParams) => FeedNormalizer.to({ params, userId: fakeOwner(1) as Pubky }).id;
+        expect(idOf({ ...saved, ...changes })).toBe(idOf(saved));
+      },
+    );
+
+    it.each(['me', 'followers'] as const)(
+      'saves a new feed of External resources without Pinakes in All, whatever reach it held (%s)',
+      async (reach) => {
+        reachSet.configured = false;
+        mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
+        const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+        expect(result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.REACH)).toBe('all');
+        await fillValidForm(result.current.form);
+        await act(async () => {
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.CONTENT, CUSTOM_FEED_CONTENT_RESOURCES);
+          result.current.form.setValue(CUSTOM_FEED_FORM_FIELDS.REACH, reach);
+          await result.current.submit();
+        });
+        expect(mocks.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ target: 'resources', reach: 'all' }));
       },
     );
 
