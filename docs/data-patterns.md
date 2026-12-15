@@ -922,8 +922,16 @@ or password is never sent (`hasCredentialLink`, `isResolvableLink`: the hooks th
 do `PinakesService.search` for its text parameters and `isNexusRepresentable` for the stream's tags, whoever calls),
 and the search bar refuses it with a toast before it reaches the recent searches or the URL (`SearchInput`,
 `useTagSearch`). An input that is one address is read as the browser's URL parser reads it, so a space belongs to its
-username or password (`https://alice:p w@host`); any other text is read word by word. The parser's reading also
-refuses a text that starts with a link with no `/`, `?` or `#` and later has an `@` (`https://host thanks @alice`).
+username or password (`https://alice:p w@host`). In a longer text, a link whose username or password a space splits
+is caught before the text is split into words (`hasSpacedCredentials`). A link starts at `scheme://`, or at `http:` /
+`https:` with no, one or back slashes, as a browser reads them; its address ends at a `/`, `?`, `#` or `\`. The stretch
+from there to an `@` in that address is refused where its first word holds a `:` (`listen https://alice:p w@host`, a
+port: `https://host:8080 thanks @alice`), or, checked at every `@` that ends a word, where a `:` comes before that `@`
+(`go https://a b: p@host`, username `a%20b`, password `%20p`, also with a mention after it:
+`go https://a b: p@host thanks @alice`) or the link starts the text (`https://my user@host`). An `@` after a space is
+always read as a mention, so an ordinary mention after a link is searched (`https://host thanks @alice`,
+`https://host at 10:30 @alice`, `link https://host re: @alice`, and so `go https://a b: p @host` too); the rest of the
+text is read word by word.
 Two entry points open a search of filters alone:
 a profile's menu, "Links shared by <name>" (`useProfileMenuActions` → `getResourceSearchUrl({ author })`,
 `/search?by=`), and a collection that holds links, "Search its links" (`CollectionHero` →

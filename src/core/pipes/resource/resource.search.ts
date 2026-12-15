@@ -172,20 +172,26 @@ const LINK_STARTS = new RegExp(LINK_START.source, 'gi');
 
 /**
  * Whether a link in `text` (tabs and line breaks dropped) has a username or password that a space splits:
- * the stretch from its start to its last `@` before a `/`, `?`, `#` or `\`, with a space in it. It is one
- * where the stretch's first word holds a `:` (`listen https://alice:p w@host`, also a port:
- * `https://host:8080 thanks @alice`). Otherwise only where the `@` ends a word, not where it starts one (a
- * mention after the link: `https://host at 10:30 @alice`): with a later `:` (`listen https://my user:p w@host`),
- * or in a link that starts the text, as the parser reads it whole (`https://my user@host`).
+ * the stretch from its start to an `@` before a `/`, `?`, `#` or `\`, with a space in it. It is one where
+ * the stretch's first word holds a `:` (`listen https://alice:p w@host`, also a port:
+ * `https://host:8080 thanks @alice`). Otherwise only at an `@` that ends a word, each one checked, not one
+ * that starts a word (a mention after the link: `https://host at 10:30 @alice`): with a `:` before it, also
+ * one a space follows or none comes after (`listen https://my user:p w@host`, `go https://a b: p@host`,
+ * `go https://a b:@host`, also with a mention after it), or in a link that starts the text, as the parser
+ * reads it whole (`https://my user@host`).
  */
 function hasSpacedCredentials(text: string): boolean {
   return [...text.matchAll(LINK_STARTS)].some((match) => {
     const authority = text.slice(match.index + match[0].length).split(/[/?#\\]/, 1)[0];
     const userinfo = authority.slice(0, Math.max(authority.lastIndexOf('@'), 0));
     if (!/\s/.test(userinfo)) return false;
+    if (/^\S*:/.test(userinfo)) return true;
     // The parser drops what comes before a link as spaces and control characters
     const startsText = [...text.slice(0, match.index)].every((char) => char <= ' ');
-    return /^\S*:/.test(userinfo) || (!/\s$/.test(userinfo) && (/:\S/.test(userinfo) || startsText));
+    return [...authority.matchAll(/\S@/g)].some(({ index }) => {
+      const head = authority.slice(0, index + 1);
+      return /\s/.test(head) && (head.includes(':') || startsText);
+    });
   });
 }
 
