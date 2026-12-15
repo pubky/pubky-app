@@ -6,7 +6,12 @@ import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
-import { getResourceSearchRow, isResourceSearchCard, type TResourceSearchRow } from '@/pipes/resource/resource.events';
+import {
+  getResourceSearchRow,
+  isResourceSearchCard,
+  type TResourceSearchRow,
+  withResourceSearchCardAliases,
+} from '@/pipes/resource/resource.events';
 import { getNearbyPlacesQuery, pickNearbyPlaces, RESOURCE_NEARBY_LIMIT } from '@/pipes/resource/resource.places';
 import {
   areResourceSearchFacetsReadable,
@@ -212,7 +217,7 @@ export class ResourceController {
       cardsByUri,
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
-      ...(withCards ? { cards: page.items } : {}),
+      ...(withCards ? { cards: page.items.map(withResourceSearchCardAliases) } : {}),
       ...(asksFacets
         ? {
             ...(wantsFacet('type') ? { typeFacets: page.facets?.type ?? [] } : {}),

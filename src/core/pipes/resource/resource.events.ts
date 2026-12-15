@@ -236,11 +236,23 @@ const searchCard = z.object({
  * `image`, `attribution`, ...), its lists, its `point` as two numbers, its `group`, a calendar
  * date's `occurrence`, its `embed`, its `post` with the post it quotes, its `also_on` and `open_in`
  * entries. Not checked: `credits` (normalized where the page is read), `because` (related rows
- * only) and `aliases`. A page with a row that is not such a card is a failed read.
+ * only) and `aliases` (dropped when they are no list of texts, `withResourceSearchCardAliases`). A page
+ * with a row that is not such a card is a failed read.
  */
 export function isResourceSearchCard(card: unknown): card is TPinakesCard {
   const read = searchCard.safeParse(card);
   return read.success && isResourceSearchRowUri(getResourceSearchRowUri(read.data));
+}
+
+/**
+ * A search row's card with its other spellings (`aliases`, which a row may carry and `isSameEventDate`
+ * reads) only when they are a list of texts: any other value is dropped, the row kept, as it is no part
+ * of the card a list of events or a map shows.
+ */
+export function withResourceSearchCardAliases(card: TPinakesCard): TPinakesCard {
+  if (!('aliases' in card) || textList.nullish().safeParse(card.aliases).success) return card;
+  const { aliases: _aliases, ...rest } = card;
+  return rest;
 }
 
 /**
