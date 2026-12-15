@@ -206,7 +206,7 @@
   "DraftsMenu": {
     "drafts": "Draf",
     "noDrafts": "Belum ada draf",
-    "autosaved": "Disimpan otomatis",
+    "autosaved": "Disimpan otomatis di perangkat ini",
     "noText": "Tanpa teks",
     "delete": "Hapus draf"
   },

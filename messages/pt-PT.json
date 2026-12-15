@@ -206,7 +206,7 @@
   "DraftsMenu": {
     "drafts": "Rascunhos",
     "noDrafts": "Ainda não há rascunhos",
-    "autosaved": "Guardado automaticamente",
+    "autosaved": "Guardado automaticamente neste dispositivo",
     "noText": "Sem texto",
     "delete": "Eliminar rascunho"
   },

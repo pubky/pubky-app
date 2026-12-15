@@ -206,7 +206,7 @@
   "DraftsMenu": {
     "drafts": "Drafts",
     "noDrafts": "No drafts yet",
-    "autosaved": "Autosaved",
+    "autosaved": "Autosaved on this device",
     "noText": "No text",
     "delete": "Delete draft"
   },

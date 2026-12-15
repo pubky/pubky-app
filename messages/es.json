@@ -206,7 +206,7 @@
   "DraftsMenu": {
     "drafts": "Borradores",
     "noDrafts": "Aún no hay borradores",
-    "autosaved": "Guardado automáticamente",
+    "autosaved": "Guardado automáticamente en este dispositivo",
     "noText": "Sin texto",
     "delete": "Eliminar borrador"
   },

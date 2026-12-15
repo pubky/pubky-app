@@ -206,7 +206,7 @@
   "DraftsMenu": {
     "drafts": "Taslaklar",
     "noDrafts": "Henüz taslak yok",
-    "autosaved": "Otomatik kaydedildi",
+    "autosaved": "Bu cihazda otomatik kaydedildi",
     "noText": "Metin yok",
     "delete": "Taslağı sil"
   },

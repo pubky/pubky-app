@@ -71,7 +71,7 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
               {labelOf(draft)}
             </Typography>
             {draft.isAutosave && (
-              <Typography as="span" size="xs" className="text-muted-foreground">
+              <Typography as="span" size="xs" className="whitespace-normal text-muted-foreground">
                 {ui('autosaved')}
               </Typography>
             )}

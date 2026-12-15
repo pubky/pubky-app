@@ -91,7 +91,7 @@ describe('DraftsMenu', () => {
     openMenu();
 
     const [autosave, article, imageOnly] = screen.getAllByRole('listitem');
-    expect(autosave.textContent).toBe('still typingAutosaved');
+    expect(autosave.textContent).toBe('still typingAutosaved on this device');
     expect(article.textContent).toBe('My article');
     expect(imageOnly.textContent).toBe('No text');
   });
