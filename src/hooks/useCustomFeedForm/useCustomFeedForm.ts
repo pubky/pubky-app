@@ -24,12 +24,12 @@ import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT, REACH } from '@/stores/home/home.types';
 import { homeReachToPubkyReach, homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
 import {
+  createCustomFeedFormSchema,
   CUSTOM_FEED_CONTENT_ALL,
   CUSTOM_FEED_CONTENT_RESOURCES,
   CUSTOM_FEED_RESOURCE_TYPES_ALL,
   type CustomFeedFormData,
   customFeedFormDefaults,
-  customFeedFormSchema,
   customFeedFormValuesFromFeed,
   getCustomFeedResourceReaches,
   type UseCustomFeedFormParams,
@@ -175,7 +175,10 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
       ? toResourceFeedReach(homeReachToPubkyReach(homeReach))
       : toResourceFeedReach(pageSource?.reach);
 
-  const form = useLocalizedForm<CustomFeedFormData>(customFeedFormSchema, {
+  // A feed of external resources edited can be saved again in the reach it was saved with, also one its
+  // source does not search in (`getCustomFeedResourceReachOptions`): a rename keeps its id
+  const heldResourceReach = mode === 'edit' && feed.target === 'resources' ? feed.reach : null;
+  const form = useLocalizedForm<CustomFeedFormData>(createCustomFeedFormSchema(heldResourceReach), {
     defaultValues: getFormValues(feed, pageFilters, { sort: pageSort, reach: pageReach, source: pageSource }),
     mode: 'onChange',
   });

@@ -67,22 +67,22 @@ const RESOURCE_FEED_REACHES: readonly string[] = feedReaches;
 /**
  * The reaches the dialog offers a feed of external resources: the ones its source lists in. Without
  * Pinakes only Nexus' resource stream answers, from everyone, so All is the one reach. The reach an
- * edited feed was saved with (`held`) stays offered where a feed can hold it, My network, Me and
- * Followers too, so an edit there does not rewrite the feed's id (the hash of its filter) or what a
- * deployment with Pinakes lists it by.
+ * edited feed was saved with (`held`) stays offered beside them where a feed can hold it, also one the
+ * source does not search in (My network, Me, Followers), so an edit does not rewrite the feed's id (the
+ * hash of its filter) or what a deployment that searches it lists it by.
  */
 export function getCustomFeedResourceReachOptions(held?: string | null): readonly string[] {
-  if (isPinakesConfigured()) return getCustomFeedResourceReaches();
-  return held && held !== 'all' && RESOURCE_FEED_REACHES.includes(held) ? ['all', held] : ['all'];
+  const searched = isPinakesConfigured() ? getCustomFeedResourceReaches() : ['all'];
+  return held && !searched.includes(held) && RESOURCE_FEED_REACHES.includes(held) ? [...searched, held] : searched;
 }
 
 /**
- * Whether a feed of external resources can be saved in `reach`: one it is searched in, and without
- * Pinakes any a feed can hold, as the dialog offers there only All and the reach the feed was saved with
- * (`getCustomFeedResourceReachOptions`).
+ * Whether a feed of external resources can be saved in `reach`: one the dialog offers it
+ * (`getCustomFeedResourceReachOptions`, with the reach an edited feed was saved with, `held`), and
+ * without Pinakes any a feed can hold, as a new one there is saved in All whatever it held.
  */
-const isCustomFeedResourceReach = (reach: string) =>
-  (isPinakesConfigured() ? getCustomFeedResourceReaches() : RESOURCE_FEED_REACHES).includes(reach);
+const isCustomFeedResourceReach = (reach: string, held: string | null) =>
+  (isPinakesConfigured() ? getCustomFeedResourceReachOptions(held) : RESOURCE_FEED_REACHES).includes(reach);
 
 /**
  * The sorts the dialog offers a feed of external resources: Recent and Popularity, and without Pinakes
@@ -107,7 +107,7 @@ export type CustomFeedFormReach = KnownFeedReach | typeof TAGGED_AS_FILTER_KEY;
  * a feed cannot save: its English sentence is a `Validation` key, which
  * `useLocalizedForm` translates.
  */
-export const customFeedFormSchema = z
+const customFeedFormBaseSchema = z
   .object({
     [CUSTOM_FEED_FORM_FIELDS.NAME]: z.string().refine((value) => value.trim().length > 0),
     [CUSTOM_FEED_FORM_FIELDS.ICON]: z.string().min(1),
@@ -128,12 +128,6 @@ export const customFeedFormSchema = z
   })
   .refine((data) => data.tags.length > 0 || data.domain_tags.length > 0)
   .refine((data) => data.reach !== TAGGED_AS_FILTER_KEY || data.domain_tags.length > 0)
-  // External resources carry no profile tags, and are searched in the network reaches only.
-  .refine(
-    (data) =>
-      data.content !== CUSTOM_FEED_CONTENT_RESOURCES ||
-      (data.domain_tags.length === 0 && isCustomFeedResourceReach(data.reach)),
-  )
   // An identifier a feed cannot save (a DOI with a comma) is changed or removed, never saved as another
   .refine(
     (data) =>
@@ -145,6 +139,21 @@ export const customFeedFormSchema = z
       path: [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS],
     },
   );
+
+/**
+ * The form's schema, given the reach a feed of external resources being edited was saved with
+ * (`heldResourceReach`), which it can be saved in again (`isCustomFeedResourceReach`).
+ */
+export const createCustomFeedFormSchema = (heldResourceReach: string | null = null) =>
+  // External resources carry no profile tags, and are saved in the reaches the dialog offers them.
+  customFeedFormBaseSchema.refine(
+    (data) =>
+      data.content !== CUSTOM_FEED_CONTENT_RESOURCES ||
+      (data.domain_tags.length === 0 && isCustomFeedResourceReach(data.reach, heldResourceReach)),
+  );
+
+/** The form's schema for a new feed, and for an edited one that is no feed of external resources. */
+export const customFeedFormSchema = createCustomFeedFormSchema();
 
 export type CustomFeedFormData = z.infer<typeof customFeedFormSchema>;
 export type CustomFeedFormContent = CustomFeedFormData['content'];
