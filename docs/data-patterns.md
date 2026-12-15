@@ -423,7 +423,7 @@ notifications      — Notification records
 ```
 post_details       — Post content, kind, attachments, timestamps
 post_counts        — Reply/repost/tag counts, plus `collections` (how many collections curate the post; bumped locally when the viewer's own collections change)
-post_relationships — Author, parent, repost relationships (`replied` names a parent post only: the app writes `null` for an external resource parent, as Nexus serves it; `reposted` holds the post's `embed`: a post, or an http(s) link; `embedded` is the web link Nexus serves for a post's `embed`, normalized, and a web `embed` in `reposted` is read the same way, never as a repost; an edit that changes a note's web embed writes it to `embedded` and clears a web link from `reposted`)
+post_relationships — Author, parent, repost relationships (`replied` names what the post replies to, as Nexus `/v1` does: a parent post, or an external resource's URI as written (Nexus serves a web link normalized, and no reader compares the two), which every reader that needs a post parses with `buildCompositeIdFromPubkyUri`; `reposted` holds the post's `embed`: a post, or an http(s) link; `embedded` is the web link Nexus serves for a post's `embed`, normalized, and a web `embed` in `reposted` is read the same way, never as a repost; an edit that changes a note's web embed writes it to `embedded` and clears a web link from `reposted`)
 post_tags          — Tag collections per post
 post_ttl           — Cache staleness (id, lastUpdatedAt)
 ```
@@ -532,8 +532,9 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
 - Reply: `PostController.commitCreate({ parentUri })` → the post's `parent` is the resource's URI as written,
   checked by `PostValidators.validateExternalParentUri` (a web link or `isbn:`/`doi:`/`osm:`/`geo:`/`urn:`), never
   with `parentPostId`. The footer's Reply button uses the same rule (`isExternalParentUri`,
-  `src/libs/post/externalParent.ts`) and is disabled otherwise. Locally `replied` stays `null`; like Nexus, it is
-  listed only in `author_replies` and counted as a reply (no timeline, author stream or post thread).
+  `src/libs/post/externalParent.ts`) and is disabled otherwise. Locally `replied` holds the resource's URI, where Nexus
+  `/v1` serves it, so a reach feed's merge of the viewer's own posts leaves the reply out; like Nexus, it is listed
+  only in `author_replies` and counted as a reply (no timeline, author stream or post thread).
 
 **Resource surfaces load on demand.** The code that draws a resource is split from the app's first load with
 `next/dynamic`, each split behind the skeleton that already holds its place, so a post without a link and an app

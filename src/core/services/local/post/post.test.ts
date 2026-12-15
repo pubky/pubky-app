@@ -329,8 +329,10 @@ describe('LocalPostService', () => {
 
       await LocalPostService.create(saveParams);
 
+      // `replied` holds the resource, as Nexus `/v1` serves it: every reader that asks whether the post
+      // is a reply (a reach feed's own posts, author-scoped search) leaves it out of the posts.
       const relationships = await PostRelationshipsModel.findById(testData.fullPostId1);
-      expect(relationships?.replied).toBeNull();
+      expect(relationships?.replied).toBe('https://example.com/book');
       expect(updateCountsSpy).not.toHaveBeenCalled();
       expect(userCountsSpy).toHaveBeenCalledWith({
         userId: testData.authorPubky,
@@ -1934,6 +1936,23 @@ describe('LocalPostService', () => {
             replyId,
           ),
         });
+
+        await LocalPostService.delete({ compositePostId: replyId });
+
+        const authorReplies = await PostStreamModel.table.get(`author_replies:${testData.authorPubky}` as PostStreamId);
+        expect(authorReplies?.stream ?? []).not.toContain(replyId);
+        expect(await UserCountsModel.table.get(testData.authorPubky)).toMatchObject({ posts: 0, replies: 0 });
+      });
+
+      it('removes a reply to an external resource held without `replied` from author_replies, by its id there', async () => {
+        const replyId = testData.fullPostId1;
+        await setupExistingPost(replyId, 'About this book');
+        await setupUserCounts(testData.authorPubky);
+        await UserCountsModel.updateCounts({
+          userId: testData.authorPubky,
+          countChanges: { posts: 1, replies: 1, collections: 0 },
+        });
+        await PostStreamModel.prependItems(`author_replies:${testData.authorPubky}` as PostStreamId, [replyId]);
 
         await LocalPostService.delete({ compositePostId: replyId });
 

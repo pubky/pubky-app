@@ -406,8 +406,9 @@ describe('PostController', () => {
       expect(lastPutPost().parent).toBe('https://example.com/page');
       const saved = (await PostDetailsModel.table.toArray()).find((p) => p.content === 'About this page');
       expect(saved).toBeTruthy();
+      // The resource is the reply's `replied`, where Nexus serves it: no parent post, no thread.
       const relationships = await PostRelationshipsModel.table.get(saved!.id);
-      expect(relationships?.replied).toBeNull();
+      expect(relationships?.replied).toBe('https://example.com/page');
     });
 
     it('refuses an external parent with a scheme the app does not write', async () => {

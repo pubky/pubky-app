@@ -340,10 +340,11 @@ export class LocalPostService {
   static async create({ compositePostId, post }: TLocalSavePostParams) {
     const { content, kind, parent, attachments, embed, lock } = post.object;
 
-    // `replied` names a parent post. A post whose `parent` is an external resource (a web link,
-    // `isbn:`, ...) keeps `replied` null: no post's reply count to bump, no thread to join. It is
-    // still a reply, as Nexus lists and counts it: in the author's replies, never in a timeline or
-    // the author's posts.
+    // `replied` names what the post replies to, as Nexus `/v1` does: a parent post, or an external
+    // resource (a web link, `isbn:`, ...) as written (Nexus serves a web link normalized; nothing
+    // compares the two). A resource has no reply count to bump and no thread to join, but the post is
+    // still a reply, as Nexus lists and counts it: in the author's replies, never in a timeline, a
+    // reach feed's own posts or the author's posts.
     const parentUri =
       parent && buildCompositeIdFromPubkyUri({ uri: parent, domain: CompositeIdDomain.POSTS }) ? parent : undefined;
     const isResourceReply = !!parent && !parentUri;
@@ -371,7 +372,7 @@ export class LocalPostService {
 
       const postRelationships: PostRelationshipsModelSchema = {
         id: compositePostId,
-        replied: parentUri ?? null,
+        replied: parent ?? null,
         reposted: repostedUri,
         mentioned: [],
       };
@@ -591,10 +592,10 @@ export class LocalPostService {
           }
           const postRelationships = await PostRelationshipsModel.findById(compositePostId);
           // As on create: only a parent post is a thread to leave. A reply to an external resource
-          // leaves the author's replies: Nexus serves its link in `replied`; one written here keeps
-          // `replied` null and is known by its id in that stream, where `create` put it (while the
-          // stream still holds it: a Nexus reload before indexing drops it, and its count heals with
-          // the next user counts read).
+          // leaves the author's replies: its link is in `replied`, where Nexus serves it and `create`
+          // writes it. A row without `replied` (written before `create` stored the link) is known by
+          // its id in that stream, where `create` put it (while the stream still holds it: a Nexus
+          // reload before indexing drops it, and its count heals with the next user counts read).
           const replied = postRelationships?.replied ?? undefined;
           const parentUri =
             replied && buildCompositeIdFromPubkyUri({ uri: replied, domain: CompositeIdDomain.POSTS })
