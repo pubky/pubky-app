@@ -497,16 +497,13 @@ export function PostInput({
   } = useFullscreen({ enabled: isArticle });
   const currentUserAvatarUrl = useAvatarUrl(currentUserDetails);
 
-  // The title the field shows. `articleTitle` commits through a debounce, so binding the field to
-  // it would lag the keystrokes; the draft follows every keystroke and takes `articleTitle` whenever
-  // that changes underneath it (an edit opening, a lock draft restored). A commit always carries the
-  // value the field already holds, so it never moves the draft. State over an uncontrolled field: the
-  // field moves between the tab row and the Title panel at the phone breakpoint, and a remount must
-  // not lose the keystrokes the debounce has not committed yet.
+  // Keep keystrokes ahead of the debounce even when the field moves to the phone's Title panel.
+  // Take the committed title when it changes or a draft loads. Two drafts can have the same title,
+  // in which case only the editor key tells us to drop a pending edit to the previous one.
   const [articleTitleDraft, setArticleTitleDraft] = useState(articleTitle);
-  const [syncedArticleTitle, setSyncedArticleTitle] = useState(articleTitle);
-  if (articleTitle !== syncedArticleTitle) {
-    setSyncedArticleTitle(articleTitle);
+  const [syncedTitle, setSyncedTitle] = useState({ articleTitle, articleEditorKey });
+  if (articleTitle !== syncedTitle.articleTitle || articleEditorKey !== syncedTitle.articleEditorKey) {
+    setSyncedTitle({ articleTitle, articleEditorKey });
     setArticleTitleDraft(articleTitle);
   }
 

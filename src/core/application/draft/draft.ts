@@ -1,5 +1,4 @@
-import { hashMedia, listPrefix, type Post } from 'pubky-social-specs';
-import { DRAFTS_MAX_SAVED } from '@/config/drafts';
+import { type BuiltPost, hashMedia, listPrefix, type Post } from 'pubky-social-specs';
 import { Logger } from '@/libs/logger/logger';
 import { createStagedMediaUri } from '@/libs/post/articleInlineMedia';
 import {
@@ -7,6 +6,7 @@ import {
   type DraftFileSchema,
   type DraftLocalSchema,
   type DraftModelSchema,
+  type DraftTrimCandidate,
 } from '@/models/draft/draft.schema';
 import type { Pubky } from '@/models/models.types';
 import { DraftNormalizer } from '@/pipes/draft/draft.normalizer';
@@ -71,23 +71,21 @@ export class DraftApplication {
    * The oldest saved drafts a save of `id` must delete to stay within `DRAFTS_MAX_SAVED`: none for a draft
    * already saved, which takes no new place, and more than one when other devices saved past the limit.
    */
-  static async getOverflow(id: string | null): Promise<string[]> {
-    const saved = (await LocalDraftService.readAll()).filter((row) => row.id !== DRAFT_AUTOSAVE_ID);
-    if (id && saved.some((row) => row.id === id)) return [];
-    return saved.slice(DRAFTS_MAX_SAVED - 1).map((row) => row.id);
+  static async getOverflow(id: string | null): Promise<DraftTrimCandidate[]> {
+    return LocalDraftService.readOverflow(id);
   }
 
   /**
    * Writes a draft locally, the autosave row too, unless `isCurrent` says the account changed, and deletes
    * the `trim` drafts the user agreed to let go. Returns the rows that went, for `sync` to delete their
-   * homeserver copies.
+   * homeserver copies, or null if the account or selection changed before the write.
    */
   static async persist(
     id: string,
     content: DraftContent,
     isCurrent?: () => boolean,
-    trim: string[] = [],
-  ): Promise<DraftModelSchema[]> {
+    trim: DraftTrimCandidate[] = [],
+  ): Promise<DraftModelSchema[] | null> {
     return LocalDraftService.save(await this.toStored(id, content), trim, isCurrent);
   }
 
@@ -155,6 +153,7 @@ export class DraftApplication {
         rows.flatMap((row) => (row.remote_head ? [[DraftNormalizer.postIdOf(row.remote_head), row] as const] : [])),
       );
       const heads = this.headsOf(baseDirectory, urls);
+      const remove = [...byPostId].filter(([postId]) => !heads.has(postId)).map(([, row]) => row.id);
       const put: DraftModelSchema[] = [];
       for (const [postId, head] of heads) {
         const local = byPostId.get(postId);
@@ -165,12 +164,12 @@ export class DraftApplication {
             context: { url: head },
           });
           if (row) put.push(row);
+          else if (local) remove.push(local.id); // Another client turned the draft into a collection
         } catch (error) {
           Logger.warn('Skipping a draft that could not be read', { url: head, error });
         }
       }
 
-      const remove = [...byPostId].filter(([postId]) => !heads.has(postId)).map(([, row]) => row.id);
       await LocalDraftService.reconcile({
         put,
         remove,
@@ -208,13 +207,18 @@ export class DraftApplication {
     );
     if (isCurrent && !isCurrent()) return;
 
-    // Built from the head, so a retry reads it again rather than replaying a stale version
+    // An unanswered first PUT may have landed. Keep its id and bytes across retries.
+    let creation: BuiltPost | undefined;
     const { post, versions } = await retryHomeserverWriteAfterReread(fence, async () => {
-      // A draft deleted on another device is written again as a new one: this save is newer
-      const versions = row.remote_head ? await this.listVersions(pubky, DraftNormalizer.postIdOf(row.remote_head)) : [];
+      const postId = creation?.id ?? (row.remote_head && DraftNormalizer.postIdOf(row.remote_head));
+      const versions = postId ? await this.listVersions(pubky, postId) : [];
+      // The first version or a later edit is already there. A fetch will pick up the edit.
+      if (creation && versions.length > 0) return { post: creation, versions: [] };
+
+      // Edit the latest draft. A deleted post or a collection needs a separate new draft.
       const headUrl = pickHeadVersion(versions);
-      const head = headUrl ? { url: headUrl, post: await this.readPost(headUrl, 'syncDraft') } : null;
-      const post = DraftNormalizer.toRemotePost({ owner: pubky, row, media, copies, head });
+      const head = headUrl ? await this.readDraftHead(headUrl, 'syncDraft') : null;
+      const post = creation ?? DraftNormalizer.toRemotePost({ owner: pubky, row, media, copies, head });
       const postMedia = DraftNormalizer.mediaOf(post.object);
       // The head references its media, so those files are there
       const stored = new Set(head ? DraftNormalizer.mediaOf(head.post) : []);
@@ -223,8 +227,9 @@ export class DraftApplication {
         await HomeserverService.putBlob({ url, blob: new Uint8Array(file.bytes), fence });
         stored.add(url);
       }
+      if (!head) creation = post;
       await HomeserverService.putBlob({ url: post.url, blob: post.body, fence });
-      return { post, versions };
+      return { post, versions: head ? versions : [] };
     });
     await LocalDraftService.setRemote(
       id,
@@ -284,7 +289,11 @@ export class DraftApplication {
     const postId = DraftNormalizer.postIdOf(row.remote_head);
     try {
       const versions = await this.listVersions(pubky, postId);
-      if (unlessEdited && pickHeadVersion(versions) !== row.remote_head) return [];
+      const head = pickHeadVersion(versions);
+      if (head !== row.remote_head) {
+        if (unlessEdited) return [];
+        if (head && !(await this.readDraftHead(head, 'deleteDraft'))) return [];
+      }
       for (const url of DraftNormalizer.deletionUrls(pubky, postId, versions)) {
         await HomeserverService.deleteIdempotent(url);
       }
@@ -348,6 +357,12 @@ export class DraftApplication {
     );
   }
 
+  /** A private collection can replace a draft under the same post id. */
+  private static async readDraftHead(url: string, operation: string): Promise<{ url: string; post: Post } | null> {
+    const post = await this.readPost(url, operation);
+    return DraftNormalizer.isCollection(url, post) ? null : { url, post };
+  }
+
   /** Null when the file is gone; any other failure throws. */
   private static async readFile(url: string, lastModified: number, operation: string): Promise<DraftFileSchema | null> {
     const read = await awaitBounded(HomeserverService.getBytesIfExists(url), { operation, context: { url } });
@@ -366,8 +381,9 @@ export class DraftApplication {
     url: string,
     local: DraftModelSchema | undefined,
   ): Promise<DraftModelSchema | null> {
-    const post = await this.readPost(url, 'fetchDrafts');
-    if (DraftNormalizer.isCollection(url, post)) return null;
+    const head = await this.readDraftHead(url, 'fetchDrafts');
+    if (!head) return null;
+    const { post } = head;
     const savedAt = DraftNormalizer.savedAtOf(url);
     const files = new Map<string, DraftFileSchema>();
     const stagedUris = new Map<string, string>();

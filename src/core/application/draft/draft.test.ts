@@ -1,6 +1,6 @@
 import { buildFile, buildPost, decodeContent, decodeObject, editPost, listPrefix, parseUri } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DraftApplication } from '@/application/draft/draft';
 import { DRAFTS_MAX_SAVED } from '@/config/drafts';
 import { db } from '@/database/franky/franky';
@@ -12,7 +12,9 @@ import { createStagedMediaUri } from '@/libs/post/articleInlineMedia';
 import { DraftModel } from '@/models/draft/draft';
 import { DRAFT_AUTOSAVE_ID } from '@/models/draft/draft.schema';
 import type { Pubky } from '@/models/models.types';
+import { DraftNormalizer } from '@/pipes/draft/draft.normalizer';
 import type { DraftContent } from '@/pipes/draft/draft.types';
+import { handleError } from '@/services/homeserver/error.utils';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { installHomeserverWriteRetryDependenciesForTests } from '@/services/homeserver/write-retry';
 import { stubMemoryHomeserver } from '@/test-utils/homeserver';
@@ -122,23 +124,21 @@ describe('DraftApplication', () => {
     expect(await DraftApplication.getOverflow(null)).toEqual([]);
 
     await persistAt(DRAFTS_MAX_SAVED, `d${DRAFTS_MAX_SAVED - 1}`);
-    expect(await DraftApplication.getOverflow(null)).toEqual(['d0']);
+    const oldest = { id: 'd0', updated_at: 1, remote_head: null };
+    expect(await DraftApplication.getOverflow(null)).toEqual([oldest]);
     expect(await DraftApplication.getOverflow('d5')).toEqual([]);
-    expect(await DraftApplication.getOverflow('deleted')).toEqual(['d0']);
+    expect(await DraftApplication.getOverflow('deleted')).toEqual([oldest]);
 
-    // Other devices saved past the limit
-    await persistAt(DRAFTS_MAX_SAVED + 1, 'other');
-    await persistAt(DRAFTS_MAX_SAVED + 2, 'another');
-    expect(await DraftApplication.getOverflow(null)).toEqual(['d2', 'd1', 'd0']);
-  });
-
-  it('deletes only the drafts a save is told to trim', async () => {
-    for (let index = 0; index < DRAFTS_MAX_SAVED + 2; index += 1) await persistAt(index + 1, `d${index}`);
-
-    const trimmed = await DraftApplication.persist('new', content(), undefined, ['d0']);
-
-    expect(trimmed.map(({ id }) => id)).toEqual(['d0']);
-    expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED + 2);
+    // A fetch from other devices can put the account above the limit.
+    const row = (await DraftModel.findById('d0'))!;
+    await DraftModel.bulkSave([
+      { ...row, id: 'other', updated_at: DRAFTS_MAX_SAVED + 1 },
+      { ...row, id: 'another', updated_at: DRAFTS_MAX_SAVED + 2 },
+    ]);
+    const overflow = await DraftApplication.getOverflow(null);
+    expect(overflow.map(({ id }) => id)).toEqual(['d2', 'd1', 'd0']);
+    expect(await DraftApplication.persist('new', content(), undefined, [oldest])).toBeNull();
+    expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED + 3);
   });
 
   it('deletes a draft', async () => {
@@ -158,6 +158,7 @@ describe('DraftApplication', () => {
     const listed = (baseDirectory: string) => HomeserverService.listAll({ baseDirectory });
     const save = async (id: string, draft: DraftContent) => {
       const trimmed = await DraftApplication.persist(id, draft);
+      assert.isNotNull(trimmed);
       await DraftApplication.sync({ id, trimmed, ...remote });
     };
     /** A save of a new draft, which deletes the oldest past the limit, as the composer asks the user to. */
@@ -168,6 +169,7 @@ describe('DraftApplication', () => {
         undefined,
         await DraftApplication.getOverflow(null),
       );
+      assert.isNotNull(trimmed);
       await DraftApplication.sync({ id, trimmed, ...remote });
     };
     const headOf = async (id: string) => (await DraftModel.table.get(id))!.remote_head!;
@@ -195,6 +197,7 @@ describe('DraftApplication', () => {
     });
 
     afterEach(() => {
+      installHomeserverWriteRetryDependenciesForTests(null);
       vi.restoreAllMocks();
     });
 
@@ -260,7 +263,35 @@ describe('DraftApplication', () => {
 
       expect(listAll).toHaveBeenCalledTimes(2);
       expect(await listed(postsDirectory)).toEqual([await headOf('a')]);
-      installHomeserverWriteRetryDependenciesForTests(null);
+    });
+
+    it.each(['missing', 'stored', 'edited'])('retries an unanswered create with the first post %s', async (state) => {
+      installHomeserverWriteRetryDependenciesForTests({ sleep: async () => {}, random: () => 0 });
+      const put = vi.mocked(HomeserverService.putBlob);
+      const store = put.getMockImplementation()!;
+      put.mockImplementationOnce(async (request) => {
+        if (state !== 'missing') await store(request);
+        if (state === 'edited') {
+          const first = decodeObject(request.url, await HomeserverService.getBytes(request.url), 'post');
+          const next = editPost(owner, request.url, { ...first, content: 'a later edit' });
+          await store({ url: next.url, blob: next.body });
+          await HomeserverService.deleteIdempotent(request.url);
+        }
+        handleError({
+          error: { name: 'RequestError', message: 'Request failed: HTTP transport error: error sending request' },
+        });
+      });
+
+      await save('a', content());
+
+      const [first] = put.mock.calls[0];
+      expect(put).toHaveBeenCalledTimes(state === 'missing' ? 2 : 1);
+      if (state === 'missing') expect(put.mock.calls[1][0]).toMatchObject({ url: first.url, blob: first.blob });
+      await DraftApplication.fetchDrafts(owner);
+      expect(await listed(postsDirectory)).toEqual([await headOf('a')]);
+      expect(await DraftApplication.getAll()).toMatchObject([
+        { id: 'a', content: state === 'edited' ? 'a later edit' : 'hello' },
+      ]);
     });
 
     it('writes over the head, so what another client stored on it stays', async () => {
@@ -326,6 +357,7 @@ describe('DraftApplication', () => {
     it('writes nothing once the account changed', async () => {
       const trimmed = await DraftApplication.persist('a', content());
 
+      assert.isNotNull(trimmed);
       await DraftApplication.sync({ id: 'a', trimmed, pubky: owner, isCurrent: () => false });
 
       expect(await listed(postsDirectory)).toEqual([]);
@@ -428,6 +460,30 @@ describe('DraftApplication', () => {
       expect((await DraftModel.table.get('a'))!.content).toBe('saved in another tab');
     });
 
+    it('rejects a stale confirmation after another tab saved and synced the oldest draft', async () => {
+      await storeOthers(DRAFTS_MAX_SAVED);
+      await DraftApplication.fetchDrafts(owner);
+      const selection = await DraftApplication.getOverflow(null);
+      const oldest = (await DraftApplication.getAll()).at(-1)!;
+      expect(oldest.content).toBe('other 0');
+
+      await save(oldest.id, content({ content: 'new edit in another tab' }));
+      const editedHead = await headOf(oldest.id);
+
+      expect(await DraftApplication.persist('new', content(), undefined, selection)).toBeNull();
+      expect(await DraftApplication.get('new')).toBeNull();
+      expect(await DraftApplication.get(oldest.id)).toMatchObject({ content: 'new edit in another tab' });
+
+      // A fresh confirmation deletes the new oldest and preserves the edit on both copies.
+      await saveNew('new');
+      expect(await listed(postsDirectory)).toContain(editedHead);
+      await DraftApplication.fetchDrafts(owner);
+      const texts = (await DraftApplication.getAll()).map(({ content }) => content);
+      expect(texts).toHaveLength(DRAFTS_MAX_SAVED);
+      expect(texts).toContain('new edit in another tab');
+      expect(texts).not.toContain('other 1');
+    });
+
     it('keeps a draft picked as the oldest when another device edited it since, and lists it again', async () => {
       const saveAt = async (time: number, id: string) => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -439,6 +495,7 @@ describe('DraftApplication', () => {
           await DraftApplication.getOverflow(null),
         );
         vi.useRealTimers();
+        assert.isNotNull(trimmed);
         await DraftApplication.sync({ id, trimmed, ...remote });
       };
       for (let index = 0; index < DRAFTS_MAX_SAVED; index += 1) await saveAt(index + 1, `d${index}`);
@@ -575,6 +632,7 @@ describe('DraftApplication', () => {
       let sync: Promise<void> = Promise.resolve();
       getBytes.mockImplementationOnce(async (url) => {
         const trimmed = await DraftApplication.persist('a', content({ content: 'mine' }));
+        assert.isNotNull(trimmed);
         sync = DraftApplication.sync({ id: 'a', trimmed, ...remote });
         return read(url);
       });
@@ -602,6 +660,52 @@ describe('DraftApplication', () => {
       await DraftApplication.commitDelete('a', remote);
 
       expect(await listed(filesDirectory)).toEqual([file]);
+    });
+
+    const replaceWithCollection = async (id: string) => {
+      const previous = await headOf(id);
+      const collection = buildPost(owner, { kind: 'collection', name: 'Reading list', items: [], root: 'private' });
+      const head = editPost(owner, previous, collection.object);
+      await HomeserverService.putBlob({ url: head.url, blob: head.body });
+      await HomeserverService.deleteIdempotent(previous);
+      return head.url;
+    };
+
+    it('drops a synced draft converted to a private collection without deleting the collection', async () => {
+      await save('a', content());
+      const collection = await replaceWithCollection('a');
+
+      await DraftApplication.fetchDrafts(owner);
+
+      expect(await DraftApplication.getAll()).toEqual([]);
+      expect(await listed(postsDirectory)).toEqual([collection]);
+    });
+
+    it('keeps a private collection when deleting a stale draft before a fetch', async () => {
+      await save('a', content());
+      const collection = await replaceWithCollection('a');
+
+      await DraftApplication.commitDelete('a', remote);
+
+      expect(await DraftApplication.get('a')).toBeNull();
+      expect(await listed(postsDirectory)).toEqual([collection]);
+    });
+
+    it('keeps an unsent edit through a fetch and saves it separately from a new collection', async () => {
+      await save('a', content());
+      const collection = await replaceWithCollection('a');
+      const trimmed = await DraftApplication.persist('a', content({ content: 'my edit' }));
+
+      await DraftApplication.fetchDrafts(owner);
+      assert.isNotNull(trimmed);
+      await DraftApplication.sync({ id: 'a', trimmed, ...remote });
+
+      const saved = await headOf('a');
+      expect(DraftNormalizer.postIdOf(saved)).not.toBe(DraftNormalizer.postIdOf(collection));
+      expect(decodeObject(saved, await HomeserverService.getBytes(saved), 'post').content).toBe('my edit');
+      expect(await listed(postsDirectory)).toContain(collection);
+      await DraftApplication.commitDelete('a', remote);
+      expect(await listed(postsDirectory)).toEqual([collection]);
     });
 
     it('lists no private collection', async () => {

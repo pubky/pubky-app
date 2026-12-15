@@ -42,7 +42,10 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 3. **Saved drafts follow the account.** `DRAFTS_MAX_SAVED` (10) is the most a new save keeps: saving a new draft at
    the limit first asks the user to delete the oldest drafts, as many as bring the list back under it, and a cancel
    saves nothing and leaves the composer open. A save of a draft already in the list takes no new place and asks
-   nothing. The row is written first, deleting in the same transaction only the drafts the user agreed to. Then, for a signed-in user and in the background, the draft is
+   nothing. The save transaction checks the oldest drafts against the ids, edit times and remote versions
+   selected before confirmation. If the selection changed, the save stops without writing or deleting anything.
+   The composer stays open and the next save asks about the current selection. Otherwise the transaction
+   writes the draft and deletes only the agreed rows. Then, for a signed-in user and in the background, the draft is
    stored as a private post (`root: 'private'`) under `/priv/social/v1/posts/`, its files as private media. A body
    image that is the author's public media gets a private copy too, since a private object never references public
    media (ADR-0027); one that is gone stays referenced, since nothing is left to delete. A failed homeserver write is logged and the draft stays on the device; its next save writes it
@@ -52,13 +55,16 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    (decision 3), or publishes it. A fetch deletes nothing, so drafts other devices saved can take the list past the
    limit until the next new save asks to delete them. An agreed delete keeps a draft whose head another device wrote
    since this device's row: it was picked as the oldest by a stale time, and the next fetch lists it again. A private
-   collection is no composer's draft and is not listed. A draft another device deleted leaves this device at its next
+   collection is never a draft. If it replaces a draft, a fetch removes the synced row, a delete leaves the
+   collection alone and a save writes a separate post. A draft another device deleted leaves this device at its next
    fetch; saved here before that, it is written again as a new one.
 5. **One version per draft, written over the head.** A save reads the head, writes the next version over it
    (`editPost`, spread, so what another client stored on it stays) and deletes the versions before it. The read and
    the PUTs run in `retryHomeserverWriteAfterReread` behind a write fence taken before the lock, as a post edit does:
    a retry reads the head again, and a save that waited across a sign-out writes nothing. A save deletes
-   no media: a content-addressed file is shared by every draft with the same bytes. A delete removes every listed
+   no media because a content-addressed file is shared by every draft with the same bytes.
+   After an unanswered first PUT, a retry checks the original post id. If a version exists, it leaves it
+   alone. Otherwise it repeats the same create with the original id and body. A delete removes every listed
    version (`deletionPaths`), then each file its versions referenced (`remote_media`, kept when another device writes the head)
    that no private head references, read fresh once however many drafts went; when a head cannot be read every file stays. A failed delete puts the row back, unless a save wrote it again
    meanwhile: the post is still there, and the next fetch would otherwise take it for a draft saved on another device.
@@ -88,8 +94,8 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 - Tags stay on the device that wrote them: a post holds none.
 - A draft the data model refuses as a post stays on the device until it is one: an article without a title, or a
   composer holding only tags.
-- The newest write wins across devices: an edit made on another device replaces this device's unsent changes at the
-  next fetch.
+- A fetch replaces a synced draft with the latest version from another device. A local edit marked `unsent`
+  survives the fetch and can replace that version when it syncs.
 - Each save hashes the draft's files again to name their private copies.
 
 ### Neutral ⚠️

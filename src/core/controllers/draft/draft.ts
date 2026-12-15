@@ -1,7 +1,7 @@
 import { DraftApplication } from '@/application/draft/draft';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { Logger } from '@/libs/logger/logger';
-import { DRAFT_AUTOSAVE_ID, type DraftModelSchema } from '@/models/draft/draft.schema';
+import { DRAFT_AUTOSAVE_ID, type DraftTrimCandidate } from '@/models/draft/draft.schema';
 import { DraftNormalizer } from '@/pipes/draft/draft.normalizer';
 import type { Draft, DraftContent, DraftTarget } from '@/pipes/draft/draft.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -39,7 +39,7 @@ export class DraftController {
   }
 
   /** The drafts a save of `id` (null for a new draft) deletes, which the user agrees to first. */
-  static async getOverflow(id: string | null): Promise<string[]> {
+  static async getOverflow(id: string | null): Promise<DraftTrimCandidate[]> {
     return DraftApplication.getOverflow(id);
   }
 
@@ -53,14 +53,14 @@ export class DraftController {
     if (!isCurrent || isCurrent()) await DraftApplication.commitDelete(DRAFT_AUTOSAVE_ID);
   }
 
-  /** The new draft's id, or null when nothing was saved: no session, or the account changed meanwhile. */
-  static async commitCreate(content: DraftContent, trim: string[] = []): Promise<string | null> {
+  /** The new draft's id, or null when nothing was saved: the session is gone or the selection changed. */
+  static async commitCreate(content: DraftContent, trim: DraftTrimCandidate[] = []): Promise<string | null> {
     const id = crypto.randomUUID();
     return (await this.save(id, content, trim)) ? id : null;
   }
 
-  /** False when nothing was saved: no session, or the account changed meanwhile. */
-  static async commitUpdate(id: string, content: DraftContent, trim: string[] = []): Promise<boolean> {
+  /** False when nothing was saved: the session is gone or the selection changed. */
+  static async commitUpdate(id: string, content: DraftContent, trim: DraftTrimCandidate[] = []): Promise<boolean> {
     return this.save(id, content, trim);
   }
 
@@ -81,12 +81,12 @@ export class DraftController {
    * Resolves once the draft is stored here. The homeserver copy is written in the background: a
    * failure leaves the draft on this device and is only logged, and the next save writes it again.
    */
-  private static async save(id: string, content: DraftContent, trim: string[]): Promise<boolean> {
+  private static async save(id: string, content: DraftContent, trim: DraftTrimCandidate[]): Promise<boolean> {
     const pubky = useAuthStore.getState().currentUserPubky;
     const isCurrent = this.captureSignedIn();
     if (!pubky || !isCurrent) return false;
-    const trimmed: DraftModelSchema[] = await DraftApplication.persist(id, content, isCurrent, trim);
-    if (!isCurrent()) return false;
+    const trimmed = await DraftApplication.persist(id, content, isCurrent, trim);
+    if (!trimmed || !isCurrent()) return false;
     DraftApplication.sync({ id, trimmed, pubky, isCurrent }).catch((error: unknown) =>
       Logger.warn('[DraftController] The draft stays on this device: the homeserver copy failed', { id, error }),
     );

@@ -31,6 +31,9 @@ export interface DraftModelSchema {
   unsent: boolean;
 }
 
+/** Which revision the user agreed to delete. Do not retain attachment bytes while the prompt is open. */
+export type DraftTrimCandidate = Pick<DraftModelSchema, 'id' | 'updated_at' | 'remote_head'>;
+
 /** What a composer save writes: the homeserver fields stay as the stored row has them. */
 export type DraftLocalSchema = Omit<DraftModelSchema, 'remote_head' | 'remote_media' | 'unsent'>;
 

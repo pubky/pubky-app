@@ -17,7 +17,7 @@ import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 import { resetDraftAutosaveForTests } from '@/hooks/useDraftAutosave/useDraftAutosave';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { usePost } from '@/hooks/usePost/usePost';
-import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
+import type { ExistingAttachment, LatestArticle } from '@/hooks/usePost/usePost.types';
 import { Logger } from '@/libs/logger/logger';
 import { type PostStreamId, PostStreamTypes } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
@@ -56,9 +56,9 @@ let mockIsArticle = false;
 let mockArticleTitle = '';
 let mockLockTitle = '';
 let mockIsSubmitting = false;
-const mockCaptureDraft = vi.fn(() => ({
-  content: mockContent,
-  articleTitle: mockArticleTitle,
+const mockCaptureDraft = vi.fn((article?: LatestArticle) => ({
+  content: article?.body ?? mockContent,
+  articleTitle: article?.title ?? mockArticleTitle,
   isArticle: mockIsArticle,
   tags: mockTags,
   attachments: mockAttachments,
@@ -4499,6 +4499,22 @@ describe('usePostInput', () => {
       expect(mockRestoreDraft).not.toHaveBeenCalled();
     });
 
+    it('keeps text pasted into an article when the autosave arrives before the debounce', async () => {
+      const read = Promise.withResolvers<Draft>();
+      mockDraftController.getAutosaveToRestore.mockReturnValueOnce(read.promise);
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      expect(mockDraftController.getAutosaveToRestore).toHaveBeenCalledOnce();
+
+      mockIsArticle = true;
+      rerender();
+      act(() => result.current.handleArticleBodyChange('Pasted text', false));
+      await act(async () => read.resolve(savedDraft({ id: 'autosave', isAutosave: true })));
+
+      expect(mockSetContent).not.toHaveBeenCalled();
+      expect(mockRestoreDraft).not.toHaveBeenCalled();
+      expect(result.current.getLatestArticle().body).toBe('Pasted text');
+    });
+
     it('refuses a draft the composer cannot hold, with a warning', () => {
       mockDraftController.canLoad.mockReturnValue(false);
       const { result } = renderHook(() => usePostInput({ variant: 'reply', postId: 'parent-post-id' }));
@@ -4841,7 +4857,11 @@ describe('usePostInput', () => {
 
     it('saves nothing past the limit until the user agrees to delete the oldest drafts', async () => {
       mockContent = 'typed';
-      mockDraftController.getOverflow.mockResolvedValue(['old-2', 'old-1']);
+      const selection = [
+        { id: 'old-2', updated_at: 2, remote_head: null },
+        { id: 'old-1', updated_at: 1, remote_head: null },
+      ];
+      mockDraftController.getOverflow.mockResolvedValue(selection);
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
 
       let kept!: Promise<boolean>;
@@ -4865,10 +4885,10 @@ describe('usePostInput', () => {
 
       expect(await saved).toBe(true);
       expect(mockDraftController.getOverflow).toHaveBeenCalledWith(null);
-      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'typed' }), [
-        'old-2',
-        'old-1',
-      ]);
+      expect(mockDraftController.commitCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ content: 'typed' }),
+        selection,
+      );
     });
 
     it('deletes a draft from the list, and saves the composer loaded from it as a new one', async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DRAFTS_MAX_SAVED } from '@/config/drafts';
 import { db } from '@/database/franky/franky';
 import { DraftModel } from '@/models/draft/draft';
 import { DRAFT_AUTOSAVE_ID, type DraftLocalSchema } from '@/models/draft/draft.schema';
@@ -45,22 +46,46 @@ describe('LocalDraftService', () => {
     expect(new Uint8Array(stored!.attachments[0].bytes)).toEqual(new Uint8Array([1, 2, 3]));
   });
 
-  it('deletes the drafts it is told to trim and returns their rows, never the saved one or the autosave', async () => {
+  const fill = async () => {
     await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 0), []);
-    await LocalDraftService.save(row('a', 1), []);
-    await LocalDraftService.save(row('b', 2), []);
+    for (let index = 1; index <= DRAFTS_MAX_SAVED; index++) {
+      await LocalDraftService.save(row(`d${index}`, index * 10), []);
+    }
+    return LocalDraftService.readOverflow(null);
+  };
 
-    const removed = await LocalDraftService.save(row('c', 3), ['a', 'c', DRAFT_AUTOSAVE_ID, 'missing']);
+  it('deletes only the confirmed oldest draft and never trims an update or the autosave', async () => {
+    const selection = await fill();
+    expect(selection).toEqual([{ id: 'd1', updated_at: 10, remote_head: null }]);
+    expect(await LocalDraftService.save(row('d2', 150), selection)).toBeNull();
+    expect(await LocalDraftService.save(row(DRAFT_AUTOSAVE_ID, 150), selection)).toBeNull();
 
-    expect(removed.map(({ id }) => id)).toEqual(['a']);
-    expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['c', 'b', DRAFT_AUTOSAVE_ID]);
+    const removed = await LocalDraftService.save(row('new', 200), selection);
+
+    expect(removed).toMatchObject([{ id: 'd1', content: 'draft d1' }]);
+    expect(await LocalDraftService.read('d1')).toBeNull();
+    expect(await LocalDraftService.read(DRAFT_AUTOSAVE_ID)).toMatchObject({ updated_at: 0 });
+    expect(await LocalDraftService.read('d2')).toMatchObject({ updated_at: 20 });
   });
 
-  it('deletes no draft it is not told to, however many there are', async () => {
-    for (let index = 0; index < 12; index += 1) await LocalDraftService.save(row(`d${index}`, index), []);
+  it('rejects a save without confirmation when a concurrent save took the last slot', async () => {
+    await fill();
+    expect(await LocalDraftService.save(row('new', 200), [])).toBeNull();
+    expect(await LocalDraftService.read('new')).toBeNull();
+    expect(await LocalDraftService.read('d1')).not.toBeNull();
+  });
 
-    expect(await LocalDraftService.save(row('new', 12), [])).toEqual([]);
-    expect(await LocalDraftService.readAll()).toHaveLength(13);
+  it('preserves an edited draft even if it is still the oldest', async () => {
+    const selection = await fill();
+    await LocalDraftService.save(row('d1', 11, { content: 'edited' }), []);
+    expect(await LocalDraftService.save(row('new', 200), selection)).toBeNull();
+    expect(await LocalDraftService.read('d1')).toMatchObject({ content: 'edited' });
+
+    const fresh = await LocalDraftService.readOverflow(null);
+    await LocalDraftService.setRemote('d1', { remote_head: 'pubky://v2', remote_media: [] }, 11);
+    expect(await LocalDraftService.save(row('new', 200), fresh)).toBeNull();
+    expect(await LocalDraftService.read('d1')).toMatchObject({ remote_head: 'pubky://v2' });
+    expect(await LocalDraftService.read('new')).toBeNull();
   });
 
   it('reads no other draft for a save that trims nothing, such as the autosave', async () => {
@@ -147,7 +172,7 @@ describe('LocalDraftService', () => {
   });
 
   it('writes nothing once the account changed', async () => {
-    expect(await LocalDraftService.save(row('a', 1), [], () => false)).toEqual([]);
+    expect(await LocalDraftService.save(row('a', 1), [], () => false)).toBeNull();
 
     expect(await LocalDraftService.read('a')).toBeNull();
   });

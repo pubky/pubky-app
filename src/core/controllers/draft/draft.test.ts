@@ -89,10 +89,21 @@ describe('DraftController', () => {
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
 
     await DraftController.commitUpdate('a', content);
-    await DraftController.commitCreate(content, ['old']);
+    const selection = [{ id: 'old', updated_at: 1, remote_head: null }];
+    await DraftController.commitCreate(content, selection);
 
     expect(persist).toHaveBeenNthCalledWith(1, 'a', content, expect.any(Function), []);
-    expect(persist).toHaveBeenNthCalledWith(2, expect.any(String), content, expect.any(Function), ['old']);
+    expect(persist).toHaveBeenNthCalledWith(2, expect.any(String), content, expect.any(Function), selection);
+  });
+
+  it('keeps the composer open and skips remote writes after a stale confirmation', async () => {
+    signIn();
+    vi.spyOn(DraftApplication, 'persist').mockResolvedValue(null);
+    const sync = vi.spyOn(DraftApplication, 'sync').mockResolvedValue();
+
+    expect(await DraftController.commitCreate(content)).toBeNull();
+    expect(await DraftController.commitUpdate('a', content)).toBe(false);
+    expect(sync).not.toHaveBeenCalled();
   });
 
   it('syncs a saved draft and the drafts it trimmed for a signed-in user', async () => {

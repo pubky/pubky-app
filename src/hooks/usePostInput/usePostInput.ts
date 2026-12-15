@@ -873,7 +873,7 @@ export function usePostInput({
   const restoreAutosaveRef = useRef<(draft: Draft) => void>(() => {});
   useEffect(() => {
     restoreAutosaveRef.current = (draft) => {
-      if (DraftController.isEmpty(captureDraft()) && autosave.claim()) loadDraft(draft);
+      if (!hasDraftContent() && autosave.claim()) loadDraft(draft);
     };
   });
   // Waits for the user: an article's images are staged under the author's URIs

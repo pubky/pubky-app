@@ -1186,6 +1186,23 @@ describe('PostInput', () => {
       expect(screen.getByPlaceholderText('Title')).toHaveValue('Restored title');
     });
 
+    it('drops a pending title edit when loading another draft with the same saved title', () => {
+      const { rerender } = render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+      fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'Discard this edit' } });
+      expect(screen.getByPlaceholderText('Title')).toHaveValue('Discard this edit');
+
+      mockUsePostInput.mockImplementation((options) =>
+        createUsePostInputReturn(options, { articleEditorKey: 1, content: 'Second body' }),
+      );
+      rerender(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+
+      expect(screen.getByPlaceholderText('Title')).toHaveValue('Draft title');
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Preview' }));
+      const preview = screen.getByTestId('article-composer-preview');
+      expect(preview).toHaveAttribute('data-title', 'Draft title');
+      expect(preview).toHaveAttribute('data-body', 'Second body');
+    });
+
     it('starts on Content with the editor and the cover panel both mounted', () => {
       render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
 
