@@ -346,7 +346,8 @@ export function useInlineMediaUpload({
 
   useEffect(() => {
     return () => {
-      void discardRef.current();
+      // Deferred: the composer's autosave, a cleanup that runs after this one, still saves these files
+      queueMicrotask(() => void discardRef.current());
     };
   }, []);
 
