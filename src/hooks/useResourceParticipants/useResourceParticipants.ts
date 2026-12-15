@@ -11,8 +11,9 @@ const DEFAULT_LIMIT = 10;
 
 /**
  * The people taking part on an external resource's page, as `usePostParticipants` gives a post's:
- * the authors of the page thread's replies (`useResourceReplies`' ids: a reply to a link is stored
- * with no `replied`, so the local post tables cannot find it), then the people who tagged the link
+ * the authors of the page thread's replies (`useResourceReplies`' ids: a reply's `replied` holds the
+ * link as written, or as Nexus normalized it, not always this page's spelling, so the local post tables
+ * are not searched for them), then the people who tagged the link
  * (the taggers Nexus returns with its tags), once each, muted users left out. A link has no author,
  * so nobody comes first.
  *
