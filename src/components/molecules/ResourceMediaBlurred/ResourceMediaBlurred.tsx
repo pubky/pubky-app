@@ -86,7 +86,7 @@ export function ResourceMediaBlurred({
   );
 }
 
-export interface ResourceMediaReveal<T extends HTMLElement> extends UseResourceModerationResult {
+interface ResourceMediaReveal<T extends HTMLElement> extends UseResourceModerationResult {
   /**
    * For the revealed media's box: after a reveal from its blurred place the focus moves to it
    * (`tabIndex={-1}`), so the keyboard is not left on the page's body when the button goes.
