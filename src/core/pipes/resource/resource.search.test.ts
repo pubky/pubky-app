@@ -130,6 +130,19 @@ describe('hasCredentialLink', () => {
     ['listen https://my user:p w@example.invalid', true],
     ['listen https://alice:p w@example.invalid thanks @bob', true],
     ['listen https://example.invalid:8080 thanks @alice', true],
+    // Spaces in both the username and the password (`a%20b`, `%20p`), around the `:` or with no password
+    ['go https://a b: p@x.invalid', true],
+    ['go https://a b : p@x.invalid', true],
+    ['go https://a b:@x.invalid', true],
+    ['go https://a b:p@x.invalid', true],
+    ['go https://a: p q@x.invalid', true],
+    // Every `@` that ends a word is checked, not only the last: a mention after the address does not hide it
+    ['go https://a b: p@x.invalid thanks @alice', true],
+    ['go https://a b: p@x.invalid see @bob/ok', true],
+    ['listen https://my user:p w@x.invalid thanks @bob', true],
+    ['https://my user@x.invalid thanks @alice', true],
+    ['link https://example.invalid re: @alice', false],
+    ['see https://example.invalid or bob@example.invalid', false],
     // A mention after a link is no username: its `@` starts a word, and no `:` holds a password before it
     ['https://example.invalid thanks @alice', false],
     ['listen https://example.invalid thanks @alice', false],
