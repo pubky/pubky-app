@@ -61,6 +61,11 @@ export const MAP_TILESET_KEPT_MS = 2 * 24 * 60 * 60 * 1000;
 export const MAP_TILEJSON_REREAD_MS = 60 * 1000;
 /** Tile sets remembered at most, both copies together (OpenFreeMap publishes about one a week). */
 const MAP_TILESETS_KEPT = 8;
+/**
+ * How long a copy's TileJSON may go unread before a new set it names may have had another one before it,
+ * named while this instance saw no traffic (OpenFreeMap publishes about one set a week).
+ */
+const MAP_TILESET_GAP_MS = 24 * 60 * 60 * 1000;
 /** How long a file the host has none of is remembered. */
 const MISS_TTL_MS = 60 * 1000;
 
@@ -77,7 +82,8 @@ const MAP_TILE_TURN_KEY = 'tiles.openfreemap.org';
  *
  * A vector tile is served only from a tile set either copy's TileJSON (`planet`, `backup_planet`) named in
  * the last two days, or, on an instance that has known the copy for less than that, from the one set a copy
- * taken as named before the instance started (`takeEarlierTileset`). Files are kept a day (a style an
+ * taken as named before the instance started (`takeEarlierTileset`). A set between two it saw named across a
+ * long gap is busy for those two days, never missing (`isUnseenTileset`). Files are kept a day (a style an
  * hour, a TileJSON ten minutes, a missing file a
  * minute) in a cache bounded by entries and bytes (`BoundedReadCache`); concurrent requests for one file
  * share one read, at most `MAP_TILE_MAX_IN_FLIGHT` run at once, others waiting their turn up to
@@ -110,7 +116,8 @@ export class MapTileApplication {
    * instance saw, `noteTileset`): any other set's address is `null` with no tile read, so made-up addresses
    * cannot each cost a read. A set older than the first one this instance saw named is the exception while
    * the instance cannot know whether it was named in that time (`takeEarlierTileset`): served when it is the
-   * one taken, else busy, never `null`.
+   * one taken, else busy, never `null`. So is a set between two this instance saw named across a long gap
+   * (`isUnseenTileset`): busy, with no read, for as long as it may still be named.
    */
   static async fetchFile(request: TMapTileRequest): Promise<TMapTileRead> {
     if (request.tileset && !MapTileApplication.isRecentTileset(request.tileset)) {
@@ -125,7 +132,8 @@ export class MapTileApplication {
         // before this instance started (`takeEarlierTileset`).
         if (!MapTileApplication.isNewerTileset(request.tileset)) {
           const earlier = MapTileApplication.takeEarlierTileset(request.tileset);
-          return earlier === true ? MapTileApplication.readCached(request) : earlier;
+          if (earlier === true) return MapTileApplication.readCached(request);
+          return earlier ?? (MapTileApplication.isUnseenTileset(request.tileset) ? MAP_TILE_BUSY : null);
         }
         // Newer than every set seen: OpenFreeMap may have published it since the TileJSON was kept (another
         // instance, or a browser, read it first). Read it past the cache, at most once a minute per copy.
@@ -242,6 +250,8 @@ export class MapTileApplication {
    * newer than every set seen in its copy, the newest of those was named until some time since this
    * instance last read the TileJSON, which it cannot tell (it may have seen no traffic for days): that set
    * is kept as named until now, the rotation seen. Only a TileJSON the host sent moves it, once a new set.
+   * When the TileJSON was last read longer than `MAP_TILESET_GAP_MS` before, a set between the two may have
+   * been named in that time too: the gap is noted (`isUnseenTileset`).
    */
   private static noteTileset(tileJson: Uint8Array): void {
     const tileset = getTileset(tileJson);
@@ -252,7 +262,11 @@ export class MapTileApplication {
     }
     if (MapTileApplication.isNewerTileset(tileset)) {
       const before = MapTileApplication.newestTileset(copy);
-      if (before !== undefined) MapTileApplication.keepTileset(before, Date.now());
+      if (before !== undefined) {
+        const lastNamed = MapTileApplication.tilesets.get(before) ?? Date.now();
+        if (Date.now() - lastNamed > MAP_TILESET_GAP_MS) MapTileApplication.noteGap(before, tileset);
+        MapTileApplication.keepTileset(before, Date.now());
+      }
     }
     MapTileApplication.keepTileset(tileset, Date.now());
   }
@@ -313,6 +327,33 @@ export class MapTileApplication {
     return true;
   }
 
+  /**
+   * The rotations this instance saw across a long gap: from the set named before (`from`) to the one named
+   * then (`to`), at that time (epoch ms), at most `MAP_TILESETS_KEPT`.
+   */
+  private static readonly gaps: { from: string; to: string; at: number }[] = [];
+
+  /** Notes a rotation from `from` to `to` seen across a long gap, the expired and oldest forgotten. */
+  private static noteGap(from: string, to: string): void {
+    const gaps = MapTileApplication.gaps;
+    const kept = gaps.filter((gap) => Date.now() - gap.at <= MAP_TILESET_KEPT_MS);
+    gaps.splice(0, gaps.length, ...kept, { from, to, at: Date.now() });
+    if (gaps.length > MAP_TILESETS_KEPT) gaps.splice(0, gaps.length - MAP_TILESETS_KEPT);
+  }
+
+  /**
+   * Whether `tileset` is dated between the two sets of a rotation seen across a long gap within
+   * `MAP_TILESET_KEPT_MS`: a TileJSON may have named it in that gap, which this instance cannot know, and
+   * asking the host for each such set would cost a read for every made-up name. Its tiles are busy (nothing
+   * read, never cached: no `null` that the CDN would keep for a set that may be real) until the rotation is
+   * that old; a made-up one in that range is answered the same, with no read.
+   */
+  private static isUnseenTileset(tileset: string): boolean {
+    return MapTileApplication.gaps.some(
+      (gap) => gap.from < tileset && tileset < gap.to && Date.now() - gap.at <= MAP_TILESET_KEPT_MS,
+    );
+  }
+
   /** Whether a TileJSON named `tileset` within `MAP_TILESET_KEPT_MS`. */
   private static isRecentTileset(tileset: string): boolean {
     const seen = MapTileApplication.tilesets.get(tileset);
@@ -326,6 +367,7 @@ export class MapTileApplication {
     MapTileApplication.tilesets.clear();
     MapTileApplication.firstTilesets.clear();
     MapTileApplication.earlierTilesets.clear();
+    MapTileApplication.gaps.length = 0;
     MapTileApplication.tileJsonReadAgainAt.clear();
     MapTileApplication.tileJsonReadsAgain.clear();
     MapTileApplication.tileJsonNotReadAgain.clear();

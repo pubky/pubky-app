@@ -981,6 +981,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   made-up one, and asking the host for each would cost a read for every made-up name, so a made-up address costs one
   more set a copy at most), any other is answered 503, uncached, never a 404 the CDN would keep (the real set too,
   when a made-up one was asked first), and after the two days it is a 404 as on an instance that saw every set named;
+  likewise a set dated between the two of a rotation an instance saw after not reading the copy's TileJSON for over a
+  day (it may have skipped a whole set) is answered 503, uncached, with no read, for two days from that rotation (a
+  made-up one in that range too), then a 404;
   Natural Earth relief to zoom 6, the styles' Noto Sans font ranges, the sprites; any
   other path is a 400 with nothing read), no redirect, 2 MB and 8 s per file, each served as its pattern's type
   (a PNG only when its bytes are one) with nosniff, sandbox and same-origin headers, the app naming itself

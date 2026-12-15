@@ -166,6 +166,39 @@ describe('MapTileApplication', () => {
     await expect(MapTileApplication.fetchFile(tile(5, NEW_SET))).resolves.toBe(BYTES);
   });
 
+  it('answers a set between the two it saw named across a long gap as busy, never missing and with no read, for two days', async () => {
+    vi.useFakeTimers();
+    const BETWEEN = '20261122_080022_pt';
+    const CURRENT = '20261129_080022_pt';
+    let current = TILESET;
+    vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) =>
+      request.path === 'planet'
+        ? new TextEncoder().encode(
+            JSON.stringify({ tiles: [`https://tiles.openfreemap.org/planet/${current}/{z}/{x}/{y}.pbf`] }),
+          )
+        : BYTES,
+    );
+    const readsOf = (tileset: string) => tileReads().filter(([request]) => request.path.includes(tileset)).length;
+    await expect(MapTileApplication.fetchFile(tile(1))).resolves.toBe(BYTES);
+
+    // No traffic here through two rotations: another instance saw the set in between, and a browser holding
+    // its TileJSON asks this one a tile of it.
+    vi.advanceTimersByTime(15 * 24 * 60 * 60 * 1000);
+    current = CURRENT;
+    await expect(MapTileApplication.fetchFile(tile(2, CURRENT))).resolves.toBe(BYTES);
+    await expect(MapTileApplication.fetchFile(tile(3, BETWEEN))).resolves.toBe(MAP_TILE_BUSY);
+    await expect(MapTileApplication.fetchFile(tile(4, '20261125_000000_pt'))).resolves.toBe(MAP_TILE_BUSY);
+    expect(readsOf(BETWEEN)).toBe(0);
+    // Any other set this instance saw no TileJSON name stays missing, with no read.
+    await expect(MapTileApplication.fetchFile(tile(5, '20261101_000000_pt'))).resolves.toBeNull();
+    expect(readsOf('20261101_000000_pt')).toBe(0);
+
+    // Two days from the rotation seen, a set named before it is no longer named anywhere.
+    vi.advanceTimersByTime(MAP_TILESET_KEPT_MS + 1);
+    await expect(MapTileApplication.fetchFile(tile(6, BETWEEN))).resolves.toBeNull();
+    expect(readsOf(BETWEEN)).toBe(0);
+  });
+
   it('answers a set not named lately as not read now, never missing, while its TileJSON cannot be read again', async () => {
     vi.useFakeTimers();
     let failing = false;
