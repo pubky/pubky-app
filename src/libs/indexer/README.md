@@ -417,7 +417,7 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
   doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
 
-Files are gzipped positional JSON (`indexFile.ts`, format version 6, specified for other programs in
+Files are gzipped positional JSON (`indexFile.ts`, format version 7, specified for other programs in
 `saved-index-format.md`), records with their data and hash, each payload checked by the domain's `reviveData`. With
 `savedContent: false`, records the domain renders from (`needsBody` of `render`) are written without their data; a
 loading device fetches them as any record stored without its file, before it shows them. Same format, so a folder holds
@@ -448,11 +448,12 @@ Another writer may keep the folder, an always-on indexer the user runs with a gr
 crawls nothing (Runtime, above). The homeserver offers no lock discovery and a lock taken to look would refuse that
 writer, so a device looks with an unlocked delete of the lock's path, which holds no file: refused (423) while someone
 holds the lock, a no-op otherwise. Such a writer may also keep leaves, runs of groups the domain does not read
-(`post:<id>`, `profile`) of people outside the circle, as a reply to the seed: a load leaves their runs out, since their
-marks could read as a restore, applies the rest of the file and names them once a read (`onSavedLeaves`); the social
-indexer visits each leaf it does not hold, at most once per 5 min, and the view counts a reply, repost or mention aimed at
-the seed by anyone outside the members (`social.combine.ts`). A fold of this device drops leaf runs, which only loses
-them.
+(`post:<id>`, `profile`) of people outside the circle, as a reply to the seed: a load keeps their runs out of the store,
+applies the rest of the file and names them once a read (`onSavedLeaves`); the social indexer visits each leaf it does
+not hold, at most once per 5 min, and the view counts a reply, repost or mention aimed at the seed by anyone outside the
+members (`social.combine.ts`). A fold of this device carries the leaves it reads on into the files it writes, in their
+author's bucket, so a device that writes for a while loses none of what the other writer collected; in a trim they lose
+data before any hop and history after every hop's windowed history (`fitToBudget`).
 
 The folder keeps within one budget, `savedBudgetBytes`, which has to fit the user's storage quota with room for their
 own files: a homeserver's operator sets the quota, unlimited by default, and a session scoped to the app's paths cannot

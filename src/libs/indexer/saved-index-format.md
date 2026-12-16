@@ -1,4 +1,4 @@
-# Saved index format, version 6
+# Saved index format, version 7
 
 The indexer keeps a copy of its index in the user's own storage, so another device of the user starts from it instead
 of crawling the network again. This page specifies that copy's files, so a program other than this library can read and
@@ -13,16 +13,16 @@ The host picks the folder's root in the user's storage; pubky-app uses `/priv/ap
 
 ```
 <root>indexer.lock    the indexer lock, never a file
-<root>6/g<tag>/
+<root>7/g<tag>/
   hot             shared by every writer
   p/<S>/<b>       shared: pack b of S
   d/<writer>      one per writer, written only by it
 ```
 
-- `6` is the format version. A folder of another version is never read, written or deleted: an older build may still
+- `7` is the format version. A folder of another version is never read, written or deleted: an older build may still
   use it. A new version is a new folder.
 - `<tag>` is the first five hex digits of the SHA-256 of the domain's group ids, sorted and joined with `,`. The social
-  domain reads the groups `graph` and `activity`, so its folder is `6/gbb13a/`. A deploy that reads other paths takes
+  domain reads the groups `graph` and `activity`, so its folder is `7/gbb13a/`. A deploy that reads other paths takes
   other group ids (with the older social tree, `graph+<tree>` and `activity+<tree>`), and so another folder, since one
   file cannot hold runs of two group sets.
 - `hot` holds every member, each homeserver's epoch and mark, the pack directory and which deltas were folded; the
@@ -52,19 +52,19 @@ file (404) and changes nothing. A homeserver without locks never refuses it, so 
 
 A file is the gzip of the UTF-8 JSON of one array (below). A sealed file is a 12-byte random nonce followed by the
 AES-256-GCM ciphertext and tag of those gzip bytes, under a key of the file's own: HKDF-SHA-256 of the user's index key,
-empty salt, info `index:<path>` with `<path>` the file's path inside the root (`6/gbb13a/hot`). A file therefore opens
+empty salt, info `index:<path>` with `<path>` the file's path inside the root (`7/gbb13a/hot`). A file therefore opens
 only at the path it was written to. Sealing is off unless the host passes a sealer; unsealed files are plain gzip, which
 the homeserver's operator can read.
 
 ## The file
 
 ```
-[6, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
+[7, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
 ```
 
 | Field         | Value                                                                                          |
 | ------------- | ---------------------------------------------------------------------------------------------- |
-| `6`           | The format version. Any other number: refuse the file as `unknown-version`.                    |
+| `7`           | The format version. Any other number: refuse the file as `unknown-version`.                    |
 | `kind`        | `"hot"`, `"pack"` or `"delta"`.                                                                |
 | `writer`      | Who wrote it last: 1 to 64 of `A-Z a-z 0-9 _ -`. A delta's writer is also its file name.       |
 | `writtenAt`   | When it was written, ms since the epoch, a non-negative integer.                               |
@@ -93,9 +93,10 @@ paths, or `""` for a run of fewer than two entries.
 
 **Leaves.** A run may also be of a leaf: one post (`post:<id>`) or the profile (`profile`) of someone outside the
 members, kept because it points at the seed, as a reply to the seed's post, a repost of it or a mention of the seed. A
-leaf's author is never written as a member. This library writes no leaves; a reader that does not read a run's group
-leaves that run out, since its mark could read as a restore, applies the rest of the file and may fetch the leaf from
-its author's homeserver.
+leaf's author is never written as a member. A leaf sits with its author's bucket: in `hot` while it holds the whole
+index, else in pack `b` for the author's key. This library finds no leaves itself; a reader that does not read a run's
+group keeps that run out of its index, applies the rest of the file and may fetch the leaf from its author's
+homeserver.
 
 **Entries**, sorted by full path in UTF-16 code-unit order, one per path, each cursor in `(tail, head]`:
 
@@ -156,11 +157,17 @@ content fetches it from the author's homeserver at that path and checks it again
   default; per user, or per signup token); a session scoped to its app's paths cannot read it, so this library takes
   the budget from its host (`savedBudgetBytes`, 8 MB by default, for a 20 MB quota). A fold that changes the packs'
   layout holds both layouts until it deletes the old, so the folder may briefly take twice the budget.
+- A fold carries every leaf it reads through unchanged, from `hot`, the packs and the deltas it folds, into the file
+  of the leaf's bucket in the layout it writes, as it does a member's runs read from the same log. It drops a leaf only
+  when the leaf's author is one of its members, whose own runs then hold what the leaf did, or when the file's log for
+  the leaf's homeserver is not proven the live one.
 - Each file gets a share of the budget: the packs split what `hot` and 64 KB per writer's delta leave, and a delta
   where nothing folds, as without locks, is its writer's whole index, within the budget split among the writers the
   last listing found. A file over its share is trimmed, pointers last: data goes first, then windowed history, each
   oldest first and farthest hop first, the seed's last; the graph is never trimmed. So data fills what the pointers
-  leave, the nearest hop's and newest first. A writer that wants pointers only (`savedContent: false`) writes no data
+  leave, the nearest hop's and newest first. Leaves count as farther than any hop for data, which a reader fetches
+  from the author, and lose their history, oldest first, only once every hop's windowed history is gone, since only
+  the writer that found them can find them again. A writer that wants pointers only (`savedContent: false`) writes no data
   of the records the domain renders from (posts and profiles), the same rule with no room for that data.
 - What a trim leaves out counts as shared for the writer's next delta; a reader crawls the ranges the files lack.
 - A write refused as over quota leaves the file as it was, so the folder stays readable. This library then stops
@@ -174,7 +181,7 @@ rest, and files of both kinds share the folder.
 
 A change in the layout, or in what a writer checks or guarantees before it writes, is a new version: a new number and a
 new folder. Version 5 added the check that stored data matches its event's hash; version 6, that a fold names a delta
-folded only once the files it wrote hold all of it.
+folded only once the files it wrote hold all of it; version 7, that a fold carries on the leaves it reads.
 
 ## Example
 
@@ -185,7 +192,7 @@ keys; these are stand-ins.
 
 ```json
 [
-  6,
+  7,
   "hot",
   "w1a2b3c4d5",
   1764590400000,
