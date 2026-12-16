@@ -19,13 +19,14 @@ import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils'
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
-import { nexusHealth } from '@/services/nexus/nexus.health';
+import { meansUnreachable, nexusHealth } from '@/services/nexus/nexus.health';
 import { nexusRetryPolicy } from '@/services/nexus/nexus.query-client';
 import { ReadSourceService } from '@/services/read-source/read-source';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import { asOpaque } from '@/test-utils/type-assertions';
 import {
   buildNexusUrl,
+  fetchNexus,
   fetchNexusNoContent,
   getNexusResponseStartedAt,
   queryNexus,
@@ -576,6 +577,31 @@ describe('queryNexus routing by indexer sources', () => {
         await expect(queryNexus({ url: uniqueUrl('user/carol/details') })).rejects.toMatchObject({
           context: { statusCode: 500 },
         });
+      }
+      expect(nexusHealth.reachable()).toBe(false);
+    });
+
+    it('ends a request Nexus does not answer at its timeout, and counts it as Nexus not answering', async () => {
+      const timeouts: AbortController[] = [];
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        const controller = new AbortController();
+        timeouts.push(controller);
+        return controller.signal;
+      });
+      fetch.mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            const signal = init?.signal;
+            if (!signal) throw new Error('sent without a timeout');
+            signal.addEventListener('abort', () => reject(signal.reason));
+          }),
+      );
+
+      for (let i = 0; i < 3; i += 1) {
+        const outcome = fetchNexus({ url: uniqueUrl('user/carol/details') }).catch((error: unknown) => error);
+        await vi.waitFor(() => expect(timeouts).toHaveLength(i + 1));
+        timeouts[i].abort(new DOMException('The operation timed out.', 'TimeoutError'));
+        expect(meansUnreachable(await outcome)).toBe(true);
       }
       expect(nexusHealth.reachable()).toBe(false);
     });
