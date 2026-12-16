@@ -58,6 +58,9 @@ vi.mock('@/organisms/GuestContextualBanner/GuestContextualBanner', () => ({
 vi.mock('@/organisms/DialogSignIn/DialogSignIn', () => ({
   DialogSignIn: () => <div data-testid="dialog-sign-in" />,
 }));
+vi.mock('@/organisms/DialogReadSourceFailover/DialogReadSourceFailover', () => ({
+  DialogReadSourceFailover: () => <div data-testid="dialog-read-source-failover" />,
+}));
 
 const PUBLIC_DOCUMENT_ROUTES = [...Object.values(LEGAL_ROUTES), COPYRIGHT_ROUTES.COPYRIGHT];
 const APP_ONLY_TEST_IDS = [
@@ -68,6 +71,7 @@ const APP_ONLY_TEST_IDS = [
   'fab',
   'guest-contextual-banner',
   'dialog-sign-in',
+  'dialog-read-source-failover',
 ];
 
 function persistGuest(overrides: Partial<PersistedAuth> = {}) {
