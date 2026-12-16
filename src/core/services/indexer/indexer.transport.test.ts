@@ -43,7 +43,7 @@ vi.mock('@/services/homeserver/homeserver', () => ({
     listAll: vi.fn(),
     getBytesIfExists: vi.fn(),
     putBlob: vi.fn(),
-    deleteIdempotent: vi.fn(),
+    deleteUnlessLocked: vi.fn(),
     lockOwned: vi.fn(),
     putBytesLocked: vi.fn(),
     deleteLocked: vi.fn(),
@@ -215,7 +215,7 @@ describe('createIndexerTransport', () => {
       expect(HomeserverService.listAll).toHaveBeenCalledWith({ baseDirectory: FILES, session: auth.ownerSession });
       expect(HomeserverService.getBytesIfExists).toHaveBeenCalledWith(`${FILES}${HOT}`, auth.ownerSession);
       expect(HomeserverService.putBlob).toHaveBeenCalledWith({ url: `${FILES}old.idx`, blob: new Uint8Array([2]) });
-      expect(HomeserverService.deleteIdempotent).toHaveBeenCalledWith(`${FILES}old.idx`);
+      expect(HomeserverService.deleteUnlessLocked).toHaveBeenCalledWith(`${FILES}old.idx`);
     });
 
     it('waits for the session a cold start restores, and reads the saved copy with it, never without', async () => {
@@ -313,6 +313,14 @@ describe('createIndexerTransport', () => {
 
       expect(written).toMatchObject({ name: 'StorageFullError', homeserver: OWNER });
       expect(written).not.toBeInstanceOf(HomeserverUnreachableError);
+    });
+
+    it('refuses an unlocked delete of a path another holder has locked as held, which is how a lock is looked at', async () => {
+      vi.mocked(HomeserverService.deleteUnlessLocked).mockResolvedValueOnce('locked').mockResolvedValueOnce('deleted');
+
+      await expect(transport.indexFiles.delete('indexer.lock')).rejects.toBeInstanceOf(IndexFileLockedError);
+      await expect(transport.indexFiles.delete('indexer.lock')).resolves.toBeUndefined();
+      expect(HomeserverService.deleteUnlessLocked).toHaveBeenCalledWith(`${FILES}indexer.lock`);
     });
 
     it('grants no lock on a homeserver without locks, so no fold writes or deletes a shared file there', async () => {

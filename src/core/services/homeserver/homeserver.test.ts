@@ -2307,6 +2307,37 @@ describe('HomeserverService', () => {
       });
     });
 
+    describe('deleteUnlessLocked', () => {
+      const testUrl = 'pubky://user/priv/app.pubky/v1/index/indexer.lock';
+
+      it('says a path another client holds is locked (423), at once and unreported', async () => {
+        mockState.currentSession = createMockSession();
+        mockState.sessionStorageDelete.mockRejectedValue({
+          name: 'RequestError',
+          message: 'Locked',
+          data: { statusCode: 423 },
+        });
+
+        await expect(HomeserverService.deleteUnlessLocked(testUrl)).resolves.toBe('locked');
+
+        expect(mockState.sessionStorageDelete).toHaveBeenCalledTimes(1);
+        expect(mockState.sessionStorageDelete).toHaveBeenCalledWith('/priv/app.pubky/v1/index/indexer.lock');
+        expect(mockState.captureAppError).not.toHaveBeenCalled();
+      });
+
+      it('counts a missing file as deleted', async () => {
+        mockState.currentSession = createMockSession();
+        mockState.sessionStorageDelete.mockRejectedValue({
+          name: 'RequestError',
+          message: 'Not Found',
+          data: { statusCode: 404 },
+        });
+
+        await expect(HomeserverService.deleteUnlessLocked(testUrl)).resolves.toBe('deleted');
+        expect(mockState.captureAppError).not.toHaveBeenCalled();
+      });
+    });
+
     describe('get', () => {
       it('should use publicStorage.get for fetching', async () => {
         const testUrl = 'pubky://user/pub/public.json';
