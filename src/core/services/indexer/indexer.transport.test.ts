@@ -23,12 +23,22 @@ vi.mock('./indexer.pkarr', () => ({ resolveSignedHomeserver: vi.fn() }));
 /** The auth store's session: the owner's, or none while a saved one is restoring. */
 const auth = vi.hoisted(() => {
   const ownerSession = { info: { publicKey: { z32: () => 'owner-pubky' } } };
-  return { ownerSession, session: ownerSession as unknown, listeners: new Set<() => void>() };
+  return {
+    ownerSession,
+    session: ownerSession as unknown,
+    currentUserPubky: 'owner-pubky' as string | null,
+    restoreStatus: 'restoring',
+    listeners: new Set<() => void>(),
+  };
 });
 
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: {
-    getState: () => ({ selectSession: () => auth.session }),
+    getState: () => ({
+      selectSession: () => auth.session,
+      currentUserPubky: auth.currentUserPubky,
+      restoreStatus: auth.restoreStatus,
+    }),
     subscribe: (listener: () => void) => {
       auth.listeners.add(listener);
       return () => auth.listeners.delete(listener);
@@ -62,6 +72,8 @@ describe('createIndexerTransport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     auth.session = auth.ownerSession;
+    auth.currentUserPubky = OWNER;
+    auth.restoreStatus = 'restoring';
   });
 
   describe('public reads', () => {
@@ -242,6 +254,30 @@ describe('createIndexerTransport', () => {
       expect(HomeserverService.listAll).toHaveBeenCalledWith({ baseDirectory: FILES, session: auth.ownerSession });
       expect(HomeserverService.getBytesIfExists).toHaveBeenCalledWith(`${FILES}${HOT}`, auth.ownerSession);
       expect(auth.listeners.size).toBe(0);
+    });
+
+    it('stops waiting for the session once another account signs in or the restore fails, and stops listening', async () => {
+      const notify = () => auth.listeners.forEach((listener) => listener());
+      auth.session = null;
+
+      const switched = transport.indexFiles.read(HOT);
+      auth.currentUserPubky = 'someone-else';
+      notify();
+      expect(auth.listeners.size).toBe(0);
+      await expect(switched).rejects.toBeInstanceOf(HomeserverUnreachableError);
+
+      auth.currentUserPubky = OWNER;
+      const failed = transport.indexFiles.list('');
+      auth.restoreStatus = 'reauth-required';
+      notify();
+      expect(auth.listeners.size).toBe(0);
+      await expect(failed).rejects.toBeInstanceOf(HomeserverUnreachableError);
+
+      // A call made after the restore failed does not wait at all.
+      await expect(transport.indexFiles.read(HOT)).rejects.toBeInstanceOf(HomeserverUnreachableError);
+      expect(auth.listeners.size).toBe(0);
+      expect(HomeserverService.listAll).not.toHaveBeenCalled();
+      expect(HomeserverService.getBytesIfExists).not.toHaveBeenCalled();
     });
 
     it('writes and deletes under the homeserver’s lock, and maps a held or lost lock to the library’s errors', async () => {
