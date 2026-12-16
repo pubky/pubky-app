@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CrawlerOptions } from '../crawler.types';
 import { FakeNetwork } from '../fakeNetwork';
 import { IndexerNotStartedError } from '../indexer.errors';
-import { decodeIndexFile } from '../indexFile';
+import { decodeIndexFile, encodeIndexFile } from '../indexFile';
 import { createMemoryStore } from '../memoryStore';
 import { createTabs, fakeTime, settle } from '../runtime.fixtures';
 import type { RuntimeOptions } from '../runtime.types';
@@ -726,6 +726,56 @@ describe('createSocialIndexer', () => {
 
     expect(second.status().savedIndex).toMatchObject({ appliedFiles: 1, error: null });
     expect(answer.json).toMatchObject({ post_keys: [key(BRAN, image), key(CLEO, quote), key(BRAN, repost)] });
+  });
+
+  it('fetches each leaf a saved file names once, and links a reply it holds aimed at the seed', async () => {
+    const { fixture, network, time, indexerOf } = socialWorld({ hops: 1 }, { savedIndex: true, indexerLock: true });
+    const { gone, orphan } = fixture.posts;
+    const first = indexerOf();
+    first.start(ALICE);
+    await first.whenSynced();
+    await until(async () => (await network.indexFiles.list('')).length === 1, 'the first save');
+    first.stop();
+    // A reply of Dion's, outside the network, saved beside it as another writer saves a leaf: what a load of it stores.
+    const loaded = createMemoryStore<SocialData>();
+    const loader = indexerOf(network, loaded);
+    loader.start(null);
+    await loader.ensurePost(DION, orphan.id);
+    loader.stop();
+    const leaves = (await loaded.listScopes()).filter(({ author }) => author === DION);
+    expect(leaves.length).toBeGreaterThan(0);
+    const [hotPath] = await network.indexFiles.list('');
+    const hot = await decodeIndexFile<SocialData>((await network.indexFiles.read(hotPath)) ?? new Uint8Array());
+    const leafRuns = (await Promise.all(leaves.map((scope) => loaded.exportRuns(scope)))).flat();
+    await network.indexFiles.write(hotPath, await encodeIndexFile({ ...hot, runs: [...hot.runs, ...leafRuns] }));
+    await network.indexFiles.lock('indexer.lock', 60);
+
+    let dionReads = 0;
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => {
+        if (request.users.some(({ user }) => user === DION)) dionReads += 1;
+        return network.readEvents(request);
+      },
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    };
+    const device = indexerOf(transport, createMemoryStore<SocialData>());
+    device.start(ALICE);
+    await until(() => device.status().indexedElsewhere && !device.status().firstSyncPending, 'reading the files');
+    await until(() => device.view().repliesTo(ALICE, gone.id).some(({ author }) => author === DION), 'the leaf');
+    expect(device.view().membershipOf(DION)).not.toBe('member');
+    const fetched = dionReads;
+    expect(fetched).toBeGreaterThan(0);
+
+    // The next load of the files names the leaves again: held already, they are not fetched again.
+    const lists = () => network.indexFiles.requests.filter(({ op }) => op === 'list').length;
+    const listed = lists();
+    await time.advance(30 * 1000);
+    await until(() => lists() > listed && device.status().state === 'idle', 'the next load');
+    await settle();
+    expect(dionReads).toBe(fetched);
+    device.stop();
   });
 
   it('never writes a visited user or a post loaded alone into the saved index', async () => {

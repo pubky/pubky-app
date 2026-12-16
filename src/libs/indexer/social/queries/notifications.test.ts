@@ -13,6 +13,7 @@ import {
   type SocialFile,
   socialNetwork,
   T0,
+  withAuthor,
   withPartialActivity,
 } from '../social.fixtures';
 import { buildSocialView } from '../social.view';
@@ -81,6 +82,31 @@ describe('notifications', () => {
     ]);
     expect(answer.coverage.kind).toBe('scope');
     expect(answer.coverage.note).toContain('estimated');
+  });
+
+  it('notifies a repost or mention aimed at the seed by someone outside the network, and nothing else of theirs', () => {
+    const records = recordsOf(network);
+    const cleo = records.find(({ author }) => author === CLEO);
+    const outside = buildSocialView(
+      withAuthor(records, CLEO, { membership: 'referenced', hop: null, loose: cleo?.activity }),
+    );
+    const bodies = notifications(outside, context, { user_id: ALICE }).data.map(({ body }) => body);
+
+    expect(bodies).toContainEqual({
+      type: 'mention',
+      mentioned_by: CLEO,
+      post_uri: uri(CLEO, quote.id),
+      post_kind: 'note',
+    });
+    expect(bodies).toContainEqual({
+      type: 'repost',
+      reposted_by: CLEO,
+      embed_uri: a1Uri,
+      repost_uri: uri(CLEO, quote.id),
+      post_kind: 'note',
+    });
+    // Only posts aimed at the seed count of someone outside: her tags stay out.
+    expect(bodies.filter((body) => 'tagged_by' in body && body.tagged_by === CLEO)).toEqual([]);
   });
 
   it('tells a follow from a new friend by which follow came later, and puts unknown times last', () => {
