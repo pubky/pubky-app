@@ -429,9 +429,9 @@ export function createWriter<D>(params: WriterContext<D>) {
    * after those reads goes into the next delta. `null` when another writer folds. A file that reads as missing while
    * the listing shows it, or `hot` while this device found it before (`hotKnown`), is one it cannot read. The only
    * packs it deletes are those of a layout it replaced, each taken in and every bucket of the new layout written: a 404
-   * says nothing of what the folder holds. And once `hot` is written, any other the listing shows outside the layout it
-   * names: one a fold that lost its lock wrote before `hot`, whose writer's delta still carries what it holds, so they
-   * never outlast the next fold.
+   * says nothing of what the folder holds. And, before it writes anything, every pack the listing shows outside the
+   * layout `hot` names: one a fold cut short wrote before `hot`, by a lost lock or a full storage, whose writer's delta
+   * still carries what it holds. Left there, it would take the room this fold's writes need.
    */
   async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
     const f = await folderPath();
@@ -439,25 +439,32 @@ export function createWriter<D>(params: WriterContext<D>) {
     try {
       return await holding(hotPath(f), async (hotLock) => {
         const hot = await readFile(hotPath(f), isHot);
-        const listing = await files.list('');
-        const listed = new Set(listing);
-        if (hot === 'bad' || hot === 'unsupported' || (hot === 'missing' && (hotKnown || listed.has(hotPath(f))))) {
+        const found = await files.list('');
+        if (hot === 'bad' || hot === 'unsupported' || (hot === 'missing' && (hotKnown || found.includes(hotPath(f))))) {
           throw new FoldRefused(hotPath(f));
         }
+        const previous = hot === 'missing' ? null : hot.model;
+        const part = previous?.part.kind === 'hot' ? previous.part : null;
+        const shards = part?.shards ?? 0;
+        const orphans = new Set(
+          previous === null
+            ? []
+            : found.filter((path) => path.startsWith(`${f}p/`) && !path.startsWith(`${f}p/${shards}/`)),
+        );
+        for (const path of orphans) await files.delete(path).catch(() => undefined);
+        const listing = found.filter((path) => !orphans.has(path));
+        const listed = new Set(listing);
         const deltaPaths = listing.filter((path) => path.startsWith(`${f}d/`) && path !== deltaPath(f, writer));
         const read = async (path: string, expected: (model: IndexFileModel<D>) => boolean) => {
           const result = await readFile(path, expected);
           return typeof result === 'object' ? [{ path, model: result.model }] : [];
         };
         const deltas = (await Promise.all(deltaPaths.map((path) => read(path, isDeltaAt(path))))).flat();
-        const previous = hot === 'missing' ? null : hot.model;
-        const part = previous?.part.kind === 'hot' ? previous.part : null;
         const shared: KnownScopes = { ...state.base };
         const folded = new Map((part?.folded ?? []).map(({ writer: who, gen }): [string, number] => [who, gen]));
         const unfolded = deltas.filter(
           ({ model }) => model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0),
         );
-        const shards = part?.shards ?? 0;
         /** Takes in a pack; one the listing shows that it cannot read stops the fold, which would lose what it holds. */
         const takeInPack = async (path: string) => {
           const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
@@ -560,6 +567,7 @@ export function createWriter<D>(params: WriterContext<D>) {
         if (written.known !== null) Object.assign(base, written.known);
 
         // Each deletion removes only what the files written above hold, a delta carries, or a crawl can read again.
+        // Without `hot` before, the packs taken in are outside the layout it names now.
         const unnamed = listing.filter((path) => path.startsWith(`${f}p/`) && !path.startsWith(`${f}p/${next}/`));
         for (const path of new Set([...replaced, ...unnamed])) await files.delete(path).catch(() => undefined);
         for (const { path, model: delta } of deltas) {
