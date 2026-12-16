@@ -73,7 +73,7 @@ interface SavedIndexParams<D> {
   schedule?: Schedule;
   hops: number;
   windowDays: number;
-  /** Largest the whole folder aims for: past their share, packs lose data first, then windowed history. */
+  /** Largest the whole folder aims for: past their share, packs and deltas lose data first, then windowed history. */
   budget: number;
   /**
    * Whether files keep the data of records the domain renders from (`needsBody` of `render`, a post's or a profile's
@@ -199,6 +199,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   const folderPath = () => (folder ??= folderOf(groups));
   /** Until a load finds `hot`, the next flush that may fold does. */
   let foldWanted = true;
+  /** The writers the last listing of the deltas found, this one included: a delta's share of the budget is theirs. */
+  let writers = 1;
   /** The packs the `hot` the last load read names, for `loadPacks`, with what that load found of marks. */
   let directory: { shards: number; packs: IndexFilePack[]; checks: Checks } | null = null;
   /**
@@ -365,6 +367,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         later = null;
         if (read === null) return nothingLoaded();
         const { paths, reads } = await read.deltas;
+        if (paths !== FAILED) writers = new Set([...paths, deltaPath(await folderPath(), writer)]).size;
         const state = await readState();
         const base: KnownScopes = { ...state.base };
         const outcome = await applyFiles(
@@ -494,7 +497,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         // The generation is spent before the write: a tab closed between the two skips a number, and never writes one
         // number twice with different runs, which a fold that folded the first would take for the same delta.
         await writeState({ ...state, gen: state.gen + 1 });
-        await put(path, bytes);
+        // Where nothing folds, as without locks, the delta is the writer's whole index: it keeps to its share.
+        await writeFile(path, delta.model, Math.floor(params.budget / writers));
         await writeState({
           ...state,
           base,
