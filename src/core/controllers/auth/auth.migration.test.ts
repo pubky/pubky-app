@@ -42,6 +42,8 @@ import { asOpaque } from '@/test-utils/type-assertions';
 import { AuthController } from './auth';
 
 vi.mock('@/database/franky/franky.helpers', () => ({ clearDatabase: vi.fn().mockResolvedValue(undefined) }));
+// The local index database goes with the app's on logout, in any build that has one.
+vi.mock('@/application/indexer/indexer', () => ({ IndexerApplication: { clear: vi.fn().mockResolvedValue(undefined) } }));
 vi.mock('@/coordinators/notifications/notifications', () => ({ NotificationCoordinator: { resetInstance: vi.fn() } }));
 vi.mock('@/coordinators/streams/stream', () => ({ StreamCoordinator: { resetInstance: vi.fn() } }));
 vi.mock('@/libs/query-client/query-client.factory', async (original) => ({

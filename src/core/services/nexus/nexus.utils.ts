@@ -142,7 +142,7 @@ export function createFetchOptions({ method = HttpMethod.GET, body }: TCreateFet
 export async function fetchNexus<T>({ url, method = HttpMethod.GET, body = null }: TFetchNexusParams): Promise<T> {
   // Reads that left Nexus send it nothing; a build without it spells a URL that would hit nothing either.
   if (!ReadSourceService.sources().includes('nexus')) {
-    throw Err.validation(ValidationErrorCode.MISSING_FIELD, 'Nexus is not a read source now', {
+    throw Err.validation(ValidationErrorCode.MISSING_FIELD, 'Nexus is not an indexer source', {
       service: ErrorService.Nexus,
       operation: FETCH_NEXUS_OPERATION,
       context: { endpoint: url },

@@ -285,7 +285,7 @@ describe('ProfilePageFilterBar', () => {
             activePage={PROFILE_PAGE_TYPES.POSTS}
             onPageChangeAction={() => {}}
             stats={mockStats}
-            networkCounts={resolveCapability('counts', { signedIn: true, hops: 2 })}
+            networkCounts={resolveCapability('counts', { signedIn: true, hops: 2 }, ['local'])}
           />
         </TooltipProvider>,
       );
@@ -305,7 +305,7 @@ describe('ProfilePageFilterBar', () => {
             onPageChangeAction={() => {}}
             stats={mockStats}
             isOwnProfile={false}
-            networkCounts={resolveCapability('outside.graph', { signedIn: true, hops: 2 })}
+            networkCounts={resolveCapability('outside.graph', { signedIn: true, hops: 2 }, ['local'])}
           />
         </TooltipProvider>,
       );
