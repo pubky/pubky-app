@@ -243,6 +243,15 @@ describe('index file codec', () => {
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ name: 'IndexFileError', code: 'malformed' });
   });
 
+  it('rejects a file that unpacks past the saved index budget, however small it is packed', async () => {
+    const budget = 200 * 1024 * 1024;
+    const padding = Buffer.alloc(budget - FIXED_JSON.length + 1, ' ');
+    const bomb = gzipSync(Buffer.concat([Buffer.from(FIXED_JSON.slice(0, -1)), padding, Buffer.from(']')]));
+    expect(bomb.length).toBeLessThan(1024 * 1024);
+
+    await expect(decodeIndexFile(new Uint8Array(bomb))).rejects.toMatchObject({ code: 'malformed' });
+  }, 60_000);
+
   it('rejects an unknown version with its own code, version 5 included, whose folds dropped delta runs', async () => {
     const value = fixedValue();
     value[0] = 5;
