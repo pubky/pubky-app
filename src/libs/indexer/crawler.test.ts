@@ -280,6 +280,22 @@ describe('syncScope scope', () => {
     );
   });
 
+  it('fills a capped hop with whom most of the hop before follow, so one who follows many cannot take it', async () => {
+    const { network, crawler } = harness({ maxUsers: 6 });
+    network.addHomeserver('hs1');
+    const many = Array.from({ length: 10 }, (_, i) => `h${i}`);
+    for (const user of ['alice', 'bob', 'carol', 'dave', 'zed', ...many]) network.addUser(user, 'hs1');
+    for (const user of ['bob', 'carol', 'dave']) network.put('alice', `${FOLLOWS}${user}`);
+    for (const user of many) network.put('bob', `${FOLLOWS}${user}`);
+    network.put('carol', `${FOLLOWS}zed`);
+    network.put('dave', `${FOLLOWS}zed`);
+
+    const { members } = await crawler.syncScope('alice');
+
+    // zed is followed twice; among the ones followed once, the lowest key wins.
+    expect([...members].filter(([, hop]) => hop === 2).map(([user]) => user)).toEqual(['zed', 'h0']);
+  });
+
   it('keeps an unresolved user in scope and skips it', async () => {
     const { network, crawler } = harness();
     network.addHomeserver('hs1').addUser('alice', 'hs1');
