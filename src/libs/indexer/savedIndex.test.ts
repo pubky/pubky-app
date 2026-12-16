@@ -4070,7 +4070,7 @@ describe('saved index budget with leaves', () => {
   const withData = <D>(runs: readonly Run<D>[]) =>
     runs.flatMap(({ entries }) => entries.filter((entry) => entry.kind === 'record' && entry.data !== undefined));
 
-  /** A synced device's whole index, with a copy of carol's activity as a leaf of dave's. */
+  /** A synced device's whole index, with a copy of carol's activity as a leaf of dave's, its text its own. */
   async function withLeaf(): Promise<IndexFileModel<Post>> {
     const w = world({ alice: 5, bob: 10, carol: 60 });
     const a = device(w, 'w');
@@ -4079,7 +4079,10 @@ describe('saved index budget with leaves', () => {
     const model = await decoded(w.files, hotPath(FOLDER));
     const carol = model.runs.find((run) => run.author === 'carol' && run.group === ACTIVITY);
     expect(carol).toBeDefined();
-    return { ...model, runs: [...model.runs, { ...carol!, author: 'dave', group: LEAF }] };
+    const entries = carol!.entries.map((entry, i) =>
+      entry.kind === 'record' && entry.data !== undefined ? { ...entry, data: { text: noise(i + 1, 200) } } : entry,
+    );
+    return { ...model, runs: [...model.runs, { ...carol!, author: 'dave', group: LEAF, entries }] };
   }
 
   it('drops a leaf’s data before any hop’s: the reader fetches it from its author', async () => {
@@ -4094,6 +4097,7 @@ describe('saved index budget with leaves', () => {
     const { bytes } = await fitToBudget(model, budget, new Set([ACTIVITY]));
     const read = await decodeIndexFile(bytes, revivePost);
 
+    expect(full).toBeGreaterThan(budget);
     expect(bytes.length).toBeLessThanOrEqual(budget);
     expect(read.runs.filter((run) => run.group !== LEAF)).toEqual(model.runs.filter((run) => run.group !== LEAF));
     expect(withData(leafRuns(read.runs)).length).toBeLessThan(withData(leafRuns(model.runs)).length);

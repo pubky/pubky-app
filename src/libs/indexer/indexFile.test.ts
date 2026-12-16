@@ -252,12 +252,12 @@ describe('index file codec', () => {
     await expect(decodeIndexFile(new Uint8Array(bomb))).rejects.toMatchObject({ code: 'malformed' });
   }, 60_000);
 
-  it('rejects an unknown version with its own code, version 5 included, whose folds dropped delta runs', async () => {
+  it('rejects an unknown version with its own code, version 6 included, whose folds dropped leaves', async () => {
     const value = fixedValue();
-    value[0] = 5;
+    value[0] = 6;
 
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ code: 'unknown-version' });
-    await expect(decodeIndexFile(gzipJson([7]))).rejects.toMatchObject({ code: 'unknown-version' });
+    await expect(decodeIndexFile(gzipJson([8]))).rejects.toMatchObject({ code: 'unknown-version' });
     await expect(decodeIndexFile(gzipJson([3]))).rejects.toMatchObject({ code: 'unknown-version' });
   });
 });
