@@ -28,6 +28,7 @@ Single source of truth for all project standards, conventions, and architectural
 | `development-workflow.md`           | How to approach a change, patterns to reuse, verification ladder, code quality, failure modes, definition of done  |
 | `architecture.md`                   | Core layered architecture, dependency rules, anti-patterns, high-risk areas, ADR index                             |
 | `local-first.md`                    | Local-first writes, controller naming, `useLocalFirstQuery` reads and their pitfalls, deferred stream invalidation |
+| `local-index.md`                    | The local index hand-off: when it runs, the change map, what runs in Nexus mode too, both modes, gaps              |
 | `data-patterns.md`                  | Composite IDs, streams, TTL, pipes normalization, Dexie tables and schema changes                                  |
 | `error-handling.md`                 | Error conventions using AppError and Err.\* factories                                                              |
 | `components.md`                     | Component patterns, Shadcn, atomic design, Figma, icon imports, toasts, forms                                      |
