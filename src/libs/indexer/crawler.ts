@@ -751,7 +751,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     });
 
   /**
-   * Users the frontier links to that are not in scope yet, added to `members` until the cap. A user's links are their
+   * Users the frontier links to that are not in scope yet, added to `members` until the cap: those most of the frontier
+   * links to first, then by key, so one user who links to thousands cannot take the hop. A user's links are their
    * graph stored where their records are read from (`heldOnOf`): none where none is, as after a restore no read brought
    * back, and the sync reports that read as missing.
    */
@@ -761,20 +762,23 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     hop: number,
     skipped: ReadonlySet<string>,
   ): Promise<string[]> {
-    const next: string[] = [];
     const held = await readHeld(store, frontier);
     const graphs = frontier.flatMap((user) => {
       const homeserver = held.get(user)?.heldOn ?? null;
       return homeserver === null ? [] : [{ author: user, homeserver, group: scopeGroupId }];
     });
+    const linkedBy = new Map<string, number>();
     for (const { live, entries } of await readScopesOf(store, graphs)) {
-      for (const link of domain.linksOf(live, entries)) {
-        if (members.size >= options.maxUsers) return next;
+      for (const link of new Set(domain.linksOf(live, entries))) {
         if (members.has(link) || skipped.has(link)) continue;
-        members.set(link, hop);
-        next.push(link);
+        linkedBy.set(link, (linkedBy.get(link) ?? 0) + 1);
       }
     }
+    const next = [...linkedBy]
+      .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0))
+      .slice(0, Math.max(0, options.maxUsers - members.size))
+      .map(([link]) => link);
+    for (const link of next) members.set(link, hop);
     return next;
   }
 
