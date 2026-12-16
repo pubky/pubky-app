@@ -13,6 +13,7 @@ import { PinakesStatus, type TPinakesCard, type TPinakesTypeFacet } from '@/serv
 import { englishTranslations } from '@/test-utils/english-messages';
 import { throwOnIntlError } from '@/test-utils/intl-errors';
 import messages from '../../../../messages/en-US.json';
+import spanish from '../../../../messages/es.json';
 import { ResourceFamily } from './ResourceCard.types';
 import {
   formatResourceDates,
@@ -651,12 +652,39 @@ describe('getAlsoOnNote', () => {
     expect(getAlsoOnNote({ ...archived, at: null }, 'en-US')).toBe('Archived · found via wayback');
   });
 
-  it('shows another qualifier as written', () => {
+  it('says another documented qualifier in its own words', () => {
     const submitted = scholarlyArticleFixture.also_on.find((entry) => entry.kind === 'submitted');
     expect(submitted && getAlsoOnNote(submitted)).toMatch(/^Submitted · found via /);
     expect(getAlsoOnNote({ uri: 'https://example.com/a', kind: 'work', derived: true, via: 'x' })).toBe(
       'Work · found via x',
     );
+  });
+
+  it('says a known qualifier in the interface language, an unknown one as written', () => {
+    const spanishUi = createTranslator({
+      locale: 'es',
+      timeZone: 'UTC',
+      messages: spanish as Record<string, unknown>,
+      namespace: 'ResourceCard',
+      onError: throwOnIntlError,
+    });
+    const inSpanish = (entry: Parameters<typeof localizedAlsoOnNote>[0]) =>
+      localizedAlsoOnNote(entry, 'es', {}, spanishUi);
+    const [, , arxiv, , , pmc] = natureArticleFixture.also_on;
+
+    expect(inSpanish(arxiv)).toBe('Enviado · encontrado a través de unpaywall');
+    expect(inSpanish(pmc)).toBe('Aceptado · encontrado a través de unpaywall');
+    expect(getAlsoOnNote(pmc)).toBe('Accepted · found via unpaywall');
+    const link = { uri: 'https://example.com/a' };
+    expect(inSpanish({ ...link, kind: ' PUBLISHED ' })).toBe('Publicado');
+    expect(inSpanish({ ...link, kind: 'work' })).toBe('Obra');
+    expect(inSpanish({ ...link, kind: 'source' })).toBe('Fuente');
+    expect(inSpanish({ ...link, kind: 'pdf' })).toBe('PDF');
+    // Not one Pinakes documents: as written, with a capital, and the source's name as it is.
+    expect(inSpanish({ ...link, kind: 'preprint', derived: true, via: 'unpaywall' })).toBe(
+      'Preprint · encontrado a través de unpaywall',
+    );
+    expect(inSpanish({ ...link, kind: 'constructor' })).toBe('Constructor');
   });
 
   it('shows a qualifier named like a built-in object property as written', () => {

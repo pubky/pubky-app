@@ -3007,7 +3007,12 @@
     "foundViaSource": "Encontrado via {source}",
     "foundAutomatically": "Encontrado automaticamente",
     "qualifierFoundViaSource": "{qualifier} · encontrado via {source}",
-    "qualifierFoundAutomatically": "{qualifier} · encontrado automaticamente"
+    "qualifierFoundAutomatically": "{qualifier} · encontrado automaticamente",
+    "submitted": "Submetido",
+    "accepted": "Aceite",
+    "published": "Publicado",
+    "work": "Obra",
+    "source": "Fonte"
   },
   "ResourceCardFrame": {
     "openInName": "Abrir em {name}"

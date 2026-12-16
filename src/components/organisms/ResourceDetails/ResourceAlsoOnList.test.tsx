@@ -4,8 +4,10 @@ import { getResourceRoute } from '@/app/routes';
 import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
 import { useResourceRowCounts } from '@/hooks/useResourceRowCounts/useResourceRowCounts';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
+import natureArticleFixture from '@/services/pinakes/fixtures/by-uri.nature-article.json';
 import type { TPinakesAlsoOn, TPinakesCard, TPinakesGroupDetail } from '@/services/pinakes/pinakes.types';
 import { englishTranslations } from '@/test-utils/english-messages';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { ResourceAlsoOnList } from './ResourceAlsoOnList';
 
 const MAYBE_ALSO_ON_NOTE = englishTranslations('ResourceCard')('matchedByTitleAndLength');
@@ -260,6 +262,28 @@ describe('ResourceAlsoOnList', () => {
       expect(within(rows()[0]).queryByTestId('resource-also-on-list-row-counts')).not.toBeInTheDocument();
       expect(within(rows()[1]).getByTestId('resource-also-on-list-row-counts-tags')).toHaveTextContent('2');
       expect(within(rows()[1]).getByTestId('resource-also-on-list-row-counts-posts')).toHaveTextContent('1');
+    });
+  });
+
+  describe('a qualifier', () => {
+    it('says a known one in the interface language under the name and in the tooltip, the service as named', () => {
+      switchTestTranslationsToSpanish();
+      render(<ResourceAlsoOnList card={{ ...CARD, also_on: natureArticleFixture.also_on }} />);
+
+      const arxiv = within(rows()[2]).getAllByRole('link')[0];
+      expect(arxiv).toHaveAccessibleName('arXiv Enviado');
+      expect(within(arxiv).getByText('Enviado')).toBeVisible();
+      expect(arxiv).toHaveAttribute('title', 'arXiv · Enviado · Encontrado a través de unpaywall');
+      const pmc = within(rows()[5]).getAllByRole('link')[0];
+      expect(pmc).toHaveAccessibleName('PubMed Central Aceptado');
+      expect(pmc).toHaveAttribute('title', 'PubMed Central · Aceptado · Encontrado a través de unpaywall');
+    });
+
+    it('shows an unknown one as written', () => {
+      switchTestTranslationsToSpanish();
+      render(<ResourceAlsoOnList card={{ ...CARD, also_on: [on('Zenodo', { kind: 'preprint' })] }} />);
+
+      expect(within(rows()[0]).getAllByRole('link')[0]).toHaveAccessibleName('Zenodo Preprint');
     });
   });
 
