@@ -98,7 +98,8 @@ export function ModerationDecisionCard({ decision }: { decision: TModerationDeci
   const locale = useLocale();
 
   return (
-    <Card className="gap-0 rounded-md p-0" data-testid="moderation-decision-card">
+    /* `sentry-block` keeps the appeal UUID, post path, target URI, and timestamp attributes out of Sentry Replay. */
+    <Card className="sentry-block gap-0 rounded-md p-0" data-testid="moderation-decision-card">
       <CardContent className="flex flex-col gap-4 p-6">
         <div className="flex items-center gap-4">
           <div className="rounded-full bg-yellow-500/15 p-3 text-yellow-500">
@@ -144,6 +145,15 @@ function DecisionDetails({ decision }: { decision: TModerationDecision }) {
           <Link href={postHref} className="text-sm">
             {ui('viewPost')}
           </Link>
+        ) : decision.targetUri ? (
+          <Typography
+            as="p"
+            size="sm"
+            className="break-all text-muted-foreground"
+            data-testid="moderation-decision-target"
+          >
+            {decision.targetUri}
+          </Typography>
         ) : null}
       </Section>
       <Section label={ui('scopeLabel')}>

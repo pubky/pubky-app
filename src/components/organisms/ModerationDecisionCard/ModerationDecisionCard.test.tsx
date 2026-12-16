@@ -46,6 +46,15 @@ describe('ModerationDecisionCard', () => {
     expect(screen.getByTestId('moderation-decision-reference')).toHaveClass('break-words');
   });
 
+  it('blocks the rendered card root from Sentry Replay for readable and unreadable statements', () => {
+    const { unmount } = render(<ModerationDecisionCard decision={tagged} />);
+    expect(screen.getByTestId('moderation-decision-card')).toHaveClass('sentry-block');
+    unmount();
+
+    render(<ModerationDecisionCard decision={null} />);
+    expect(screen.getByTestId('moderation-decision-card')).toHaveClass('sentry-block');
+  });
+
   it('links a tagged social v1 post (reference, version, or slugged version) to the post, and nothing else', () => {
     for (const targetUri of [V1_POST_REF, V1_POST.url, V1_POST_SLUG_VERSION]) {
       const { unmount } = render(<ModerationDecisionCard decision={{ ...tagged, targetUri }} />);
@@ -53,15 +62,72 @@ describe('ModerationDecisionCard', () => {
         'href',
         `/post/${AUTHOR}/${V1_POST.id}`,
       );
+      expect(screen.queryByTestId('moderation-decision-target')).not.toBeInTheDocument();
       unmount();
     }
 
     const { unmount } = render(<ModerationDecisionCard decision={{ ...removed, targetUri: V1_POST.url }} />);
     expect(screen.queryByRole('link', { name: 'View the post' })).not.toBeInTheDocument();
+    const removedTarget = screen.getByTestId('moderation-decision-target');
+    expect(removedTarget).toHaveTextContent(V1_POST.url);
+    expect(removedTarget).toHaveClass('break-all');
+    expect(removedTarget.closest('a')).toBeNull();
     unmount();
 
     render(<ModerationDecisionCard decision={disabled} />);
     expect(screen.queryByRole('link', { name: 'View the post' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('moderation-decision-target')).not.toBeInTheDocument();
+  });
+
+  it('shows non-clickable wrapping target identifiers alongside matching appeal references for two distinct removals', () => {
+    const first: TModerationDecision = {
+      ...removed,
+      id: '11111111-1111-8111-8111-111111111111',
+      targetUri: V1_POST.url,
+    };
+    const second: TModerationDecision = {
+      ...removed,
+      id: '22222222-2222-8222-8222-222222222222',
+      targetUri: V1_PROFILE,
+    };
+
+    render(
+      <div>
+        <ModerationDecisionCard decision={first} />
+        <ModerationDecisionCard decision={second} />
+      </div>,
+    );
+
+    const cards = screen.getAllByTestId('moderation-decision-card');
+    expect(cards).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'View the post' })).not.toBeInTheDocument();
+
+    for (const [index, expected] of [first, second].entries()) {
+      const card = cards[index];
+      const target = within(card).getByTestId('moderation-decision-target');
+      expect(target.tagName).toBe('P');
+      expect(target.closest('a')).toBeNull();
+      expect(target).toHaveClass('break-all');
+      expect(target).toHaveTextContent(expected.targetUri ?? '');
+      expect(within(card).getByTestId('moderation-decision-reference')).toHaveTextContent(expected.id);
+      expect(within(card).getByTestId('moderation-decision-appeal')).toHaveAttribute(
+        'href',
+        `mailto:report@synonym.to?subject=${encodeURIComponent(`Appeal ${expected.id}`)}`,
+      );
+    }
+  });
+
+  it('shows a non-clickable wrapping target identifier for legacy 0.x targets without linking them', () => {
+    for (const decision of [tagged, removed]) {
+      const { unmount } = render(<ModerationDecisionCard decision={decision} />);
+      expect(screen.queryByRole('link', { name: 'View the post' })).not.toBeInTheDocument();
+      const target = screen.getByTestId('moderation-decision-target');
+      expect(target.tagName).toBe('P');
+      expect(target.closest('a')).toBeNull();
+      expect(target).toHaveClass('break-all');
+      expect(target).toHaveTextContent(decision.targetUri ?? '');
+      unmount();
+    }
   });
 
   it('says the record was deleted and attached files may still be served, and that the person decided, for a removal', () => {
@@ -226,10 +292,15 @@ describe('ModerationDecisionCard post link', () => {
     'javascript:alert(1)',
     'https://evil.example/post/a/b',
     'data:text/html,<script>alert(1)</script>',
-  ])('offers no link for %s', (targetUri) => {
+  ])('offers no link for %s and renders it as non-clickable wrapping text', (targetUri) => {
     render(<ModerationDecisionCard decision={{ ...tagged, targetUri }} />);
 
     expect(screen.queryByRole('link', { name: 'View the post' })).not.toBeInTheDocument();
+    const target = screen.getByTestId('moderation-decision-target');
+    expect(target.tagName).toBe('P');
+    expect(target.closest('a')).toBeNull();
+    expect(target).toHaveClass('break-all');
+    expect(target).toHaveTextContent(targetUri);
   });
 });
 

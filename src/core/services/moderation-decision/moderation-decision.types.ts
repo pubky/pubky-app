@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { getCharacterCount } from '@/libs/utils/utils';
 
 /** The restriction a decision imposed (DSA Art. 17(1)(a), (c), (d)). */
 const MODERATION_RESTRICTIONS = ['content_visibility_restricted', 'content_removed', 'account_disabled'] as const;
 
-/** Per-field character caps matching `pubky-moderation` `decisions/model.rs`. */
+/** Per-field Unicode scalar value caps matching `pubky-moderation` `decisions/model.rs` (`chars().count()`). */
 const MAX_TARGET_URI = 2048;
 const MAX_SCOPE = 200;
 const MAX_FACTS = 2000;
@@ -11,7 +12,14 @@ const MAX_AUTOMATED_MEANS = 1000;
 const MAX_GROUND_REFERENCE = 500;
 const MAX_EXPLANATION = 2000;
 
-const boundedText = (max: number) => z.string().trim().min(1).max(max);
+const boundedText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => getCharacterCount(value) <= max, {
+      message: `Must be at most ${max} characters`,
+    });
 
 /**
  * One statement of reasons as the moderation service sends it (`GET /v1/decisions`, wire format in the

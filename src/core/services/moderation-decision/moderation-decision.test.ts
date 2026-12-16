@@ -218,6 +218,40 @@ describe('ModerationDecisionService.fetchDecisions', () => {
     ]);
   });
 
+  it.each([
+    ['target_uri', 2048],
+    ['territorial_scope', 200],
+    ['facts', 2000],
+    ['automated_means', 1000],
+    ['ground_reference', 500],
+    ['explanation', 2000],
+  ] as const)(
+    'counts Unicode code points for %s (accepting %i code points with non-BMP emoji and rejecting %i + 1)',
+    async (field, limit) => {
+      const exactLimit = `${'a'.repeat(limit - 1)}👍`;
+      const trimmedExactLimit = `  ${exactLimit}  `;
+      const oneOverLimit = `${'a'.repeat(limit)}👍`;
+      // Sanity check: UTF-16 length exceeds the cap while Unicode scalar count equals it.
+      expect(exactLimit.length).toBe(limit + 1);
+
+      mockFetch.mockResolvedValue(
+        json({
+          decisions: [
+            { ...wire.content_removed, [field]: exactLimit },
+            { ...wire.content_removed, [field]: trimmedExactLimit },
+            { ...wire.content_removed, [field]: oneOverLimit },
+          ],
+        }),
+      );
+
+      const result = await ModerationDecisionService.fetchDecisions(ALICE, GENERATION);
+
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') return;
+      expect(result.decisions.map((decision) => decision !== null)).toEqual([true, true, false]);
+    },
+  );
+
   it('ignores statements beyond the 100 the service returns per page', async () => {
     mockFetch.mockResolvedValue(json({ decisions: Array.from({ length: 150 }, () => wire.content_removed) }));
 
