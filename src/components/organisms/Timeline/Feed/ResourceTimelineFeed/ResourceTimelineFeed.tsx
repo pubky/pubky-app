@@ -114,7 +114,8 @@ export function ResourceTimelineFeed({ search, layout, children, leadingItem, em
 
           {error && hasItems && (
             <Container overrideDefaults className="flex flex-col items-center gap-2">
-              <TimelineError message={error} />
+              {/* Under a searched link's card alone, nothing more was loaded: the failure says just what it is */}
+              {uris.length > 0 ? <TimelineError message={error} /> : <TimelineErrorState message={error} />}
               {retryButton}
             </Container>
           )}
