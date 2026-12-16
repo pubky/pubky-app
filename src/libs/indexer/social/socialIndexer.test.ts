@@ -763,7 +763,8 @@ describe('createSocialIndexer', () => {
     const device = indexerOf(transport, createMemoryStore<SocialData>());
     device.start(ALICE);
     await until(() => device.status().indexedElsewhere && !device.status().firstSyncPending, 'reading the files');
-    await until(() => device.view().repliesTo(ALICE, gone.id).some(({ author }) => author === DION), 'the leaf');
+    const replies = () => device.view().repliesTo(ALICE, gone.id);
+    await until(() => replies().some(({ author }) => author === DION), 'the leaf');
     expect(device.view().membershipOf(DION)).not.toBe('member');
     const fetched = dionReads;
     expect(fetched).toBeGreaterThan(0);
