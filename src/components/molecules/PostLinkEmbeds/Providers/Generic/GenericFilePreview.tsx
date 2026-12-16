@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Audio } from '@/atoms/Audio/Audio';
 import { Container } from '@/atoms/Container/Container';
@@ -23,6 +23,7 @@ import {
   getResourceStatus,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
 import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
 import { useSlowRead } from './useSlowRead';
@@ -35,19 +36,22 @@ import { useSlowRead } from './useSlowRead';
  * (`?uri=<link>&src=<image>`), asked once more after a failed answer. With no card (Pinakes unset
  * or not reading it), a card whose image is another one (`isFileImage`: a page's preview image is not
  * the file), or an image the route cannot serve, the link shows as a finished card with
- * Show in its header (`ImageFileLinkCard`), never as bare text.
+ * Show in its header (`ImageFileLinkCard`), never as bare text. With `actions` (a list's item) the image
+ * from the route shows in that card too, under its title, and the card is closed by them; while the card
+ * is read, the skeleton shows the link and them.
  */
-export function ImageFilePreview({ url }: { url: string }) {
+export function ImageFilePreview({ url, actions }: { url: string; actions?: ReactNode }) {
   const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
   return (
     <Container overrideDefaults ref={ref} className="min-w-0" data-testid="image-file">
-      <ImageFileCard url={url} isOnScreen={isVisible} />
+      <ImageFileCard url={url} isOnScreen={isVisible} actions={actions} />
     </Container>
   );
 }
 
-function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }) {
+function ImageFileCard({ url, isOnScreen, actions }: { url: string; isOnScreen: boolean; actions?: ReactNode }) {
   const previewText = useTranslations('GenericPreview');
+  const fileText = useTranslations('GenericFilePreview');
   const isRecent = useIsRecentPost();
   const { data, isLoading, isResolving } = usePinakesCard(isPinakesConfigured() ? url : null, {
     recheck: isOnScreen,
@@ -59,9 +63,11 @@ function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }
   // A settled card's image: the route serves no image of a card Pinakes is still reading.
   const image = data && getResourceStatus(data.status) !== PinakesStatus.PENDING ? getHttpUrl(data.image) : null;
   const routeImage = data && image && isFileImage(image, url, data.uri) ? getResourceImageUrl(data.uri, image) : null;
-  if (isReading && !isSlow) return <GenericPreviewSkeleton />;
-  if (!routeImage || failures > 1) return <ImageFileLinkCard url={url} />;
-  return (
+  // A list's item keeps its footer while the card is read, as while the link's preview was.
+  if (isReading && !isSlow)
+    return actions ? <ResourceCardSkeleton link={url} actions={actions} /> : <GenericPreviewSkeleton />;
+  if (!routeImage || failures > 1) return <ImageFileLinkCard url={url} actions={actions} />;
+  const shown = (
     <Link overrideDefaults href={url}>
       <Image
         src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
@@ -71,6 +77,17 @@ function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }
         className="w-full rounded-md object-contain"
       />
     </Link>
+  );
+  if (!actions) return shown;
+  return (
+    <ResourceLinkCard
+      url={url}
+      title={getFileName(url)}
+      typeLabel={fileText('image')}
+      keepFrame
+      player={shown}
+      actions={actions}
+    />
   );
 }
 
@@ -91,7 +108,7 @@ function isFileImage(image: string, url: string, cardUri: string): boolean {
  * and with no referrer. The same pill closes it, back to the card, as it does when the image fails to
  * load, which a screen reader is told ("Image could not be loaded").
  */
-function ImageFileLinkCard({ url }: { url: string }) {
+function ImageFileLinkCard({ url, actions }: { url: string; actions?: ReactNode }) {
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
@@ -103,6 +120,7 @@ function ImageFileLinkCard({ url }: { url: string }) {
       title={name}
       typeLabel={ui('image')}
       keepFrame
+      actions={actions}
       headerControl={
         <PlayOnPill
           uri={url}
@@ -151,9 +169,9 @@ function getFileName(url: string): string {
  * A video or audio file the link is: the link as a finished card from the app's origin
  * (`ResourceLinkCard`: the file's kind, site and name) with Play in its header; nothing is asked
  * from the file's site until that press, which loads the player inside the card, started by it. The
- * same pill closes it, back to the card.
+ * same pill closes it, back to the card. With `actions` (a list's item) they close the card.
  */
-export function MediaPreview({ url, type }: { url: string; type: 'video' | 'audio' }) {
+export function MediaPreview({ url, type, actions }: { url: string; type: 'video' | 'audio'; actions?: ReactNode }) {
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
   const site = getLinkHost(url) ?? url;
@@ -171,6 +189,7 @@ export function MediaPreview({ url, type }: { url: string; type: 'video' | 'audi
         title={name}
         typeLabel={type === 'video' ? ui('video') : ui('audio')}
         keepFrame
+        actions={actions}
         headerControl={
           <PlayOnPill
             uri={url}

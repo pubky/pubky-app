@@ -121,6 +121,21 @@ describe('ResourceLinkCard', () => {
     expect(screen.queryByTestId('actions')).not.toBeInTheDocument();
   });
 
+  it('keeps the footer in a media file’s card when asked (a list’s item), its title opening the page', () => {
+    mockUseOgMetadata.mockReturnValue({
+      metadata: { url: URL, title: null, image: null, type: 'audio' },
+      isLoading: false,
+      error: null,
+    });
+
+    render(<ResourceLinkCard url={URL} keepActions actions={<div data-testid="actions" />} />);
+
+    const card = screen.getByTestId('media-preview');
+    expect(card).toContainElement(screen.getByTestId('actions'));
+    expect(screen.getByTestId('resource-link-card-title')).toHaveAttribute('href', getResourceRoute(URL));
+    expect(screen.getByTestId('resource-link-card')).not.toHaveAttribute('data-click-through');
+  });
+
   it('shows a link the preview reads as an image as its file card: no image of its host until Show', () => {
     const file = 'https://files.example.com/photo.jpg';
     mockUseOgMetadata.mockReturnValue({

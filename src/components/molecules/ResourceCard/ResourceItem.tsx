@@ -11,15 +11,21 @@ import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObse
 import { isExternalParentUri } from '@/libs/post/externalParent';
 import { getPubkyAppTarget, isPubkyAppAddress, type TPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { cn } from '@/libs/utils/utils';
-import { GenericResourcePreview } from '@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview';
+import {
+  GenericResourcePreview,
+  hasResourcePreview,
+} from '@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview';
 import { useSlowRead } from '@/molecules/PostLinkEmbeds/Providers/Generic/useSlowRead';
 import {
   getAlsoOnIdentifier,
   getAlsoOnName,
   getHttpUrl,
   getPubkyObjectApp,
+  getResourceTagsLabel,
+  getResourceTarget,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceFileCard } from '@/molecules/ResourceCard/ResourceFileCard';
+import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { ResourceRowContent } from '@/molecules/ResourceCard/ResourceRowContent';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
@@ -59,9 +65,24 @@ export function ResourceItem(props: ResourceItemProps) {
  * opening its page, on its item's surface: a Pubky object named by its app, never by its path. It is
  * a grid cell, a `@container/grid` as the Cards layout's cells are, so the card's footer stacks its
  * tags and actions when the cell is narrow.
+ *
+ * A web link a post shows plainly (Pinakes unset, a link straight to a file: `hasResourcePreview`) is
+ * the link card a post shows for a link Pinakes has no card for (`ResourceLinkCard`), closed by the same
+ * footer (its save picker) on the same link (`getResourceTarget`), and its file's card for a file link
+ * (`keepActions`): its title opens the link's page with a preview or without, so a saved link can always be
+ * managed. A link on the card's path passes `keepActions` too: with no card, a link the preview reads as a
+ * file by its content type (no file extension) keeps the footer in its file's card. Nothing is asked of the
+ * link's own site before a press, as in a post.
  */
 function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps) {
+  const cardText = useTranslations('ResourceCard');
+  const typeWords = useTranslations('ResourceTypeWords');
+  // The footer reads the link's tags once the item is first on screen, as a card's does.
+  const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
   const webLink = getHttpUrl(uri);
+  const plainLink = webLink && !hasResourcePreview(webLink) ? webLink : null;
+  // As a post's footer for a link with no card: on the link as written, folded, its spelling read along.
+  const target = plainLink ? getResourceTarget(null, plainLink) : null;
   const lookup = !webLink && hasCardToRead(uri) ? uri : null;
   const { data: card, isLoading } = usePinakesCard(lookup);
   // A read slower than a link card's gives way to the row; the card takes its place once read
@@ -72,12 +93,30 @@ function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps)
   return (
     <Container
       overrideDefaults
+      ref={ref}
       className={cn('@container/grid min-w-0', isRow && 'rounded-md bg-card p-4')}
       data-testid={testId}
     >
-      {cardLink ? (
+      {plainLink && target ? (
         <ResourceSurfaceProvider surface="card">
-          <GenericResourcePreview url={cardLink} />
+          <ResourceLinkCard
+            url={plainLink}
+            keepActions
+            actions={
+              <ResourceActions
+                uri={target.uri}
+                spellings={target.spellings}
+                postUri={plainLink}
+                tagsLabel={getResourceTagsLabel(null, typeWords, cardText)}
+                linkUrl={plainLink}
+                isOnScreen={isVisible}
+              />
+            }
+          />
+        </ResourceSurfaceProvider>
+      ) : cardLink ? (
+        <ResourceSurfaceProvider surface="card">
+          <GenericResourcePreview url={cardLink} keepActions />
         </ResourceSurfaceProvider>
       ) : !isRow ? (
         <ResourceSurfaceProvider surface="card">

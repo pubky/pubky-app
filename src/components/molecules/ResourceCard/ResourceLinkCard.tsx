@@ -21,6 +21,14 @@ interface ResourceLinkCardProps {
   /** The action row and tag bar; absent while composing. */
   actions?: ReactNode;
   /**
+   * Keeps `actions` on a link the preview reads as an image, video or audio file too, in its file's card
+   * (`GenericPreview`), whose title then opens the link's resource page: a list's item (`ResourceItem`),
+   * which nothing else lets the viewer manage; while the preview is read, the skeleton shows the link and
+   * the footer, as on the resource page. In a post that card has no footer, as a link straight to a file
+   * has none there.
+   */
+  keepActions?: boolean;
+  /**
    * `large`: atop the link's own resource page, as `ResourceCard`'s large card: the title is its
    * heading and no link, the source ("Open in <site>") is its one link out, and the card is no click-through.
    */
@@ -31,8 +39,9 @@ interface ResourceLinkCardProps {
   title?: string;
   /**
    * Always this frame, also for a link the preview reads as an image, video or audio file (which is
-   * else handed to `GenericPreview`): a file link's finished card. It is no click-through and its title
-   * no link: a file's resource page has nothing more to show or play.
+   * else handed to `GenericPreview`): a file link's finished card. It is no click-through and, without
+   * `actions`, its title no link: a file's resource page has nothing more to show or play. With them (a
+   * list's item) the title opens that page, as a pubky.app file's card does (`ResourceFileCard`).
    */
   keepFrame?: boolean;
   /** In the header, before the source: a file link's Show or Play (`GenericPreview`). */
@@ -53,12 +62,14 @@ interface ResourceLinkCardProps {
  *
  * A link the preview reads as an image, video or audio file keeps `GenericPreview`, which shows it as
  * its file's card (this frame with `keepFrame`, the file's Show or Play in the header and what the press
- * loaded under the title); not on the resource page (`large`), which keeps the frame and its footer. There,
- * while the preview is read, its skeleton shows the link and the footer, as while Pinakes reads it.
+ * loaded under the title), closed by `actions` only with `keepActions`; not on the resource page (`large`),
+ * which keeps the frame and its footer. There, while the preview is read, its skeleton shows the link and
+ * the footer, as while Pinakes reads it.
  */
 export function ResourceLinkCard({
   url,
   actions,
+  keepActions = false,
   size = 'default',
   typeLabel = null,
   title: givenTitle,
@@ -75,13 +86,16 @@ export function ResourceLinkCard({
   const isLarge = size === 'large';
 
   if (isLoading) {
-    return isLarge ? (
+    // A list's item keeps its footer while read, as the resource page does.
+    return isLarge || keepActions ? (
       <ResourceCardSkeleton size={size} link={url} actions={actions} />
     ) : (
       <ResourceCardSkeleton withActions={Boolean(actions)} size={size} />
     );
   }
-  if (metadata && metadata.type !== 'website' && !isLarge && !keepFrame) return <GenericPreview url={url} />;
+  if (metadata && metadata.type !== 'website' && !isLarge && !keepFrame) {
+    return <GenericPreview url={url} actions={keepActions ? actions : undefined} />;
+  }
 
   const title = givenTitle || metadata?.title?.trim() || (linkUrl ? getDisplayLink(url) : url);
   // The preview's image from the app's image route, never its host.
@@ -126,8 +140,8 @@ export function ResourceLinkCard({
             />
           )}
           {/* Like a card's title: the page's heading on the large card, else a link to the resource's
-              page (in a new tab where links may not navigate). */}
-          {keepFrame && !isLarge ? (
+              page (in a new tab where links may not navigate); a file's card without a footer keeps it as text. */}
+          {keepFrame && !isLarge && !actions ? (
             <Typography
               as="span"
               overrideDefaults

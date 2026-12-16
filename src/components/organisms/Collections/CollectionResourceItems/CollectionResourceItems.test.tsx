@@ -4,13 +4,14 @@ import { getResourceRoute } from '@/app/routes';
 import { COLLECTION_LAYOUT } from '@/config/collections';
 import { CollectionResourceItems } from './CollectionResourceItems';
 
-// The card a post shows for a link has its own tests: here only which links get one matters.
+// The card a post shows for a link has its own tests: here only which links get one matters (every web
+// link takes the card's path, as with Pinakes configured).
 vi.mock('@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview', async () => {
   const { useResourceSurface } = await import('@/molecules/ResourceCard/ResourceSurfaceContext');
   function GenericResourcePreview({ url }: { url: string }) {
     return <div data-testid="preview" data-url={url} data-surface={useResourceSurface()} />;
   }
-  return { GenericResourcePreview };
+  return { GenericResourcePreview, hasResourcePreview: () => true };
 });
 
 const LINKS = ['https://example.com/a', 'https://example.com/b'];

@@ -35,10 +35,23 @@ function isDirectMediaFile(url: string): boolean {
   return fileName !== null && IMAGE_FILE_EXTENSION.test(fileName);
 }
 
+/**
+ * Whether a link's preview is its card with the footer (`ResourcePreview`): with Pinakes configured, for
+ * any link but one straight to a file. Else it is the link's plain `GenericPreview`.
+ */
+export function hasResourcePreview(url: string): boolean {
+  return isPinakesConfigured() && !isDirectMediaFile(url);
+}
+
 export interface GenericResourcePreviewProps {
   url: string;
   /** The composer's preview: Pinakes reads the link at once, and it previews as a post being written. */
   isComposing?: boolean;
+  /**
+   * A list's item (`ResourceItem`), in no post: without a card, a link the preview reads as an image, video
+   * or audio file keeps the footer in its file's card (`ResourceLinkCard`'s `keepActions`). Posts never pass it.
+   */
+  keepActions?: boolean;
 }
 
 /**
@@ -77,8 +90,7 @@ export function GenericResourcePreview(props: GenericResourcePreviewProps) {
   // Without Pinakes, and for a file link: the link's plain preview (a URI that is not web has none), the
   // card's split (`ResourcePreview`) never loaded.
   const plain = getHttpUrl(props.url) ? <GenericPreview url={props.url} /> : null;
-  const hasCard = isPinakesConfigured() && !isDirectMediaFile(props.url);
-  const preview = hasCard ? <ResourcePreview {...props} isOnScreen={isVisible} /> : plain;
+  const preview = hasResourcePreview(props.url) ? <ResourcePreview {...props} isOnScreen={isVisible} /> : plain;
   return (
     <Container overrideDefaults ref={ref} className="min-w-0" data-testid="resource-preview">
       {preview}

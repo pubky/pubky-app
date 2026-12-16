@@ -29,8 +29,10 @@ vi.mock('@/organisms/Timeline/Posts/FeedItem/TimelineFeedItem', () => ({
 vi.mock('@/organisms/PostMain/PostMain', () => ({
   PostMain: ({ postId }: { postId: string }) => <div data-testid="item" data-item={postId} />,
 }));
+// Every link takes the card's path, as with Pinakes configured.
 vi.mock('@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview', () => ({
   GenericResourcePreview: ({ url }: { url: string }) => <div data-testid="item" data-item={url} />,
+  hasResourcePreview: () => true,
 }));
 vi.mock('@/organisms/Collections/CollectionHero/CollectionHero', () => ({
   CollectionHero: () => <div data-testid="collection-hero" />,
