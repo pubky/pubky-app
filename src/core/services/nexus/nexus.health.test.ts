@@ -5,7 +5,7 @@ import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { NexusHealth } from './nexus.health';
 
-const OPTIONS = { failures: 3, callDeadlineMs: 10_000, minStayMs: 60_000, probeIntervalMs: 15_000 };
+const OPTIONS = { failures: 3, minStayMs: 60_000, probeIntervalMs: 15_000 };
 
 const status = (code: number) => httpStatusCodeToError(code, 'answer', ErrorService.Nexus, 'test', 'url');
 const networkError = () =>
@@ -85,27 +85,6 @@ describe('NexusHealth', () => {
   it('never counts a request its caller aborted', async () => {
     await calls(health, [aborted(), aborted(), aborted()]);
     expect(health.reachable()).toBe(true);
-  });
-
-  it('counts a call that has not answered within the deadline, once even if it fails later', async () => {
-    const rejecters: Array<(error: Error) => void> = [];
-    const hung = () =>
-      new Promise<never>((_, reject) => {
-        rejecters.push(reject);
-      });
-
-    for (let i = 0; i < 2; i += 1) health.observe(hung());
-    await vi.advanceTimersByTimeAsync(OPTIONS.callDeadlineMs);
-    expect(health.reachable()).toBe(true);
-    for (const reject of rejecters) reject(networkError());
-    await vi.advanceTimersByTimeAsync(0);
-    expect(health.reachable()).toBe(true);
-
-    health.observe(hung());
-    await vi.advanceTimersByTimeAsync(OPTIONS.callDeadlineMs - 1);
-    expect(health.reachable()).toBe(true);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(health.reachable()).toBe(false);
   });
 
   it('comes back only through a successful probe, and never before the minimum stay', async () => {

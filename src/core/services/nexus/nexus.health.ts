@@ -1,22 +1,22 @@
 import {
   getNexusUrl,
   NEXUS_API_VERSION,
-  NEXUS_HEALTH_CALL_DEADLINE_MS,
   NEXUS_HEALTH_FAILURES,
   NEXUS_HEALTH_KEY,
   NEXUS_HEALTH_MIN_STAY_MS,
   NEXUS_HEALTH_PROBE_INTERVAL_MS,
+  NEXUS_REQUEST_TIMEOUT_MS,
 } from '@/config/nexus';
 import { TimeoutErrorCode } from '@/libs/error/error.codes';
-import { ErrorCategory } from '@/libs/error/error.types';
+import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
+import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
-import { HttpStatusCode } from '@/libs/http/http.types';
+import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 
 export interface NexusHealthOptions {
   /** Whether Nexus answers now: any response short of a 5xx. Never rejects for a failure it can tell. */
   probe: () => Promise<boolean>;
   failures?: number;
-  callDeadlineMs?: number;
   minStayMs?: number;
   probeIntervalMs?: number;
 }
@@ -34,10 +34,10 @@ export function meansUnreachable(error: unknown): boolean {
 }
 
 /**
- * Whether Nexus answers, from the outcomes of the calls made to it. It turns unreachable after `failures` calls in a
- * row that `meansUnreachable` or that outlive `callDeadlineMs`, and back only through a probe that succeeds, the
- * first one `minStayMs` after it turned, then every `probeIntervalMs`: answers from calls in between bring it back no
- * sooner, so the read source does not flap.
+ * Whether Nexus answers, from the outcomes of the requests made to it, each ended by its timeout (`requestNexus`). It
+ * turns unreachable after `failures` requests in a row that `meansUnreachable`, and back only through a probe that
+ * succeeds, the first one `minStayMs` after it turned, then every `probeIntervalMs`: answers from requests in between
+ * bring it back no sooner, so the read source does not flap.
  */
 export class NexusHealth {
   private readonly options: NexusHealthOptions;
@@ -65,21 +65,11 @@ export class NexusHealth {
     };
   }
 
-  /** Counts one call to Nexus: once, by the first of its outcome and its deadline. */
+  /** Counts one request to Nexus by its outcome. */
   observe(call: Promise<unknown>): void {
-    let counted = false;
-    const deadline = setTimeout(() => {
-      counted = true;
-      this.failed();
-    }, this.options.callDeadlineMs ?? NEXUS_HEALTH_CALL_DEADLINE_MS);
     void call.then(
-      () => {
-        clearTimeout(deadline);
-        this.answered();
-      },
+      () => this.answered(),
       (error: unknown) => {
-        clearTimeout(deadline);
-        if (counted) return;
         if (meansUnreachable(error)) this.failed();
         else this.answered();
       },
@@ -146,20 +136,35 @@ export class NexusHealth {
   }
 }
 
+const PROBE_OPERATION = 'probeNexus';
+
 /**
- * Asks Nexus for its hot tags with raw `fetch`, any status short of a 5xx within the call deadline being an answer.
- * A non-reporting availability probe: Nexus being down is what it is there to find, so a failure never reaches Sentry.
+ * Sends one request to Nexus, the way every request to it goes: it ends at `NEXUS_REQUEST_TIMEOUT_MS` and its outcome
+ * counts toward whether Nexus answers. A status that is not ok throws its HTTP error.
+ */
+export function requestNexus(url: string, init: RequestInit, operation: string): Promise<Response> {
+  const call = (async () => {
+    const signal = AbortSignal.timeout(NEXUS_REQUEST_TIMEOUT_MS);
+    const response = await safeFetch(url, { ...init, signal }, ErrorService.Nexus, operation);
+    if (!response.ok) throw httpResponseToError(response, ErrorService.Nexus, operation, url);
+    return response;
+  })();
+  nexusHealth.observe(call);
+  return call;
+}
+
+/**
+ * Asks Nexus for its hot tags, any answer `meansUnreachable` does not rule out counting. A non-reporting availability
+ * probe: Nexus being down is what it is there to find, so a failure never reaches Sentry.
  */
 async function probeNexus(): Promise<boolean> {
   const nexusUrl = getNexusUrl();
   if (nexusUrl === undefined) return false;
   try {
-    const response = await fetch(`${nexusUrl}/${NEXUS_API_VERSION}/tags/hot`, {
-      signal: AbortSignal.timeout(NEXUS_HEALTH_CALL_DEADLINE_MS),
-    });
-    return response.status < HttpStatusCode.INTERNAL_SERVER_ERROR;
-  } catch {
-    return false;
+    await requestNexus(`${nexusUrl}/${NEXUS_API_VERSION}/tags/hot`, { method: HttpMethod.GET }, PROBE_OPERATION);
+    return true;
+  } catch (error) {
+    return !meansUnreachable(error);
   }
 }
 

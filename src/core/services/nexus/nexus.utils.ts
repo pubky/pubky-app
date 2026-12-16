@@ -7,7 +7,7 @@ import { getCdnUrl, getNexusUrl, getV1CdnUrl, NEXUS_API_VERSION } from '@/config
 import type { AppError } from '@/libs/error/error';
 import { ClientErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
-import { httpResponseToError, httpStatusCodeToError, safeFetch } from '@/libs/error/error.http';
+import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
@@ -29,7 +29,7 @@ import { Logger } from '@/libs/logger/logger';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { IndexerService } from '@/services/indexer/indexer';
 import { ReadSourceService } from '@/services/read-source/read-source';
-import { nexusHealth } from './nexus.health';
+import { requestNexus } from './nexus.health';
 import { nexusQueryClient, nexusRetryPolicy } from './nexus.query-client';
 import type {
   TBuildNexusUrlOptions,
@@ -148,15 +148,7 @@ export async function fetchNexus<T>({ url, method = HttpMethod.GET, body = null 
       context: { endpoint: url },
     });
   }
-  const response = await safeFetch(
-    url,
-    createFetchOptions({ method, body }),
-    ErrorService.Nexus,
-    FETCH_NEXUS_OPERATION,
-  );
-  if (!response.ok) {
-    throw httpResponseToError(response, ErrorService.Nexus, FETCH_NEXUS_OPERATION, url);
-  }
+  const response = await requestNexus(url, createFetchOptions({ method, body }), FETCH_NEXUS_OPERATION);
   return parseResponseOrThrow<T>(response, ErrorService.Nexus, FETCH_NEXUS_OPERATION, url);
 }
 
@@ -166,10 +158,7 @@ export async function fetchNexus<T>({ url, method = HttpMethod.GET, body = null 
  */
 export async function fetchNexusNoContent({ url, method }: Pick<TFetchNexusParams, 'url' | 'method'>): Promise<void> {
   if (!ReadSourceService.sources().includes('nexus')) return;
-  const response = await safeFetch(url, createFetchOptions({ method }), ErrorService.Nexus, FETCH_NEXUS_OPERATION);
-  if (!response.ok) {
-    throw httpResponseToError(response, ErrorService.Nexus, FETCH_NEXUS_OPERATION, url);
-  }
+  await requestNexus(url, createFetchOptions({ method }), FETCH_NEXUS_OPERATION);
 }
 
 const responseStartedAt = new WeakMap<object, number>();
@@ -534,7 +523,7 @@ async function queryRemoteNexus<T>({
     return data;
   };
 
-  if (!force) return await observed(execute());
+  if (!force) return await execute();
 
   const forceKey = JSON.stringify(queryKey);
 
@@ -572,7 +561,7 @@ async function queryRemoteNexus<T>({
   const scheduled = queuedForcedQueries.get(forceKey) as Promise<T> | undefined;
   if (scheduled) return await scheduled;
 
-  if (!inFlightForcedQueries.has(forceKey)) return await observed(startRun());
+  if (!inFlightForcedQueries.has(forceKey)) return await startRun();
 
   // A revalidation has started, and it began before this caller's event. Share one
   // follow-up behind it with the other waiters instead of handing back that older
@@ -591,11 +580,5 @@ async function queryRemoteNexus<T>({
     if (queuedForcedQueries.get(forceKey) === followUp) queuedForcedQueries.delete(forceKey);
   };
   followUp.then(clearQueued, clearQueued);
-  return await observed(followUp);
-}
-
-/** Counts a call to Nexus toward whether it answers (`nexusHealth`); a shared run counts for whoever started it. */
-function observed<T>(call: Promise<T>): Promise<T> {
-  nexusHealth.observe(call);
-  return call;
+  return await followUp;
 }
