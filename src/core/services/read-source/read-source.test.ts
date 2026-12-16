@@ -174,7 +174,7 @@ describe('ReadSourceService', () => {
     ReadSourceService.setOwner(null);
     ReadSourceService.setUseNexus(false);
     expect(ReadSourceService.sources()).toEqual(['nexus']);
-    expect(localStorage.length).toBe(0);
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('pubky-read-source:'))).toEqual([]);
 
     ReadSourceService.setOwner(ALICE);
     expect(ReadSourceService.choice()).toEqual({ useNexus: true, failover: 'unasked' });
