@@ -381,6 +381,7 @@ another store directly; the runtime cannot tell them apart.
 | `crawler.excluded`                                   | none              | users the crawl skips and never names missing; changed at runtime (`setExcluded`) |
 | `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                   |
 | `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values |
+| `savedContent`                                       | true              | off, the saved index keeps rendered records as pointers alone, within 8 MB        |
 | `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`  |
 | `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends   |
 
@@ -408,8 +409,11 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
   doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
 
-Files are gzipped positional JSON (`indexFile.ts`, format version 6), records with their data and hash, each payload
-checked by the domain's `reviveData`. A change in what a build verifies or guarantees before it stores is a format
+Files are gzipped positional JSON (`indexFile.ts`, format version 6, specified for other programs in
+`saved-index-format.md`), records with their data and hash, each payload checked by the domain's `reviveData`. With
+`savedContent: false`, records the domain renders from (`needsBody` of `render`) are written without their data, within
+an 8 MB budget; a loading device fetches them as any record stored without its file, before it shows them. Same format,
+so a folder holds files of both. A change in what a build verifies or guarantees before it stores is a format
 change, and so a new folder; a folder of another version is never read, written or deleted. A load lists and reads the
 deltas beside `hot` and applies `hot` alone as soon as it lands, so the first screen waits for neither; the deltas apply
 once they land and the listeners took in `hot`, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`)

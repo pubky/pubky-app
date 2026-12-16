@@ -17,6 +17,11 @@ const WRITER_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
  * file unpacks to no more.
  */
 const FILE_BUDGET_BYTES = INDEX_FILE_MAX_BYTES;
+/**
+ * The folder's budget without content: pointers of a 2-hop network measured 3 to 4.5 MB compressed (Nov 2026), and a
+ * fold briefly holds old and new packs, inside a homeserver quota of 20 MB that also holds the user's own data.
+ */
+const POINTERS_BUDGET_BYTES = 8 * 1024 * 1024;
 
 const failed = (error: unknown): IndexEvent => ({
   kind: 'saved.failed',
@@ -79,7 +84,7 @@ interface SavedIndexDriverParams<D> {
   schedule: Schedule;
   hops: number;
   windowDays: number;
-  options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
+  options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'savedContent' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
   /** Tells what was announced, settled once the runtime's listeners took it in. */
@@ -133,7 +138,8 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             schedule,
             hops: params.hops,
             windowDays: params.windowDays,
-            budget: FILE_BUDGET_BYTES,
+            budget: options.savedContent === false ? POINTERS_BUDGET_BYTES : FILE_BUDGET_BYTES,
+            content: options.savedContent,
             expiryMs: WRITER_EXPIRY_MS,
             sealer: options.sealer,
             verifyMark: (homeserver, mark) => crawler.verifyMark(homeserver, mark, signal),

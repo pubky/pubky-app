@@ -50,6 +50,12 @@ export interface RuntimeOptions {
   /** Seals the saved index files; a file that does not open is refused, and never overwritten. */
   sealer?: IndexSealer;
   /**
+   * Whether the saved index keeps the data of records the domain renders from, a post's or a profile's file
+   * (`SavedIndexParams.content`), true when unset. Off, it keeps pointers, hashes and tags' data within an 8 MB budget,
+   * and a device that starts from it fetches the rest from the authors' homeservers before it shows them.
+   */
+  savedContent?: boolean;
+  /**
    * Longest the crawls wait at start for the read of the saved index's `hot` to answer: a few times what a healthy read
    * takes, about a second, so a folder that hangs or fails delays the first sync by no more. Once it answered, they wait
    * for its apply, this device's own work.

@@ -64,7 +64,8 @@ export async function writerIdOf<D>(store: IndexStore<D>): Promise<string | null
   return writer;
 }
 
-const withoutData = <D>(entry: Entry<D>): Entry<D> => {
+/** The entry with its data dropped: a record keeps its path, cursor and hash. */
+export const withoutData = <D>(entry: Entry<D>): Entry<D> => {
   if (entry.kind === 'tombstone' || entry.data === undefined) return entry;
   return entry.hash === undefined
     ? { kind: 'record', path: entry.path, cursor: entry.cursor }
