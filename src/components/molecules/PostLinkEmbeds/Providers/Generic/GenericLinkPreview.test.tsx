@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { RecentPostProvider } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
@@ -12,15 +12,21 @@ import { GenericLinkPreview } from './GenericLinkPreview';
 
 const mocks = vi.hoisted(() => ({
   configured: true,
+  /** The real hook and its cache, over a stubbed `fetch`. */
+  realOg: false,
   og: null as null | { url: string; type: 'website'; title: string | null; image: string | null },
 }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
   isPinakesConfigured: () => mocks.configured,
 }));
-vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
-  useOgMetadata: (url: string | null) => ({ metadata: url ? mocks.og : null, isLoading: false, error: null }),
-}));
+vi.mock('@/hooks/useOgMetadata/useOgMetadata', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/hooks/useOgMetadata/useOgMetadata')>();
+  return {
+    useOgMetadata: (url: string | null) =>
+      mocks.realOg ? real.useOgMetadata(url) : { metadata: url ? mocks.og : null, isLoading: false, error: null },
+  };
+});
 vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({ usePinakesCard: vi.fn() }));
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
   useViewportObserver: () => ({ ref: () => {}, isVisible: true }),
@@ -41,7 +47,23 @@ describe('GenericLinkPreview', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.configured = true;
+    mocks.realOg = false;
     mocks.og = { url: URL, type: 'website', title: null, image: null };
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads a link’s preview once while it is not cached yet', () => {
+    mocks.realOg = true;
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const cold = 'https://example.com/a-link-not-read-yet';
+    render(<GenericLinkPreview url={cold} />);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/og-metadata?url=${encodeURIComponent(cold)}`);
+    expect(usePinakesCard).not.toHaveBeenCalled();
   });
 
   it('asks Pinakes to read a link whose own preview says nothing, and shows the card it makes', () => {
