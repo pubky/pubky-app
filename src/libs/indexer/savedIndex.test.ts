@@ -4061,6 +4061,33 @@ describe('saved index leaves of another writer', () => {
       expect(pack.members.map(({ user }) => user)).not.toContain(leaf.author);
     }
   });
+
+  it('names a delta folded whose leaf is of someone who is a member here, dropping the leaf', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    // A leaf the other writer saved before its author joined the circle; carol's own runs hold what it did.
+    const leaf = leafOf(hot, 'carol', `${ACTIVITY}:0036`);
+    const delta: IndexFileModel<Post> = {
+      ...hot,
+      part: { kind: 'delta', gen: 1, base: 0 },
+      writer: 'wo',
+      members: [],
+      runs: [leaf],
+    };
+    await w.files.write(deltaPath(FOLDER, 'wo'), await encodeIndexFile(delta));
+
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await a.sync();
+    w.clock.now += 1;
+    expect(await a.flush()).toBe('folded');
+
+    const after = await decoded(w.files, hotPath(FOLDER));
+    expect(leavesIn(after)).toEqual([]);
+    expect(after.part).toMatchObject({ folded: expect.arrayContaining([{ writer: 'wo', gen: 1 }]) });
+  });
 });
 
 describe('saved index budget with leaves', () => {
