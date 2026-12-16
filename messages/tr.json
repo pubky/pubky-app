@@ -2956,5 +2956,22 @@
     "post": "Pubky gönderisinin önizlemesi",
     "profile": "Pubky profilinin önizlemesi",
     "collection": "Pubky koleksiyonunun önizlemesi"
+  },
+  "NetworkReadSource": {
+    "title": "Uygulamanın okuduğu kaynak",
+    "stateNexus": "Uygulama Pubky dizinleyicisinden okur.",
+    "stateChoice": "Uygulama yalnızca bu cihazdaki kendi dizininden okur.",
+    "stateFailover": "Pubky dizinleyicisi yanıt vermiyor, bu yüzden uygulama o geri gelene kadar bu cihazdaki kendi dizininden okur.",
+    "stateBuild": "Uygulama önce bu cihazdaki kendi dizininden okur, yanıtlayamadıklarını Pubky dizinleyicisine sorar.",
+    "useNexus": "Pubky dizinleyicisini kullan",
+    "useNexusDescription": "Kapalıyken uygulama yalnızca bu cihazdaki kendi dizininden okur. Dizini oluşturmak birkaç dakika sürer ve veri kullanır.",
+    "failover": "Pubky dizinleyicisi yanıt vermediğinde bu cihazdan oku",
+    "failoverDescription": "Uygulama bu ilk kez olduğunda sorar. Yanıtınızı buradan değiştirebilirsiniz."
+  },
+  "DialogReadSourceFailover": {
+    "title": "Pubky dizinleyicisi yanıt vermiyor",
+    "description": "Bunun yerine bu cihazdaki kendi ağınızdan okunsun mu? Dizini oluşturmak birkaç dakika sürer ve veri kullanır. Bunu daha sonra Ayarlar’dan değiştirebilirsiniz.",
+    "decline": "Beklemeye devam et",
+    "accept": "Bu cihazdan oku"
   }
 }

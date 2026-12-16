@@ -39,16 +39,36 @@ const LOCAL: readonly IndexerSource[] = Object.freeze(['local']);
 const LOCAL_THEN_NEXUS: readonly IndexerSource[] = Object.freeze(['local', 'nexus']);
 
 /**
- * The sources reads are asked of now, in order. A build with one source has no choice. `local,nexus` reads the local
- * index first and asks Nexus for what it cannot answer, while the user allows Nexus. A Nexus-first build reads Nexus,
- * and the local index alone when the user turns Nexus off, or while Nexus is unreachable once the user agreed to it.
+ * Why reads come from where they do: `nexus` while Nexus reads; `build` when the build reads the local index first or
+ * has no Nexus; `choice` when the user turned Nexus off; `failover` while Nexus is unreachable and the user agreed to
+ * read from the local index meanwhile.
  */
-export function pickReadSources({ build, choice, reachable }: ReadSourceInputs): readonly IndexerSource[] {
-  if (!build.includes('local')) return NEXUS;
-  if (!build.includes('nexus')) return LOCAL;
-  if (!choice.useNexus) return LOCAL;
-  if (build[0] === 'local') return LOCAL_THEN_NEXUS;
-  return !reachable && choice.failover === 'accepted' ? LOCAL : NEXUS;
+export type ReadReason = 'nexus' | 'build' | 'choice' | 'failover';
+
+/**
+ * Why reads come from where they do now. A build with one source has no choice. `local,nexus` reads the local index
+ * first while the user allows Nexus. A Nexus-first build reads Nexus, and the local index alone when the user turns
+ * Nexus off, or while Nexus is unreachable once the user agreed to it.
+ */
+export function readReason({ build, choice, reachable }: ReadSourceInputs): ReadReason {
+  if (!build.includes('local')) return 'nexus';
+  if (!build.includes('nexus')) return 'build';
+  if (!choice.useNexus) return 'choice';
+  if (build[0] === 'local') return 'build';
+  return !reachable && choice.failover === 'accepted' ? 'failover' : 'nexus';
+}
+
+/** The sources reads are asked of now, in order; `local,nexus` asks Nexus for what the local index cannot answer. */
+export function pickReadSources(inputs: ReadSourceInputs): readonly IndexerSource[] {
+  switch (readReason(inputs)) {
+    case 'nexus':
+      return NEXUS;
+    case 'build':
+      return inputs.build.includes('nexus') ? LOCAL_THEN_NEXUS : LOCAL;
+    case 'choice':
+    case 'failover':
+      return LOCAL;
+  }
 }
 
 /** Nexus is unreachable and the user has not said yet whether to read from the local index meanwhile. */
@@ -155,6 +175,11 @@ export class ReadSourceService {
   /** The sources reads are asked of now, in order: the same array until the pick changes. */
   static sources(): readonly IndexerSource[] {
     return pickReadSources(this.inputs());
+  }
+
+  /** Why reads come from the sources they do now. */
+  static reason(): ReadReason {
+    return readReason(this.inputs());
   }
 
   /** Whether the app waits for the user to say if it may read from the local index while Nexus is unreachable. */

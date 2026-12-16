@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/at
 import { getBreakpoint } from '@/config/theme';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
-import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
+import { useReadReason, useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { currentRate, itemsOf, monitorRate } from '../network.activity';
 import { isWorking, type NetworkView, networkView, shareOf } from '../network.state';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
+import { useLocalReadReasonLine } from '../NetworkReadSource/NetworkReadSource';
 import { NetworkStateMark } from '../NetworkStateMark/NetworkStateMark';
 import { NetworkSummary } from '../NetworkSummary/NetworkSummary';
 import { useActivity } from '../useActivity';
@@ -181,6 +182,9 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
   const key = useLocalIndexStatus((status) =>
     account !== null && status?.seed === account ? viewKey(status, online, nowMs) : null,
   );
+  const reason = useReadReason();
+  const reasonLine = useLocalReadReasonLine();
+  const why = reasonLine === null ? '' : `${reasonLine} `;
   const [open, setOpen] = useState(false);
   const view: MonitorView | null = key === null ? null : (JSON.parse(key) as MonitorView);
   const header = placement === 'header';
@@ -193,10 +197,11 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
   const trigger = (
     <button
       type="button"
-      aria-label={`${view.sentence}. Open the network summary`}
-      title={`Your network on this device: ${view.sentence}. Click for details`}
+      aria-label={`${view.sentence}. ${why}Open the network summary`}
+      title={`Your network on this device: ${view.sentence}. ${why}Click for details`}
       data-testid="network-monitor"
       data-network-state={view.state}
+      data-read-reason={reason}
       data-placement={placement}
       className={cn(
         'relative flex cursor-pointer items-center overflow-hidden rounded-full border border-border bg-glass backdrop-blur-md transition-colors outline-none hover:border-ring hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',

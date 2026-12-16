@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from 'react';
 import { useReadSourceGeneration } from '@/hooks/useReadSources/useReadSources';
 import { Fab } from '@/molecules/Fab/Fab';
 import { CoordinatorsManager } from '@/organisms/CoordinatorsManager/CoordinatorsManager';
+import { DialogReadSourceFailover } from '@/organisms/DialogReadSourceFailover/DialogReadSourceFailover';
 import { DialogSignIn } from '@/organisms/DialogSignIn/DialogSignIn';
 import { GuestContextualBanner } from '@/organisms/GuestContextualBanner/GuestContextualBanner';
 import { Header } from '@/organisms/Header/Header';
@@ -29,6 +30,7 @@ export function GuardedAppShell({ children }: { children: ReactNode }) {
         <Fab />
         <GuestContextualBanner />
         <DialogSignIn />
+        <DialogReadSourceFailover />
       </RouteGuardProvider>
     </DatabaseProvider>
   );

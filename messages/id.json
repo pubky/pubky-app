@@ -2956,5 +2956,22 @@
     "post": "Pratinjau postingan Pubky",
     "profile": "Pratinjau profil Pubky",
     "collection": "Pratinjau koleksi Pubky"
+  },
+  "NetworkReadSource": {
+    "title": "Sumber bacaan aplikasi",
+    "stateNexus": "Aplikasi membaca dari pengindeks Pubky.",
+    "stateChoice": "Aplikasi hanya membaca dari indeksnya sendiri di perangkat ini.",
+    "stateFailover": "Pengindeks Pubky tidak merespons, jadi aplikasi membaca dari indeksnya sendiri di perangkat ini sampai pengindeks kembali.",
+    "stateBuild": "Aplikasi membaca dari indeksnya sendiri di perangkat ini terlebih dahulu, dan bertanya ke pengindeks Pubky untuk yang tidak bisa dijawabnya.",
+    "useNexus": "Gunakan pengindeks Pubky",
+    "useNexusDescription": "Jika nonaktif, aplikasi hanya membaca dari indeksnya sendiri di perangkat ini. Membangunnya butuh beberapa menit dan menggunakan data.",
+    "failover": "Baca dari perangkat ini saat pengindeks Pubky tidak merespons",
+    "failoverDescription": "Aplikasi bertanya saat hal ini pertama kali terjadi. Anda bisa mengubah jawaban Anda di sini."
+  },
+  "DialogReadSourceFailover": {
+    "title": "Pengindeks Pubky tidak merespons",
+    "description": "Baca dari jaringan Anda sendiri di perangkat ini sebagai gantinya? Membangun indeksnya butuh beberapa menit dan menggunakan data. Anda bisa mengubahnya nanti di Pengaturan.",
+    "decline": "Tetap menunggu",
+    "accept": "Baca dari perangkat ini"
   }
 }

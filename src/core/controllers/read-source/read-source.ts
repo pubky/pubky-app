@@ -1,7 +1,7 @@
 import { ReadSourceApplication } from '@/application/read-source/read-source';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import type { Pubky } from '@/models/models.types';
-import type { ReadSourceChoice } from '@/services/read-source/read-source';
+import type { ReadReason, ReadSourceChoice } from '@/services/read-source/read-source';
 
 /** Where the app's reads come from now, for the UI and the coordinators, and the user's say in it. */
 export class ReadSourceController {
@@ -10,6 +10,11 @@ export class ReadSourceController {
   /** The sources reads are asked of now, in order; the same array until the pick changes. */
   static getReadSources(): readonly IndexerSource[] {
     return ReadSourceApplication.sources();
+  }
+
+  /** Why reads come from the sources they do now: Nexus, the build, the user's choice or a failover. */
+  static getReadReason(): ReadReason {
+    return ReadSourceApplication.reason();
   }
 
   /** Whether Nexus is unreachable and the user has not said yet whether to read from the local index meanwhile. */

@@ -1,12 +1,16 @@
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import type { Pubky } from '@/models/models.types';
-import { type ReadSourceChoice, ReadSourceService } from '@/services/read-source/read-source';
+import { type ReadReason, type ReadSourceChoice, ReadSourceService } from '@/services/read-source/read-source';
 
 export class ReadSourceApplication {
   private constructor() {}
 
   static sources(): readonly IndexerSource[] {
     return ReadSourceService.sources();
+  }
+
+  static reason(): ReadReason {
+    return ReadSourceService.reason();
   }
 
   static failoverOffered(): boolean {

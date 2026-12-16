@@ -26,6 +26,7 @@ import {
 } from '../network.state';
 import { NetworkAction } from '../NetworkAction/NetworkAction';
 import { NetworkActivityGraph } from '../NetworkActivityGraph/NetworkActivityGraph';
+import { useLocalReadReasonLine } from '../NetworkReadSource/NetworkReadSource';
 import { NetworkStateMark } from '../NetworkStateMark/NetworkStateMark';
 import { usePageIndex } from '../useNetworkIndex';
 import { useNow } from '../useNow';
@@ -47,6 +48,7 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
   const nowMs = useNow(status?.asOf);
   const [syncing, sync] = usePending();
   const [retrying, retry] = usePending();
+  const reasonLine = useLocalReadReasonLine();
 
   if (status === null) {
     return <p className="text-sm text-secondary-foreground">{'This tab is not reading your network.'}</p>;
@@ -72,6 +74,11 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
           <NetworkStateMark state={state} />
           <span data-testid="network-summary-sentence">{sentence}</span>
         </p>
+        {reasonLine !== null && (
+          <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-source">
+            {reasonLine}
+          </p>
+        )}
         <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-reason">
           {stateReason(state, status, online)}
         </p>

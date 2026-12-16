@@ -2956,5 +2956,22 @@
     "post": "Pubky post preview",
     "profile": "Pubky profile preview",
     "collection": "Pubky collection preview"
+  },
+  "NetworkReadSource": {
+    "title": "Where the app reads from",
+    "stateNexus": "The app reads from the Pubky indexer.",
+    "stateChoice": "The app reads only from its own index on this device.",
+    "stateFailover": "The Pubky indexer is not answering, so the app reads from its own index on this device until it is back.",
+    "stateBuild": "The app reads from its own index on this device first, and asks the Pubky indexer for what it cannot answer.",
+    "useNexus": "Use the Pubky indexer",
+    "useNexusDescription": "Off, the app reads only from its own index on this device. Building it takes a few minutes and uses data.",
+    "failover": "Read from this device when the Pubky indexer is not answering",
+    "failoverDescription": "The app asks the first time it happens. You can change your answer here."
+  },
+  "DialogReadSourceFailover": {
+    "title": "The Pubky indexer is not answering",
+    "description": "Read from your own network on this device instead? Building its index takes a few minutes and uses data. You can change this later in Settings.",
+    "decline": "Keep waiting",
+    "accept": "Read from this device"
   }
 }

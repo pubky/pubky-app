@@ -3,6 +3,11 @@
 import { useSyncExternalStore } from 'react';
 import { ReadSourceController } from '@/controllers/read-source/read-source';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
+import {
+  DEFAULT_READ_SOURCE_CHOICE,
+  type ReadReason,
+  type ReadSourceChoice,
+} from '@/services/read-source/read-source';
 
 /** The sources reads are asked of now, in order, rendering again when they change. */
 export function useReadSources(): readonly IndexerSource[] {
@@ -25,5 +30,32 @@ export function useReadSourceGeneration(): number {
     ReadSourceController.subscribeReadSource,
     ReadSourceController.getReadSourceGeneration,
     () => 0,
+  );
+}
+
+/** Why reads come from where they do now, rendering again when that changes. */
+export function useReadReason(): ReadReason {
+  return useSyncExternalStore(
+    ReadSourceController.subscribeReadSource,
+    ReadSourceController.getReadReason,
+    () => 'nexus',
+  );
+}
+
+/** Whether the app waits for the user to say if it may read from this device while Nexus is unreachable. */
+export function useFailoverOffered(): boolean {
+  return useSyncExternalStore(
+    ReadSourceController.subscribeReadSource,
+    ReadSourceController.getFailoverOffered,
+    () => false,
+  );
+}
+
+/** The user's say in where reads come from, rendering again when it changes. */
+export function useReadSourceChoice(): ReadSourceChoice {
+  return useSyncExternalStore(
+    ReadSourceController.subscribeReadSource,
+    ReadSourceController.getReadSourceChoice,
+    () => DEFAULT_READ_SOURCE_CHOICE,
   );
 }

@@ -2956,5 +2956,22 @@
     "post": "Pré-visualização da publicação no Pubky",
     "profile": "Pré-visualização do perfil no Pubky",
     "collection": "Pré-visualização da coleção no Pubky"
+  },
+  "NetworkReadSource": {
+    "title": "De onde a app lê",
+    "stateNexus": "A app lê do indexador do Pubky.",
+    "stateChoice": "A app lê apenas do seu próprio índice neste dispositivo.",
+    "stateFailover": "O indexador do Pubky não está a responder, por isso a app lê do seu próprio índice neste dispositivo até ele voltar.",
+    "stateBuild": "A app lê primeiro do seu próprio índice neste dispositivo e pede ao indexador do Pubky o que não consegue responder.",
+    "useNexus": "Usar o indexador do Pubky",
+    "useNexusDescription": "Desativado, a app lê apenas do seu próprio índice neste dispositivo. Criá-lo demora alguns minutos e gasta dados.",
+    "failover": "Ler deste dispositivo quando o indexador do Pubky não responder",
+    "failoverDescription": "A app pergunta da primeira vez que isso acontecer. Pode alterar a sua resposta aqui."
+  },
+  "DialogReadSourceFailover": {
+    "title": "O indexador do Pubky não está a responder",
+    "description": "Ler da sua própria rede neste dispositivo? Criar o índice demora alguns minutos e gasta dados. Pode alterar isto mais tarde nas Definições.",
+    "decline": "Continuar à espera",
+    "accept": "Ler deste dispositivo"
   }
 }
