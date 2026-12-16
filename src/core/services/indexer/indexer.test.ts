@@ -1,3 +1,4 @@
+import type { Session } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagCacheApplication } from '@/application/tag/tag-cache';
 import { TtlApplication } from '@/application/ttl/ttl';
@@ -28,6 +29,7 @@ import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUser } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 import { NexusUserService } from '@/services/nexus/user/user';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { mockNexusUserWire } from '@/test-utils/nexus';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { IndexerService } from './indexer';
@@ -338,6 +340,50 @@ describe('IndexerService', () => {
       IndexerService.start(ALICE);
       window.dispatchEvent(new StorageEvent('storage', { key: 'pubky-index-cleared:alice-pubky' }));
       expect(fakes.indexers).toHaveLength(2);
+    });
+  });
+
+  describe('the account’s session', () => {
+    /** A session of `owner`, as the auth store holds it. */
+    const sessionOf = (owner: Pubky) => asOpaque<Session>({ info: { publicKey: { z32: () => owner } } });
+
+    beforeEach(() => {
+      localStorage.clear();
+      useAuthStore.setState({ session: null });
+    });
+
+    afterEach(() => useAuthStore.setState({ session: null }));
+
+    it('holds the account’s index until its session is in the auth store, so a restore never waits on its crawl', () => {
+      IndexerService.start(ALICE);
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+
+      useAuthStore.setState({ session: sessionOf(BOB) });
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+
+      useAuthStore.setState({ session: sessionOf(ALICE) });
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(false);
+      expect(fakes.indexers).toHaveLength(1);
+    });
+
+    it('starts released once the session is there, and stays held for a pause the device stored', () => {
+      useAuthStore.setState({ session: sessionOf(ALICE) });
+      IndexerService.start(ALICE);
+      expect(fakes.indexers[0].hold).not.toHaveBeenCalled();
+
+      IndexerService.updateSettings({ paused: true });
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+      useAuthStore.setState({ session: null });
+      useAuthStore.setState({ session: sessionOf(ALICE) });
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+    });
+
+    it('never holds a visitor’s index, which has no session to wait for', () => {
+      IndexerService.start(null);
+      useAuthStore.setState({ session: sessionOf(ALICE) });
+      useAuthStore.setState({ session: null });
+
+      expect(fakes.indexers[0].hold).not.toHaveBeenCalled();
     });
   });
 
