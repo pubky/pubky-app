@@ -11,6 +11,7 @@ import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResource
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import {
   getResourceHiddenReaches,
+  resolveSelectedReachFilter,
   useSelectedReachFilter,
 } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { FilterContent } from '@/molecules/Filters/FilterContent/FilterContent';
@@ -96,9 +97,13 @@ function HomeFeedFilters({
   const getSelectedStreamId = () => {
     const state = useHomeStore.getState();
     const selected = resolveVisualFeedContent({ content: state.content, variant: feedVariant, isVisualActive });
-    // External resources have no post stream: their list is told by the reach they are searched in and
-    // the sort that orders them without one picked (`useHomeResourceFeed`).
-    if (selected === CONTENT.RESOURCES) return `${CONTENT.RESOURCES}:${state.reach}:${state.sort}`;
+    // External resources have no post stream: their list is told by the reach they are searched in (the
+    // one the filter shows, not the stored one) and the sort that orders them without one picked
+    // (`useHomeResourceFeed`).
+    if (selected === CONTENT.RESOURCES) {
+      const reach = resolveSelectedReachFilter({ ...state, isAuthenticated, resources: true });
+      return `${CONTENT.RESOURCES}:${reach}:${state.sort}`;
+    }
     return getHomeStreamIdFromFilters({
       sort: state.sort,
       reach: state.reach,

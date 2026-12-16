@@ -117,7 +117,9 @@ describe('ResourceTimelineFeed', () => {
     // (a failed page stops paging: `hasMore` is false, and the list has not ended)
     rerender(<ResourceTimelineFeed search={searchResult({ error: 'Nexus is down' })} layout={LAYOUT.COLUMNS} />);
     expect(screen.getByRole('feed', { name: 'External resources' })).toBeInTheDocument();
-    expect(screen.getByText(/Nexus is down/)).toBeInTheDocument();
+    // Resources are no posts: the failure says just what it is
+    expect(screen.getByText('Error: Nexus is down')).toBeInTheDocument();
+    expect(screen.queryByText(/Error loading more posts/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByText("You've reached the end! 🎉")).not.toBeInTheDocument();
   });

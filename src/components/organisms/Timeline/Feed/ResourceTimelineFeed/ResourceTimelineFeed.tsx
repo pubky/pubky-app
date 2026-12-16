@@ -14,7 +14,6 @@ import { ResourceItem } from '@/molecules/ResourceCard/ResourceItem';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { TimelineEndMessage } from '@/molecules/Timeline/TimelineEndMessage';
-import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
 import { TimelineLoadingMore } from '@/molecules/Timeline/TimelineLoadingMore';
 import { TimelineLoadMore } from '@/molecules/Timeline/TimelineLoadMore';
@@ -114,8 +113,8 @@ export function ResourceTimelineFeed({ search, layout, children, leadingItem, em
 
           {error && hasItems && (
             <Container overrideDefaults className="flex flex-col items-center gap-2">
-              {/* Under a searched link's card alone, nothing more was loaded: the failure says just what it is */}
-              {uris.length > 0 ? <TimelineError message={error} /> : <TimelineErrorState message={error} />}
+              {/* Resources are no posts: the failure says just what it is, as on a failed first page */}
+              <TimelineErrorState message={error} />
               {retryButton}
             </Container>
           )}
