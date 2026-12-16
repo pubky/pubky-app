@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from '@/atoms/Dialog/Dialog';
 import { ReadSourceController } from '@/controllers/read-source/read-source';
-import { useFailoverOffered } from '@/hooks/useReadSources/useReadSources';
+import { useFailoverOffered, useLocalIndexKeptElsewhere } from '@/hooks/useReadSources/useReadSources';
 
 /**
  * Asks once, when Nexus stops answering, whether the app may read from the local index meanwhile. The answer is kept
@@ -20,6 +20,8 @@ import { useFailoverOffered } from '@/hooks/useReadSources/useReadSources';
 export function DialogReadSourceFailover() {
   const ui = useTranslations('DialogReadSourceFailover');
   const offered = useFailoverOffered();
+  // Reading locally only loads files when another writer keeps the index, if an index of the account said so here.
+  const kept = useLocalIndexKeptElsewhere();
 
   return (
     <Dialog
@@ -31,7 +33,7 @@ export function DialogReadSourceFailover() {
       <DialogContent className="max-w-sm sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{ui('title')}</DialogTitle>
-          <DialogDescription>{ui('description')}</DialogDescription>
+          <DialogDescription>{ui(kept ? 'descriptionKeptElsewhere' : 'description')}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button

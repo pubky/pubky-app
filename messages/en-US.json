@@ -2963,6 +2963,7 @@
     "stateChoice": "The app reads only from its own index on this device.",
     "stateFailover": "The Pubky indexer is not answering, so the app reads from its own index on this device until it is back.",
     "stateBuild": "The app reads from its own index on this device first, and asks the Pubky indexer for what it cannot answer.",
+    "stateKeptElsewhere": "An always-on indexer you run keeps your index, so this device loads its files instead of building it.",
     "useNexus": "Use the Pubky indexer",
     "useNexusDescription": "Off, the app reads only from its own index on this device. Building it takes a few minutes and uses data.",
     "failover": "Read from this device when the Pubky indexer is not answering",
@@ -2971,6 +2972,7 @@
   "DialogReadSourceFailover": {
     "title": "The Pubky indexer is not answering",
     "description": "Read from your own network on this device instead? Building its index takes a few minutes and uses data. You can change this later in Settings.",
+    "descriptionKeptElsewhere": "Read from your own network on this device instead? An always-on indexer you run keeps your index, so this device only loads its files. You can change this later in Settings.",
     "decline": "Keep waiting",
     "accept": "Read from this device"
   }

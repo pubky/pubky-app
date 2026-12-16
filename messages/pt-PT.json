@@ -2963,6 +2963,7 @@
     "stateChoice": "A app lê apenas do seu próprio índice neste dispositivo.",
     "stateFailover": "O indexador do Pubky não está a responder, por isso a app lê do seu próprio índice neste dispositivo até ele voltar.",
     "stateBuild": "A app lê primeiro do seu próprio índice neste dispositivo e pede ao indexador do Pubky o que não consegue responder.",
+    "stateKeptElsewhere": "Um indexador sempre ativo que executa mantém o seu índice, por isso este dispositivo carrega os ficheiros dele em vez de o criar.",
     "useNexus": "Usar o indexador do Pubky",
     "useNexusDescription": "Desativado, a app lê apenas do seu próprio índice neste dispositivo. Criá-lo demora alguns minutos e gasta dados.",
     "failover": "Ler deste dispositivo quando o indexador do Pubky não responder",
@@ -2971,6 +2972,7 @@
   "DialogReadSourceFailover": {
     "title": "O indexador do Pubky não está a responder",
     "description": "Ler da sua própria rede neste dispositivo? Criar o índice demora alguns minutos e gasta dados. Pode alterar isto mais tarde nas Definições.",
+    "descriptionKeptElsewhere": "Ler da sua própria rede neste dispositivo? Um indexador sempre ativo que executa mantém o seu índice, por isso este dispositivo apenas carrega os ficheiros dele. Pode alterar isto mais tarde nas Definições.",
     "decline": "Continuar à espera",
     "accept": "Ler deste dispositivo"
   }

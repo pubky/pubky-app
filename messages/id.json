@@ -2963,6 +2963,7 @@
     "stateChoice": "Aplikasi hanya membaca dari indeksnya sendiri di perangkat ini.",
     "stateFailover": "Pengindeks Pubky tidak merespons, jadi aplikasi membaca dari indeksnya sendiri di perangkat ini sampai pengindeks kembali.",
     "stateBuild": "Aplikasi membaca dari indeksnya sendiri di perangkat ini terlebih dahulu, dan bertanya ke pengindeks Pubky untuk yang tidak bisa dijawabnya.",
+    "stateKeptElsewhere": "Pengindeks selalu aktif yang Anda jalankan menyimpan indeks Anda, jadi perangkat ini memuat berkasnya alih-alih membangunnya.",
     "useNexus": "Gunakan pengindeks Pubky",
     "useNexusDescription": "Jika nonaktif, aplikasi hanya membaca dari indeksnya sendiri di perangkat ini. Membangunnya butuh beberapa menit dan menggunakan data.",
     "failover": "Baca dari perangkat ini saat pengindeks Pubky tidak merespons",
@@ -2971,6 +2972,7 @@
   "DialogReadSourceFailover": {
     "title": "Pengindeks Pubky tidak merespons",
     "description": "Baca dari jaringan Anda sendiri di perangkat ini sebagai gantinya? Membangun indeksnya butuh beberapa menit dan menggunakan data. Anda bisa mengubahnya nanti di Pengaturan.",
+    "descriptionKeptElsewhere": "Baca dari jaringan Anda sendiri di perangkat ini sebagai gantinya? Pengindeks selalu aktif yang Anda jalankan menyimpan indeks Anda, jadi perangkat ini hanya memuat berkasnya. Anda bisa mengubahnya nanti di Pengaturan.",
     "decline": "Tetap menunggu",
     "accept": "Baca dari perangkat ini"
   }

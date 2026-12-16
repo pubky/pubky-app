@@ -181,6 +181,9 @@ export class ReadSourceService {
 
   private static generationCount = 0;
 
+  /** What the last index of an account run in this tab said of who keeps it: another writer, or this device. */
+  private static kept: { owner: Pubky; elsewhere: boolean } | null = null;
+
   private static switching: Promise<void> = Promise.resolve();
 
   /** The parsed choice per stored text, so readers get the same object until the text changes. */
@@ -208,6 +211,21 @@ export class ReadSourceService {
   /** Whether the app waits for the user to say if it may read from the local index while Nexus is unreachable. */
   static failoverOffered(): boolean {
     return isFailoverOffered(this.inputs());
+  }
+
+  /**
+   * Whether another writer holding the indexer lock keeps the account's local index, so reading it loads files instead
+   * of building it. Known only once an index of the account ran in this tab: `false` until then.
+   */
+  static keptElsewhere(): boolean {
+    return this.kept !== null && this.kept.owner === this.owner && this.kept.elsewhere;
+  }
+
+  /** What the account's running index says of who keeps it; it stands after the index stops, until another says. */
+  static setKeptElsewhere(owner: Pubky, elsewhere: boolean): void {
+    if (this.kept?.owner === owner && this.kept.elsewhere === elsewhere) return;
+    this.kept = { owner, elsewhere };
+    this.notify();
   }
 
   /** The choice that applies now: the account's on this device, or the visitor's. */
@@ -258,6 +276,7 @@ export class ReadSourceService {
     this.parsed = { text: null, choice: DEFAULT_READ_SOURCE_CHOICE };
     this.seen = null;
     this.generationCount = 0;
+    this.kept = null;
     this.switching = Promise.resolve();
   }
 

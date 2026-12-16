@@ -22,6 +22,16 @@ export class ReadSourceController {
     return ReadSourceApplication.failoverOffered();
   }
 
+  /** Whether another writer holding the indexer lock keeps the account's local index, as its index last said here. */
+  static getLocalIndexKeptElsewhere(): boolean {
+    return ReadSourceApplication.keptElsewhere();
+  }
+
+  /** Keeps what the account's running index says of who keeps it. */
+  static setLocalIndexKeptElsewhere(owner: Pubky, elsewhere: boolean): void {
+    ReadSourceApplication.setKeptElsewhere(owner, elsewhere);
+  }
+
   /** The user's choice that applies now, the account's on this device or a visitor's. */
   static getReadSourceChoice(): ReadSourceChoice {
     return ReadSourceApplication.choice();

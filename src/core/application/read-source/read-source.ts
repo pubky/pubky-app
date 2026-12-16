@@ -17,6 +17,14 @@ export class ReadSourceApplication {
     return ReadSourceService.failoverOffered();
   }
 
+  static keptElsewhere(): boolean {
+    return ReadSourceService.keptElsewhere();
+  }
+
+  static setKeptElsewhere(owner: Pubky, elsewhere: boolean): void {
+    ReadSourceService.setKeptElsewhere(owner, elsewhere);
+  }
+
   static choice(): ReadSourceChoice {
     return ReadSourceService.choice();
   }

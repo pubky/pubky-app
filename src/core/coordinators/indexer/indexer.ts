@@ -21,6 +21,8 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  *   gate passes.
  * - Pauses it while the tab is hidden, under the same visibility setting as the stream poller, and resumes it when
  *   the tab comes back. Its own loop syncs every minute, so there is no interval here.
+ * - Tells the read source whether another writer holding the indexer lock keeps the account's index, as its status
+ *   says.
  * - Sign-out deletes the index database (`AuthController`); a stop keeps it for the next session.
  * - In a build without the local index, it only deletes the database an earlier `local` deploy left for the visitor
  *   and for each account that signs in, best effort and without waiting.
@@ -50,9 +52,11 @@ export class IndexerCoordinator {
     }
     const stopAuth = useAuthStore.subscribe(this.follow);
     const stopReadSource = ReadSourceController.subscribeReadSource(this.follow);
+    const stopStatus = IndexerController.subscribeLocalIndexStatus(this.tellKeeper);
     this.unsubscribe = () => {
       stopAuth();
       stopReadSource();
+      stopStatus();
     };
     document.addEventListener('visibilitychange', this.applyVisibility);
     this.follow();
@@ -97,6 +101,13 @@ export class IndexerCoordinator {
     }
     IndexerController.startLocalIndex(owner);
     this.applyVisibility();
+  };
+
+  /** Whether another writer keeps the account's index changes what reading it costs, which the read source says. */
+  private tellKeeper = () => {
+    const status = IndexerController.getLocalIndexStatus();
+    if (status === null || typeof this.owner !== 'string') return;
+    ReadSourceController.setLocalIndexKeptElsewhere(this.owner, status.indexedElsewhere);
   };
 
   private applyVisibility = () => {

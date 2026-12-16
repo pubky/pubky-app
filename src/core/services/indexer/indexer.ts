@@ -251,7 +251,8 @@ export class IndexerService {
       now: () => Date.now(),
       coordination,
       // The account's other devices start warm from the file this one saves under its private tree; a visitor has none.
-      options: { savedIndex: owner !== null && settings.savedCopy, crawler: crawlerOf(settings) },
+      // While another writer holds the account's indexer lock, it keeps the saved copy and this device only reads it.
+      options: { savedIndex: owner !== null && settings.savedCopy, indexerLock: true, crawler: crawlerOf(settings) },
       ...(legacy ? { legacyTree: legacySocialTree } : {}),
     });
     // Every app write lands through HomeserverService; a refresh of the account makes it part of the answers.

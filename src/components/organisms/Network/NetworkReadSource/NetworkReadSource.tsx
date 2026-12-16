@@ -6,7 +6,12 @@ import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getIndexerSources } from '@/config/nexus';
 import { ReadSourceController } from '@/controllers/read-source/read-source';
-import { useReadReason, useReadSourceChoice } from '@/hooks/useReadSources/useReadSources';
+import {
+  useLocalIndexKeptElsewhere,
+  useReadReason,
+  useReadSourceChoice,
+  useReadsLocalIndex,
+} from '@/hooks/useReadSources/useReadSources';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import { SettingsSwitchGroup } from '@/molecules/Settings/SettingsSwitchGroup/SettingsSwitchGroup';
 import { SettingsSwitchItem } from '@/molecules/Settings/SettingsSwitchItem/SettingsSwitchItem';
@@ -37,6 +42,9 @@ export function NetworkReadSource() {
   const t = useTranslations('NetworkReadSource');
   const reason = useReadReason();
   const choice = useReadSourceChoice();
+  const keptElsewhere = useLocalIndexKeptElsewhere();
+  // Said only while the app reads the local index: while Nexus reads, no index runs here to say it is so now.
+  const kept = useReadsLocalIndex() && keptElsewhere;
   const build = getIndexerSources();
   const choosable = build.includes('local');
 
@@ -46,6 +54,11 @@ export function NetworkReadSource() {
         <Typography as="p" size="md" className="text-secondary-foreground" data-testid="network-read-source-state">
           {t(READ_REASON_KEYS[reason])}
         </Typography>
+        {kept && (
+          <Typography as="p" size="md" className="text-secondary-foreground" data-testid="network-read-source-kept">
+            {t('stateKeptElsewhere')}
+          </Typography>
+        )}
         {choosable && (
           <SettingsSwitchGroup>
             <SettingsSwitchItem

@@ -47,6 +47,15 @@ export function useFailoverOffered(): boolean {
   );
 }
 
+/** Whether another writer keeps the account's local index, as its index last said in this tab. */
+export function useLocalIndexKeptElsewhere(): boolean {
+  return useSyncExternalStore(
+    ReadSourceController.subscribeReadSource,
+    ReadSourceController.getLocalIndexKeptElsewhere,
+    () => false,
+  );
+}
+
 /** The user's say in where reads come from, rendering again when it changes. */
 export function useReadSourceChoice(): ReadSourceChoice {
   return useSyncExternalStore(
