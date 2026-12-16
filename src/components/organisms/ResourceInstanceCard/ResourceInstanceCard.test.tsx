@@ -1,17 +1,47 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
+import { BookmarkController } from '@/controllers/bookmark/bookmark';
+import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
+import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { toEventInstance } from '@/pipes/resource/resource.events';
 import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
 import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
 import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { ResourceInstanceCard } from './ResourceInstanceCard';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
   useOgMetadata: () => ({ metadata: null, isLoading: false, error: null }),
 }));
+vi.mock('@/controllers/bookmark/bookmark', () => ({
+  BookmarkController: {
+    fetchResourceBookmarks: vi.fn(),
+    commitCreateResource: vi.fn(),
+    commitDeleteResource: vi.fn(),
+  },
+}));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useRequireAuth: () => ({ waitForAuth: async () => true, isAuthenticated: true }),
+}));
+vi.mock('@/molecules/Toaster/toast');
+
+/** The save picker's bookmark, read with the real hook on the link and spellings the footer is given. */
+function BookmarkProbe({ uri, spellings }: { uri: string; spellings?: readonly string[] }) {
+  const bookmark = useResourceBookmark(uri, { spellings });
+  return (
+    <button
+      type="button"
+      data-testid="resource-bookmark"
+      data-bookmarked={String(bookmark.isBookmarked)}
+      data-loading={String(bookmark.isLoading)}
+      onClick={() => void bookmark.toggle()}
+    />
+  );
+}
+
 // The footer (tags, actions) has its own tests: here, which link it acts on
 vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
   ResourceActions: (props: {
@@ -34,7 +64,9 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-link-url={props.linkUrl ?? 'none'}
       data-title={props.title ?? 'none'}
       data-card={props.card?.id ?? 'none'}
-    />
+    >
+      <BookmarkProbe uri={props.uri} spellings={props.spellings} />
+    </div>
   ),
 }));
 
@@ -44,6 +76,12 @@ const FEED_LINK =
   'https://calendar.google.com/calendar/ical/en.german%23holiday%40group.v.calendar.google.com/public/basic.ics';
 
 describe('ResourceInstanceCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateResourceBookmarks();
+    useAuthStore.setState({ currentUserPubky: null });
+  });
+
   it('shows a search row as the app’s card of it, with its tag bar and actions on the card’s own link', () => {
     render(<ResourceInstanceCard card={CONCERT} />);
 
@@ -58,15 +96,38 @@ describe('ResourceInstanceCard', () => {
     expect(actions).toHaveAttribute('data-tags-label', 'Tags on this concert');
   });
 
-  it('closes a Meetup date with no page of its own on its date page, the feed’s link only a spelling', () => {
+  it('closes a Meetup date with a page of its own on that page, the feed’s links left to the calendar', () => {
     // The footer leaves the feed's link out of this date's tags (ResourceActions' scope tests)
     const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
     render(<ResourceInstanceCard card={toEventInstance(nov25, null)} />);
 
     const actions = screen.getByTestId('resource-actions');
     expect(actions).toHaveAttribute('data-uri', nov25.uri);
-    expect(actions).toHaveAttribute('data-spellings', nov25.occurrence!.feed_uri);
+    // The calendar's link is a resource of its own: never a spelling of one of its dates
+    expect(actions).toHaveAttribute('data-spellings', '');
+    // Post about this, Copy link and the source link share the date, not the whole calendar
+    expect(actions).toHaveAttribute('data-post-uri', nov25.uri);
+    expect(actions).toHaveAttribute('data-link-url', nov25.uri);
+    expect(screen.getByTestId('resource-card-source')).toHaveAttribute('href', nov25.uri);
     expect(actions).toHaveAttribute('data-card', nov25.id);
+  });
+
+  it('keeps a saved calendar apart from its date: the date reads unsaved, and saving it leaves the calendar', async () => {
+    const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
+    const calendar = nov25.occurrence!.feed_uri;
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockResolvedValue([calendar]);
+    vi.mocked(BookmarkController.commitCreateResource).mockResolvedValue(true);
+    vi.mocked(BookmarkController.commitDeleteResource).mockResolvedValue(true);
+    useAuthStore.setState({ currentUserPubky: 'viewer' });
+    render(<ResourceInstanceCard card={toEventInstance(nov25, null)} />);
+
+    const bookmark = screen.getByTestId('resource-bookmark');
+    await waitFor(() => expect(bookmark).toHaveAttribute('data-loading', 'false'));
+    expect(bookmark).toHaveAttribute('data-bookmarked', 'false');
+
+    await act(async () => bookmark.click());
+    expect(BookmarkController.commitCreateResource).toHaveBeenCalledWith({ uri: nov25.uri, userId: 'viewer' });
+    expect(BookmarkController.commitDeleteResource).not.toHaveBeenCalled();
   });
 
   it('hands the footer the row’s card, so its other links’ tags show as on a feed’s card', () => {
@@ -87,6 +148,7 @@ describe('ResourceInstanceCard', () => {
     expect(actions).toHaveAttribute('data-uri', HOLIDAY.uri);
     expect(actions).toHaveAttribute('data-spellings', FEED_LINK);
     expect(actions).toHaveAttribute('data-post-uri', FEED_LINK);
+    expect(actions).toHaveAttribute('data-link-url', FEED_LINK);
   });
 
   it('shows the details read for an event: its time in its own zone, its venue and its map', () => {

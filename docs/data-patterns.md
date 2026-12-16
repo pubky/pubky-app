@@ -1047,7 +1047,11 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   is looking at. The other scope's links are read as other links, in the same `by_ids` batch as the card's other
   links, and their tags join as the secondary chips, named "on all dates" or "on this date"; the catalogue's labels
   are not offered as suggested tags on a series date. Only the tags switch: replies, "Post about this", saves,
-  collections, bookmarks and the counts stay on the date's link. The series' other coming dates are the feed's
+  collections, bookmarks and the counts stay on the date's link. A search row of a date with a link of its own
+  (`ResourceInstanceCard`, a Meetup date's page) acts on that link: its source link, "Post about this" and "Copy
+  link" name the date, and its spellings leave out the feed's (`getEventDateLinks`), so a saved calendar is never
+  read as the date's bookmark or collection, nor removed with it. A date whose link is the calendar's keeps the
+  calendar's link and refs. The series' other coming dates are the feed's
   occurrences from the hour on (`useEventDates`: `EVENT_SERIES_DATES_LIMIT` in one read, kept for the hour and shared
   by every card and the page of the series, the dates that have started and this date left out). A card says "Other
   dates · N" (`N+` when the feed has more than one read, and the next day after its own), linked to its page's
