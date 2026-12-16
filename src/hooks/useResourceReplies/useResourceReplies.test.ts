@@ -291,4 +291,60 @@ describe('useResourceReplies', () => {
     await waitFor(() => expect(mocks.fetchReplies).toHaveBeenCalledTimes(2));
     expect(result.current.replyIds).not.toContain('me:6');
   });
+  describe('a first page that comes back after "show all"', () => {
+    type Page = { replyIds: string[]; fetched: number; reachedEnd: boolean };
+    const firstPage: Page = { replyIds: ['u:5', 'u:4', 'u:3'], fetched: 3, reachedEnd: false };
+    const everyPage: Page = { replyIds: ['u:5', 'u:4', 'u:3', 'u:2', 'u:1'], fetched: 5, reachedEnd: true };
+
+    it('keeps every reply "show all" read when the first page resolves later', async () => {
+      const initial = Promise.withResolvers<Page>();
+      mocks.fetchReplies.mockReturnValueOnce(initial.promise).mockResolvedValueOnce(everyPage);
+      const { result } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(mocks.fetchReplies).toHaveBeenCalledTimes(1));
+      expect(result.current.hasMore).toBe(true);
+
+      await act(() => result.current.expandAll());
+      expect(result.current.replyIds).toEqual(['u:1', 'u:2', 'u:3', 'u:4', 'u:5']);
+
+      await act(async () => initial.resolve(firstPage));
+
+      expect(result.current.replyIds).toEqual(['u:1', 'u:2', 'u:3', 'u:4', 'u:5']);
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('keeps every reply "show all" read when the first page fails later', async () => {
+      const initial = Promise.withResolvers<Page>();
+      mocks.fetchReplies.mockReturnValueOnce(initial.promise).mockResolvedValueOnce(everyPage);
+      const { result } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(mocks.fetchReplies).toHaveBeenCalledTimes(1));
+
+      await act(() => result.current.expandAll());
+      await act(async () => initial.reject(new Error('nexus down')));
+
+      expect(result.current.replyIds).toEqual(['u:1', 'u:2', 'u:3', 'u:4', 'u:5']);
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('still shows the first page, then every page, when they come back in that order', async () => {
+      const initial = Promise.withResolvers<Page>();
+      const all = Promise.withResolvers<Page>();
+      mocks.fetchReplies.mockReturnValueOnce(initial.promise).mockReturnValueOnce(all.promise);
+      const { result } = renderHook(() => useResourceReplies(URI));
+      await act(async () => initial.resolve(firstPage));
+      expect(result.current.replyIds).toEqual(['u:3', 'u:4', 'u:5']);
+      expect(result.current.hasMore).toBe(true);
+
+      let expanded: Promise<void> | undefined;
+      act(() => {
+        expanded = result.current.expandAll();
+      });
+      await act(async () => {
+        all.resolve(everyPage);
+        await expanded;
+      });
+
+      expect(result.current.replyIds).toEqual(['u:1', 'u:2', 'u:3', 'u:4', 'u:5']);
+      expect(result.current.hasMore).toBe(false);
+    });
+  });
 });

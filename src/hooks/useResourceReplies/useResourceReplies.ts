@@ -35,7 +35,8 @@ export interface UseResourceRepliesResult extends UseThreadRepliesResult {
 
 /** What Nexus returned for one link and viewer: the replies read so far, newest first. */
 /** `isCapped`: "show all" stopped at `MAX_EXPAND_PAGES` before the list ended. */
-type TLoaded = { key: string; ids: string[]; reachedEnd: boolean; isCapped?: boolean };
+/** `expandedFrom`: the resources "show all" read every page of (a first page read later keeps them). */
+type TLoaded = { key: string; ids: string[]; reachedEnd: boolean; isCapped?: boolean; expandedFrom?: string };
 
 /**
  * The posts replying to an external resource (their `parent` is the link), in the shape the post
@@ -80,11 +81,14 @@ export function useResourceReplies(
     if (!resourceKey || !hasReplies) return;
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // "Show all" read every page of these resources while this read was out: what it read stays.
+    const keepExpanded = (next: TLoaded) => (state: TLoaded | null) =>
+      state?.key === key && state.expandedFrom === resourceKey ? state : next;
     readFirstPages(resourceKey.split(' '), maxReplies).then(
       (page) => {
         if (cancelled) return;
         if (page) {
-          setLoaded({ key, ids: page.replyIds, reachedEnd: page.reachedEnd });
+          setLoaded(keepExpanded({ key, ids: page.replyIds, reachedEnd: page.reachedEnd }));
           return;
         }
         // The session changed meanwhile (another viewer: the key changes and this runs again; the same
@@ -95,7 +99,7 @@ export function useResourceReplies(
       },
       // The service reported the failure through Err.*: the thread shows the composer only.
       () => {
-        if (!cancelled) setLoaded({ key, ids: [], reachedEnd: true });
+        if (!cancelled) setLoaded(keepExpanded({ key, ids: [], reachedEnd: true }));
       },
     );
     return () => {
@@ -132,13 +136,14 @@ export function useResourceReplies(
   async function expandAll() {
     if (!resourceKey || expanding.current === key) return;
     const expandKey = key;
+    const expandedFrom = resourceKey;
     expanding.current = expandKey;
     setExpandingKey(expandKey);
     setShowAllKey(expandKey);
     try {
       const lists: string[][] = [];
       let isEveryEndReached = true;
-      for (const resourceId of resourceKey.split(' ')) {
+      for (const resourceId of expandedFrom.split(' ')) {
         const ids: string[] = [];
         let skip = 0;
         let reachedEnd = false;
@@ -159,6 +164,7 @@ export function useResourceReplies(
         ids: [...new Set(mergeNewestFirst(lists))],
         reachedEnd: isEveryEndReached,
         isCapped: !isEveryEndReached,
+        expandedFrom,
       });
     } catch {
       // The service reported the failure through Err.*: what was read stays.
