@@ -2014,6 +2014,23 @@ describe('saved index folder', () => {
     expect(await c.load()).toMatchObject({ applied: 1, refused: 3 });
   });
 
+  it('counts what a fold trimmed to the budget as shared: a flush with nothing new neither folds nor writes', async () => {
+    const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
+    const a = device(w, 'wa', { budget: 1, limits: { ...PACKED, deltaMaxBytes: 0 } });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const from = w.files.requests.length;
+
+    expect(await a.flush()).toBe('unchanged');
+    expect(requestsSince(w.files, from)).toEqual([]);
+
+    // A new device still crawls what the packs left out.
+    const c = device(w, 'wc');
+    await c.load();
+    await c.sync();
+    expect(await servedAll(c.store, USERS)).toEqual(truthOf(w.network, USERS));
+  });
+
   it('marks folded no delta whose run a pack trimmed to the budget lost, and keeps it out of the base', async () => {
     const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
     const limits = { ...PACKED, deltaMaxBytes: 0 };
