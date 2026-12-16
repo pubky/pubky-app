@@ -4,7 +4,7 @@ import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { isPinakesConfigured, isPinakesReachSetServed } from '@/config/pinakes';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useHomeStore } from '@/stores/home/home.store';
-import { type ReachFilterValue } from '@/stores/home/home.types';
+import { type ReachFilterValue, type ReachType } from '@/stores/home/home.types';
 import { REACH } from '@/stores/home/home.types';
 
 /**
@@ -29,6 +29,28 @@ export function getResourceHiddenReaches(): readonly ReachFilterValue[] {
   return isPinakesConfigured() ? RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK : RESOURCE_HIDDEN_REACHES_WITHOUT_PINAKES;
 }
 
+interface SelectedReachInput {
+  reach: ReachType;
+  taggedAsActive: boolean;
+  profileTags: readonly string[];
+  isAuthenticated: boolean;
+  /** The reach Home's External resources are listed in: one they are not searched in is All. */
+  resources?: boolean;
+}
+
+/** `useSelectedReachFilter` from a Home state, for a handler that reads the store after a change. */
+export function resolveSelectedReachFilter({
+  reach,
+  taggedAsActive,
+  profileTags,
+  isAuthenticated,
+  resources = false,
+}: SelectedReachInput): ReachFilterValue {
+  if (!isAuthenticated) return REACH.ALL;
+  const selected = taggedAsActive && profileTags.length > 0 ? TAGGED_AS_FILTER_KEY : reach;
+  return resources && getResourceHiddenReaches().includes(selected) ? REACH.ALL : selected;
+}
+
 /**
  * The reach filter value the home feed currently shows: the persisted reach,
  * with Tagged as counting as a selection while it has profile tags, and All
@@ -46,7 +68,5 @@ export function useSelectedReachFilter({ resources = false }: { resources?: bool
   const profileTags = useHomeStore((state) => state.profileTags);
   const { isAuthenticated } = useRequireAuth();
 
-  if (!isAuthenticated) return REACH.ALL;
-  const selected = taggedAsActive && profileTags.length > 0 ? TAGGED_AS_FILTER_KEY : reach;
-  return resources && getResourceHiddenReaches().includes(selected) ? REACH.ALL : selected;
+  return resolveSelectedReachFilter({ reach, taggedAsActive, profileTags, isAuthenticated, resources });
 }

@@ -609,6 +609,22 @@ describe('HomeFeedSidebar - scroll to top on stream change', () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
+  it('scrolls by the reach the External resources are listed in, not the stored one', () => {
+    // Tagged as over Following: the list is All. Following, the reach under it, changes the list
+    realHomeStore.setState({ content: CONTENT.RESOURCES, taggedAsActive: true, profileTags: ['dev'] });
+    render(<HomeFeedSidebar />);
+
+    act(() => lastProps(mockFilterReach)?.onTabChange?.(REACH.FOLLOWING));
+    expect(realHomeStore.getState()).toMatchObject({ reach: REACH.FOLLOWING, taggedAsActive: false });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    // Me lists All too: All keeps the list where it is
+    act(() => realHomeStore.setState({ reach: REACH.ME }));
+    act(() => lastProps(mockFilterReach)?.onTabChange?.(REACH.ALL));
+    expect(realHomeStore.getState().reach).toBe(REACH.ALL);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
   it('scrolls to the top when the sort that orders the External resources list changes', () => {
     realHomeStore.setState({ content: CONTENT.RESOURCES });
     // Home's own panel has the list's Sort (in the URL) in place of this one: asserted where both show
