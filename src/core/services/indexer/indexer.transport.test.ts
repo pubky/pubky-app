@@ -301,18 +301,10 @@ describe('createIndexerTransport', () => {
       expect(written).toBeInstanceOf(HomeserverUnreachableError);
     });
 
-    it('writes unlocked under a lock of a homeserver without locks', async () => {
+    it('grants no lock on a homeserver without locks, so no fold writes or deletes a shared file there', async () => {
       vi.mocked(HomeserverService.lockOwned).mockResolvedValueOnce('unsupported');
 
-      const lock = await transport.indexFiles.lock(HOT, 30);
-      await transport.indexFiles.write(HOT, new Uint8Array([1]), lock);
-      await transport.indexFiles.refresh(lock, 30);
-      await transport.indexFiles.unlock(lock);
-
-      expect(HomeserverService.putBlob).toHaveBeenCalledWith({ url: `${FILES}${HOT}`, blob: new Uint8Array([1]) });
-      expect(HomeserverService.putBytesLocked).not.toHaveBeenCalled();
-      expect(HomeserverService.refreshLock).not.toHaveBeenCalled();
-      expect(HomeserverService.unlockOwned).not.toHaveBeenCalled();
+      await expect(transport.indexFiles.lock(HOT, 30)).rejects.toBeInstanceOf(IndexFileLockedError);
     });
 
     it('refuses a path that leaves the folder or is no plain path', async () => {

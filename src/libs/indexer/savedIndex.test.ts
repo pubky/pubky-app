@@ -667,9 +667,8 @@ describe('saved index folder', () => {
    * Two writers with a change each, `b` folding first and holding its write of `hot` until `a` has flushed: the
    * interleaving where an unlocked read, merge, write loses the work of the writer that wrote first.
    */
-  async function race(locking: boolean) {
+  async function race() {
     const w = world();
-    w.files.locking = locking;
     const a = device(w, 'wa', { limits: { deltaFoldBytes: 0 } });
     await a.sync();
     await a.flush();
@@ -701,7 +700,7 @@ describe('saved index folder', () => {
   }
 
   it('lets one of two writers folding at once fold, the other keeping its changes in its delta', async () => {
-    const { w, outcomes } = await race(true);
+    const { w, outcomes } = await race();
 
     expect(outcomes).toEqual(['delta', 'folded']);
     const reader = device(w, 'wr');
@@ -710,18 +709,27 @@ describe('saved index folder', () => {
     expect(await servedAll(reader.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('never lies without locks, where two folds at once lose work the next sync reads again', async () => {
-    const { w, outcomes } = await race(false);
+  it('without locks writes only its own delta: no change is lost and no shared file is written or deleted', async () => {
+    const w = world();
+    w.files.locking = false;
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 0 } });
+    await a.sync();
+    expect(await a.flush()).toBe('delta');
+    const b = device(w, 'wb', { limits: { deltaFoldBytes: 0 } });
+    await b.load();
+    w.network.putJson('carol', postPath(HOUR_MS / 3), { text: 'carol new' });
+    await b.sync();
+    expect(await b.flush()).toBe('delta');
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'bob new' });
+    await a.sync();
+    expect(await a.flush()).toBe('delta');
 
-    expect(outcomes).toEqual(['folded', 'folded']);
+    expect([...w.files.files.keys()].sort()).toEqual([deltaPath(FOLDER, 'wa'), deltaPath(FOLDER, 'wb')]);
+    expect(w.files.requests.filter(({ op }) => op === 'delete')).toEqual([]);
     const reader = device(w, 'wr');
     await reader.load();
-    await expectTruthful(reader.store, w.network, 'after two unlocked folds');
-    // The fold that wrote last never saw bob's post: the folder lacks it, and a reader's coverage says so.
-    const truth = truthOf(w.network, USERS);
-    expect((await servedAll(reader.store, USERS))['bob activity']).toHaveLength(truth['bob activity'].length - 1);
-    await reader.sync();
-    expect(await servedAll(reader.store, USERS)).toEqual(truth);
+    await expectTruthful(reader.store, w.network, 'after unlocked saves');
+    expect(await servedAll(reader.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
   it('writes nothing shared when its lock is lost mid-fold, and folds again later', async () => {
