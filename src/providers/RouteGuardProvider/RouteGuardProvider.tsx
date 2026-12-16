@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import {
   APP_ROUTES,
   AUTH_ROUTES,
+  isAccountLaunch,
   isCoreExploreRoute,
   isDynamicPublicRoute,
   matchesAllowedRoute,
@@ -20,6 +21,7 @@ import { AuthCoordinator } from '@/coordinators/auth/auth';
 import { useAuthStatus } from '@/hooks/useAuthStatus/useAuthStatus';
 import { AuthStatus } from '@/hooks/useAuthStatus/useAuthStatus.types';
 import { useRestoreLocksAuth } from '@/hooks/useRestoreLocksAuth/useRestoreLocksAuth';
+import { accountsSignInSearch } from '@/libs/auth/accounts';
 import { TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -77,7 +79,15 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const ui = useTranslations('RouteGuardProvider');
   const router = useRouter();
   const pathname = usePathname();
-  const search = useSearchParams().toString();
+  const query = useSearchParams();
+  const isAccountRoute = pathname === AUTH_ROUTES.ACCOUNTS_CALLBACK;
+  const isSignIn = pathname === AUTH_ROUTES.SIGN_IN || isAccountRoute;
+  // A launch can reuse an existing session. On return, keep the saved destination past SDK cleanup.
+  const [accountSearch] = useState(() => {
+    if (!isAccountRoute || typeof window === 'undefined') return '';
+    return isAccountLaunch(location) ? accountsSignInSearch(shopSignInReturn(location.search)) : accountsSignInSearch();
+  });
+  const search = isAccountRoute ? accountSearch : query.toString();
   const { status, isLoading } = useAuthStatus();
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const session = useAuthStore((state) => state.session);
@@ -124,8 +134,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const interactiveAuth = Boolean(
     (session || inlineGateRun) &&
     restoreStatus === 'restoring' &&
-    (pathname === AUTH_ROUTES.SIGN_IN ||
-      Object.values(ONBOARDING_ROUTES).some((route) => matchesAllowedRoute(pathname, route))),
+    (isSignIn || Object.values(ONBOARDING_ROUTES).some((route) => matchesAllowedRoute(pathname, route))),
   );
   const canBrowseWithoutSession =
     hasHydrated && (needsSignIn || restoreStatus === 'restoring') && (isPublic || isCoreExploreRoute(pathname));
@@ -301,10 +310,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
     // An explicit Shop login returns to its validated wrapper URL after App authentication, from sign-in or from
     // the migration gate the sign-in detoured through (its query travels along, below). Ordinary route protection
     // keeps its existing target.
-    if (
-      (pathname === AUTH_ROUTES.SIGN_IN || pathname === AUTH_ROUTES.MIGRATION) &&
-      status === AuthStatus.AUTHENTICATED
-    ) {
+    if ((isSignIn || pathname === AUTH_ROUTES.MIGRATION) && status === AuthStatus.AUTHENTICATED) {
       const shopReturn = shopSignInReturn(search);
       if (shopReturn) {
         router.push(shopReturn);
@@ -327,7 +333,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
     // Only redirect if we have a target and we're not already there. A gated sign-in keeps its query through the
     // detour: the Shop return in it is honoured from /migration once the account is ready (ADR-0026).
     if (redirectTo && pathname !== redirectTo) {
-      const keepsQuery = pathname === AUTH_ROUTES.SIGN_IN && redirectTo === AUTH_ROUTES.MIGRATION && search !== '';
+      const keepsQuery = isSignIn && redirectTo === AUTH_ROUTES.MIGRATION && search !== '';
       router.push(keepsQuery ? `${redirectTo}?${search}` : redirectTo);
     }
   }, [
@@ -337,6 +343,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
     router,
     isLoading,
     isLoggingOut,
+    isSignIn,
     leavesForLogout,
     isRouteAccessible,
     isGated,

@@ -1,4 +1,4 @@
-import { type AuthFlow, type Session } from '@synonymdev/pubky';
+import { type GrantAuthFlow, type Session } from '@synonymdev/pubky';
 import { createAuthApprovalMismatchError, createCanceledError } from '@/libs/error/auth-flow-canceled';
 import { AppError } from '@/libs/error/error';
 import { AuthErrorCode, ServerErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
@@ -250,7 +250,7 @@ const isTransientPollError = (error: unknown): boolean => {
 /**
  * With `expectedSigner` (`spk`) set, the SDK refuses an approval from another key inside the poll, before the
  * exchange, so the session-level key check never sees it. The SDK names no distinct error for it; the message is
- * the only signal. Exact SDK 0.18.0 text, pinned by `grant-flow.recovery.contract.test.ts` (docs/error-handling.md).
+ * the only signal. Exact SDK 0.20.0 text, pinned by `grant-flow.recovery.contract.test.ts` (docs/error-handling.md).
  */
 const WRONG_SIGNER_APPROVAL_MESSAGE =
   'Authentication error: General authentication error: approved grant was issued by a different key than the request expected';
@@ -258,7 +258,7 @@ const WRONG_SIGNER_APPROVAL_MESSAGE =
 const isWrongSignerApproval = (error: unknown): boolean =>
   isPubkyErrorLike(error) && error.name === 'AuthenticationError' && error.message === WRONG_SIGNER_APPROVAL_MESSAGE;
 
-// SDK 0.18.0 exposes the homeserver's proof rejection reason only in the HTTP error message.
+// SDK 0.20.0 exposes the homeserver's proof rejection reason only in the HTTP error message.
 const POP_TIMESTAMP_REJECTION =
   'Request failed: Server responded with an error: 401 Unauthorized - Invalid PoP proof: PoP timestamp out of range';
 
@@ -299,11 +299,11 @@ const isPageHidden = (): boolean => typeof document !== 'undefined' && document.
  * is visible, so the approval stays on the relay and the grant exchange only runs in the foreground.
  */
 export const createCancelableAuthApproval = (
-  initialFlow: Pick<AuthFlow, 'tryPollOnce' | 'free'>,
+  initialFlow: Pick<GrantAuthFlow, 'tryPollOnce' | 'free'>,
   options?: {
     pollIntervalMs?: number;
     maxPollAttempts?: number;
-    resume?: () => Pick<AuthFlow, 'tryPollOnce' | 'free'> | Promise<Pick<AuthFlow, 'tryPollOnce' | 'free'>>;
+    resume?: () => Pick<GrantAuthFlow, 'tryPollOnce' | 'free'> | Promise<Pick<GrantAuthFlow, 'tryPollOnce' | 'free'>>;
     releaseWhileHidden?: boolean;
     /** True once the SDK listener has sent its relay ACK (see `watchRelayAcks`); the flow is then never released. */
     ackSent?: () => boolean;
@@ -365,7 +365,7 @@ export const createCancelableAuthApproval = (
 
   /** Replaces the current handle with one resumed on the same relay channel and PoP key. */
   const replaceFlow = async (
-    resume: () => Pick<AuthFlow, 'tryPollOnce' | 'free'> | Promise<Pick<AuthFlow, 'tryPollOnce' | 'free'>>,
+    resume: () => Pick<GrantAuthFlow, 'tryPollOnce' | 'free'> | Promise<Pick<GrantAuthFlow, 'tryPollOnce' | 'free'>>,
   ): Promise<void> => {
     freeFlow();
     try {

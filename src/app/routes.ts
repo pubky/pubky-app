@@ -33,9 +33,15 @@ export function parseOnboardingKeychain(value: string | null): OnboardingKeychai
 
 export enum AUTH_ROUTES {
   SIGN_IN = '/sign-in',
+  ACCOUNTS_CALLBACK = '/auth/callback',
   LOGOUT = '/logout',
   /** The social v1 migration gate: progress, outcome and the signed-out explanation (ADR-0026). */
   MIGRATION = '/migration',
+}
+
+/** Only an explicit launcher link starts a request. A callback fragment or a bare reload completes one. */
+export function isAccountLaunch({ pathname, search, hash }: Location): boolean {
+  return pathname === AUTH_ROUTES.ACCOUNTS_CALLBACK && !hash && new URLSearchParams(search).get('launch') === '1';
 }
 
 export enum APP_ROUTES {
@@ -156,6 +162,7 @@ export const UNAUTHENTICATED_ROUTES = {
   allowedRoutes: [
     ROOT_ROUTES,
     AUTH_ROUTES.SIGN_IN,
+    AUTH_ROUTES.ACCOUNTS_CALLBACK,
     ONBOARDING_ROUTES.INSTALL,
     ONBOARDING_ROUTES.SCAN,
     ONBOARDING_ROUTES.HUMAN,
@@ -187,6 +194,7 @@ export const NEEDS_SOCIAL_MIGRATION_ROUTES = {
 export const SOCIAL_MIGRATION_SIGNED_OUT_ROUTES: string[] = [
   ...NEEDS_SOCIAL_MIGRATION_ROUTES.allowedRoutes,
   AUTH_ROUTES.SIGN_IN,
+  AUTH_ROUTES.ACCOUNTS_CALLBACK,
 ];
 
 export const NEEDS_PROFILE_CREATION_ROUTES = {

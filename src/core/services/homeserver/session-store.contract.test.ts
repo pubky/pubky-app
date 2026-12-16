@@ -45,11 +45,7 @@ describe('pinned SDK session-store error contract', () => {
       expect(await sdk.browserSessionStore.isAvailable()).toBe(true);
       const publicKey = Keypair.random().publicKey.z32();
       const id = `contract-${outcome}`;
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('pubky-auth', 1);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
+      const db = await openSessionDatabase();
       try {
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction('storedSessions', 'readwrite');
@@ -194,7 +190,7 @@ it('the pinned SDK reports malformed local and delegated pending state as Invali
 
 function openSessionDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('pubky-auth', 1);
+    const request = indexedDB.open('pubky-auth');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

@@ -1,15 +1,19 @@
 import { Address, Client, Pubky, PublicKey, resolvePubky, Session } from '@synonymdev/pubky';
 import type { MigrationLock, MigrationPort, MigrationReport, ProgressEvent } from 'pubky-social-migrator';
 import { listPrefix } from 'pubky-social-specs';
+import { AUTH_ROUTES, isAccountLaunch } from '@/app/routes';
 import { getAuthClientId } from '@/config/auth';
 import {
   getHomeserver,
+  getHomeserverCapabilities,
   getHomeserverUrl,
   getPkarrRelays,
   getTestnet,
   isStagingHomeserverDeploy,
 } from '@/config/network';
+import { ACCOUNTS_REQUEST_KEY, readAccountsRequest } from '@/libs/auth/accounts';
 import type { ActiveSessionFailure, SessionReference } from '@/libs/auth/session.types';
+import { createAuthApprovalMismatchError, createCanceledError } from '@/libs/error/auth-flow-canceled';
 import { AppError } from '@/libs/error/error';
 import {
   AuthErrorCode,
@@ -26,6 +30,7 @@ import { toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION } from '@/libs/observability/sentry.constants';
+import { getAccountsAuthorizationUrl } from '@/libs/runtime-config/runtime-config';
 import { sleep } from '@/libs/utils/utils';
 import type {
   TGenerateAuthUrlResult,
@@ -345,7 +350,7 @@ export class HomeserverService {
     }
   }
 
-  static async saveSession(session: Session): Promise<SessionReference> {
+  static async saveSession(session: Session, storedId?: string): Promise<SessionReference> {
     try {
       if (!session.grant) {
         throw Err.auth(AuthErrorCode.UNAUTHORIZED, 'A grant session is required.', {
@@ -360,19 +365,28 @@ export class HomeserverService {
           operation: 'saveSession',
         });
       }
-      await this.assertSessionStoreAvailable();
-      const saved = await this.getPubkySdk()
-        .browserSessionStore.save(session)
-        .catch((error) => {
-          if (isPubkyErrorLike(error) && error.name === 'ClientStateError') {
-            throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Could not save the authenticated session.', {
-              service: ErrorService.Local,
-              operation: 'saveSession',
-              cause: error,
-            });
-          }
-          throw error;
+      if (storedId && info.grantExpiresAt <= Date.now() / 1000) {
+        throw Err.auth(AuthErrorCode.SESSION_EXPIRED, 'The child grant has expired.', {
+          service: ErrorService.Homeserver,
+          operation: 'saveSession',
         });
+      }
+      await this.assertSessionStoreAvailable();
+      // Redirect completion already committed the child and its proof key atomically.
+      const saved = storedId
+        ? { id: storedId }
+        : await this.getPubkySdk()
+            .browserSessionStore.save(session)
+            .catch((error) => {
+              if (isPubkyErrorLike(error) && error.name === 'ClientStateError') {
+                throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Could not save the authenticated session.', {
+                  service: ErrorService.Local,
+                  operation: 'saveSession',
+                  cause: error,
+                });
+              }
+              throw error;
+            });
       return {
         kind: 'grant',
         sessionStoreId: saved.id,
@@ -464,7 +478,7 @@ export class HomeserverService {
       !('message' in error)
     )
       return null;
-    // Exact terminal outcomes from SDK 0.18 restore; other ClientStateErrors include retryable storage failures.
+    // Exact terminal outcomes from SDK 0.20 restore; other ClientStateErrors include retryable storage failures.
     if (error.message === 'Browser session was signed out.') return 'remote_logout_completed';
     if (error.message === 'Browser session is no longer valid.') return 'invalid_grant';
     if (error.message === 'Unsupported stored session version.') return 'unsupported_stored_session';
@@ -475,7 +489,7 @@ export class HomeserverService {
   }
 
   private static isMissingSessionRecord(error: unknown, id: string): boolean {
-    // Pinned SDK 0.18 emits this only after a successful IndexedDB read finds no record.
+    // Pinned SDK 0.20 emits this only after a successful IndexedDB read finds no record.
     // list() is unsuitable for checking absence: it also returns [] when IndexedDB fails.
     return (
       typeof error === 'object' &&
@@ -500,13 +514,98 @@ export class HomeserverService {
     GrantFlowService.clear();
   }
 
+  static async startRedirectAuthFlow(generation: string, returnTo: string | null) {
+    const parentAppUrl = getAccountsAuthorizationUrl();
+    if (!parentAppUrl || location.protocol !== 'https:' || !isAccountLaunch(location)) throw createCanceledError();
+    try {
+      const sdk = this.getPubkySdk();
+      const callbackUrl = new URL(AUTH_ROUTES.ACCOUNTS_CALLBACK, location.origin).href;
+      // A transient exchange failure leaves a signed approval in the SDK. Only
+      // the tab and account that started it may resume, without another approval.
+      const previous = readAccountsRequest();
+      const pending = await sdk.redirectAuthFlow(callbackUrl);
+      if (pending?.status === 'exchangePending') {
+        if (
+          previous?.generation === generation &&
+          previous.state === new URL(pending.authorizationUrl).searchParams.get('state')
+        ) {
+          sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ ...previous, returnTo }));
+          return callbackUrl;
+        }
+        // A new explicit sign-in supersedes an orphaned exchange. The SDK
+        // revokes the abandoned child and releases the callback for reuse.
+        await sdk.cancelRedirectAuthFlow(callbackUrl);
+      }
+      const parent = new URL(parentAppUrl);
+      if (previous?.promptLogin && previous.generation === generation) parent.searchParams.set('prompt', 'login');
+      const { authorizationUrl } = await sdk.startRedirectAuthFlow(getHomeserverCapabilities(), {
+        parentAppUrl: parent.href,
+        callbackUrl,
+        clientId: getAuthClientId(),
+      });
+      const state = new URL(authorizationUrl).searchParams.get('state');
+      sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ state, generation, returnTo }));
+      return authorizationUrl;
+    } catch (error) {
+      return handleError({ error, additionalContext: { operation: 'startRedirectAuthFlow' } });
+    }
+  }
+
+  static async completeRedirectAuthFlow(generation: string) {
+    const request = readAccountsRequest();
+    const context = { service: ErrorService.Homeserver, operation: 'completeRedirectAuthFlow' };
+    if (
+      !getAccountsAuthorizationUrl() ||
+      location.protocol !== 'https:' ||
+      location.pathname !== AUTH_ROUTES.ACCOUNTS_CALLBACK ||
+      location.search ||
+      !request ||
+      request.generation !== generation ||
+      (location.hash && new URLSearchParams(location.hash.slice(1)).get('state') !== request.state)
+    ) {
+      history.replaceState(history.state, '', location.pathname);
+      throw Err.auth(AuthErrorCode.INVALID_TOKEN, 'Invalid Pubky Account callback.', context);
+    }
+    try {
+      const sdk = this.getPubkySdk();
+      if (!location.hash) {
+        const pending = await sdk.redirectAuthFlow(location.href);
+        if (
+          pending?.status !== 'exchangePending' ||
+          new URL(pending.authorizationUrl).searchParams.get('state') !== request.state
+        ) {
+          throw Err.auth(AuthErrorCode.INVALID_TOKEN, 'No matching Pubky Account approval.', context);
+        }
+      }
+      // The SDK removes the fragment synchronously, verifies the exact callback and
+      // signatures, and resumes an accepted exchange on a fragment-free reload.
+      const { session, storedSession } = await sdk.completeRedirectAuthFlow();
+      return { session, storedId: storedSession.id, generation };
+    } catch (error) {
+      // A revoked or expired parent needs a fresh Ring approval on the next
+      // explicit attempt. Never restart a denied or cancelled request automatically.
+      if (extractStatusCode(error) === HttpStatusCode.UNAUTHORIZED) {
+        sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ ...request, promptLogin: true }));
+      }
+      const data = isPubkyErrorLike(error) && error.data;
+      if (data && typeof data === 'object' && 'denial' in data) {
+        if (data.denial === 'cancelled') throw createCanceledError();
+        if (data.denial === 'insufficient_permissions') throw createAuthApprovalMismatchError('capabilities');
+        if (data.denial === 'access_denied') {
+          throw Err.auth(AuthErrorCode.FORBIDDEN, 'Pubky Account denied this request.', context);
+        }
+      }
+      return handleError({ error, additionalContext: context });
+    }
+  }
+
   /** Revoke a pre-migration cookie; never return it as an app session. */
   static async revokeLegacyCookieSession(exported: string): Promise<void> {
     let session: Session;
     try {
       session = await this.getPubkySdk().restoreSession(exported);
     } catch (error) {
-      // SDK 0.18 maps a missing legacy GET /session (401/404) to this exact terminal error.
+      // SDK 0.20 maps a missing legacy GET /session (401/404) to this exact terminal error.
       if (
         typeof error === 'object' &&
         error !== null &&
@@ -529,7 +628,7 @@ export class HomeserverService {
 
   static async logout({ session }: THomeserverSessionResult) {
     try {
-      // SDK 0.18 coordinates logout and can use a grant proof after bearer expiry.
+      // SDK 0.20 coordinates logout and can use a grant proof after bearer expiry.
       // Do not send a storage request first: a pending logout intentionally rejects it.
       await session.signout();
     } catch (error) {
@@ -1157,7 +1256,7 @@ export class HomeserverService {
    * preflights wait in, so callers share one subscription per tab instead of opening one per path.
    *
    * Sends the anonymous request of the SDK's `eventStreamForUser().live().subscribe()` through `client.fetch`,
-   * because SDK 0.18.0's `subscribe()` takes no `AbortSignal` and its WASM transport has no timeout: a request
+   * because SDK 0.20.0's `subscribe()` takes no `AbortSignal` and its WASM transport has no timeout: a request
    * waiting for response headers could not be ended. Aborting `signal` ends the request in every phase. An
    * aborted subscribe resolves to a closed stream, so the caller never has to win a race.
    *
