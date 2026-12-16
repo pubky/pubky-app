@@ -352,7 +352,7 @@ describe('IndexerService', () => {
       useAuthStore.setState({ session: null });
     });
 
-    afterEach(() => useAuthStore.setState({ session: null }));
+    afterEach(() => useAuthStore.setState({ session: null, restoreStatus: 'idle' }));
 
     it('holds the account’s index until its session is in the auth store, so a restore never waits on its crawl', () => {
       IndexerService.start(ALICE);
@@ -363,6 +363,19 @@ describe('IndexerService', () => {
 
       useAuthStore.setState({ session: sessionOf(ALICE) });
       expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(false);
+      expect(fakes.indexers).toHaveLength(1);
+    });
+
+    it('releases the account’s index once a restore failed for now, so the crawl runs while it is retried', () => {
+      useAuthStore.setState({ restoreStatus: 'restoring' });
+      IndexerService.start(ALICE);
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+
+      useAuthStore.setState({ restoreStatus: 'temporary-error' });
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(false);
+
+      useAuthStore.setState({ restoreStatus: 'restoring' });
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
       expect(fakes.indexers).toHaveLength(1);
     });
 
