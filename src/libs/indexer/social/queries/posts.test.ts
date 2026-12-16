@@ -178,6 +178,20 @@ describe('postsByIds', () => {
     expect(answer.data.map(({ details }) => details.id)).toEqual([b1.id]);
     expect(answer.more).toEqual([{ kind: 'post', author: ALICE, postId: a1.id }]);
   });
+
+  it('asks to load a post its author lists whose file has not arrived yet, though loaded back past it', () => {
+    const records = recordsOf(network).map((entry) => {
+      if (entry.author !== ALICE) return entry;
+      const activity = new Map(entry.activity);
+      const record = activity.get(a1.path);
+      if (record !== undefined) activity.set(a1.path, { ...record, data: undefined });
+      return { ...entry, activity };
+    });
+    const answer = postsByIds(buildSocialView(records), { post_ids: [`${ALICE}:${a1.id}`] });
+
+    expect(answer.data).toEqual([]);
+    expect(answer.more).toEqual([{ kind: 'post', author: ALICE, postId: a1.id }]);
+  });
 });
 
 describe('postTags and postTaggers', () => {
