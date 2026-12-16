@@ -106,6 +106,8 @@ export interface SocialView {
   /** Users followed back, oldest follow first. */
   friends(user: string): readonly string[];
   post(author: string, postId: string): SocialPost | null;
+  /** Whether the author's records list the post with its newest version still waiting for its file. */
+  postAwaitingFile(author: string, postId: string): boolean;
   postsBy(author: string): readonly SocialPost[];
   rootPostsBy(author: string): readonly SocialPost[];
   repliesBy(author: string): readonly SocialPost[];
@@ -265,6 +267,7 @@ function stateOf(
     },
     friends,
     post: (author, postId) => parts.get(author)?.byId.get(postId) ?? null,
+    postAwaitingFile: (author, postId) => typeof parts.get(author)?.index.newest.get(postId) === 'number',
     postsBy,
     rootPostsBy: (author) => postsBy(author).filter((post) => !isReply(post)),
     repliesBy: (author) => postsBy(author).filter(isReply),

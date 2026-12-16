@@ -8,8 +8,9 @@ import { postKnownAbsent } from './presence';
 const POST_2026 = '0035QZPT4QG00';
 
 /** The library's tests import nothing from the app, so its opaque cast is not at hand: the view reads only these. */
-const partialView = (view: Pick<SocialView, 'membershipOf' | 'historyOf' | 'postDeleted' | 'post'>): SocialView =>
-  view as SocialView;
+const partialView = (
+  view: Pick<SocialView, 'membershipOf' | 'historyOf' | 'postDeleted' | 'post' | 'postAwaitingFile'>,
+): SocialView => view as SocialView;
 
 function viewOf(
   membership: Membership | null,
@@ -22,6 +23,7 @@ function viewOf(
     historyOf: () => ({ complete: false, sinceMs: null, held: false, ...history }),
     postDeleted: () => deleted,
     post: () => held,
+    postAwaitingFile: () => false,
   });
 }
 
