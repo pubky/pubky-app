@@ -7,8 +7,8 @@ import {
   NEXUS_HEALTH_PROBE_INTERVAL_MS,
 } from '@/config/nexus';
 import { TimeoutErrorCode } from '@/libs/error/error.codes';
-import { isAppError } from '@/libs/error/error.utils';
 import { ErrorCategory } from '@/libs/error/error.types';
+import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 
 export interface NexusHealthOptions {
@@ -39,11 +39,7 @@ export function meansUnreachable(error: unknown): boolean {
  * sooner, so the read source does not flap.
  */
 export class NexusHealth {
-  private readonly probe: () => Promise<boolean>;
-  private readonly failures: number;
-  private readonly callDeadlineMs: number;
-  private readonly minStayMs: number;
-  private readonly probeIntervalMs: number;
+  private readonly options: NexusHealthOptions;
 
   private up = true;
   private streak = 0;
@@ -52,18 +48,8 @@ export class NexusHealth {
   private epoch = 0;
   private readonly listeners = new Set<() => void>();
 
-  constructor({
-    probe,
-    failures = NEXUS_HEALTH_FAILURES,
-    callDeadlineMs = NEXUS_HEALTH_CALL_DEADLINE_MS,
-    minStayMs = NEXUS_HEALTH_MIN_STAY_MS,
-    probeIntervalMs = NEXUS_HEALTH_PROBE_INTERVAL_MS,
-  }: NexusHealthOptions) {
-    this.probe = probe;
-    this.failures = failures;
-    this.callDeadlineMs = callDeadlineMs;
-    this.minStayMs = minStayMs;
-    this.probeIntervalMs = probeIntervalMs;
+  constructor(options: NexusHealthOptions) {
+    this.options = options;
   }
 
   reachable(): boolean {
@@ -84,8 +70,8 @@ export class NexusHealth {
     const deadline = setTimeout(() => {
       counted = true;
       this.failed();
-    }, this.callDeadlineMs);
-    call.then(
+    }, this.options.callDeadlineMs ?? NEXUS_HEALTH_CALL_DEADLINE_MS);
+    void call.then(
       () => {
         clearTimeout(deadline);
         this.answered();
@@ -114,9 +100,9 @@ export class NexusHealth {
   private failed(): void {
     if (!this.up) return;
     this.streak += 1;
-    if (this.streak < this.failures) return;
+    if (this.streak < (this.options.failures ?? NEXUS_HEALTH_FAILURES)) return;
     this.turn(false);
-    this.scheduleProbe(this.minStayMs);
+    this.scheduleProbe(this.options.minStayMs ?? NEXUS_HEALTH_MIN_STAY_MS);
   }
 
   private turn(up: boolean): void {
@@ -136,12 +122,13 @@ export class NexusHealth {
     const epoch = this.epoch;
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
-      void this.probe()
+      void this.options
+        .probe()
         .catch(() => false)
         .then((answers) => {
           if (epoch !== this.epoch) return;
           if (answers) this.turn(true);
-          else this.scheduleProbe(this.probeIntervalMs);
+          else this.scheduleProbe(this.options.probeIntervalMs ?? NEXUS_HEALTH_PROBE_INTERVAL_MS);
         });
     }, delayMs);
   }
