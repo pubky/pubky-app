@@ -243,9 +243,9 @@ describe('index file codec', () => {
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ name: 'IndexFileError', code: 'malformed' });
   });
 
-  it('rejects a file that unpacks past the saved index budget, however small it is packed', async () => {
-    const budget = 200 * 1024 * 1024;
-    const padding = Buffer.alloc(budget - FIXED_JSON.length + 1, ' ');
+  it('rejects a file that unpacks past 64 MB, eight times the default save budget, however small it is packed', async () => {
+    const cap = 64 * 1024 * 1024;
+    const padding = Buffer.alloc(cap - FIXED_JSON.length + 1, ' ');
     const bomb = gzipSync(Buffer.concat([Buffer.from(FIXED_JSON.slice(0, -1)), padding, Buffer.from(']')]));
     expect(bomb.length).toBeLessThan(1024 * 1024);
 

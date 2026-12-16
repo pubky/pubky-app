@@ -1,7 +1,7 @@
 import type { StorageLock } from '@synonymdev/pubky';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
-import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
@@ -299,6 +299,20 @@ describe('createIndexerTransport', () => {
       expect(written).toMatchObject({ name: 'StorageRefusedError', status: 403 });
       // Still unanswered to the library: the saved index tries it again later.
       expect(written).toBeInstanceOf(HomeserverUnreachableError);
+    });
+
+    it('says the storage is full for a 507, which no retry fixes, never that the homeserver is unreachable', async () => {
+      vi.mocked(HomeserverService.putBlob).mockRejectedValueOnce(
+        Err.server(ServerErrorCode.INTERNAL_ERROR, 'Disk space quota exceeded', {
+          ...params,
+          context: { statusCode: HttpStatusCode.INSUFFICIENT_STORAGE },
+        }),
+      );
+
+      const written = await transport.indexFiles.write(HOT, new Uint8Array([1])).catch((caught: unknown) => caught);
+
+      expect(written).toMatchObject({ name: 'StorageFullError', homeserver: OWNER });
+      expect(written).not.toBeInstanceOf(HomeserverUnreachableError);
     });
 
     it('grants no lock on a homeserver without locks, so no fold writes or deletes a shared file there', async () => {

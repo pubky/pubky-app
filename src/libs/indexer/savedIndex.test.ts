@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { type Schedule, timerSchedule } from './concurrency';
 import { createCrawler } from './crawler';
@@ -23,9 +23,20 @@ import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
-import { HomeserverUnreachableError, IndexFileLockedError, RateLimitedError } from './indexer.errors';
+import {
+  HomeserverUnreachableError,
+  IndexFileLockedError,
+  RateLimitedError,
+  StorageFullError,
+} from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
-import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
+import {
+  decodeIndexFile,
+  encodeIndexFile,
+  INDEX_FILE_MAX_BYTES,
+  type IndexFileModel,
+  type ReviveData,
+} from './indexFile';
 import { createIndexSealer } from './indexSealer';
 import { isFirstRead } from './indexState';
 import { createMemoryStore } from './memoryStore';
@@ -3210,6 +3221,125 @@ describe('saved index budget', () => {
 
     expect(read.runs).toEqual(graphRuns(model.runs));
     expect(read.members).toEqual(model.members);
+  });
+
+  it('trims a file that would unpack past 64 MB, data first, however small it packs', async () => {
+    const model = await snapshot();
+    const cap = 64 * 1024 * 1024;
+    // carol's 60 posts, each long and compressible: 80 MB of text that packs to a few hundred KB.
+    const text = 'a'.repeat(Math.ceil(cap / 48));
+    const padded = {
+      ...model,
+      runs: model.runs.map((run) =>
+        run.author !== 'carol' || run.group !== ACTIVITY
+          ? run
+          : {
+              ...run,
+              entries: run.entries.map((entry) =>
+                entry.kind === 'record' && entry.data !== undefined ? { ...entry, data: { text } } : entry,
+              ),
+            },
+      ),
+    };
+
+    const { bytes } = await fitToBudget(padded, 8 * 1024 * 1024, new Set([ACTIVITY]));
+
+    expect(gunzipSync(bytes).length).toBeLessThanOrEqual(cap);
+    const read = await decodeIndexFile(bytes, revivePost);
+    expect(graphRuns(read.runs)).toEqual(graphRuns(model.runs));
+    expect(activityOf(read.runs, 'bob')).toEqual(activityOf(model.runs, 'bob'));
+    expect(cursorsOf(activityOf(read.runs, 'carol'), true).length).toBeGreaterThan(0);
+    expect(cursorsOf(activityOf(read.runs, 'carol'), false).length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('saves within 8 MB by default, a file unpacking to at most eight times that', () => {
+    expect(DEFAULT_RUNTIME_OPTIONS.savedBudgetBytes).toBe(8 * 1024 * 1024);
+    expect(INDEX_FILE_MAX_BYTES).toBe(8 * DEFAULT_RUNTIME_OPTIONS.savedBudgetBytes);
+  });
+
+  it('keeps the folder within the host’s budget with content on or off, content filling what pointers leave', async () => {
+    const deltaShare = 64 * 1024;
+    /** The `hot` of a device's first fold in a world of its own. */
+    const hotWith = async (options: Partial<RuntimeOptions>) => {
+      const w = world({ alice: 5, bob: 10, carol: 60 });
+      const a = await savedDevice(w, options);
+      a.runtime.stop();
+      const bytes = (await w.files.read(hotPath(FOLDER))) ?? new Uint8Array();
+      return { bytes: bytes.length, model: await decodeIndexFile(bytes, revivePost) };
+    };
+    const full = await hotWith({});
+    const bare = await hotWith({ savedContent: false });
+    expect(full.bytes).toBeGreaterThan(bare.bytes);
+    const budget = deltaShare + Math.floor((full.bytes + bare.bytes) / 2);
+
+    const on = await hotWith({ savedBudgetBytes: budget });
+    const off = await hotWith({ savedBudgetBytes: budget, savedContent: false });
+
+    expect(on.bytes).toBeLessThanOrEqual(budget - deltaShare);
+    expect(on.bytes).toBeGreaterThan(bare.bytes);
+    expect(activityOf(on.model.runs, 'alice')).toEqual(activityOf(full.model.runs, 'alice'));
+    expect(cursorsOf(activityOf(on.model.runs, 'carol'), false).length).toBeGreaterThan(0);
+    expect(off.bytes).toBeLessThanOrEqual(budget - deltaShare);
+    expect(cursorsOf(off.model.runs, true)).toEqual([]);
+  });
+
+  it('without locks keeps its own delta within the budget: pointers whole, the nearest and newest data kept', async () => {
+    const delta = async (budget: number) => {
+      const w = world({ alice: 5, bob: 10, carol: 60 });
+      w.files.locking = false;
+      const a = device(w, 'wa', { budget, limits: { deltaFoldBytes: 0 } });
+      await a.sync();
+      expect(await a.flush()).toBe('delta');
+      const bytes = (await w.files.read(deltaPath(FOLDER, 'wa'))) ?? new Uint8Array();
+      return { bytes: bytes.length, model: await decodeIndexFile(bytes, revivePost) };
+    };
+    const full = await delta(Infinity);
+    const bare = (await encodeIndexFile(pointersOf(full.model))).length;
+    const budget = Math.floor((full.bytes + bare) / 2);
+
+    const trimmed = await delta(budget);
+
+    expect(full.bytes).toBeGreaterThan(budget);
+    expect(trimmed.bytes).toBeLessThanOrEqual(budget);
+    expect(graphRuns(trimmed.model.runs)).toEqual(graphRuns(full.model.runs));
+    expect(activityOf(trimmed.model.runs, 'alice')).toEqual(activityOf(full.model.runs, 'alice'));
+    const kept = cursorsOf(activityOf(trimmed.model.runs, 'carol'), true);
+    const dropped = cursorsOf(activityOf(trimmed.model.runs, 'carol'), false);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(dropped.every((low) => kept.every((high) => low < high))).toBe(true);
+  });
+
+  it('stops saving once the storage is full, says so, and leaves the folder as the last save wrote it', async () => {
+    const w = world();
+    const a = await savedDevice(w, { saveMinIntervalMs: 0 });
+    const errors = savedErrorsOf(a.runtime);
+    const before = new Map(w.files.files);
+    w.files.fault = ({ op }) => {
+      if (op === 'write') throw new StorageFullError('hs1');
+    };
+
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'bob new' });
+    await a.time.advance(SYNC_INTERVAL_MS);
+    await until(() => errors.length === 1, 'the refused save');
+    const tried = a.counts.writes;
+    const synced = a.runtime.status().lastSyncAt ?? 0;
+    w.network.putJson('carol', postPath(HOUR_MS / 3), { text: 'carol new' });
+    await a.time.advance(SYNC_INTERVAL_MS);
+    await until(() => (a.runtime.status().lastSyncAt ?? 0) > synced, 'the next sync');
+    for (let i = 0; i < 10; i += 1) await settle();
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(StorageFullError);
+    expect(a.counts.writes).toBe(tried);
+    expect(w.files.files).toEqual(before);
+    a.runtime.stop();
+    w.files.fault = null;
+    const b = runtimeDevice(w);
+    b.runtime.start('alice');
+    await b.synced();
+    expect(b.runtime.status().savedIndex).toMatchObject({ refusedFiles: 0, error: null });
+    expect(b.runtime.status().savedIndex?.appliedFiles).toBeGreaterThan(0);
+    b.runtime.stop();
   });
 });
 
