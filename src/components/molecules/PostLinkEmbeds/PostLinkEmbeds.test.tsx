@@ -125,14 +125,15 @@ vi.mock('react-tweet', () => ({
   TweetNotFound: () => <div data-testid="twitter-tweet-not-found">Tweet not found</div>,
 }));
 
-// Mock GenericPreview to avoid act() warnings from async SWR updates
-vi.mock('./Providers/Generic/GenericPreview', () => ({
-  GenericPreview: ({ url }: { url: string }) => (
+// Mock GenericPreview to avoid act() warnings from async SWR updates; a text link hands its read to the content.
+vi.mock('./Providers/Generic/GenericPreview', () => {
+  const MockGenericPreview = ({ url }: { url: string }) => (
     <div data-testid="generic-preview" data-url={url}>
       Mocked Generic Preview
     </div>
-  ),
-}));
+  );
+  return { GenericPreview: MockGenericPreview, GenericPreviewContent: MockGenericPreview };
+});
 
 // No Pinakes card unless a test gives one, as with Pinakes not configured
 vi.mock('@/config/pinakes', async (importOriginal) => ({

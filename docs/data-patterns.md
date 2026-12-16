@@ -737,7 +737,8 @@ against the viewer's own Pinakes budget; once per link per page load, a refusal 
 link; at most two asks at once, the others in turn; a `pending` answer is not polled by its ID, the link's on-screen
 card read follows it). After a 429, a 5xx or no answer, no link is asked until its `Retry-After` has passed (a minute
 without one, ten at most), and that link may be asked once more by a later view. A generic link only in a post's text
-is sent the same way only when its own preview says nothing (no title and no image: `GenericLinkPreview`). The card's skeleton holds the place meanwhile (at most
+is sent the same way only when its own preview says nothing (no title and no image: `GenericLinkPreview`, which reads
+that preview once and hands it to what shows it, `GenericPreviewContent`). The card's skeleton holds the place meanwhile (at most
 `PINAKES_SLOW_READ_MS`); a link still without a card shows its own preview as a card (`NativeEmbedLinkCard` on
 `ResourceLinkCard`: the page's title and site, a YouTube video's thumbnail from `?youtube=`, else the page's preview
 image from `?link=`), the platform's Play (Show for a post) in its header, its embed loading inside the card on the

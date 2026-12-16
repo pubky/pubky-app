@@ -13,7 +13,7 @@ import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceCont
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { getNativeEmbedCard } from '../Native/nativeEmbed.utils';
-import { GenericPreview } from './GenericPreview';
+import { GenericPreviewContent } from './GenericPreview';
 import { useSlowRead } from './useSlowRead';
 
 /**
@@ -25,19 +25,23 @@ import { useSlowRead } from './useSlowRead';
  * footer of its own; a service's player drawn by the app until a press, `useCardPlayer`), else the
  * preview stays. A preview with a title or an image is never sent. In the composer the composer's
  * own resolve asks instead (once the link has stayed as written, `PINAKES_RESOLVE_DEBOUNCE_MS`),
- * and a card's player previews.
+ * and a card's player previews. The preview is read once, here, and handed to what shows it
+ * (`GenericPreviewContent`).
  */
 export function GenericLinkPreview({ url, isComposing = false }: { url: string; isComposing?: boolean }) {
-  const { metadata, isLoading } = useOgMetadata(url);
+  const og = useOgMetadata(url);
+  const { metadata, isLoading } = og;
   const isBare = !isLoading && metadata?.type === 'website' && !metadata.title?.trim() && !metadata.image;
-  if (!isBare || !isPinakesConfigured()) return <GenericPreview url={url} />;
-  return <BarePreview url={url} isComposing={isComposing} />;
+  if (!isBare || !isPinakesConfigured()) return <GenericPreviewContent url={url} {...og} />;
+  return <BarePreview url={url} isComposing={isComposing} og={og} />;
 }
 
 interface BarePreviewProps {
   url: string;
   /** The composer's preview: the composer's own resolve (once the link has stayed as written), a player previewed. */
   isComposing: boolean;
+  /** The link's own preview, read by `GenericLinkPreview`. */
+  og: ReturnType<typeof useOgMetadata>;
 }
 
 function BarePreview(props: BarePreviewProps) {
@@ -49,7 +53,7 @@ function BarePreview(props: BarePreviewProps) {
   );
 }
 
-function BarePreviewRead({ url, isComposing, isOnScreen }: BarePreviewProps & { isOnScreen: boolean }) {
+function BarePreviewRead({ url, isComposing, og, isOnScreen }: BarePreviewProps & { isOnScreen: boolean }) {
   const isRecent = useIsRecentPost();
   // In the composer the link is still being typed: the debounced resolve, never one per keystroke.
   const { data, isLoading, isResolving } = usePinakesCard(
@@ -64,7 +68,7 @@ function BarePreviewRead({ url, isComposing, isOnScreen }: BarePreviewProps & { 
   const navigable = useIsPostPreviewNavigable();
   const player = useCardPlayer(card, url, surface, { preview: isComposing || !navigable });
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
-  if (!card) return <GenericPreview url={url} />;
+  if (!card) return <GenericPreviewContent url={url} {...og} />;
   // A service's player, drawn by the app until a press, in the resource frame, the switch in its header.
   if (player.embed) {
     return (
