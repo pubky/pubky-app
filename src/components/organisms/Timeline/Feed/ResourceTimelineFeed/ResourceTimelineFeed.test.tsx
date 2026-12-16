@@ -114,9 +114,12 @@ describe('ResourceTimelineFeed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
 
+    // (a failed page stops paging: `hasMore` is false, and the list has not ended)
     rerender(<ResourceTimelineFeed search={searchResult({ error: 'Nexus is down' })} layout={LAYOUT.COLUMNS} />);
     expect(screen.getByRole('feed', { name: 'External resources' })).toBeInTheDocument();
     expect(screen.getByText(/Nexus is down/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText("You've reached the end! 🎉")).not.toBeInTheDocument();
   });
 
   it('pages in more resources as the list scrolls, while the stream has more', () => {
