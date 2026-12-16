@@ -16,6 +16,7 @@ const idle: ViewedStatus = {
   reader: 'this',
   paused: false,
   held: false,
+  indexedElsewhere: false,
   outdated: false,
   progress: {
     stage: null,

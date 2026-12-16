@@ -150,6 +150,12 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, each tab evicting from a store of its
 own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes.
+With `indexerLock`, the crawling tab checks the user's indexer lock (`indexerLock.ts`, `indexer.lock` in the index
+folder) as it starts to lead and every 30 s, without taking it: while another writer, an always-on indexer the user
+runs, holds it, the run starts no scope sync and loads the saved index again at each check, a `hot` among the files
+setting the members; requests, visits and fills run as before, and a scope sync someone asks for settles with the next
+load. Its first load, deltas and packs included, ends the first sync, and it saves nothing. Free again, a scope sync
+runs at once.
 Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
 a start first loads the saved index's `hot`, and the crawls wait for it until it is applied, or until `loadWaitMs` passes
 with its read unanswered: once its bytes are here only this device's work is left, whose commit a crawl's would queue
@@ -384,6 +390,7 @@ another store directly; the runtime cannot tell them apart.
 | `savedBudgetBytes`                                   | 8 MB              | the saved index folder, packed and sealed: what the user's storage quota allows   |
 | `savedContent`                                       | true              | off, the saved index keeps rendered records as pointers alone                     |
 | `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`  |
+| `indexerLock`                                        | false             | with `savedIndex`, read the files while another writer holds the indexer lock     |
 | `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends   |
 
 The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, kept 50, 500, 500 and 500 by default.

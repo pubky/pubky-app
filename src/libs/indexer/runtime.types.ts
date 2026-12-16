@@ -70,6 +70,12 @@ export interface RuntimeOptions {
    */
   loadWaitMs: number;
   /**
+   * Checks the indexer lock (`indexerLock.ts`) with `savedIndex` on: while another writer, such as an always-on
+   * indexer of the user's, holds it, the run crawls nothing of its own and reads the files again every
+   * `LOCK_CHECK_INTERVAL_MS`.
+   */
+  indexerLock: boolean;
+  /**
    * Most visits the store keeps per kind, `user` for `ensureUser` and `leaf` for `ensureLeaf` unless it names another:
    * past one, the least recently asked visit ends in every tab. A kind not named ends by age alone.
    */
@@ -82,6 +88,7 @@ export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
   saveMinIntervalMs: 60 * 1000,
   savedBudgetBytes: SAVED_BUDGET_BYTES,
   loadWaitMs: 3 * 1000,
+  indexerLock: false,
   visitLimits: Object.freeze({ user: 50, leaf: 500 }),
   crawler: {},
 });
@@ -283,6 +290,11 @@ export interface RuntimeStatus {
   storage: StorageUse | null;
   /** Present while `savedIndex` is on. */
   savedIndex?: SavedIndexStatus;
+  /**
+   * Another writer, such as an always-on indexer of the user's, holds the indexer lock: the reading tab loads the files
+   * and runs no scope sync of its own.
+   */
+  indexedElsewhere: boolean;
 }
 
 /** The fields of the status that are this tab's own, whoever reads. */

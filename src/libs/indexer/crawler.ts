@@ -1331,6 +1331,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     indexFilesOf,
     verifyMark,
     visit,
+    evictUnserved: (seed) => serve(seed, (stored) => stored, []),
     syncScope,
     backfill,
     syncUsers,

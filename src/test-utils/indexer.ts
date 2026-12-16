@@ -9,6 +9,7 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
   paused: false,
   held: false,
   outdated: false,
+  indexedElsewhere: false,
   progress: {
     stage: null,
     asked: false,
