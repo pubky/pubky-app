@@ -2161,6 +2161,30 @@ describe('saved index folder', () => {
     expect(await w.files.list(`${FOLDER}p/`)).toEqual(named);
   });
 
+  it('deletes the packs no layout names before a fold writes, so a fold the full storage refuses leaves none', async () => {
+    const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const first = await decoded(w.files, hotPath(FOLDER));
+    if (first.part.kind !== 'hot') throw new Error('expected hot');
+    // What a reshard cut short by a full storage leaves: packs of a layout `hot` never came to name.
+    const orphan = packPath(FOLDER, first.part.shards * 4, 1);
+    const copied = packPath(FOLDER, first.part.shards, first.part.packs[0].bucket);
+    await w.files.write(orphan, (await w.files.read(copied)) ?? new Uint8Array());
+    w.files.fault = ({ op }) => {
+      if (op === 'write') throw new StorageFullError('hs1');
+    };
+
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await a.sync();
+    await expect(a.flush()).rejects.toBeInstanceOf(StorageFullError);
+
+    w.files.fault = null;
+    expect(w.files.files.has(orphan)).toBe(false);
+    expect(w.files.files.has(copied)).toBe(true);
+  });
+
   it('trims a fold to the budget, never the graph', async () => {
     const w = world({ alice: 5, bob: 10, carol: 60 });
     const budget = 2000;
