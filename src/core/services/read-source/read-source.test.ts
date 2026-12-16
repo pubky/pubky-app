@@ -169,14 +169,15 @@ describe('ReadSourceService', () => {
     expect(ReadSourceService.sources()).toEqual(['local']);
   });
 
-  it('keeps a visitor’s choice for the session only', () => {
+  it('keeps no choice for a visitor, who has no account to keep it for', () => {
     useBuild('nexus,local');
+    ReadSourceService.setOwner(null);
     ReadSourceService.setUseNexus(false);
-    expect(ReadSourceService.sources()).toEqual(['local']);
+    expect(ReadSourceService.sources()).toEqual(['nexus']);
     expect(localStorage.length).toBe(0);
 
     ReadSourceService.setOwner(ALICE);
-    expect(ReadSourceService.sources()).toEqual(['nexus']);
+    expect(ReadSourceService.choice()).toEqual({ useNexus: true, failover: 'unasked' });
   });
 
   it('never offers a visitor the failover: nobody can answer it, so a visitor keeps reading Nexus', async () => {

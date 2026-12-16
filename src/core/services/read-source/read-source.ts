@@ -33,6 +33,12 @@ export interface ReadSourceInputs {
 
 export const DEFAULT_READ_SOURCE_CHOICE: ReadSourceChoice = { useNexus: true, failover: 'unasked' };
 
+/**
+ * A visitor's, and anyone's before the session is known: there is no account to keep an answer for, so nobody can
+ * agree to read from the local index while Nexus is unreachable, and Nexus reads as after a decline.
+ */
+const VISITOR_CHOICE: ReadSourceChoice = Object.freeze({ useNexus: true, failover: 'declined' });
+
 // The same arrays every time, so a subscriber compares picks by identity.
 const NEXUS: readonly IndexerSource[] = Object.freeze(['nexus']);
 const LOCAL: readonly IndexerSource[] = Object.freeze(['local']);
@@ -139,7 +145,7 @@ async function dropAnsweredRows(): Promise<void> {
  * `subscribe`, so a change reaches all of them at once.
  *
  * The choice is the account's on this device, in local storage, and every tab of the device follows a change. A
- * visitor has no account to keep it for: theirs lasts the session.
+ * visitor has no account to keep one for, so a visitor has none and reads Nexus (`VISITOR_CHOICE`).
  *
  * The app's cache holds rows in Nexus's shape from whichever source answered, and counts and streams differ between
  * the two, so a switch empties what the sources before it answered and counts a generation, on which every surface
@@ -157,8 +163,6 @@ export class ReadSourceService {
   private static generationCount = 0;
 
   private static switching: Promise<void> = Promise.resolve();
-
-  private static visitorChoice: ReadSourceChoice = DEFAULT_READ_SOURCE_CHOICE;
 
   /** The parsed choice per stored text, so readers get the same object until the text changes. */
   private static parsed: { text: string | null; choice: ReadSourceChoice } = {
@@ -189,7 +193,7 @@ export class ReadSourceService {
 
   /** The choice that applies now: the account's on this device, or the visitor's. */
   static choice(): ReadSourceChoice {
-    if (this.owner === null || this.owner === undefined) return this.visitorChoice;
+    if (this.owner === null || this.owner === undefined) return VISITOR_CHOICE;
     const text = readStored(choiceKey(this.owner));
     if (text !== this.parsed.text) this.parsed = { text, choice: parseChoice(text) };
     return this.parsed.choice;
@@ -229,26 +233,22 @@ export class ReadSourceService {
     return this.switching;
   }
 
-  /** Test-only: a visitor's default choice, with no session known and no switch seen. */
+  /** Test-only: no session known and no switch seen. */
   static reset(): void {
     this.owner = undefined;
-    this.visitorChoice = DEFAULT_READ_SOURCE_CHOICE;
     this.parsed = { text: null, choice: DEFAULT_READ_SOURCE_CHOICE };
     this.seen = null;
     this.generationCount = 0;
     this.switching = Promise.resolve();
   }
 
+  /** Keeps the account's choice; without an account there is nobody to keep it for. */
   private static writeChoice(patch: Partial<ReadSourceChoice>): void {
-    const next = { ...this.choice(), ...patch };
-    if (this.owner === null || this.owner === undefined) {
-      this.visitorChoice = next;
-    } else {
-      try {
-        localStorage.setItem(choiceKey(this.owner), JSON.stringify(next));
-      } catch {
-        return;
-      }
+    if (this.owner === null || this.owner === undefined) return;
+    try {
+      localStorage.setItem(choiceKey(this.owner), JSON.stringify({ ...this.choice(), ...patch }));
+    } catch {
+      return;
     }
     this.notify();
   }
