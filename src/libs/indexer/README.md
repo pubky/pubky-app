@@ -372,7 +372,7 @@ another store directly; the runtime cannot tell them apart.
 | option                                               | default           | what it bounds                                                                    |
 | ---------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
 | `crawler.hops`                                       | 2                 | link distance from the seed still in scope                                        |
-| `crawler.maxUsers`                                   | 2000              | users in a scope, nearer hops first                                               |
+| `crawler.maxUsers`                                   | 2000              | users in a scope, nearer hops first, then whom more of the hop before follow      |
 | `crawler.windowDays`                                 | 30                | age of the oldest records a windowed group indexes before a backfill              |
 | `crawler.windowMaxEntries`, `crawler.windowMaxPaths` | 1000, 10000       | `render` records (history aside) and paths of one user a window read takes        |
 | `crawler.batchSize`, `crawler.pageLimit`             | 50, 1000          | users and events per stream request (a homeserver takes no more)                  |
@@ -423,9 +423,10 @@ less a head grown with no event. A fold, when the delta passes 48 KB, its oldest
 no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s, as every lock a fold takes), takes in `hot`, the
 packs of unfolded deltas' graphs (all listed without `hot`), every other delta and the packs of a layout it replaces,
 writes each pack whose authors changed under its own lock (all of them after a reshard or without `hot`), then `hot`,
-naming folded only the deltas those files hold whole, then deletes the packs of the replaced layout and the folded
+naming folded only the deltas those files hold whole, then deletes every listed pack outside the layout `hot` names,
+of a layout it replaced or one a fold that lost its lock wrote before `hot`, whose delta still carries it, and the folded
 deltas of writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own
-parser reads it back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing
+parser reads it back, and a read stops a file that unpacks past the 200 MB budget. A file the listing
 shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the
 delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over
 the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is
