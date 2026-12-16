@@ -711,12 +711,13 @@ the one `PostContentWarning` gate, though Pinakes sends one only for Mastodon to
 text and media in its box, X's inline one too; the rows Instagram draws between its media and its caption, the link out,
 the actions and the likes, are not the warned content and stay; on the resource page the warning is the card's heading
 until the press, and after it too for a post with no text of its own, so the page has a heading throughout and neither
-the held text nor the card's name, which may repeat it, is read out before the press), and so does `sensitive` media;
-the app's post look has no press for media, so it shows no card image for a sensitive post or one behind a content
-warning (`hidesPostMedia`, read from Pinakes' `post` itself). A `post` with no text of its own keeps both flags: the
-card's own text stands in behind its warning, and a post with no text at all shows its type's icon in its image's place.
-Each look is keyed by its post, so no press carries over to the next post drawn in its place. When it carries no video,
-or its look draws the
+the held text nor the card's name, which may repeat it, is read out before the press; a post with no text and no
+warning of its own whose quote has one takes the quote's warning as that heading, for screen readers, not the card's
+name), and so does `sensitive` media; the app's post look has no press for media, so it shows no card image for a
+sensitive post or one behind a content warning (`hidesPostMedia`, read from Pinakes' `post` itself). A `post` with no
+text of its own keeps both flags: the card's own text stands in behind its warning, and a post with no text at all shows
+its type's icon in its image's place. Each look is keyed by its post, so no press carries over to the next post drawn in
+its place. When it carries no video, or its look draws the
 video's still (`showsPostFromCard`, `hasLookVideo`), there is nothing else to press; a card without `post` that carries
 one keeps its press, as before, and so does a post in a network's look whose video only the card names (no still for it
 among the tiles the look draws, `getShownPostMedia`). One with a video (a video frame or stream, a

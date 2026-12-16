@@ -327,10 +327,11 @@ export function ResourceCard({
         {showBody(
           <Container overrideDefaults className="flex min-w-0 flex-col gap-3">
             {/* A look with no text has no heading: the page keeps the card's name as its one, for screen readers.
-                Behind a content warning the warning is the heading: the name may say what the warning holds. */}
+                Behind a content warning the warning is the heading: the name may say what the warning holds. So
+                is the quote's own warning, read for screen readers only, when the quote holds the post's words. */}
             {postLook && isLarge && !postLook.text && !postLook.contentWarning && (
               <Typography as="h2" overrideDefaults className="sr-only">
-                {title}
+                {postLook.quoted?.contentWarning ?? title}
               </Typography>
             )}
             {postLook && (
