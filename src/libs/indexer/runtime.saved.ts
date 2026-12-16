@@ -1,7 +1,7 @@
 import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain, GroupHistory } from './domain.types';
-import { asError, IndexFileLockLostError } from './indexer.errors';
+import { asError, IndexFileLockLostError, StorageFullError } from './indexer.errors';
 import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
@@ -276,7 +276,8 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
      */
     save(force: boolean, after: Promise<void> | null = null, mayFold = false): void {
       const mine = run;
-      if (!options.savedIndex || seed === null || saving !== null) return;
+      // A full storage refuses every write until the user frees space: no save of this run asks it again.
+      if (!options.savedIndex || seed === null || saving !== null || status.error instanceof StorageFullError) return;
       if (!force && lastSaveAt !== null && now() - lastSaveAt < options.saveMinIntervalMs) return;
       const owner = seed;
       saving = (after ?? Promise.resolve())

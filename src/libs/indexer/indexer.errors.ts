@@ -43,6 +43,20 @@ export class StorageRefusedError extends HomeserverUnreachableError {
   }
 }
 
+/**
+ * The user's storage is full (507): the write was refused and nothing landed. No retry fixes it until the user frees
+ * space, so the saved index stops writing until the indexer starts again.
+ */
+export class StorageFullError extends IndexerError {
+  readonly homeserver: string;
+
+  constructor(homeserver: string, options?: ErrorOptions) {
+    super(`the storage on ${homeserver} is full`, options);
+    this.name = 'StorageFullError';
+    this.homeserver = homeserver;
+  }
+}
+
 export class RateLimitedError extends IndexerError {
   readonly homeserver: string;
   /** How long the homeserver asked us to wait, when it said. */

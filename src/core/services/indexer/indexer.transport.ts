@@ -21,6 +21,7 @@ import {
   InvalidIndexInputError,
   type Priority,
   RateLimitedError,
+  StorageFullError,
   StorageRefusedError,
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
@@ -54,8 +55,12 @@ function refusedStatus(error: unknown): number | null {
   return error.code === AuthErrorCode.FORBIDDEN ? HttpStatusCode.FORBIDDEN : null;
 }
 
-/** As `toIndexerError`, a session the storage refused saying so rather than an unreachable homeserver. */
+/**
+ * As `toIndexerError`, a session the storage refused, or a full storage, saying so rather than an unreachable
+ * homeserver.
+ */
 function toIndexFilesError(owner: Pubky, error: unknown): IndexerError {
+  if (hasHttpStatus(error, HttpStatusCode.INSUFFICIENT_STORAGE)) return new StorageFullError(owner, { cause: error });
   const status = refusedStatus(error);
   return status === null ? toIndexerError(owner, error) : new StorageRefusedError(owner, status, { cause: error });
 }

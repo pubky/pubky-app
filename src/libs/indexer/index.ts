@@ -18,6 +18,7 @@ export {
   IndexFileLockLostError,
   InvalidIndexInputError,
   RateLimitedError,
+  StorageFullError,
   StorageRefusedError,
 } from './indexer.errors';
 export type { Cursor } from './indexer.types';
