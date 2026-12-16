@@ -5,7 +5,7 @@ import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
-import { hasLocalIndexSource, NEXUS_POSTS_PER_PAGE, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { hasLocalIndexSource, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { COLLECTION_ITEMS_MAX_COUNT } from '@/config/posts';
 import { useApplyPendingFeedInsert } from '@/hooks/useApplyPendingFeedInsert/useApplyPendingFeedInsert';
 import { useCapability } from '@/hooks/useCapability/useCapability';
@@ -14,7 +14,6 @@ import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFe
 import {
   useFollowLocalIndex,
   useLocalFeedEnd,
-  useLocalIndexFirstRead,
   useLocalNetworkHasPosts,
   useResumeWhileFirstRead,
 } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
@@ -283,7 +282,7 @@ function TimelineFeedContent({
 
   // A feed the local index answers says where it stands below its last post: older posts arriving with a first read,
   // not loaded yet, or all there is. While a first read runs it asks again below its last post as the read proves
-  // more, and once more when the read ends.
+  // more, and once more when the read ends. An empty Home fills this way, from its own page reads.
   const viewerPubky = useAuthStore((state) => state.currentUserPubky);
   const authorPrefix = `${StreamSource.AUTHOR}:`;
   const localAuthor = streamId.startsWith(authorPrefix) ? streamId.slice(authorPrefix.length) : null;
@@ -291,8 +290,8 @@ function TimelineFeedContent({
   const answeredLocally = networkEnd
     ? viewerPubky !== null
     : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null;
-  // Posts the index brings later that sort inside what the feed shows take their place in it, without a remount.
-  // Following starts once the feed shows posts, so what landed during the first page's read is taken in then.
+  // Posts the index brings above the feed's newest reach the new-posts button, as a poll's do; the feed stays as loaded.
+  // Following starts once the feed shows posts, so what landed during the first page's read is counted then.
   useFollowLocalIndex(answeredLocally && hasLocalIndexSource() && rawPostIds.length > 0, stream.follow);
   const localEnd = useLocalFeedEnd({
     enabled: answeredLocally,
@@ -300,11 +299,6 @@ function TimelineFeedContent({
     atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
   });
   const arriving = localEnd?.kind === 'arriving';
-  // Newer posts than the first page arrive too while the local index reads. Home shows them without the button while a
-  // first read runs, and while it holds less than a page: then a new post hides nothing the reader was looking at.
-  const firstRead = useLocalIndexFirstRead();
-  const autoShowNewPosts =
-    isHomeFeed && hasLocalIndexSource() && (firstRead || rawPostIds.length < NEXUS_POSTS_PER_PAGE);
   const { resume } = stream;
   useResumeWhileFirstRead(arriving, resume);
   const arrivingRef = useRef(arriving);
@@ -429,7 +423,6 @@ function TimelineFeedContent({
             mutedUsersLoading={mutedUsersLoading}
             loading={displayLoading}
             prependPosts={prependPosts}
-            autoShow={autoShowNewPosts}
           />
           {isCardsActive ? (
             <TimelineCardsPosts

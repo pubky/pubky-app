@@ -1,5 +1,4 @@
 'use client';
-import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { TIMELINE_FEED_VARIANT, type TimelineFeedVariant } from '@/config/feed';
@@ -22,11 +21,6 @@ interface NewPostsSectionProps {
   mutedUsersLoading: boolean;
   loading: boolean;
   prependPosts: (postIds: string | string[]) => Promise<void>;
-  /**
-   * Shows new posts as they arrive, without the button, while the reader is at the top: for a feed the local index
-   * fills on its first read.
-   */
-  autoShow?: boolean;
 }
 
 /**
@@ -53,7 +47,6 @@ export function NewPostsSection({
   mutedUsersLoading,
   loading,
   prependPosts,
-  autoShow = false,
 }: NewPostsSectionProps) {
   const ui = useTranslations('NewPostsSection');
   const { unreadPostIds } = useUnreadPosts({ streamId });
@@ -69,7 +62,7 @@ export function NewPostsSection({
         : MuteFilter.filterPostsSafe(notDisplayed, mutedUserIdSet);
   const actualNewCount = actualNewPostIds.length;
 
-  const showNewPosts = async (scrollToTop: boolean) => {
+  const handleNewPostsClick = async () => {
     try {
       // Pending details and posts arriving after this render remain unread.
       await StreamPostsController.markUnreadPostsAsRead({ streamId, postIds: actualNewPostIds });
@@ -97,7 +90,7 @@ export function NewPostsSection({
         prependPosts(postsToAdd);
       }
 
-      if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       Logger.error('Failed to load new posts:', error);
       toast({
@@ -107,24 +100,11 @@ export function NewPostsSection({
     }
   };
 
-  // One automatic show at a time: the next waits for the posts it marked read to leave the unread list.
-  const showingRef = useRef(false);
-  const showAutomatically = autoShow && !isScrolled && !loading && actualNewCount > 0;
-  useEffect(() => {
-    if (!showAutomatically || showingRef.current) return;
-    showingRef.current = true;
-    void showNewPosts(false).finally(() => {
-      showingRef.current = false;
-    });
-    // `showNewPosts` reads this render's ids; the count says when there are new ones.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showAutomatically, actualNewCount]);
-
   return (
     <NewPostsButton
       count={actualNewCount}
-      onClick={() => void showNewPosts(true)}
-      visible={actualNewCount > 0 && !loading && !showAutomatically}
+      onClick={handleNewPostsClick}
+      visible={actualNewCount > 0 && !loading}
       isScrolled={isScrolled}
     />
   );

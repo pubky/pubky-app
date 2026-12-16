@@ -149,8 +149,9 @@ export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown):
 }
 
 /**
- * Takes in, as the local index changes, the posts it now holds inside what a mounted feed shows (`follow`). It follows
- * once as it starts too: a change made while the shown page was read has no event left to wait for.
+ * Hands, as the local index changes, the posts it now holds above a mounted feed's newest to its new-posts head
+ * (`follow`). It follows once as it starts too: a change made while the shown page was read has no event left to wait
+ * for.
  */
 export function useFollowLocalIndex(enabled: boolean, follow: () => Promise<void>): void {
   useAfterLocalIndexChanges(enabled, follow);

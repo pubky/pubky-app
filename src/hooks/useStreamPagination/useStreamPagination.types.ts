@@ -93,9 +93,8 @@ export interface UseStreamPaginationResult {
    */
   resume: () => Promise<void>;
   /**
-   * Takes in posts the source holds now that sort inside what the feed shows, in place, and below its last post once the
-   * stream ended: for a source that keeps bringing posts, such as a local index. Newer posts are left to the new-posts
-   * head.
+   * Hands posts newer than the feed's newest to the new-posts head, leaving the feed as loaded: for a source that keeps
+   * bringing posts, such as a local index.
    */
   follow: () => Promise<void>;
   /**

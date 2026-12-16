@@ -142,16 +142,16 @@ describe('local index: the first run and the inline lines', () => {
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot).screenshot('tags-arriving-desktop');
     setChromeHidden(false);
 
-    // Everything let through: the posts of the people followed arrive without a reload, newer ones at the top while
-    // the reader is there
-    // The reader at the top, as the photographs scrolled the page: below it, new posts wait behind the button
-    cy.window().then((win) => win.scrollTo(0, 0));
+    // Everything let through: Home keeps the post it shows, and the newer posts of the people followed wait behind the
+    // new posts button, as with Nexus
     setGate('open');
     logPhase('every read let through');
-    cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
     cy.get('[data-testid="network-monitor"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
       .should('have.attr', 'data-network-state', 'upToDate');
+    cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote).should('not.exist');
+    cy.get('[data-cy="new-posts-button"]', FIRST_SYNC_TIMEOUT).filter(':visible').click();
+    cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
     feedEnd(/^(everything|older)$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-tags-arriving"]', FIRST_SYNC_TIMEOUT).should('not.exist');
     cy.get('[data-testid="post-tag-count-arriving"]').should('not.exist');

@@ -699,8 +699,7 @@ export class PostStreamApplication {
 
   /**
    * The stream's newest posts as its source holds them now, details in place, filtered as a page is: what a mounted feed
-   * reads to take in posts that landed after it loaded. Nothing is cached: the feed's own row and cursors stay as they
-   * are.
+   * reads to find posts newer than it shows. Nothing is cached: the feed's own row and cursors stay as they are.
    */
   static async readStreamTop({
     streamId,
