@@ -338,7 +338,7 @@ export function getAuthorUrl(
 const SESSION_TITLE_MAX = 120;
 
 /** The translator of a post's own words (`useTranslations('ResourcePost')`). */
-export type TResourcePostTranslator = (key: keyof typeof ResourcePost) => string;
+type TResourcePostTranslator = (key: keyof typeof ResourcePost) => string;
 
 /**
  * What the browser's media session (lock screen, media notification) shows of a post's video: the post's
