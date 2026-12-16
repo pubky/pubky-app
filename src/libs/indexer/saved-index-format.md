@@ -106,7 +106,8 @@ the domain's `reviveData` accepts it; anything else loads as a record without da
 **Values.** Cursors are canonical decimal strings (no sign, no leading zero) of unsigned 64-bit integers. Counts and
 times are non-negative safe integers. A reader refuses the whole file (`malformed`) on any field of the wrong type or
 count, an unknown key index, a repeat where the table says none, a run that breaks its own rules, or gzip that unpacks
-past 200 MB (`INDEX_FILE_MAX_BYTES`, the largest folder budget); it never takes part of a bad file.
+past 64 MB (`INDEX_FILE_MAX_BYTES`, eight times the default folder budget); it never takes part of a bad file. A writer
+trims a file that would unpack past it, as it trims one over budget, even when it packs small: long repeated text does.
 
 ## Combining files
 
@@ -130,9 +131,20 @@ content fetches it from the author's homeserver at that path and checks it again
   nobody folds: each writer writes only its own delta, and nothing writes or deletes a shared file.
 - A writer never overwrites a file it could not read, and reads back every file it writes with its own parser first.
 - Generations only grow: a delta's `gen` is above any of the same writer's that a `hot` lists as folded.
-- This library keeps a folder within 200 MB, trimming data first, then windowed history, farthest hop first; with
-  `savedContent: false` it writes no data of the records the domain renders from (posts and profiles), within 8 MB.
-  What a trim leaves out counts as shared for the writer's next delta; a reader crawls the ranges the files lack.
+- A writer keeps the folder within one budget, which has to fit the user's storage quota: the homeserver refuses a
+  write past it (507), and the user's own files share it. A homeserver's quota is its operator's setting (unlimited by
+  default; per user, or per signup token); a session scoped to its app's paths cannot read it, so this library takes
+  the budget from its host (`savedBudgetBytes`, 8 MB by default, for a 20 MB quota). A fold that changes the packs'
+  layout holds both layouts until it deletes the old, so the folder may briefly take twice the budget.
+- Each file gets a share of the budget: the packs split what `hot` and 64 KB per writer's delta leave, and a delta
+  where nothing folds, as without locks, is its writer's whole index, within the budget split among the writers the
+  last listing found. A file over its share is trimmed, pointers last: data goes first, then windowed history, each
+  oldest first and farthest hop first, the seed's last; the graph is never trimmed. So data fills what the pointers
+  leave, the nearest hop's and newest first. A writer that wants pointers only (`savedContent: false`) writes no data
+  of the records the domain renders from (posts and profiles), the same rule with no room for that data.
+- What a trim leaves out counts as shared for the writer's next delta; a reader crawls the ranges the files lack.
+- A write refused as over quota leaves the file as it was, so the folder stays readable. This library then stops
+  saving until the indexer starts again and reports the error to the host.
 
 A program other than this library, such as a Nook, should write records without data. `data` is the domain's reduced
 value, which would tie the writer to this library's reducer; pointers and hashes are all a device needs to fetch and check the

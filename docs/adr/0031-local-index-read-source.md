@@ -239,7 +239,10 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   throughout and locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
   `/info` as `webdav-locks`. On a homeserver without them (405) no lock is granted: each device writes only its delta,
   nothing folds, and deleting the saved copy is refused. Every file is a set of valid runs, so a lost lock or a closed
-  tab loses work, never truth.
+  tab loses work, never truth. The folder keeps within one budget that has to fit the user's storage quota, 8 MB by
+  default for a 20 MB quota (`savedBudgetBytes`; the app's scoped session cannot read the real quota): pointers are
+  kept, and the posts' and profiles' data fills what they leave, the nearest hop's and newest first. A write the
+  homeserver refuses as over quota (507) lands nothing, and the device saves no more until the indexer starts again.
   A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
   the same check the crawl makes for a restore. A device applies only its own members' runs and a fold writes only
   those, so another device's stale file never brings back someone this device's sync dropped; a new device takes the

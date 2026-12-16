@@ -381,7 +381,8 @@ another store directly; the runtime cannot tell them apart.
 | `crawler.excluded`                                   | none              | users the crawl skips and never names missing; changed at runtime (`setExcluded`) |
 | `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                   |
 | `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values |
-| `savedContent`                                       | true              | off, the saved index keeps rendered records as pointers alone, within 8 MB        |
+| `savedBudgetBytes`                                   | 8 MB              | the saved index folder, packed and sealed: what the user's storage quota allows   |
+| `savedContent`                                       | true              | off, the saved index keeps rendered records as pointers alone                     |
 | `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`  |
 | `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends   |
 
@@ -411,9 +412,9 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 
 Files are gzipped positional JSON (`indexFile.ts`, format version 6, specified for other programs in
 `saved-index-format.md`), records with their data and hash, each payload checked by the domain's `reviveData`. With
-`savedContent: false`, records the domain renders from (`needsBody` of `render`) are written without their data, within
-an 8 MB budget; a loading device fetches them as any record stored without its file, before it shows them. Same format,
-so a folder holds files of both. A change in what a build verifies or guarantees before it stores is a format
+`savedContent: false`, records the domain renders from (`needsBody` of `render`) are written without their data; a
+loading device fetches them as any record stored without its file, before it shows them. Same format, so a folder holds
+files of both. A change in what a build verifies or guarantees before it stores is a format
 change, and so a new folder; a folder of another version is never read, written or deleted. A load lists and reads the
 deltas beside `hot` and applies `hot` alone as soon as it lands, so the first screen waits for neither; the deltas apply
 once they land and the listeners took in `hot`, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`)
@@ -430,11 +431,21 @@ writes each pack whose authors changed under its own lock (all of them after a r
 naming folded only the deltas those files hold whole, then deletes every listed pack outside the layout `hot` names,
 of a layout it replaced or one a fold that lost its lock wrote before `hot`, whose delta still carries it, and the folded
 deltas of writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own
-parser reads it back, and a read stops a file that unpacks past the 200 MB budget. A file the listing
-shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the
-delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over
-the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is
-never trimmed. What a trim leaves out counts as shared, so a writer never sends it again, and a reader crawls it.
+parser reads it back, and a read stops a file that unpacks past 64 MB, eight times the default budget. A file the
+listing shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before
+the delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read.
+
+The folder keeps within one budget, `savedBudgetBytes`, which has to fit the user's storage quota with room for their
+own files: a homeserver's operator sets the quota, unlimited by default, and a session scoped to the app's paths cannot
+read it (`GET /account` needs read access to the whole storage), so the host passes it; 8 MB by default, for a 20 MB
+quota, since a fold that changes the packs' layout holds both layouts until it deletes the old. Each pack is trimmed to
+its share of what `hot` and 64 KB per writer's delta leave, and a delta where nothing folds, as without locks, to the
+budget split among the writers its last listing found. Data goes first, then windowed history, each oldest first and
+farthest hop first; the graph is never trimmed, so pointers are kept and data fills what they leave, the nearest and
+newest first. A file is also trimmed until it unpacks within 64 MB. What a trim leaves out counts as shared, so a
+writer never sends it again, and a reader crawls it. A write the homeserver refuses as over quota (507, the transport's
+`StorageFullError`) lands nothing, so the folder stays readable; the runtime reports it as the saved index's error and
+saves no more until it starts again.
 Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read them and plant runs.
 
 ## What it needs from a homeserver
