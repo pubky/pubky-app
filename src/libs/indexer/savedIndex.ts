@@ -99,6 +99,17 @@ interface SavedIndexParams<D> {
    * without the files they need.
    */
   onChange: (change: StoreChange, filesLeft: boolean) => void;
+  /**
+   * The leaf scopes a file names that its runs are left out of (another writer's `post:<id>` and `profile` leaves),
+   * each once a read: the reader fetches them itself, from the live log, when it wants them.
+   */
+  onLeaves?: (leaves: readonly SavedLeaf[]) => void;
+}
+
+/** A leaf scope another writer saved: its author and group, never its runs. */
+export interface SavedLeaf {
+  author: string;
+  group: string;
 }
 
 /**
@@ -253,10 +264,18 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (error instanceof IndexFileError && error.code === 'unavailable') throw error;
       return error instanceof IndexFileError && error.code === 'unknown-version' ? 'unsupported' : 'bad';
     }
-    // A run of a group this domain does not read was read over other paths: its mark could read as a restore.
-    if (model.seed !== seed || !expected(model) || model.runs.some(({ group }) => !groups.includes(group)))
-      return 'bad';
-    return { model, bytes: bytes.length };
+    if (model.seed !== seed || !expected(model)) return 'bad';
+    // A run of a group this domain does not read, as another writer's leaves (`post:<id>`, `profile`), was read over
+    // other paths: its mark could read as a restore, so it is left out, and the rest of the file applies.
+    const runs = model.runs.filter(({ group }) => groups.includes(group));
+    if (runs.length < model.runs.length) {
+      const leaves = new Map<string, SavedLeaf>();
+      for (const { author, group } of model.runs) {
+        if (!groups.includes(group)) leaves.set(`${author}/${group}`, { author, group });
+      }
+      params.onLeaves?.([...leaves.values()]);
+    }
+    return { model: runs.length === model.runs.length ? model : { ...model, runs }, bytes: bytes.length };
   }
 
   const isHot = (model: IndexFileModel<D>) => model.part.kind === 'hot';

@@ -15,6 +15,7 @@ import type { Domain } from './domain.types';
 import { SAVED_BUDGET_BYTES } from './indexFile';
 import type { MainThread } from './mainThread';
 import type { LogEntry, LogEntryOf } from './runtime.log';
+import type { SavedLeaf } from './savedIndex';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
 
@@ -357,6 +358,8 @@ export interface RuntimeParams<D> {
   /** Without it the runtime crawls as if it were the only tab. Its owner closes it: the runtime never does. */
   coordination?: Coordination | null;
   options?: Partial<RuntimeOptions>;
+  /** `SavedIndexParams.onLeaves`: the leaves a saved file names, which the domain's reader may fetch. */
+  onSavedLeaves?: (leaves: readonly SavedLeaf[]) => void;
 }
 
 /**

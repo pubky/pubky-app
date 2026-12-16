@@ -396,6 +396,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       emitStatus();
     },
     onSaved: () => emitStatus(),
+    onLeaves: params.onSavedLeaves,
   });
 
   /** Runs `work` as part of what a step down waits for. */
