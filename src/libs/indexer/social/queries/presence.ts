@@ -18,9 +18,10 @@ function createdAtMs(postId: string): number | null {
 
 /**
  * The view proves a post absent when tombstones show every version deleted, when its author's activity is loaded
- * back to the time its id claims, or when the id is no post id at all.
+ * back to the time its id claims, or when the id is no post id at all; never while it holds the post.
  */
 export function postKnownAbsent(view: SocialView, author: string, postId: string): boolean {
+  if (view.post(author, postId) !== null) return false;
   const created = createdAtMs(postId);
   if (created === null || view.postDeleted(author, postId)) return true;
   if (!isCrawled(view, author)) return false;
