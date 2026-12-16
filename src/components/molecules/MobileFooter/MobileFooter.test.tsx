@@ -258,6 +258,8 @@ describe('MobileFooter', () => {
   it('renders all navigation items', () => {
     render(<MobileFooter />);
 
+    expect(screen.queryByRole('button', { name: 'Language' })).not.toBeInTheDocument();
+
     const navItems = [
       { href: '/home', iconClass: '.lucide-house', label: 'Home' },
       { href: '/search', iconClass: '.lucide-search', label: 'Search' },
