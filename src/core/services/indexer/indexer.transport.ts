@@ -119,22 +119,33 @@ function accountIndexFiles(owner: Pubky): IndexFiles {
 
 /**
  * `owner`'s session, once the auth store holds it. The index starts as a saved session starts restoring, before the
- * session is back: its files wait for it, since a read without it is an anonymous one the storage refuses. A call left
- * waiting by a restore that never ends ends at the library's deadline for index file calls.
+ * session is back: its files wait for it, since a read without it is an anonymous one the storage refuses. The wait
+ * ends unanswered once the store no longer restores that session (another account, a failed restore, a sign-out), so
+ * no listener outlives it; the library tries the files again later.
  */
 function sessionOf(owner: Pubky): Promise<Session> {
   const owned = (): Session | null => {
     const session = useAuthStore.getState().selectSession();
     return session?.info?.publicKey?.z32?.() === owner ? session : null;
   };
+  const coming = (): boolean => {
+    const { currentUserPubky, restoreStatus } = useAuthStore.getState();
+    return currentUserPubky === owner && (restoreStatus === 'idle' || restoreStatus === 'restoring');
+  };
+  const abandoned = () => new HomeserverUnreachableError(owner, { cause: new Error('no session for this account') });
   const now = owned();
   if (now !== null) return Promise.resolve(now);
-  return new Promise((resolve) => {
+  if (!coming()) return Promise.reject(abandoned());
+  return new Promise((resolve, reject) => {
     const stop = useAuthStore.subscribe(() => {
       const session = owned();
-      if (session === null) return;
-      stop();
-      resolve(session);
+      if (session !== null) {
+        stop();
+        resolve(session);
+      } else if (!coming()) {
+        stop();
+        reject(abandoned());
+      }
     });
   });
 }
