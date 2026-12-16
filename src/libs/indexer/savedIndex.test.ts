@@ -3844,6 +3844,57 @@ describe('saved index kept by another writer', () => {
     b.runtime.stop();
   });
 
+  it('reads an unchanged folder again without opening its files, and opens only a delta that changed', async () => {
+    const w = world();
+    const peer = device(w, 'other');
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+    await peer.sync();
+    expect(await peer.flush()).toBe('delta');
+    const opened: string[] = [];
+    const sealer: IndexSealer = {
+      seal: async (bytes) => bytes,
+      open: async (bytes, path) => {
+        opened.push(path);
+        return bytes;
+      },
+    };
+    const b = runtimeDevice(w, { indexerLock: true, sealer });
+    const held = await w.files.lock(INDEXER_LOCK, 60);
+    b.runtime.start('alice');
+    const status = () => b.runtime.status();
+    await until(() => status().indexedElsewhere && !status().firstSyncPending, 'reading the files');
+    await until(() => status().state === 'idle', 'the load to end');
+    expect(opened.length).toBeGreaterThan(0);
+    const lists = () => w.files.requests.filter(({ op }) => op === 'list').length;
+
+    // Nothing changed: the check lists the folder and opens none of it.
+    opened.length = 0;
+    const listed = lists();
+    await w.files.refresh(held, 60);
+    await b.time.advance(CHECK_MS);
+    await until(() => lists() > listed, 'the reread');
+    await until(() => status().savedIndex?.loading === false && status().state === 'idle', 'the reread to end');
+    await settle();
+    expect(opened).toEqual([]);
+
+    // The other writer's delta changes: the next check opens it alone.
+    w.network.putJson('bob', postPath(HOUR_MS / 3), { text: 'newer' });
+    await peer.sync();
+    expect(await peer.flush()).toBe('delta');
+    await w.files.refresh(held, 60);
+    await b.time.advance(CHECK_MS);
+    await until(
+      async () =>
+        JSON.stringify(await served(b.store, 'bob', 'hs1', ACTIVITY)) ===
+        JSON.stringify(await served(peer.store, 'bob', 'hs1', ACTIVITY)),
+      'Bob’s newer post from the delta',
+    );
+    expect(opened).toEqual([deltaPath(FOLDER, 'other')]);
+    b.runtime.stop();
+  });
+
   it('ends the first sync once the other writer’s delta landed, not at its `hot` alone', async () => {
     const w = world();
     const peer = device(w, 'other');
