@@ -61,7 +61,7 @@ describe('read source failover', () => {
     cy.signInWithPubkyRing(NAMES.viewer);
     expectTimelineContains(ALICE_TEXT);
     // Nexus reads: the local index does nothing and shows no mark
-    monitor().should('not.exist');
+    cy.get('[data-testid="network-monitor"]').should('not.exist');
 
     cy.then(() => {
       down = true;
