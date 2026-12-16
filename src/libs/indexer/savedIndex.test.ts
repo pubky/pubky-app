@@ -23,12 +23,7 @@ import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
-import {
-  HomeserverUnreachableError,
-  IndexFileLockedError,
-  RateLimitedError,
-  StorageFullError,
-} from './indexer.errors';
+import { HomeserverUnreachableError, IndexFileLockedError, RateLimitedError, StorageFullError } from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
 import {
   decodeIndexFile,
