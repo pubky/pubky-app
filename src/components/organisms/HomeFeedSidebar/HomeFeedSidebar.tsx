@@ -5,11 +5,14 @@ import type { ReactNode } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT, type TimelineFeedVariant } from '@/config/feed';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
-import { isPinakesConfigured, isPinakesReachSetServed } from '@/config/pinakes';
+import { isPinakesConfigured } from '@/config/pinakes';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResourceFeed';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
+import {
+  getResourceHiddenReaches,
+  useSelectedReachFilter,
+} from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { FilterContent } from '@/molecules/Filters/FilterContent/FilterContent';
 import { FilterLayout } from '@/molecules/Filters/FilterLayout/FilterLayout';
 import { FilterReach } from '@/molecules/Filters/FilterReach/FilterReach';
@@ -33,22 +36,6 @@ const SearchResourceFilters = dynamic(
   () => import('@/organisms/SearchResources/SearchResourceFilters').then((module) => module.SearchResourceFilters),
   { loading: () => null },
 );
-
-/**
- * The reaches the external resource search has no counterpart for: not listed for external
- * resources. My network is one unless the configured Pinakes serves reach sets (`wot_2`).
- */
-const RESOURCE_HIDDEN_REACHES: readonly ReachFilterValue[] = [TAGGED_AS_FILTER_KEY, REACH.ME];
-const RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK: readonly ReachFilterValue[] = [
-  REACH.NETWORK,
-  ...RESOURCE_HIDDEN_REACHES,
-];
-/** Without Pinakes, Nexus' resource stream lists everyone's: All is the one reach. */
-const RESOURCE_HIDDEN_REACHES_WITHOUT_PINAKES: readonly ReachFilterValue[] = [
-  REACH.FOLLOWING,
-  REACH.FRIENDS,
-  ...RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK,
-];
 
 interface HomeFeedSidebarProps {
   /** Replaces the Home-store reach filter (e.g. Search's own reach); `null` renders none. */
@@ -102,7 +89,6 @@ function HomeFeedFilters({
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { requireAuth } = useRequireAuth();
   const isAuthenticated = Boolean(currentUserPubky);
-  const selectedReach = useSelectedReachFilter();
   const effectiveProfileTags = isAuthenticated ? profileTags : [];
   const { isPhoneViewport, isVisualActive } = useFeedLayoutResolution(feedVariant);
   const homeResourceFeed = useHomeResourceFeed();
@@ -175,11 +161,8 @@ function HomeFeedFilters({
   // where Pinakes serves it) and their cards have no Visual tiles: those choices are not listed and
   // never applied, while the store keeps them.
   const isResourceContent = selectedContent === CONTENT.RESOURCES;
-  const resourceHiddenReaches = isPinakesReachSetServed()
-    ? RESOURCE_HIDDEN_REACHES
-    : isPinakesConfigured()
-      ? RESOURCE_HIDDEN_REACHES_WITHOUT_NETWORK
-      : RESOURCE_HIDDEN_REACHES_WITHOUT_PINAKES;
+  // The reach the list is in, which the Home tab names too: one the resources are not searched in is All
+  const selectedReach = useSelectedReachFilter({ resources: isResourceContent });
   // Home's External resources are filtered as on Search, their own Sort included
   const isHomeResources = isResourceContent && feedVariant === TIMELINE_FEED_VARIANT.HOME;
   const showVisualLayout = allowVisualLayout && !isPhoneViewport;
@@ -196,7 +179,7 @@ function HomeFeedFilters({
           onProfileTagAdd={handleProfileTagAdd}
           onProfileTagRemove={handleProfileTagRemove}
           profileTagsDisabled={!isAuthenticated || !taggedAsActive || isResourceContent}
-          hiddenTabs={isResourceContent ? resourceHiddenReaches : undefined}
+          hiddenTabs={isResourceContent ? getResourceHiddenReaches() : undefined}
         />
       ) : (
         reachFilter

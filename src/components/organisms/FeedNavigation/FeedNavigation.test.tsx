@@ -2,7 +2,7 @@ import { forwardRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
-import { REACH } from '@/stores/home/home.types';
+import { CONTENT, type ContentType, REACH } from '@/stores/home/home.types';
 import { FeedNavigation } from './FeedNavigation';
 
 // Mock next/navigation
@@ -38,10 +38,19 @@ const mockHomeState = {
   reach: REACH.ALL as (typeof REACH)[keyof typeof REACH],
   taggedAsActive: false,
   profileTags: [] as string[],
+  content: CONTENT.ALL as ContentType,
 };
 vi.mock('@/stores/home/home.store', () => ({
   useHomeStore: (selector?: (state: typeof mockHomeState) => unknown) =>
     selector ? selector(mockHomeState) : mockHomeState,
+}));
+
+// Whether a Pinakes is configured, and whether it serves My network (`wot_2`)
+const pinakes = vi.hoisted(() => ({ configured: true, reachSetServed: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+  isPinakesReachSetServed: () => pinakes.configured && pinakes.reachSetServed,
 }));
 
 // Keep the icon utilities real (DynamicLucideIcon depends on them) but noop the
@@ -243,6 +252,9 @@ describe('FeedNavigation', () => {
     mockHomeState.reach = REACH.ALL;
     mockHomeState.taggedAsActive = false;
     mockHomeState.profileTags = [];
+    mockHomeState.content = CONTENT.ALL;
+    pinakes.configured = true;
+    pinakes.reachSetServed = true;
     mockRequireAuth.mockImplementation((action: () => unknown) => action());
     mockUsePathname.mockReturnValue('/home');
     mockGetList.mockResolvedValue([]);
@@ -316,6 +328,41 @@ describe('FeedNavigation', () => {
     const homeLink = getLink('/home');
     expect(homeLink).toHaveTextContent('All');
     expect(homeLink?.querySelector('svg')).toHaveClass('lucide-radio');
+  });
+
+  it('names the reach Home lists External resources in: All without Pinakes, the post reach kept', () => {
+    pinakes.configured = false;
+    mockHomeState.reach = REACH.FOLLOWING;
+    mockHomeState.content = CONTENT.RESOURCES;
+
+    const { rerender } = render(<FeedNavigation />);
+
+    expect(getLink('/home')).toHaveTextContent('All');
+    expect(getLink('/home')?.querySelector('svg')).toHaveClass('lucide-radio');
+
+    mockHomeState.content = CONTENT.ALL;
+    rerender(<FeedNavigation />);
+    expect(getLink('/home')).toHaveTextContent('Following');
+  });
+
+  it.each([
+    ['Me', { reach: REACH.ME }],
+    ['Tagged as', { reach: REACH.FOLLOWING, taggedAsActive: true, profileTags: ['dev'] }],
+  ])('names All for External resources over %s, which they are not searched in', (_label, state) => {
+    Object.assign(mockHomeState, state, { content: CONTENT.RESOURCES });
+
+    render(<FeedNavigation />);
+
+    expect(getLink('/home')).toHaveTextContent('All');
+  });
+
+  it('names the reach External resources are searched in where the configured Pinakes has it', () => {
+    mockHomeState.reach = REACH.NETWORK;
+    mockHomeState.content = CONTENT.RESOURCES;
+
+    render(<FeedNavigation />);
+
+    expect(getLink('/home')).toHaveTextContent('My network');
   });
 
   it('applies active styling to the reach tab when pathname is /home', () => {

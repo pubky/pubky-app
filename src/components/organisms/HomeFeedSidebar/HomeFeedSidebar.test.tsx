@@ -482,7 +482,7 @@ describe('HomeFeedSidebar - External resources', () => {
     expect(mockFilterSort).not.toHaveBeenCalled();
   });
 
-  it('hands a Me reach, which is not applied to external resources, to the reach filter as a hidden one', () => {
+  it('shows All for a Me reach, which is not applied to external resources, and hides Me', () => {
     mockUseHomeStore.mockReturnValue({ ...resourceState(), reach: REACH.ME, taggedAsActive: false });
 
     render(<HomeFeedSidebar allowVisualLayout />);
@@ -491,7 +491,33 @@ describe('HomeFeedSidebar - External resources', () => {
       selectedTab?: string;
       hiddenTabs?: string[];
     };
-    expect(hiddenTabs).toContain(selectedTab);
+    expect(selectedTab).toBe(REACH.ALL);
+    expect(hiddenTabs).toContain(REACH.ME);
+  });
+
+  it.each([REACH.FOLLOWING, REACH.FRIENDS])(
+    'shows and searches All for Tagged as over %s, the post selection kept in the store',
+    (reach) => {
+      mockUseHomeStore.mockReturnValue({ ...resourceState(), reach, taggedAsActive: true });
+
+      render(<HomeFeedSidebar allowVisualLayout feedVariant={TIMELINE_FEED_VARIANT.HOME} />);
+
+      expect(mockFilterReach).toHaveBeenLastCalledWith(expect.objectContaining({ selectedTab: REACH.ALL }));
+      expect(mockResourceFilters).toHaveBeenLastCalledWith({
+        feed: { tags: [], reach: REACH.ALL, sort: 'total_engagement' },
+      });
+      expect(mockSetReach).not.toHaveBeenCalled();
+      expect(mockSetTaggedAsActive).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows All for a signed-in Following without Pinakes, whose stream is from everyone', () => {
+    pinakes.configured = false;
+    mockUseHomeStore.mockReturnValue(resourceState());
+
+    render(<HomeFeedSidebar allowVisualLayout feedVariant={TIMELINE_FEED_VARIANT.HOME} />);
+
+    expect(mockFilterReach).toHaveBeenLastCalledWith(expect.objectContaining({ selectedTab: REACH.ALL }));
   });
 
   it('leaves the post filters as they are for post content', () => {
