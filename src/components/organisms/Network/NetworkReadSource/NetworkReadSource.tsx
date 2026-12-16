@@ -9,8 +9,8 @@ import { ReadSourceController } from '@/controllers/read-source/read-source';
 import {
   useLocalIndexKeptElsewhere,
   useReadReason,
-  useReadSourceChoice,
   useReadsLocalIndex,
+  useReadSourceChoice,
 } from '@/hooks/useReadSources/useReadSources';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import { SettingsSwitchGroup } from '@/molecules/Settings/SettingsSwitchGroup/SettingsSwitchGroup';
