@@ -676,6 +676,7 @@ async function synced() {
 }
 
 const LOOKUP_LIFETIME_MS = 7 * 60 * 60 * 1000;
+const PARTIAL_LOOKUP_LIFETIME_MS = 11 * 60 * 1000;
 const ALL = ['alice', 'bob', 'carol'];
 
 describe('homeservers and members a sync reads', () => {
@@ -705,8 +706,8 @@ describe('homeservers and members a sync reads', () => {
     expect(second.unresolvedUsers).toEqual([]);
   });
 
-  it('reads a user by a partial lookup and keeps it, but asks the resolvers again next sync, not hours later', async () => {
-    const { network, store, crawlerOf } = harness();
+  it('keeps a user read by a partial lookup for minutes, then asks the resolvers again, not hours later', async () => {
+    const { network, store, crawlerOf, clock } = harness();
     network.addHomeserver('hs1');
     for (const user of ALL) network.addUser(user, 'hs1');
     network.put('alice', `${FOLLOWS}bob`);
@@ -726,6 +727,12 @@ describe('homeservers and members a sync reads', () => {
     expect(first.unresolvedUsers).toEqual([]);
     expect((await store.readUserHomeserver('bob'))?.homeserver).toBe('hs1');
     const mark = lookups.length;
+    // The syncs of the next minutes serve it as it stands.
+    clock.now += 60 * 1000;
+    await crawlerOf(partly).syncScope('alice');
+    expect(lookups.slice(mark)).toEqual([]);
+
+    clock.now += PARTIAL_LOOKUP_LIFETIME_MS;
     await crawlerOf(partly).syncScope('alice');
     expect(lookups.slice(mark)).toEqual(['bob']);
   });

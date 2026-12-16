@@ -111,11 +111,8 @@ describe('resolveSignedHomeserver', () => {
 
     const asked = relays({ [A]: await bob.naming(HS2, 9), [B]: await bob.naming(HS1, 7) });
     asked.mockClear();
-    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({
-      homeserver: HS1,
-      signedAt: 7,
-      partial: true,
-    });
+    // Skipping a paced relay is no failure of it: the answer of the others is whole.
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
     expect(asked.mock.calls.map(([input]) => new URL(String(input)).origin)).toEqual([B]);
 
     at += 1000;
