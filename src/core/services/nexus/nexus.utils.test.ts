@@ -7,6 +7,7 @@ import { parseResponseOrThrow } from '@/libs/http/response.utils';
 import { resetRuntimeConfigForTests, RUNTIME_CONFIG_WINDOW_KEY } from '@/libs/runtime-config/runtime-config';
 import { NETWORK_RUNTIME_DEFAULTS } from '@/libs/runtime-config/runtime-config.schema';
 import { filesApi } from '@/services/nexus/file/file.api';
+import { nexusHealth } from '@/services/nexus/nexus.health';
 import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import { NexusPostStreamService } from '@/services/nexus/stream/posts/postStream';
 import { mockResponse } from '@/test-utils/dom';
@@ -376,6 +377,7 @@ describe('nexus.utils', () => {
     afterEach(() => {
       globalThis.fetch = originalFetch;
       vi.useRealTimers();
+      nexusHealth.reset();
     });
 
     it('does not reuse a forced revalidation that is already fetching, and starts the follow-up after it settles', async () => {
@@ -575,6 +577,21 @@ describe('nexus.utils', () => {
       await vi.advanceTimersByTimeAsync(20_000);
       await rejection;
       expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('counts a query once toward whether Nexus answers, whatever its retries', async () => {
+      vi.useFakeTimers();
+      nexusHealth.reset();
+      mockFetch.mockImplementation(() => Promise.resolve(new Response('Unavailable', { status: 503 })));
+      const pending = queryNexus({ url: `${getNexusUrl()}/probe-health-once` });
+      const rejection = expect(pending).rejects.toMatchObject({ category: ErrorCategory.Server });
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      await rejection;
+
+      // Four requests, one query: one failure, short of the three in a row that turn Nexus unreachable.
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+      expect(nexusHealth.reachable()).toBe(true);
     });
   });
 
