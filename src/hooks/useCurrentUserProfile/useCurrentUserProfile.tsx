@@ -28,11 +28,15 @@ import type { UseCurrentUserProfileResult } from './useCurrentUserProfile.types'
 export function useCurrentUserProfile({ enabled = true }: { enabled?: boolean } = {}): UseCurrentUserProfileResult {
   // A stored pubky without an account is a guest with no profile (#2955).
   const currentUserPubky = useAuthStore(selectAccountUserPubky);
+  // Nexus has nothing for an account until its profile exists, and every 404 is reported (PUBKY-APP-18).
+  // Sign-in (`null`, not checked yet) and onboarding (`false`) read local data only; the fetch runs once it is `true`.
+  const hasProfile = useAuthStore((state) => state.hasProfile);
 
   const { data: userDetails } = useLocalFirstQuery<NexusUserDetails>({
     queryFn: () => UserController.getDetails({ userId: currentUserPubky! }),
-    fetchFn: () => UserController.fetchDetails({ userId: currentUserPubky! }),
-    deps: [currentUserPubky],
+    fetchFn: () =>
+      hasProfile === true ? UserController.fetchDetails({ userId: currentUserPubky! }) : Promise.resolve(null),
+    deps: [currentUserPubky, hasProfile],
     enabled: enabled && !!currentUserPubky,
   });
 
