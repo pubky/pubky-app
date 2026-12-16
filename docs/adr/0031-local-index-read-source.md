@@ -44,6 +44,7 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   coordinator) and every surface follows it through `subscribe`, through the controller and the
   `useReadSources` hooks. The choice is the account's on this device, in local storage, and every tab follows a change;
   a visitor's lasts the session.
+
 - **Nexus health.** `nexusHealth` is the one record of whether Nexus answers. It counts every call `queryNexus` makes:
   three in a row that fail with a network error, a timeout or a 5xx, or that outlive 10 s, turn it unreachable. A 404
   or any other status is an answer, and a request its caller aborted says nothing. It turns back only through a probe
