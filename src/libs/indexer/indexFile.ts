@@ -31,6 +31,13 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
  */
 export const INDEX_FILE_VERSION = 6;
 
+/**
+ * The most bytes a file may unpack to: the saved index's whole budget (`runtime.saved.ts`), which no file of a folder
+ * kept to it comes near, as a file is a few MB packed and JSON packs a few times smaller. A few packed bytes can unpack
+ * to any size, so a read stops past it.
+ */
+export const INDEX_FILE_MAX_BYTES = 200 * 1024 * 1024;
+
 const RECORD = 0;
 const TOMBSTONE = 1;
 const WRITER = /^[A-Za-z0-9_-]{1,64}$/;
@@ -116,10 +123,14 @@ function streams(): { gzip: () => CompressionStream; gunzip: () => Decompression
   return { gzip: () => new CompressionStream('gzip'), gunzip: () => new DecompressionStream('gzip') };
 }
 
-/** The bytes of `chunks` through `stream`, read as they come out so a long input never waits on its output. */
+/**
+ * The bytes of `chunks` through `stream`, read as they come out so a long input never waits on its output, refused
+ * once they pass `maxBytes`.
+ */
 async function transform(
   chunks: Iterable<Uint8Array<ArrayBuffer>> | AsyncIterable<Uint8Array<ArrayBuffer>>,
   stream: CompressionStream | DecompressionStream,
+  maxBytes = Number.POSITIVE_INFINITY,
 ): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
   const written = (async () => {
@@ -140,8 +151,12 @@ async function transform(
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    parts.push(value);
     size += value.length;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new IndexFileError('malformed', `the index file unpacks past ${maxBytes} bytes`);
+    }
+    parts.push(value);
   }
   await written;
   const out = new Uint8Array(size);
@@ -476,7 +491,8 @@ function reviveSafely<D>(revive: ReviveData<D> | undefined, author: string, path
 
 /**
  * Reads a saved index, which any program may have written: everything is checked, and anything malformed throws
- * `IndexFileError` with code `malformed`, an unknown format version with code `unknown-version`. Stored payloads
+ * `IndexFileError` with code `malformed`, a file that unpacks past `INDEX_FILE_MAX_BYTES` included, an unknown format
+ * version with code `unknown-version`. Stored payloads
  * pass through `revive`, and without it are dropped.
  */
 export async function decodeIndexFile<D = never>(
@@ -486,10 +502,10 @@ export async function decodeIndexFile<D = never>(
   const { gunzip } = streams();
   let top: unknown;
   try {
-    top = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(await transform([new Uint8Array(bytes)], gunzip())),
-    );
+    const text = await transform([new Uint8Array(bytes)], gunzip(), INDEX_FILE_MAX_BYTES);
+    top = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(text));
   } catch (error) {
+    if (error instanceof IndexFileError) throw error;
     throw new IndexFileError('malformed', 'the index file is not gzipped UTF-8 JSON', { cause: error });
   }
   try {

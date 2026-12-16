@@ -2,6 +2,7 @@ import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain, GroupHistory } from './domain.types';
 import { asError, IndexFileLockLostError } from './indexer.errors';
+import { INDEX_FILE_MAX_BYTES } from './indexFile';
 import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
@@ -11,8 +12,11 @@ import type { IndexFiles } from './transport.types';
 
 /** A fold deletes another device's delta it folded once that device has not written it for this long. */
 const WRITER_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
-/** Largest the saved index folder aims for, sealed: packs past their share lose data first, then windowed history. */
-const FILE_BUDGET_BYTES = 200 * 1024 * 1024;
+/**
+ * Largest the saved index folder aims for, sealed: packs past their share lose data first, then windowed history. One
+ * file unpacks to no more.
+ */
+const FILE_BUDGET_BYTES = INDEX_FILE_MAX_BYTES;
 
 const failed = (error: unknown): IndexEvent => ({
   kind: 'saved.failed',
