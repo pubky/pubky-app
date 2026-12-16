@@ -11,9 +11,9 @@ import {
   isFailoverOffered,
   pickReadSources,
   type ReadReason,
+  readReason,
   type ReadSourceChoice,
   ReadSourceService,
-  readReason,
 } from './read-source';
 
 const SOURCES_ENV = 'PUBKY_RUNTIME_INDEXER_SOURCES';
