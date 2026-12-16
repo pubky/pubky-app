@@ -3,6 +3,8 @@ import { resetDatabase } from '@/database/franky/franky.helpers';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { HotTagsModel } from '@/models/hot/hot';
 import type { Pubky } from '@/models/models.types';
+import { NotificationModel } from '@/models/notification/notification';
+import { type FlatNotification, NotificationType } from '@/models/notification/notification.types';
 import { PostTtlModel } from '@/models/post/ttl/postTtl';
 import { PostStreamTypes } from '@/models/stream/post/postStream.types';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
@@ -13,6 +15,7 @@ import { UserStreamModel } from '@/models/stream/user/userStream';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { nexusHealth } from '@/services/nexus/nexus.health';
+import { useNotificationStore } from '@/stores/notification/notification.store';
 import { ReadSourceService } from './read-source';
 
 const SOURCES_ENV = 'PUBKY_RUNTIME_INDEXER_SOURCES';
@@ -77,6 +80,7 @@ describe('ReadSourceService switching sources', () => {
 
   afterEach(async () => {
     await ReadSourceService.settled();
+    useNotificationStore.getState().reset();
     delete process.env[SOURCES_ENV];
     resetRuntimeConfigForTests();
     ReadSourceService.reset();
@@ -100,6 +104,38 @@ describe('ReadSourceService switching sources', () => {
     });
     expect(ReadSourceService.generation()).toBe(1);
     expect(localStorage.getItem(CACHE_KEY)).toBe('local');
+  });
+
+  it('empties the notifications and their poll, which the sources answered, keeping what the user read', async () => {
+    ReadSourceService.setOwner(ALICE);
+    await ReadSourceService.settled();
+    await NotificationModel.table.put({
+      id: `${NotificationType.Follow}:9:${BOB}`,
+      type: NotificationType.Follow,
+      timestamp: 9,
+      followed_by: BOB,
+    } as FlatNotification);
+    useNotificationStore.getState().setState({ lastRead: 5, lastPolledTimestamp: 9, unread: 2 });
+
+    ReadSourceService.setUseNexus(false);
+    await ReadSourceService.settled();
+
+    expect(await NotificationModel.table.count()).toBe(0);
+    expect(useNotificationStore.getState()).toMatchObject({ lastRead: 5, lastPolledTimestamp: undefined, unread: 0 });
+  });
+
+  it('forgets its own notification poll when another tab of the device switched first', async () => {
+    ReadSourceService.setOwner(ALICE);
+    await ReadSourceService.settled();
+    useNotificationStore.getState().setState({ lastRead: 5, lastPolledTimestamp: 9, unread: 2 });
+
+    const choiceKey = `pubky-read-source:${ALICE}`;
+    localStorage.setItem(choiceKey, JSON.stringify({ useNexus: false, failover: 'unasked' }));
+    localStorage.setItem(CACHE_KEY, 'local');
+    window.dispatchEvent(new StorageEvent('storage', { key: choiceKey }));
+    await ReadSourceService.settled();
+
+    expect(useNotificationStore.getState()).toMatchObject({ lastRead: 5, lastPolledTimestamp: undefined, unread: 0 });
   });
 
   it('counts the generation only once the rows are gone, so what mounts again reads the new source', async () => {
