@@ -12,7 +12,15 @@ const config = vi.hoisted(() => ({
   respectVisibility: true,
   sources: ['local'] as Array<'nexus' | 'local'>,
   listeners: new Set<() => void>(),
+  status: null as { indexedElsewhere: boolean } | null,
+  statusListeners: new Set<() => void>(),
 }));
+
+/** The running index's status changing, as the indexer controller tells its subscribers. */
+function indexStatus(status: { indexedElsewhere: boolean } | null) {
+  config.status = status;
+  for (const listener of config.statusListeners) listener();
+}
 
 /** The read source turning, as the picker tells its subscribers. */
 function readFrom(...sources: Array<'nexus' | 'local'>) {
@@ -27,12 +35,18 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     pauseLocalIndex: vi.fn(),
     resumeLocalIndex: vi.fn(),
     discardLocalIndex: vi.fn(),
+    getLocalIndexStatus: () => config.status,
+    subscribeLocalIndexStatus: (listener: () => void) => {
+      config.statusListeners.add(listener);
+      return () => config.statusListeners.delete(listener);
+    },
   },
 }));
 vi.mock('@/controllers/read-source/read-source', () => ({
   ReadSourceController: {
     getReadSources: () => config.sources,
     setReadSourceOwner: vi.fn(),
+    setLocalIndexKeptElsewhere: vi.fn(),
     subscribeReadSource: (listener: () => void) => {
       config.listeners.add(listener);
       return () => config.listeners.delete(listener);
@@ -66,6 +80,7 @@ describe('IndexerCoordinator', () => {
     config.local = true;
     config.respectVisibility = true;
     config.sources = ['local'];
+    config.status = null;
     visibility = 'visible';
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
     useAuthStore.setState({ ...authInitialState });
@@ -106,6 +121,33 @@ describe('IndexerCoordinator', () => {
 
     readFrom('local', 'nexus');
     expect(IndexerController.startLocalIndex).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the read source whether the account’s running index is kept by another writer', () => {
+    useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
+    coordinator.start();
+
+    indexStatus({ indexedElsewhere: true });
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenLastCalledWith(ALICE, true);
+    indexStatus({ indexedElsewhere: false });
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenLastCalledWith(ALICE, false);
+
+    // A stopped index says nothing new: what it said last stands.
+    indexStatus(null);
+    readFrom('nexus');
+    indexStatus(null);
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenCalledTimes(2);
+
+    coordinator.stop();
+    indexStatus({ indexedElsewhere: true });
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing of who keeps a visitor’s index', () => {
+    coordinator.start();
+    indexStatus({ indexedElsewhere: false });
+
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).not.toHaveBeenCalled();
   });
 
   it('stops following the read source with the coordinator', () => {

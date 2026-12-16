@@ -52,6 +52,19 @@ describe('NetworkReadSource', () => {
     expect(state()).toBe('The app reads only from its own index on this device.');
   });
 
+  it('says another writer keeps the index while the app reads from it, and nothing of it while Nexus reads', () => {
+    ReadSourceService.setKeptElsewhere(ALICE, true);
+    render(<NetworkReadSource />);
+    const kept = () => screen.queryByTestId('network-read-source-kept');
+    expect(kept()).toBeNull();
+
+    fireEvent.click(useNexusSwitch());
+
+    expect(kept()).toHaveTextContent('An always-on indexer you run keeps your index');
+    act(() => ReadSourceService.setKeptElsewhere(ALICE, false));
+    expect(kept()).toBeNull();
+  });
+
   it('keeps the failover answer changeable here, and says when the app reads locally because of it', () => {
     render(<NetworkReadSource />);
     expect(failoverSwitch()).not.toBeChecked();

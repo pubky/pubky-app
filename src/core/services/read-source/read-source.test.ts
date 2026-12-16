@@ -272,6 +272,29 @@ describe('ReadSourceService', () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it('knows the account’s local index is kept by another writer once its index said so, and tells subscribers', () => {
+    useBuild('nexus,local');
+    ReadSourceService.setOwner(ALICE);
+    const listener = vi.fn();
+    const stop = ReadSourceService.subscribe(listener);
+    expect(ReadSourceService.keptElsewhere()).toBe(false);
+
+    ReadSourceService.setKeptElsewhere(ALICE, true);
+    ReadSourceService.setKeptElsewhere(ALICE, true);
+    expect(ReadSourceService.keptElsewhere()).toBe(true);
+    expect(listener).toHaveBeenCalledOnce();
+
+    // Another account's index said nothing of Bob's.
+    ReadSourceService.setOwner(BOB);
+    expect(ReadSourceService.keptElsewhere()).toBe(false);
+    ReadSourceService.setOwner(ALICE);
+    expect(ReadSourceService.keptElsewhere()).toBe(true);
+
+    ReadSourceService.setKeptElsewhere(ALICE, false);
+    expect(ReadSourceService.keptElsewhere()).toBe(false);
+    stop();
+  });
+
   it('ignores the choice in a build with one source', () => {
     ReadSourceService.setOwner(ALICE);
     ReadSourceService.setUseNexus(false);

@@ -39,6 +39,16 @@ describe('DialogReadSourceFailover', () => {
     expect(screen.getByText(/takes a few minutes and uses data/)).toBeInTheDocument();
   });
 
+  it('says reading locally only loads files when another writer is known to keep the account’s index', () => {
+    ReadSourceService.setKeptElsewhere(ALICE, true);
+    render(<DialogReadSourceFailover />);
+    act(() => nexusHealth.adopt(false));
+
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeInTheDocument();
+    expect(screen.getByText(/An always-on indexer you run keeps your index/)).toBeInTheDocument();
+    expect(screen.queryByText(/takes a few minutes and uses data/)).toBeNull();
+  });
+
   it('reads from this device once accepted, and asks no more', () => {
     render(<DialogReadSourceFailover />);
     act(() => nexusHealth.adopt(false));
