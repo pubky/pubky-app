@@ -60,7 +60,10 @@ export interface IndexFiles {
   write(path: string, bytes: Uint8Array, lock?: IndexFileLock): Promise<void>;
   /** A missing file counts as deleted. With `lock`, as `write`. */
   delete(path: string, lock?: IndexFileLock): Promise<void>;
-  /** Throws `IndexFileLockedError` while another holder has the path. The homeserver may grant less than `seconds`. */
+  /**
+   * Throws `IndexFileLockedError` while another holder has the path, and always on a storage without locks, where
+   * nothing keeps another writer out. The homeserver may grant less than `seconds`.
+   */
   lock(path: string, seconds: number): Promise<IndexFileLock>;
   /** Restarts the lock's lifetime; throws `IndexFileLockLostError` once it is gone. */
   refresh(lock: IndexFileLock, seconds: number): Promise<void>;

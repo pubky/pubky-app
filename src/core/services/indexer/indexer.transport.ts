@@ -73,15 +73,12 @@ function indexFileUrl(owner: Pubky, path: string, prefix = false): string {
   return `pubky://${owner}${INDEXER_FILES_PATH}${path}`;
 }
 
-/**
- * The homeserver's lock on one index file. `storage` is `null` on a homeserver without locks, where the library's
- * read, merge, write runs unlocked: two folds at once can then lose one, never write anything untrue.
- */
+/** The homeserver's lock on one index file. */
 class AccountIndexLock implements IndexFileLock {
   constructor(
     readonly path: string,
     readonly url: string,
-    readonly storage: StorageLock | null,
+    readonly storage: StorageLock,
   ) {}
 }
 
@@ -156,33 +153,34 @@ function sessionIndexFiles(owner: Pubky): IndexFiles {
     async write(path, bytes, lock) {
       await sessionOf(owner);
       const url = indexFileUrl(owner, path);
-      const held = lock === undefined ? null : accountLock(lock).storage;
-      if (held === null) await HomeserverService.putBlob({ url, blob: bytes });
-      else if (!(await HomeserverService.putBytesLocked(url, held, bytes))) throw new IndexFileLockLostError(path);
+      if (lock === undefined) await HomeserverService.putBlob({ url, blob: bytes });
+      else if (!(await HomeserverService.putBytesLocked(url, accountLock(lock).storage, bytes))) {
+        throw new IndexFileLockLostError(path);
+      }
     },
     async delete(path, lock) {
       await sessionOf(owner);
       const url = indexFileUrl(owner, path);
-      const held = lock === undefined ? null : accountLock(lock).storage;
-      if (held === null) await HomeserverService.deleteIdempotent(url);
-      else if (!(await HomeserverService.deleteLocked(url, held))) throw new IndexFileLockLostError(path);
+      if (lock === undefined) await HomeserverService.deleteIdempotent(url);
+      else if (!(await HomeserverService.deleteLocked(url, accountLock(lock).storage))) {
+        throw new IndexFileLockLostError(path);
+      }
     },
     async lock(path, seconds) {
       await sessionOf(owner);
       const url = indexFileUrl(owner, path);
       const granted = await HomeserverService.lockOwned(url, seconds);
-      if (granted === 'locked') throw new IndexFileLockedError(path);
-      return new AccountIndexLock(path, url, granted === 'unsupported' ? null : granted);
+      // Without locks nothing keeps another device out, so the path counts as held and only own deltas get written.
+      if (granted === 'locked' || granted === 'unsupported') throw new IndexFileLockedError(path);
+      return new AccountIndexLock(path, url, granted);
     },
     async refresh(lock, seconds) {
       const { path, url, storage } = accountLock(lock);
-      if (storage !== null && !(await HomeserverService.refreshLock(url, storage, seconds))) {
-        throw new IndexFileLockLostError(path);
-      }
+      if (!(await HomeserverService.refreshLock(url, storage, seconds))) throw new IndexFileLockLostError(path);
     },
     async unlock(lock) {
       const { url, storage } = accountLock(lock);
-      if (storage !== null) await HomeserverService.unlockOwned(url, storage);
+      await HomeserverService.unlockOwned(url, storage);
     },
   };
 }

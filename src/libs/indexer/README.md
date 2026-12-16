@@ -233,8 +233,8 @@ them).
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
-- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. Versions:
-  `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
+- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`, refused where no lock is granted. Types in
+  `index.ts`. Versions: `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
 
@@ -440,7 +440,8 @@ Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read 
   event's cursor, author, kind, path and content hash for a PUT (BLAKE3, base64, which the social domain checks).
 - Public file reads addressed to the homeserver itself (the app uses path-addressed storage, a simple GET), and the
   user's own storage for the saved index: list, read, write, delete, and WebDAV `LOCK`/`UNLOCK` (423 while held, 412
-  for a write whose lock expired, 405 without locks, then folds run unlocked).
+  for a write whose lock expired, 405 without locks, where no lock is granted: each device then writes only its own
+  delta, and nothing folds or deletes a shared file).
 - A log that only grows: no event deleted, a later write of a path adds an event.
 
 ## Known limits

@@ -237,7 +237,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   their reads; the first sync waits for `hot` at most 3 s, and the deltas, then the packs, apply beside it. Each device
   writes only its delta; every write of a shared file is a fold, which holds the homeserver's WebDAV lock on `hot`
   throughout and locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
-  `/info` as `webdav-locks`. Every file is a set of valid runs, so a lost lock or a closed tab loses work, never truth.
+  `/info` as `webdav-locks`. On a homeserver without them (405) no lock is granted: each device writes only its delta,
+  nothing folds, and deleting the saved copy is refused. Every file is a set of valid runs, so a lost lock or a closed
+  tab loses work, never truth.
   A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
   the same check the crawl makes for a restore. A device applies only its own members' runs and a fold writes only
   those, so another device's stale file never brings back someone this device's sync dropped; a new device takes the

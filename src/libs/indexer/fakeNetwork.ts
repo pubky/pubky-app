@@ -88,7 +88,7 @@ export class FakeIndexFiles implements IndexFiles {
   readonly requests: IndexFileRequest[] = [];
   now: () => number = () => 0;
   fault: ((request: Omit<IndexFileRequest, 'bytes'>) => void) | null = null;
-  /** Off, as on a homeserver without locks: every lock is granted and no write is refused. */
+  /** Off, as on a homeserver without locks: no lock is granted and no write is refused. */
   locking = true;
   private readonly locks = new Map<string, { token: number; expiresAt: number }>();
   private nextToken = 1;
@@ -146,7 +146,7 @@ export class FakeIndexFiles implements IndexFiles {
 
   async lock(path: string, seconds: number): Promise<IndexFileLock> {
     this.enter('lock', path);
-    if (this.live(path) !== undefined) throw new IndexFileLockedError(path);
+    if (!this.locking || this.live(path) !== undefined) throw new IndexFileLockedError(path);
     const token = this.nextToken;
     this.nextToken += 1;
     this.locks.set(path, { token, expiresAt: this.now() + Math.min(seconds, MAX_LOCK_SECONDS) * 1000 });
@@ -156,7 +156,6 @@ export class FakeIndexFiles implements IndexFiles {
 
   async refresh(lock: IndexFileLock, seconds: number): Promise<void> {
     this.enter('refresh', lock.path);
-    if (!this.locking) return;
     const held = this.live(lock.path);
     if (held === undefined || !(lock instanceof FakeLock) || held.token !== lock.token) {
       throw new IndexFileLockLostError(lock.path);
