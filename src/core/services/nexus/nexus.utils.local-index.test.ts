@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { AppError } from '@/libs/error/error';
-import { ClientErrorCode } from '@/libs/error/error.codes';
+import { ClientErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import {
@@ -16,8 +17,11 @@ import {
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
+import { nexusHealth } from '@/services/nexus/nexus.health';
 import { nexusRetryPolicy } from '@/services/nexus/nexus.query-client';
+import { ReadSourceService } from '@/services/read-source/read-source';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import { asOpaque } from '@/test-utils/type-assertions';
 import {
@@ -488,6 +492,91 @@ describe('queryNexus routing by indexer sources', () => {
       await fetchNexusNoContent({ url: uniqueUrl('ingest/alice'), method: HttpMethod.PUT });
 
       expect(fetch).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('nexus,local', () => {
+    const ALICE = 'alice-pubky' as Pubky;
+
+    const turnNexusUnreachable = async () => {
+      for (let i = 0; i < 3; i += 1) {
+        nexusHealth.observe(
+          Promise.reject(
+            Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Failed to fetch', {
+              service: ErrorService.Nexus,
+              operation: 'test',
+            }),
+          ),
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    beforeEach(() => {
+      useSources('nexus,local');
+      localStorage.clear();
+      ReadSourceService.reset();
+      nexusHealth.reset();
+      ReadSourceService.setOwner(ALICE);
+    });
+
+    afterEach(() => {
+      ReadSourceService.reset();
+      nexusHealth.reset();
+      localStorage.clear();
+    });
+
+    it('asks Nexus and never the local index by default', async () => {
+      const current = vi.spyOn(IndexerService, 'current');
+
+      await expect(queryNexus({ url: uniqueUrl('user/alice/details') })).resolves.toEqual({ from: 'nexus' });
+
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(current).not.toHaveBeenCalled();
+    });
+
+    it('asks the local index alone once the user turns Nexus off, and sends Nexus nothing', async () => {
+      ReadSourceService.setUseNexus(false);
+      fakeIndexer(answer({ from: 'index' }), new UnavailableQueryError('tags/hot', 'unserved', 'needs the ranking'));
+
+      await expect(queryNexus({ url: uniqueUrl('user/alice/details') })).resolves.toEqual({ from: 'index' });
+      await expect(queryNexus({ url: uniqueUrl('tags/hot?reach=all') })).rejects.toMatchObject({
+        code: ClientErrorCode.UNPROCESSABLE,
+      });
+      await fetchNexusNoContent({ url: uniqueUrl('ingest/alice'), method: HttpMethod.PUT });
+
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps asking Nexus while it is unreachable until the user accepts the failover', async () => {
+      const indexer = fakeIndexer(answer({ from: 'index' }));
+      await turnNexusUnreachable();
+
+      await expect(queryNexus({ url: uniqueUrl('user/alice/details') })).resolves.toEqual({ from: 'nexus' });
+      expect(indexer.request).not.toHaveBeenCalled();
+
+      ReadSourceService.answerFailover(true);
+      await expect(queryNexus({ url: uniqueUrl('user/alice/details') })).resolves.toEqual({ from: 'index' });
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    it('counts its calls toward whether Nexus answers, a 404 never', async () => {
+      fetch.mockImplementation(async () => new Response('missing', { status: 404 }));
+      for (let i = 0; i < 4; i += 1) {
+        await expect(queryNexus({ url: uniqueUrl('user/carol/details'), notFoundRetries: 0 })).rejects.toMatchObject({
+          code: ClientErrorCode.NOT_FOUND,
+        });
+      }
+      expect(nexusHealth.reachable()).toBe(true);
+
+      // A 500 is never retried, so each call fails at once.
+      fetch.mockImplementation(async () => new Response('down', { status: 500 }));
+      for (let i = 0; i < 3; i += 1) {
+        await expect(queryNexus({ url: uniqueUrl('user/carol/details') })).rejects.toMatchObject({
+          context: { statusCode: 500 },
+        });
+      }
+      expect(nexusHealth.reachable()).toBe(false);
     });
   });
 });

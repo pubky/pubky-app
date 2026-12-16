@@ -104,9 +104,12 @@ describe('runtimeEnvInputSchema', () => {
     expect(runtimeEnvInputSchema.parse(VALID_ENV_INPUT).e2eLocksStubUrl).toBeUndefined();
   });
 
-  it('defaults the indexer sources to nexus alone', () => {
-    expect(runtimeEnvInputSchema.parse(VALID_ENV_INPUT).indexerSources).toEqual(['nexus']);
-    expect(runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerSources: ' ' }).indexerSources).toEqual(['nexus']);
+  it('defaults the indexer sources to Nexus first, with the local index to turn to', () => {
+    expect(runtimeEnvInputSchema.parse(VALID_ENV_INPUT).indexerSources).toEqual(['nexus', 'local']);
+    expect(runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerSources: ' ' }).indexerSources).toEqual([
+      'nexus',
+      'local',
+    ]);
   });
 
   it.each([
@@ -114,11 +117,12 @@ describe('runtimeEnvInputSchema', () => {
     ['local', ['local']],
     ['local,nexus', ['local', 'nexus']],
     [' local , nexus ', ['local', 'nexus']],
+    ['nexus,local', ['nexus', 'local']],
   ])('parses the indexer sources %j', (value, expected) => {
     expect(runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerSources: value }).indexerSources).toEqual(expected);
   });
 
-  it.each(['nexus,local', 'local,local', 'remote', 'local,'])('rejects the indexer sources %j', (value) => {
+  it.each(['nexus,nexus', 'local,local', 'remote', 'local,'])('rejects the indexer sources %j', (value) => {
     expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerSources: value })).toThrow();
   });
 
@@ -149,7 +153,7 @@ describe('runtimeEnvInputSchema', () => {
     const { nexusUrl: _nexusUrl, ...withoutNexus } = VALID_ENV_INPUT;
 
     expect(runtimeEnvInputSchema.parse({ ...withoutNexus, indexerSources: 'local' }).nexusUrl).toBeUndefined();
-    for (const indexerSources of [undefined, 'nexus', 'local,nexus']) {
+    for (const indexerSources of [undefined, 'nexus', 'local,nexus', 'nexus,local']) {
       const result = runtimeEnvInputSchema.safeParse({ ...withoutNexus, indexerSources });
       expect(result.success).toBe(false);
       expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['nexusUrl'] })]);
@@ -160,7 +164,7 @@ describe('runtimeEnvInputSchema', () => {
     const { cdnUrl: _cdnUrl, ...withoutCdn } = VALID_ENV_INPUT;
 
     expect(runtimeEnvInputSchema.parse({ ...withoutCdn, indexerSources: 'local' }).cdnUrl).toBeUndefined();
-    for (const indexerSources of [undefined, 'nexus', 'local,nexus']) {
+    for (const indexerSources of [undefined, 'nexus', 'local,nexus', 'nexus,local']) {
       const result = runtimeEnvInputSchema.safeParse({ ...withoutCdn, indexerSources });
       expect(result.success).toBe(false);
       expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['cdnUrl'] })]);

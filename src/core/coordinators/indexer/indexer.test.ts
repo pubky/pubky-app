@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
+import { ReadSourceController } from '@/controllers/read-source/read-source';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { mockGrantReference, mockSession } from '@/test-utils/pubky';
 import { IndexerCoordinator } from './indexer';
 
-const config = vi.hoisted(() => ({ local: true, respectVisibility: true }));
+const config = vi.hoisted(() => ({
+  local: true,
+  respectVisibility: true,
+  sources: ['local'] as Array<'nexus' | 'local'>,
+  listeners: new Set<() => void>(),
+}));
+
+/** The read source turning, as the picker tells its subscribers. */
+function readFrom(...sources: Array<'nexus' | 'local'>) {
+  config.sources = sources;
+  for (const listener of config.listeners) listener();
+}
 
 vi.mock('@/controllers/indexer/indexer', () => ({
   IndexerController: {
@@ -17,9 +29,19 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     discardLocalIndex: vi.fn(),
   },
 }));
+vi.mock('@/controllers/read-source/read-source', () => ({
+  ReadSourceController: {
+    getReadSources: () => config.sources,
+    setReadSourceOwner: vi.fn(),
+    subscribeReadSource: (listener: () => void) => {
+      config.listeners.add(listener);
+      return () => config.listeners.delete(listener);
+    },
+  },
+}));
 vi.mock('@/config/nexus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/nexus')>()),
-  hasLocalIndexSource: () => config.local,
+  buildHasLocalIndex: () => config.local,
 }));
 vi.mock('@/libs/runtime-config/runtime-config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/runtime-config/runtime-config')>()),
@@ -43,6 +65,7 @@ describe('IndexerCoordinator', () => {
     vi.clearAllMocks();
     config.local = true;
     config.respectVisibility = true;
+    config.sources = ['local'];
     visibility = 'visible';
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
     useAuthStore.setState({ ...authInitialState });
@@ -53,7 +76,59 @@ describe('IndexerCoordinator', () => {
     vi.restoreAllMocks();
   });
 
-  it('runs no index while the local index is not a configured source', () => {
+  it('runs no index while Nexus reads in a build that has the local index, and deletes nothing', () => {
+    config.sources = ['nexus'];
+    useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
+
+    coordinator.start();
+    setVisibility('hidden');
+
+    expect(IndexerController.startLocalIndex).not.toHaveBeenCalled();
+    expect(IndexerController.stopLocalIndex).not.toHaveBeenCalled();
+    expect(IndexerController.pauseLocalIndex).not.toHaveBeenCalled();
+    expect(IndexerController.discardLocalIndex).not.toHaveBeenCalled();
+  });
+
+  it('starts the account’s index when the read source turns to it, and stops it when Nexus reads again', () => {
+    config.sources = ['nexus'];
+    useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
+    coordinator.start();
+
+    readFrom('local');
+    expect(IndexerController.startLocalIndex).toHaveBeenCalledExactlyOnceWith(ALICE);
+
+    readFrom('local');
+    expect(IndexerController.startLocalIndex).toHaveBeenCalledOnce();
+
+    readFrom('nexus');
+    expect(IndexerController.stopLocalIndex).toHaveBeenCalledOnce();
+    expect(IndexerController.discardLocalIndex).not.toHaveBeenCalled();
+
+    readFrom('local', 'nexus');
+    expect(IndexerController.startLocalIndex).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops following the read source with the coordinator', () => {
+    config.sources = ['nexus'];
+    coordinator.start();
+    coordinator.stop();
+
+    readFrom('local');
+    expect(IndexerController.startLocalIndex).not.toHaveBeenCalled();
+  });
+
+  it('makes the signed-in account’s read source choice apply, a visitor’s without one', () => {
+    coordinator.start();
+    expect(ReadSourceController.setReadSourceOwner).toHaveBeenLastCalledWith(null);
+
+    useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
+    expect(ReadSourceController.setReadSourceOwner).toHaveBeenLastCalledWith(ALICE);
+
+    useAuthStore.setState({ restoreStatus: 'reauth-required' });
+    expect(ReadSourceController.setReadSourceOwner).toHaveBeenLastCalledWith(null);
+  });
+
+  it('runs no index in a build without the local index', () => {
     config.local = false;
     useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
 
@@ -64,7 +139,7 @@ describe('IndexerCoordinator', () => {
     expect(IndexerController.pauseLocalIndex).not.toHaveBeenCalled();
   });
 
-  it('deletes the index an earlier local deploy left, the visitor’s and once per account that signs in, without the source', () => {
+  it('deletes the index an earlier local deploy left, the visitor’s and once per account that signs in, in a build without it', () => {
     config.local = false;
     coordinator.start();
     expect(IndexerController.discardLocalIndex).toHaveBeenCalledExactlyOnceWith(null);
