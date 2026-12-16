@@ -119,7 +119,8 @@ export function ResourceTimelineFeed({ search, layout, children, leadingItem, em
             </Container>
           )}
 
-          {!loading && !hasMore && !loadingMore && uris.length > 0 && <TimelineEndMessage />}
+          {/* A failed page stops paging (`hasMore` false): the list has not ended */}
+          {!loading && !hasMore && !loadingMore && !error && uris.length > 0 && <TimelineEndMessage />}
 
           {hasMore && isStalled && !loadingMore && <TimelineLoadMore onLoadMore={resumeAutoLoad} />}
 
