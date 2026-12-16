@@ -154,6 +154,26 @@ describe('NexusHealth', () => {
     expect(health.reachable()).toBe(true);
   });
 
+  it('takes another tab’s verdict as its own, telling only on a change', async () => {
+    const listener = vi.fn();
+    health.subscribe(listener);
+
+    health.adopt(true);
+    expect(listener).not.toHaveBeenCalled();
+
+    health.adopt(false);
+    expect(health.reachable()).toBe(false);
+    expect(listener).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(OPTIONS.minStayMs - 1);
+    expect(probe).not.toHaveBeenCalled();
+
+    health.adopt(true);
+    expect(health.reachable()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(OPTIONS.minStayMs);
+    expect(probe).not.toHaveBeenCalled();
+  });
+
   it('stops probing on reset', async () => {
     await calls(health, [networkError(), networkError(), networkError()]);
     health.reset();

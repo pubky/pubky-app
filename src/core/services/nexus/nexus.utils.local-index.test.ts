@@ -520,7 +520,8 @@ describe('queryNexus routing by indexer sources', () => {
       ReadSourceService.setOwner(ALICE);
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+      await ReadSourceService.settled();
       ReadSourceService.reset();
       nexusHealth.reset();
       localStorage.clear();

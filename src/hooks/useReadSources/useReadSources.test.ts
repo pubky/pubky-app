@@ -1,18 +1,21 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetDatabase } from '@/database/franky/franky.helpers';
 import type { Pubky } from '@/models/models.types';
 import { ReadSourceService } from '@/services/read-source/read-source';
-import { useReadsLocalIndex, useReadSources } from './useReadSources';
+import { useReadSourceGeneration, useReadsLocalIndex, useReadSources } from './useReadSources';
 
 const ALICE = 'alice-pubky' as Pubky;
 
 describe('useReadSources', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
     ReadSourceService.reset();
+    await resetDatabase();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await ReadSourceService.settled();
     ReadSourceService.reset();
     localStorage.clear();
   });
@@ -35,5 +38,18 @@ describe('useReadSources', () => {
 
     act(() => ReadSourceService.setUseNexus(true));
     expect(result.current.sources).toBe(first);
+  });
+
+  it('renders again with the generation once a switch let go of the earlier answers', async () => {
+    const { result } = renderHook(() => useReadSourceGeneration());
+    expect(result.current).toBe(0);
+
+    act(() => ReadSourceService.setOwner(ALICE));
+    await act(async () => {
+      ReadSourceService.setUseNexus(false);
+      await ReadSourceService.settled();
+    });
+
+    expect(result.current).toBe(1);
   });
 });

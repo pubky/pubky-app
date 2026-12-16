@@ -110,7 +110,8 @@ describe('ReadSourceService', () => {
     nexusHealth.reset();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await ReadSourceService.settled();
     delete process.env[SOURCES_ENV];
     resetRuntimeConfigForTests();
     ReadSourceService.reset();
