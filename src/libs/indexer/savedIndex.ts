@@ -265,17 +265,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       return error instanceof IndexFileError && error.code === 'unknown-version' ? 'unsupported' : 'bad';
     }
     if (model.seed !== seed || !expected(model)) return 'bad';
-    // A run of a group this domain does not read, as another writer's leaves (`post:<id>`, `profile`), was read over
-    // other paths: its mark could read as a restore, so it is left out, and the rest of the file applies.
-    const runs = model.runs.filter(({ group }) => groups.includes(group));
-    if (runs.length < model.runs.length) {
-      const leaves = new Map<string, SavedLeaf>();
-      for (const { author, group } of model.runs) {
-        if (!groups.includes(group)) leaves.set(`${author}/${group}`, { author, group });
-      }
-      params.onLeaves?.([...leaves.values()]);
+    // A run of a group this domain does not read is another writer's leaf (`post:<id>`, `profile`): the store leaves it
+    // out, a fold carries it on, and the reader fetches it itself when it wants it.
+    const leaves = new Map<string, SavedLeaf>();
+    for (const { author, group } of model.runs) {
+      if (!groups.includes(group)) leaves.set(`${author}/${group}`, { author, group });
     }
-    return { model: runs.length === model.runs.length ? model : { ...model, runs }, bytes: bytes.length };
+    if (leaves.size > 0) params.onLeaves?.([...leaves.values()]);
+    return { model, bytes: bytes.length };
   }
 
   const isHot = (model: IndexFileModel<D>) => model.part.kind === 'hot';
@@ -361,7 +358,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           }
           const full = new Map<string, Set<string>>();
           for (const run of hot.model.runs) {
-            if (windowGroups.has(run.group)) continue;
+            if (windowGroups.has(run.group) || !groups.includes(run.group)) continue;
             full.set(run.author, (full.get(run.author) ?? new Set()).add(run.group));
           }
           const fullGroups = groups.length - windowGroups.size;

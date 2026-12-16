@@ -41,8 +41,9 @@ export const newChecks = (): Checks => ({ live: new Map(), stored: new Map() });
 
 /**
  * What applying files did, by `FileOutcome`: the files applied and pending, and how many were refused; how many runs
- * of full groups it left out as they joined nothing stored from the stream start (`joiningRuns`); and what the store
- * changed, which it announced.
+ * of full groups it left out as they joined nothing stored from the stream start (`joiningRuns`); what the store
+ * changed, which it announced; and the leaf runs, of groups the domain does not read, read from a log the store holds,
+ * which never go in the store.
  */
 export interface Applied<D> {
   applied: IndexFileModel<D>[];
@@ -50,6 +51,7 @@ export interface Applied<D> {
   pending: IndexFileModel<D>[];
   skipped: number;
   change: StoreChange;
+  leaves: Run<D>[];
 }
 
 /**
@@ -93,6 +95,7 @@ export function createApplier<D>({
   membersFromHot,
 }: ApplierParams<D>) {
   const full = fullGroupsOf(domain.groups);
+  const readGroups = new Set(domain.groups.map(({ id }) => id));
 
   /** `ask` once per homeserver, epoch and mark. */
   function once<T>(
@@ -184,8 +187,14 @@ export function createApplier<D>({
       ...model,
       members: model.members.filter(({ user }) => served(user)),
       homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
-      runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans) && served(run.author)),
+      runs: model.runs.filter(
+        (run) => appliesTo(model, run.homeserver, plans) && served(run.author) && readGroups.has(run.group),
+      ),
     }));
+    // A leaf, of paths the domain does not read, never goes in the store; a fold carries it on as it was.
+    const leaves = models.flatMap((model) =>
+      model.runs.filter((run) => !readGroups.has(run.group) && appliesTo(model, run.homeserver, plans)),
+    );
     const candidates = live.flatMap(({ runs }) => runs);
     const wholes = [...new Map(candidates.filter((run) => full.has(run.group)).map((run) => [scopeId(run), run]))];
     const read = await store.exportScopes(
@@ -249,7 +258,7 @@ export function createApplier<D>({
       ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: named }] } : {}),
     };
     const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
-    return { batch, kept, skipped: candidates.length - joined.kept.size, change: { scopes, seeds } };
+    return { batch, kept, leaves, skipped: candidates.length - joined.kept.size, change: { scopes, seeds } };
   }
 
   /**
@@ -264,7 +273,14 @@ export function createApplier<D>({
     checks: Checks,
     base?: KnownScopes,
   ): Promise<Applied<D>> {
-    const none: Applied<D> = { applied: [], refused: 0, pending: [], skipped: 0, change: { scopes: [], seeds: [] } };
+    const none: Applied<D> = {
+      applied: [],
+      refused: 0,
+      pending: [],
+      skipped: 0,
+      change: { scopes: [], seeds: [] },
+      leaves: [],
+    };
     if (models.length === 0) return none;
     const homeservers = new Set(
       models.flatMap(({ homeservers: rows, runs }) => [
@@ -274,7 +290,7 @@ export function createApplier<D>({
     );
     for (let tries = 0; tries < PLANS; tries += 1) {
       const planned = await plansOf(models, homeservers, checks);
-      const { batch, kept, skipped, change } = await batchOf(models, planned);
+      const { batch, kept, leaves, skipped, change } = await batchOf(models, planned);
       let committed;
       try {
         committed = await store.commit(batch);
@@ -293,6 +309,7 @@ export function createApplier<D>({
             seeds: [...new Set(outcomes.flatMap((outcome) => outcome.change.seeds))],
             forgotten: outcomes.flatMap((outcome) => outcome.change.forgotten ?? []),
           },
+          leaves: outcomes.flatMap((outcome) => outcome.leaves),
         };
       }
       if (committed.stale) continue;
@@ -323,6 +340,7 @@ export function createApplier<D>({
         pending: [],
         skipped,
         change: reported,
+        leaves,
       };
     }
     return { ...none, pending: [...models] };

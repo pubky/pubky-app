@@ -1,9 +1,10 @@
 import type { Schedule } from './concurrency';
+import { addRange } from './coverage';
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import { NO_EPOCH } from './epoch';
-import { IndexerError, IndexFileLockedError } from './indexer.errors';
-import type { Cursor, Run } from './indexer.types';
+import { IndexerError, IndexFileLockedError, InvalidIndexInputError } from './indexer.errors';
+import type { Coverage, Cursor, Run } from './indexer.types';
 import {
   encodeIndexFile,
   type IndexFileHomeserver,
@@ -12,7 +13,7 @@ import {
   type IndexFilePack,
   type IndexFilePart,
 } from './indexFile';
-import { evictBelow } from './merge';
+import { compactRuns, evictBelow } from './merge';
 import type { Applied, Checks } from './savedIndex.apply';
 import { newChecks } from './savedIndex.apply';
 import { holdsRange, keptOf, knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
@@ -109,6 +110,8 @@ export function createWriter<D>(params: WriterContext<D>) {
   const groups = domain.groups.map(({ id }) => id);
   const windowGroups = new Set(domain.groups.filter(({ history }) => history === 'window').map(({ id }) => id));
   const fullGroups = fullGroupsOf(domain.groups);
+  /** Another writer's leaf: a run of a group the domain does not read. */
+  const isLeaf = (run: Run<D>) => !groups.includes(run.group);
   /** Without content, a record the domain renders from goes without its data: a device fetches it from its author. */
   const saved = (runs: Run<D>[]): Run<D>[] =>
     params.content === false
@@ -144,16 +147,45 @@ export function createWriter<D>(params: WriterContext<D>) {
 
   /**
    * Applies files a fold takes in, the store's change announced as a load's is: one whose runs are left for later stops
-   * the fold, which would overwrite them. The runs that went in.
+   * the fold, which would overwrite them. The runs that went in, and the leaves read from a log the store holds, which
+   * the fold carries on.
    */
   async function takeIn(
     models: readonly IndexFileModel<D>[],
     checks: Checks,
     base?: KnownScopes,
-  ): Promise<ReadonlySet<Run<D>>> {
-    const { applied, pending } = await applyFiles(models, checks, base);
+  ): Promise<{ runs: ReadonlySet<Run<D>>; leaves: Run<D>[] }> {
+    const { applied, pending, leaves } = await applyFiles(models, checks, base);
     if (pending.length > 0) throw new FoldRefused('a file the fold takes in could not be checked');
-    return new Set(applied.flatMap(({ runs }) => runs));
+    return { runs: new Set(applied.flatMap(({ runs }) => runs)), leaves };
+  }
+
+  /**
+   * The leaves a fold writes, merged by scope, none of a member: a leaf's author is never written as a member, and a
+   * member's own runs hold what the leaf did. Of two files that disagree on a leaf, the one taken in first stays.
+   */
+  function leavesOf(runs: readonly Run<D>[], ms: MemberScopes): Run<D>[] {
+    const byScope = new Map<string, Run<D>[]>();
+    for (const run of runs) {
+      if (ms.members.has(run.author)) continue;
+      const id = scopeId(run);
+      try {
+        byScope.set(id, compactRuns([...(byScope.get(id) ?? []), run]));
+      } catch (error) {
+        if (!(error instanceof InvalidIndexInputError)) throw error;
+      }
+    }
+    return [...byScope.values()].flat();
+  }
+
+  /** The exported runs with the leaves, and the state of each homeserver only a leaf names, as the store holds it. */
+  async function withLeaves(exported: Exported<D>, leaves: readonly Run<D>[]): Promise<Exported<D>> {
+    if (leaves.length === 0) return exported;
+    const homeservers = new Map(exported.homeservers);
+    for (const { homeserver } of leaves) {
+      if (!homeservers.has(homeserver)) homeservers.set(homeserver, await store.readHomeserverState(homeserver));
+    }
+    return { homeservers, runs: [...exported.runs, ...leaves] };
   }
 
   /**
@@ -304,16 +336,17 @@ export function createWriter<D>(params: WriterContext<D>) {
    * members, the directory and the folded generations always, the seed's own scopes whole, then the activity of hop 1
    * back to the time of the newest `HOT_DATED_RECORDS` dated records of hops 0 and 1, halved while over the bound down
    * to `HOT_MIN_RECORDS`, and the graphs of hop 1 while they fit, the largest left out first. What it leaves out is
-   * in the packs.
+   * in the packs, with the leaves, which it holds only while it holds the whole index.
    */
   async function hotOf(
     ms: MemberScopes,
     part: Extract<IndexFilePart, { kind: 'hot' }>,
+    leaves: readonly Run<D>[],
   ): Promise<{ model: IndexFileModel<D>; known: KnownScopes | null }> {
     const users = [...ms.members.keys()];
     if (part.shards === 0) {
       const all = await runsOf(ms, new Set(users));
-      return { model: modelOf(part, ms, users, all), known: all.known };
+      return { model: modelOf(part, ms, users, await withLeaves(all, leaves)), known: all.known };
     }
     const near = await runsOf(ms, new Set(users.filter((user) => (ms.members.get(user) ?? 0) <= 1)));
     const byScope = new Map<string, Run<D>[]>();
@@ -359,9 +392,10 @@ export function createWriter<D>(params: WriterContext<D>) {
   }
 
   /**
-   * Locks the pack, takes in what it holds, writes back the store's runs of its authors trimmed to `share`. Per scope
-   * of its authors, all of it as written from (`known`): what the trim left out counts as shared, or every save would
-   * send it again. And what the pack holds once trimmed (`kept`), the only part a delta counts as folded into.
+   * Locks the pack, takes in what it holds, writes back the store's runs of its authors and the leaves, its own and
+   * `leaves`, trimmed to `share`. Per scope of its authors, all of it as written from (`known`): what the trim left out
+   * counts as shared, or every save would send it again. And what the pack holds once trimmed (`kept`, and the runs
+   * written), the only part a delta counts as folded into.
    */
   async function foldPack(
     path: string,
@@ -372,19 +406,21 @@ export function createWriter<D>(params: WriterContext<D>) {
     shared: KnownScopes,
     checks: Checks,
     listed: ReadonlySet<string>,
+    leaves: readonly Run<D>[],
   ) {
     return holding(path, async (lock) => {
       const current = await readFile(path, isPackOf(shards, bucket));
       if (current === 'bad' || current === 'unsupported' || (current === 'missing' && listed.has(path))) {
         throw new FoldRefused(path);
       }
-      if (current !== 'missing') await takeIn([current.model], checks, shared);
+      const own = current === 'missing' ? [] : (await takeIn([current.model], checks, shared)).leaves;
       const users = [...ms.members.keys()].filter((user) => bucketOf(user, shards) === bucket);
       const exported = await runsOf(ms, new Set(users));
-      const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, exported);
+      const carried = await withLeaves(exported, leavesOf([...own, ...leaves], ms));
+      const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, carried);
       const { bytes, runs } = await writeFile(path, model, share, lock);
       const pack = { bucket, bytes, authors: users.length, writtenAt: model.writtenAt };
-      return { pack, known: exported.known, kept: keptOf(exported.known, runs) };
+      return { pack, known: exported.known, kept: keptOf(exported.known, runs), runs };
     });
   }
 
@@ -465,14 +501,17 @@ export function createWriter<D>(params: WriterContext<D>) {
         const unfolded = deltas.filter(
           ({ model }) => model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0),
         );
+        /** Another writer's leaves the files read hold, for the files this fold writes to carry on. */
+        const carried: Run<D>[] = [];
         /** Takes in a pack; one the listing shows that it cannot read stops the fold, which would lose what it holds. */
         const takeInPack = async (path: string) => {
           const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
           const old = await readFile(path, isPackOf(size, bucket));
-          if (typeof old === 'object') await takeIn([old.model], checks, shared);
+          if (typeof old === 'object') carried.push(...(await takeIn([old.model], checks, shared)).leaves);
           else if (old !== 'missing' || listed.has(path)) throw new FoldRefused(path);
         };
-        if (previous !== null) await takeIn([previous], checks, shared);
+        const hotLeaves = previous === null ? [] : (await takeIn([previous], checks, shared)).leaves;
+        carried.push(...hotLeaves);
         // The packs go in before the deltas, so a delta's newer part of a graph joins the older part a pack holds.
         // Without `hot`, the packs the listing shows are all the folder holds besides the deltas, and the fold rewrites
         // every pack. With `hot`, a pack it does not name holds nothing the named ones lack, and stays.
@@ -493,10 +532,16 @@ export function createWriter<D>(params: WriterContext<D>) {
           checks,
           shared,
         );
+        // A delta folded already is in `hot` and the packs, its leaves with it.
+        const unfoldedRuns = new Set(unfolded.flatMap(({ model }) => model.runs));
+        const keptLeaves = new Set(kept.leaves.filter((run) => unfoldedRuns.has(run)));
+        carried.push(...keptLeaves);
 
         const ms = await memberScopes();
         const touched = new Set<string>();
         for (const { model } of unfolded) for (const { author } of model.runs) touched.add(author);
+        // With packs, a leaf sits in its author's pack: one `hot` held moves there.
+        for (const { author } of hotLeaves) touched.add(author);
         // A pack is rewritten for what its authors hold that it lacks, entries: a sync moves every head, and a range
         // grown with no event in it waits for the next write of the pack.
         const glance = await store.exportScopes(ms.scopes, { runs: false });
@@ -508,7 +553,7 @@ export function createWriter<D>(params: WriterContext<D>) {
         }
 
         const hotBytes = hot === 'missing' ? 0 : hot.bytes;
-        const whole = shards === 0 ? await hotOf(ms, WHOLE_HOT) : null;
+        const whole = shards === 0 ? await hotOf(ms, WHOLE_HOT, leavesOf(carried, ms)) : null;
         const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
         const next = shardsAfter(shards, wholeBytes, part?.packs ?? [], hotBytes);
         const reshard = next !== shards;
@@ -522,6 +567,13 @@ export function createWriter<D>(params: WriterContext<D>) {
         const base: KnownScopes = {};
         /** Per scope, what the files this fold writes hold. */
         const holds: KnownScopes = {};
+        /** Per leaf scope, the ranges the files this fold writes hold. */
+        const leafHolds = new Map<string, Coverage>();
+        const holdLeaves = (runs: readonly Run<D>[]) => {
+          for (const run of runs) {
+            if (isLeaf(run)) leafHolds.set(scopeId(run), addRange(leafHolds.get(scopeId(run)) ?? [], run));
+          }
+        };
         for (const scope of ms.scopes) {
           const known = shared[scopeId(scope)];
           if (known !== undefined) base[scopeId(scope)] = known;
@@ -532,22 +584,31 @@ export function createWriter<D>(params: WriterContext<D>) {
           const buckets = everyPack
             ? Array.from({ length: next }, (_, bucket) => bucket)
             : [...new Set([...touched].map((author) => bucketOf(author, next)))];
+          const leaves = leavesOf(carried, ms);
           for (const bucket of buckets.sort((a, b) => a - b)) {
-            const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks, listed);
+            const ofBucket = leaves.filter(({ author }) => bucketOf(author, next) === bucket);
+            const path = packPath(f, next, bucket);
+            const written = await foldPack(path, next, bucket, ms, share, shared, checks, listed, ofBucket);
             directory.set(bucket, written.pack);
             Object.assign(base, written.known);
             Object.assign(holds, written.kept);
+            holdLeaves(written.runs);
           }
         }
-        const wholeHot = next === 0 ? (whole ?? (await hotOf(ms, WHOLE_HOT))) : null;
+        const wholeHot = next === 0 ? (whole ?? (await hotOf(ms, WHOLE_HOT, leavesOf(carried, ms)))) : null;
         if (wholeHot !== null && wholeHot.known !== null) Object.assign(holds, wholeHot.known);
+        if (wholeHot !== null) holdLeaves(wholeHot.model.runs);
 
         // A delta is folded only once the files written here hold all of it: each run went in, and a file written holds
         // its range. Its writer then counts it as shared; until then it sends it again.
+        const held = (run: Run<D>) =>
+          isLeaf(run)
+            ? keptLeaves.has(run) &&
+              (leafHolds.get(scopeId(run)) ?? []).some(({ tail, head }) => tail <= run.tail && run.head <= head)
+            : kept.runs.has(run) && holdsRange(holds[scopeId(run)], run);
         for (const { model } of unfolded) {
           if (model.part.kind !== 'delta') continue;
-          if (model.runs.every((run) => kept.has(run) && holdsRange(holds[scopeId(run)], run)))
-            folded.set(model.writer, model.part.gen);
+          if (model.runs.every(held)) folded.set(model.writer, model.part.gen);
         }
         // Its own delta came from this store, which the files are written from.
         if (state.gen > 0) folded.set(writer, Math.max(folded.get(writer) ?? 0, state.gen));
@@ -561,7 +622,9 @@ export function createWriter<D>(params: WriterContext<D>) {
           cut: [],
         };
         const written =
-          wholeHot !== null ? { ...wholeHot, model: { ...wholeHot.model, part: hotPart } } : await hotOf(ms, hotPart);
+          wholeHot !== null
+            ? { ...wholeHot, model: { ...wholeHot.model, part: hotPart } }
+            : await hotOf(ms, hotPart, []);
         const { model } = written;
         await writeFile(hotPath(f), model, next === 0 ? params.budget - limits.deltaMaxBytes * writers : null, hotLock);
         if (written.known !== null) Object.assign(base, written.known);

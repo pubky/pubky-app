@@ -3975,7 +3975,7 @@ describe('saved index kept by another writer', () => {
 
     expect(b.runtime.status().savedIndex).toMatchObject({ refusedFiles: 0 });
     expect(await served(b.store, 'carol', 'hs1', ACTIVITY)).toEqual(await served(peer.store, 'carol', 'hs1', ACTIVITY));
-    // The leaf's runs stay out: its mark could read as a restore. The reader fetches it itself.
+    // The leaf's runs stay out of the store: the reader fetches it itself.
     expect((await b.store.listScopes()).filter(({ author }) => author === 'dave')).toEqual([]);
     expect(named).toEqual([{ author: 'dave', group: `${ACTIVITY}:0034` }]);
     b.gate.open();

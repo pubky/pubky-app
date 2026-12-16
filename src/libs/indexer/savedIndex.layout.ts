@@ -137,9 +137,11 @@ function halve<D>(runs: readonly Run<D>[], trimmed: (run: Run<D>) => boolean): R
  * The file's bytes, within `budget` packed and `INDEX_FILE_MAX_BYTES` unpacked, which every reader enforces, when
  * trimming can get there. Data goes first, then windowed history, each oldest first and farthest hop first, the seed's
  * last: a hop's scopes lose the data of their older half of records until none has data, and once no hop has any, a
- * hop's windowed scopes are halved until they are empty. The full groups' pointers, follows and profiles, are never
- * trimmed, so a file over budget with only those left is written as it is. This trims what is written, never the local
- * store.
+ * hop's windowed scopes are halved until they are empty. Another writer's leaves, whose authors are no members, count
+ * as farther than any hop for data, which a reader fetches from the author, and lose their history only after every
+ * hop's windowed history went, since no crawl here finds them again. The full groups' pointers, follows and profiles,
+ * are never trimmed, so a file over budget with only those left is written as it is. This trims what is written, never
+ * the local store.
  */
 export async function fitToBudget<D>(
   model: IndexFileModel<D>,
@@ -153,12 +155,15 @@ export async function fitToBudget<D>(
   const hopOf = new Map(model.members.map(({ user, hop }): [string, number] => [user, hop]));
   const hops = [...new Set(hopOf.values())].sort((a, b) => b - a);
   let runs = model.runs;
+  const isLeaf = (run: Run<D>) => !hopOf.has(run.author);
   const steps: Array<(from: readonly Run<D>[]) => Run<D>[] | null> = [
+    (from) => halveData(from, isLeaf),
     ...hops.map((hop) => (from: readonly Run<D>[]) => halveData(from, (run) => hopOf.get(run.author) === hop)),
     ...hops.map(
       (hop) => (from: readonly Run<D>[]) =>
         halve(from, (run) => hopOf.get(run.author) === hop && windowGroups.has(run.group)),
     ),
+    (from) => halve(from, isLeaf),
   ];
   for (const step of steps) {
     for (let next = step(runs); next !== null; next = step(runs)) {
