@@ -415,6 +415,15 @@ const ARCHIVED_KIND = 'archived';
 /** A documented `kind` whose plain wording is not its value with a capital: an acronym. */
 const KIND_LABELS: Readonly<Record<string, string>> = { pdf: 'PDF' };
 
+/** The `ResourceCard` message of each documented `kind` with words of its own, said in the interface language. */
+const KIND_MESSAGES: Readonly<Record<string, 'submitted' | 'accepted' | 'published' | 'work' | 'source'>> = {
+  submitted: 'submitted',
+  accepted: 'accepted',
+  published: 'published',
+  work: 'work',
+  source: 'source',
+};
+
 /** The `kind` of a derived link Pinakes matched by metadata, not by an exact ID: possibly the same thing. */
 const MAYBE_KIND = 'maybe';
 
@@ -478,8 +487,9 @@ export function getAlsoOnIdentifier(entry: Pick<TPinakesAlsoOn, 'uri' | 'site' |
 
 /**
  * What an Also on entry says under its name: its identifier (`getAlsoOnIdentifier`), an archived
- * copy with its capture date (in UTC, as archives date them), another qualifier (`kind`), and for a
- * derived link the source it was found through. `null` for a tagged web link without a qualifier.
+ * copy with its capture date (in UTC, as archives date them), another qualifier (`kind`: a documented
+ * one in the interface language, any other as written), and for a derived link the source it was
+ * found through. `null` for a tagged web link without a qualifier.
  * A match by metadata says how it was found (`matchedByTitleAndLength`) with its source only.
  *
  * @param locale - The interface locale (`useLocale()`), for the capture date
@@ -503,9 +513,13 @@ export function getAlsoOnNote(
   } else if (kind) {
     // Own keys only: a `kind` such as `constructor` is no documented one.
     const lower = kind.toLowerCase();
-    const label = Object.hasOwn(KIND_LABELS, lower) ? KIND_LABELS[lower] : kind;
-    // As Pinakes wrote it, with a capital: it leads the note.
-    qualifier = label.charAt(0).toUpperCase() + label.slice(1);
+    if (Object.hasOwn(KIND_MESSAGES, lower)) {
+      qualifier = ui(KIND_MESSAGES[lower]);
+    } else {
+      const label = Object.hasOwn(KIND_LABELS, lower) ? KIND_LABELS[lower] : kind;
+      // As Pinakes wrote it, with a capital: it leads the note.
+      qualifier = label.charAt(0).toUpperCase() + label.slice(1);
+    }
   }
   let note = qualifier;
   if (entry.derived && withSource) {

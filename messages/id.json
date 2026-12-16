@@ -3007,7 +3007,12 @@
     "foundViaSource": "Ditemukan melalui {source}",
     "foundAutomatically": "Ditemukan secara otomatis",
     "qualifierFoundViaSource": "{qualifier} · ditemukan melalui {source}",
-    "qualifierFoundAutomatically": "{qualifier} · ditemukan secara otomatis"
+    "qualifierFoundAutomatically": "{qualifier} · ditemukan secara otomatis",
+    "submitted": "Diajukan",
+    "accepted": "Diterima",
+    "published": "Diterbitkan",
+    "work": "Karya",
+    "source": "Sumber"
   },
   "ResourceCardFrame": {
     "openInName": "Buka di {name}"

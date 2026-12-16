@@ -12,6 +12,7 @@ import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesAlsoOn, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { defaultMediaPreferences } from '@/stores/settings/settings.types';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { ResourceAlsoOn } from './ResourceAlsoOn';
 import { dedupeAlsoOn, pickAlsoOn } from './ResourceAlsoOn.utils';
 
@@ -214,6 +215,15 @@ describe('ResourceAlsoOn', () => {
     expect(doi).toHaveAttribute('href', getResourceRoute(natureArticleFixture.also_on[0].uri));
     expect(doi.textContent).toBe('DOI 10.1038/nature12373');
     expect(doi.querySelector('svg')).toHaveClass('lucide-file-text');
+  });
+
+  it('says a known qualifier in the interface language in its accessible name, the service as named', () => {
+    switchTestTranslationsToSpanish();
+    renderAlsoOn(natureArticleFixture.also_on);
+
+    expect(screen.getByRole('menuitem', { name: 'arXiv, Enviado · encontrado a través de unpaywall' })).toBe(rows()[2]);
+    expect(rows()[2].textContent).toBe('arXiv');
+    expect(rows()[5]).toHaveAccessibleName('PubMed Central, Aceptado · encontrado a través de unpaywall');
   });
 
   describe('an identifier people wrote a web link for', () => {

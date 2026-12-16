@@ -3007,7 +3007,12 @@
     "foundViaSource": "{source} aracılığıyla bulundu",
     "foundAutomatically": "Otomatik olarak bulundu",
     "qualifierFoundViaSource": "{qualifier} · {source} aracılığıyla bulundu",
-    "qualifierFoundAutomatically": "{qualifier} · otomatik olarak bulundu"
+    "qualifierFoundAutomatically": "{qualifier} · otomatik olarak bulundu",
+    "submitted": "Gönderildi",
+    "accepted": "Kabul edildi",
+    "published": "Yayımlandı",
+    "work": "Eser",
+    "source": "Kaynak"
   },
   "ResourceCardFrame": {
     "openInName": "{name} üzerinde aç"
