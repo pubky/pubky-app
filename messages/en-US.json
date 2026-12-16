@@ -129,6 +129,10 @@
     "tryAgain": "Try again",
     "reloadPage": "Reload page"
   },
+  "BrowserUnsupported": {
+    "thisBrowserCanTRunPubkyApp": "This browser can't run Pubky App",
+    "pubkyAppNeedsWebAssemblyWhichThisBrowser": "Pubky App needs WebAssembly, which this browser has turned off or doesn't support. Some in-app browsers and privacy modes turn it off. Open this page in another browser to continue."
+  },
   "DialogConfirmDelete": {
     "signIn": "Sign in",
     "delete": "Delete",

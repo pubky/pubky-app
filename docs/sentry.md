@@ -52,6 +52,8 @@ Drop rules implement the `shouldReportToSentry` predicate from ADR-0015 §5.1 Ch
 
 Global-handler noise that is not an `AppError` (extension `inpage.js`, native webview bridge scripts) belongs in `ignoreErrors`, with a pattern specific enough to match only the third-party message.
 
+One app-side error is in the list too: `WEBASSEMBLY_MISSING_ERROR_PATTERN`, the `ReferenceError` of a browser without WebAssembly (some in-app browsers, privacy modes that turn it off). The chunk that imports `@synonymdev/pubky` cannot be evaluated there, `ErrorFallback` shows the unsupported-browser notice (`BrowserUnsupported`), and `GlobalErrorHandlerProvider` shows no toast for it. The pattern matches only the two spellings of "WebAssembly does not exist"; a browser that has WebAssembly and refuses the SDK's synchronous compile (`RangeError: WebAssembly.Compile is disallowed on the main thread`) stays reported, because the SDK can fix that one.
+
 `BROWSER_INJECTED_ERROR_PATTERNS` is the subset shared by `OBSERVABILITY_IGNORE_ERRORS` and
 `GlobalErrorHandlerProvider`: known wallet/bridge injection errors produce neither an app toast nor an app log.
 The toast handler does not apply the broader telemetry ignore list, so app network, abort and chunk-loading

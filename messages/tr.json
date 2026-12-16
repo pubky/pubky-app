@@ -129,6 +129,10 @@
     "tryAgain": "Tekrar dene",
     "reloadPage": "Sayfayı yeniden yükle"
   },
+  "BrowserUnsupported": {
+    "thisBrowserCanTRunPubkyApp": "Bu tarayıcı Pubky App’i çalıştıramıyor",
+    "pubkyAppNeedsWebAssemblyWhichThisBrowser": "Pubky App için WebAssembly gerekir; bu tarayıcıda kapalı veya desteklenmiyor. Bazı uygulama içi tarayıcılar ve gizlilik modları WebAssembly’yi kapatır. Devam etmek için bu sayfayı başka bir tarayıcıda açın."
+  },
   "DialogConfirmDelete": {
     "signIn": "Oturum aç",
     "delete": "Sil",

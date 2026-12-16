@@ -129,6 +129,10 @@
     "tryAgain": "Tentar novamente",
     "reloadPage": "Recarregar página"
   },
+  "BrowserUnsupported": {
+    "thisBrowserCanTRunPubkyApp": "Este navegador não consegue abrir o Pubky App",
+    "pubkyAppNeedsWebAssemblyWhichThisBrowser": "O Pubky App precisa do WebAssembly, que este navegador desativou ou não oferece. Alguns navegadores integrados a aplicativos e modos de privacidade o desativam. Abra esta página em outro navegador para continuar."
+  },
   "DialogConfirmDelete": {
     "signIn": "Fazer login",
     "delete": "Excluir",
