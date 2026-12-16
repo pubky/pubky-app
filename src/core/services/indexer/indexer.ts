@@ -46,6 +46,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUserCounts } from '@/services/nexus/nexus.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
 import {
@@ -98,7 +99,20 @@ type RunningIndex = {
   unsubscribe: () => void;
   /** Set once this browser proved it cannot verify the packets that name users' homeservers. */
   packetsUnverifiable: boolean;
+  /** Whether the run is held: paused by the device's settings, or an account's whose session is not back yet. */
+  held: boolean;
 };
+
+/** Whether the auth store holds `owner`'s session. */
+const hasSessionOf = (owner: Pubky): boolean =>
+  useAuthStore.getState().selectSession()?.info?.publicKey?.z32?.() === owner;
+
+/**
+ * Whether a run reads on its own: not while paused, and an account's not before its session is back, so a restore never
+ * waits behind its crawl, its saved copy or its fill. A page's own reads still run against what it stored.
+ */
+const isHeld = (owner: Pubky | null, settings: LocalIndexSettings): boolean =>
+  settings.paused || (owner !== null && !hasSessionOf(owner));
 
 /**
  * Marks dirty the cached post streams a change of the index can reach; each rebuilds on its next initial load and
@@ -303,14 +317,19 @@ export class IndexerService {
             const stopCleared = subscribeLocalIndexCleared((cleared) => {
               if (cleared === owner) this.restart(owner);
             });
+            const stopSession = useAuthStore.subscribe(() => {
+              if (this.running?.owner === owner) this.applyHold(this.running);
+            });
             return () => {
               stopSettings();
               stopCleared();
+              stopSession();
             };
           })();
     const startedAt = Date.now();
     if (owner !== null) markPhase('local index started');
-    if (settings.paused) indexer.hold(true);
+    const held = isHeld(owner, settings);
+    if (held) indexer.hold(true);
     if (this.tabPaused) indexer.pause();
     indexer.start(owner);
     // Timings of a start, which say whether a slow first page waited on the index or on something else
@@ -344,6 +363,7 @@ export class IndexerService {
         stopLogging();
       },
       packetsUnverifiable: false,
+      held,
     };
     this.publishStatus(indexer.status());
     void canVerifyPackets().then((verifies) => {
@@ -567,7 +587,14 @@ export class IndexerService {
       return;
     }
     running.settings = next;
-    running.indexer.hold(next.paused);
+    this.applyHold(running);
+  }
+
+  private static applyHold(running: RunningIndex): void {
+    const held = isHeld(running.owner, running.settings);
+    if (held === running.held) return;
+    running.held = held;
+    running.indexer.hold(held);
   }
 
   /** A new runtime for the account on the same store, under the settings stored now. */

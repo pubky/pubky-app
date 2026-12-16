@@ -12,9 +12,10 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  * The account's read source choice applies from the moment its session is known.
  *
  * - Runs the account's index while its session is in the auth store or being restored, so the pages a reload opens
- *   read what the account's index stored rather than a visitor's answers. Its crawl is anonymous; its saved index
- *   file waits for the session (the library reads it again after a sync when it could not). A restore that failed for
- *   now is retried, so the account's index keeps running through it, opened once however slow the restore. A browser
+ *   read what the account's index stored rather than a visitor's answers. Until the session is back the index only
+ *   answers those pages (`IndexerService` holds it), so the restore never waits behind its crawl. A restore that
+ *   failed for now is retried, so the account's index keeps running through it, opened once however slow the restore.
+ *   A browser
  *   without an account, or one whose session needs a new sign-in, runs the visitor's, so shared posts and profiles
  *   render signed out; the switch to an account deletes it. An account held behind the social v1 migration gate runs none: every page then
  *   shows the gate, which reads nothing from an index, and a visitor's started there would only be deleted when the
