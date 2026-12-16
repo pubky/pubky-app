@@ -69,6 +69,13 @@ describe('getResourcePost', () => {
       fromPost: false,
       text: 'just setting up my twttr',
     });
+    // A `post` with no text keeps its flags over the card's own text.
+    expect(
+      getResourcePost({
+        ...X_POST,
+        post: { network: 'mastodon', text: null, sensitive: true, content_warning: ' Spoiler ' },
+      }),
+    ).toMatchObject({ fromPost: false, sensitive: true, contentWarning: 'Spoiler' });
   });
 
   it('is null for any other card, a post with no text, or one Pinakes could not read', () => {

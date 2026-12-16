@@ -566,8 +566,52 @@ describe('ResourceCard', () => {
       expect(screen.getByTestId('resource-card-image')).toBeInTheDocument();
       unmount();
 
-      render(<ResourceCard card={post} href={post.uri} asPost />);
+      const { unmount: unmountSensitive } = render(<ResourceCard card={post} href={post.uri} asPost />);
       expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      unmountSensitive();
+
+      // A post with no text of its own (a photo alone): the card's own text stands in, behind the post's warning,
+      // and its image stays hidden for either flag, after the press too.
+      const captionless: TPinakesResourceDetail = {
+        ...post,
+        uri: 'https://mastodon.social/@alice/1',
+        name: 'the card’s own text',
+        description: 'the card’s own text',
+        post: {
+          network: 'mastodon',
+          url: 'https://mastodon.social/@alice/1',
+          text: null,
+          media: [{ kind: 'photo' }],
+          sensitive: true,
+          content_warning: 'Spoiler',
+        },
+      };
+      const { unmount: unmountCaptionless } = render(<ResourceCard card={captionless} href={captionless.uri} asPost />);
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      expect(screen.queryByText('the card’s own text')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-post-warning')).toHaveTextContent('Spoiler');
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(screen.getByText('the card’s own text')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      unmountCaptionless();
+
+      // With no text at all there is no post to draw: the type's icon stands in the image's place.
+      for (const flags of [
+        { sensitive: true, content_warning: null },
+        { sensitive: null, content_warning: 'Spoiler' },
+      ]) {
+        const photoOnly: TPinakesResourceDetail = {
+          ...captionless,
+          name: null,
+          description: null,
+          post: { ...captionless.post, network: 'mastodon', ...flags },
+        };
+        const { unmount: unmountPhotoOnly } = render(<ResourceCard card={photoOnly} href={photoOnly.uri} asPost />);
+        expect(screen.queryByTestId('resource-card-post')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+        expect(screen.getByTestId('resource-card-type-tile')).toBeInTheDocument();
+        unmountPhotoOnly();
+      }
     });
 
     it('keeps a YouTube thumbnail 16:9 on a card that is no song, album or playlist', () => {

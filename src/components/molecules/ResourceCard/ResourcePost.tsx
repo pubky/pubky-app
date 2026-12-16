@@ -76,8 +76,9 @@ function fromPinakesPost(post: TPinakesPost, card: TPostCard): TResourcePost | n
  * A settled (`ok`) card that is a social post (`SocialMediaPosting`: an X, Mastodon, Bluesky or
  * Instagram post) as a post, drawn from Pinakes' `post` when the card has it (author, text, date);
  * else from the card's own fields: its text (the longer of its name and description, which Pinakes
- * fills from the same text), author (`facts.author_name`, `facts.author` as the handle) and date
- * (`facts.published`), drawn in the app's post look. `null` for any
+ * fills from the same text; behind the `post`'s content warning when it has one), author
+ * (`facts.author_name`, `facts.author` as the handle) and date (`facts.published`), drawn in the app's
+ * post look. `null` for any
  * other card, a post with no text, or one Pinakes could not read (`missing`, `unreachable`, ...),
  * which keeps its way out to the post (its press in the card, the link). A read the site refused
  * (`isBlockedCard`) has no post text at all; a name that is the link's shape alone ("Post on
@@ -106,10 +107,20 @@ export function getResourcePost(card: TPostCard): TResourcePost | null {
     handle,
     url,
     published,
-    contentWarning: null,
-    sensitive: false,
+    // A `post` with no text of its own keeps its flags: the card's text stands in, behind its warning.
+    contentWarning: card.post?.content_warning?.trim() || null,
+    sensitive: card.post?.sensitive === true,
     fromPost: false,
   };
+}
+
+/**
+ * Whether Pinakes' `post` marks its media sensitive or puts it behind a content warning: the card shows
+ * none of its image, whether or not it draws a post (`getResourcePost`; a post with no text at all
+ * keeps its press, which loads the post).
+ */
+export function hidesPostMedia(card: TPostCard): boolean {
+  return card.post?.sensitive === true || Boolean(card.post?.content_warning?.trim());
 }
 
 /**
