@@ -3995,3 +3995,122 @@ describe('saved index kept by another writer', () => {
     b.runtime.stop();
   });
 });
+
+describe('saved index leaves of another writer', () => {
+  /** A copy of one of `hot`'s activity runs as a leaf of someone outside the circle, as a writer that keeps them saves. */
+  const leafOf = (hot: IndexFileModel<Post>, author: string, group: string): Run<Post> => {
+    const post = hot.runs.find((run) => run.group === ACTIVITY && run.entries.length > 0);
+    expect(post).toBeDefined();
+    return { ...post!, author, group };
+  };
+  const leavesIn = (model: IndexFileModel<Post>) =>
+    model.runs.filter(({ group }) => group !== GRAPH && group !== ACTIVITY);
+
+  it('carries a leaf run through a fold of the whole index unchanged, its author no member', async () => {
+    const w = world();
+    const peer = device(w, 'other');
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const leaf = leafOf(hot, 'dave', `${ACTIVITY}:0034`);
+    await w.files.write(hotPath(FOLDER), await encodeIndexFile({ ...hot, runs: [...hot.runs, leaf] }));
+
+    const b = device(w, 'wb', { limits: { deltaFoldBytes: 0 } });
+    await b.sync();
+    w.clock.now += 1;
+    expect(await b.flush()).toBe('folded');
+
+    const after = await decoded(w.files, hotPath(FOLDER));
+    expect(after.writer).toBe('wb');
+    expect(leavesIn(after)).toEqual([leaf]);
+    expect(after.members.map(({ user }) => user)).not.toContain('dave');
+  });
+
+  it('moves the leaves of `hot` and of a delta into their authors’ packs, and names the delta folded', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const shards = shardsOf(hot);
+    expect(shards).toBeGreaterThan(0);
+    const inHot = leafOf(hot, 'dave', 'profile');
+    const inDelta = leafOf(hot, 'erin', `${ACTIVITY}:0035`);
+    await w.files.write(hotPath(FOLDER), await encodeIndexFile({ ...hot, runs: [...hot.runs, inHot] }));
+    const delta: IndexFileModel<Post> = {
+      ...hot,
+      part: { kind: 'delta', gen: 1, base: 0 },
+      writer: 'wo',
+      members: [],
+      runs: [inDelta],
+    };
+    await w.files.write(deltaPath(FOLDER, 'wo'), await encodeIndexFile(delta));
+
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await a.sync();
+    w.clock.now += 1;
+    expect(await a.flush()).toBe('folded');
+
+    const after = await decoded(w.files, hotPath(FOLDER));
+    expect(shardsOf(after)).toBe(shards);
+    expect(leavesIn(after)).toEqual([]);
+    expect(after.part).toMatchObject({ folded: expect.arrayContaining([{ writer: 'wo', gen: 1 }]) });
+    for (const leaf of [inHot, inDelta]) {
+      const pack = await decoded(w.files, packPath(FOLDER, shards, bucketOf(leaf.author, shards)));
+      expect(leavesIn(pack).filter(({ author }) => author === leaf.author)).toEqual([leaf]);
+      expect(pack.members.map(({ user }) => user)).not.toContain(leaf.author);
+    }
+  });
+});
+
+describe('saved index budget with leaves', () => {
+  const graphRuns = <D>(runs: readonly Run<D>[]) => runs.filter(({ group }) => group === GRAPH);
+  const LEAF = `${ACTIVITY}:0034`;
+  const leafRuns = <D>(runs: readonly Run<D>[]) => runs.filter(({ group }) => group === LEAF);
+  const withData = <D>(runs: readonly Run<D>[]) =>
+    runs.flatMap(({ entries }) => entries.filter((entry) => entry.kind === 'record' && entry.data !== undefined));
+
+  /** A synced device's whole index, with a copy of carol's activity as a leaf of dave's. */
+  async function withLeaf(): Promise<IndexFileModel<Post>> {
+    const w = world({ alice: 5, bob: 10, carol: 60 });
+    const a = device(w, 'w');
+    await a.sync();
+    await a.flush();
+    const model = await decoded(w.files, hotPath(FOLDER));
+    const carol = model.runs.find((run) => run.author === 'carol' && run.group === ACTIVITY);
+    expect(carol).toBeDefined();
+    return { ...model, runs: [...model.runs, { ...carol!, author: 'dave', group: LEAF }] };
+  }
+
+  it('drops a leaf’s data before any hop’s: the reader fetches it from its author', async () => {
+    const model = await withLeaf();
+    const full = (await encodeIndexFile(model)).length;
+    const bare = pointersOf({ ...model, runs: leafRuns(model.runs) }).runs;
+    const leafBare = (
+      await encodeIndexFile({ ...model, runs: [...model.runs.filter((run) => run.group !== LEAF), ...bare] })
+    ).length;
+    const budget = Math.floor((full + leafBare) / 2);
+
+    const { bytes } = await fitToBudget(model, budget, new Set([ACTIVITY]));
+    const read = await decodeIndexFile(bytes, revivePost);
+
+    expect(bytes.length).toBeLessThanOrEqual(budget);
+    expect(read.runs.filter((run) => run.group !== LEAF)).toEqual(model.runs.filter((run) => run.group !== LEAF));
+    expect(withData(leafRuns(read.runs)).length).toBeLessThan(withData(leafRuns(model.runs)).length);
+    expect(leafRuns(read.runs).map(({ entries }) => entries.length)).toEqual(
+      leafRuns(model.runs).map(({ entries }) => entries.length),
+    );
+  });
+
+  it('keeps a leaf’s pointers past every hop’s windowed history, and drops them before the graph', async () => {
+    const model = pointersOf(await withLeaf());
+    const graphAndLeaf = { ...model, runs: model.runs.filter((run) => run.group !== ACTIVITY) };
+    const budget = (await encodeIndexFile(graphAndLeaf)).length;
+
+    const kept = await decodeIndexFile((await fitToBudget(model, budget, new Set([ACTIVITY]))).bytes);
+    const tiny = await decodeIndexFile((await fitToBudget(model, 1, new Set([ACTIVITY]))).bytes);
+
+    expect(kept.runs).toEqual(graphAndLeaf.runs);
+    expect(tiny.runs).toEqual(graphRuns(model.runs));
+  });
+});
