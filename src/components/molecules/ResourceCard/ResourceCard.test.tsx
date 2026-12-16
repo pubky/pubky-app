@@ -747,13 +747,38 @@ describe('ResourceCard', () => {
           quoted: { network: 'mastodon', author: { name: 'Bob Example', handle: 'bob' }, text: 'the quoted ending' },
         },
       };
-      render(<ResourceCard card={quoteOnly} size="large" asPost />);
+      const { unmount: unmountQuoteOnly } = render(<ResourceCard card={quoteOnly} size="large" asPost />);
       expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
       expect(card()).not.toHaveTextContent('the quoted ending');
       fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
       // The quoted post shows in its box; the warning stays the heading, since the post has no text to be it.
       expect(screen.getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted ending');
       expect(headings()).toEqual([screen.getByTestId('resource-card-post-warning')]);
+      unmountQuoteOnly();
+
+      // The warning on the quote alone: the page's heading is the quote's warning, never the card's name, which
+      // may be the quoted text the warning holds.
+      render(
+        <ResourceCard
+          card={{
+            ...quoteOnly,
+            post: {
+              ...quoteOnly.post,
+              network: 'mastodon',
+              content_warning: null,
+              quoted: { ...quoteOnly.post?.quoted, network: 'mastodon', content_warning: 'Film spoilers' },
+            },
+          }}
+          size="large"
+          asPost
+        />,
+      );
+      expect(headings()).toHaveLength(1);
+      expect(headings()[0]).toHaveTextContent('Film spoilers');
+      expect(headings()[0]).toHaveClass('sr-only');
+      expect(card()).not.toHaveTextContent('the quoted ending');
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(screen.getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted ending');
     });
 
     it('shows no card image beside a sensitive post in the app’s post look', () => {
