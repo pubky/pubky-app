@@ -447,7 +447,7 @@ describe('TimelineFeed', () => {
 
   describe('External resources', () => {
     afterEach(() => {
-      useAuthStore.setState({ currentUserPubky: null });
+      useAuthStore.setState({ currentUserPubky: null, session: null, restoreStatus: 'idle' });
       useHomeStore.setState({ taggedAsActive: false, profileTags: [] });
     });
 
@@ -543,24 +543,31 @@ describe('TimelineFeed', () => {
     });
 
     it.each([
-      [false, 'network'],
-      // Tagged as over My network: the filter shows All
-      [true, 'all'],
-    ])('searches Home in My network (Tagged as: %s) in %s', (taggedAsActive, expected) => {
-      useAuthStore.setState({ currentUserPubky: 'viewer' as Pubky });
-      useHomeStore.setState({
-        content: CONTENT.RESOURCES,
-        reach: REACH.NETWORK,
-        taggedAsActive,
-        profileTags: taggedAsActive ? ['dev'] : [],
-      });
+      [REACH.NETWORK, false, 'network'],
+      [REACH.FOLLOWING, false, 'following'],
+      // Tagged as, whatever reach is under it: the filter shows All
+      [REACH.NETWORK, true, 'all'],
+      [REACH.FOLLOWING, true, 'all'],
+      [REACH.FRIENDS, true, 'all'],
+    ])(
+      'searches Home in %s (Tagged as: %s) in %s where Pinakes serves My network',
+      (reach, taggedAsActive, expected) => {
+        reachSet.served = true;
+        useAuthStore.setState({ currentUserPubky: 'viewer' as Pubky, session: mockSession(), restoreStatus: 'ready' });
+        useHomeStore.setState({
+          content: CONTENT.RESOURCES,
+          reach,
+          taggedAsActive,
+          profileTags: taggedAsActive ? ['dev'] : [],
+        });
 
-      render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);
+        render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);
 
-      expect(JSON.parse(screen.getByTestId('search-resource-results').dataset.feed ?? 'null')).toMatchObject({
-        reach: expected,
-      });
-    });
+        expect(JSON.parse(screen.getByTestId('search-resource-results').dataset.feed ?? 'null')).toMatchObject({
+          reach: expected,
+        });
+      },
+    );
 
     it('renders the External resources tab for Search, with no post stream', () => {
       useHomeStore.setState({ content: CONTENT.RESOURCES });

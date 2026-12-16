@@ -914,7 +914,10 @@ search does not list), one row per name with all its hosts: `www.netflix.com` an
 one row "netflix.com" that turns both hosts on, each sent as it is (`host=`). A row's icon is its first host's, from
 `/api/favicon` (`ResourceSourceIcon`: the host as the facet gives it, then its parent domain's, then a globe), unless
 the host has a listed or bundled icon, as on a card (`FAVICON_OVERRIDES`, `BRAND_ICONS`). Reach is All, Following or
-Friends, and My network (`wot_2`) only where `isPinakesReachSetServed` (`toResourceSearchReach`). A page has
+Friends, and My network (`wot_2`) only where `isPinakesReachSetServed` (`toResourceSearchReach`). On Home, a reach
+they are not searched in (Tagged as, whatever reach is under it, Me, My network without reach sets, every reach but All
+without Pinakes: `getResourceHiddenReaches`) is All for the search, the filter and the Home tab alike, from one hook
+(`useSelectedReachFilter` with `resources`); the store keeps the selection, so the posts are in it again. A page has
 `PINAKES_SEARCH_PAGE_SIZE` rows and is answered from the cache for `PINAKES_SEARCH_STALE_MS`. A link with a username
 or password is never sent (`hasCredentialLink`, `isResolvableLink`: the hooks that build a search check it, and so
 do `PinakesService.search` for its text parameters and `isNexusRepresentable` for the stream's tags, whoever calls),

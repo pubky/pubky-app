@@ -1,12 +1,34 @@
-import { renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { useHomeStore } from '@/stores/home/home.store';
-import { REACH } from '@/stores/home/home.types';
+import { CONTENT, REACH, type ReachType } from '@/stores/home/home.types';
 import { useHomeResourceFeed } from './useHomeResourceFeed';
 
+// A signed-in viewer, unless a case signs out
+const viewer = vi.hoisted(() => ({ isAuthenticated: true }));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useRequireAuth: () => ({ isAuthenticated: viewer.isAuthenticated }),
+}));
+
+// A configured Pinakes, serving My network (`wot_2`) unless a case turns either off
+const pinakes = vi.hoisted(() => ({ configured: true, reachSetServed: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+  isPinakesReachSetServed: () => pinakes.configured && pinakes.reachSetServed,
+}));
+
 describe('useHomeResourceFeed', () => {
+  beforeEach(() => {
+    viewer.isAuthenticated = true;
+    pinakes.configured = true;
+    pinakes.reachSetServed = true;
+  });
+
   afterEach(() => {
-    useHomeStore.setState({ reach: REACH.ALL, taggedAsActive: false, profileTags: [] });
+    useHomeStore.setState({ reach: REACH.ALL, taggedAsActive: false, profileTags: [], content: CONTENT.ALL });
   });
 
   it('is every resource in the Home reach and sort', () => {
@@ -25,5 +47,41 @@ describe('useHomeResourceFeed', () => {
 
     useHomeStore.setState({ taggedAsActive: false });
     expect(renderHook(() => useHomeResourceFeed()).result.current.reach).toBe(REACH.NETWORK);
+  });
+
+  it.each<ReachType>([REACH.FOLLOWING, REACH.FRIENDS])(
+    'reads Tagged as over %s as All, and keeps the post selection for the way back',
+    (priorReach) => {
+      const { setReach, setTaggedAsActive, addProfileTag, setContent } = useHomeStore.getState();
+      act(() => {
+        setReach(priorReach);
+        setTaggedAsActive(true);
+        addProfileTag('dev');
+        setContent(CONTENT.RESOURCES);
+      });
+
+      expect(renderHook(() => useHomeResourceFeed()).result.current.reach).toBe(REACH.ALL);
+
+      act(() => setContent(CONTENT.ALL));
+      expect(useHomeStore.getState()).toMatchObject({ reach: priorReach, taggedAsActive: true, profileTags: ['dev'] });
+      expect(renderHook(() => useSelectedReachFilter()).result.current).toBe(TAGGED_AS_FILTER_KEY);
+    },
+  );
+
+  it('reads Me, which the resource search has no counterpart for, as All', () => {
+    useHomeStore.setState({ reach: REACH.ME });
+    expect(renderHook(() => useHomeResourceFeed()).result.current.reach).toBe(REACH.ALL);
+  });
+
+  it('reads My network as All where Pinakes does not serve it', () => {
+    pinakes.reachSetServed = false;
+    useHomeStore.setState({ reach: REACH.NETWORK });
+    expect(renderHook(() => useHomeResourceFeed()).result.current.reach).toBe(REACH.ALL);
+  });
+
+  it('reads every reach as All without Pinakes, whose stream is from everyone', () => {
+    pinakes.configured = false;
+    useHomeStore.setState({ reach: REACH.FOLLOWING });
+    expect(renderHook(() => useHomeResourceFeed()).result.current.reach).toBe(REACH.ALL);
   });
 });
