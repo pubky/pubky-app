@@ -6,23 +6,74 @@ Proposed - 2026-11-25
 
 ## Context
 
-Every remote read the app makes for social data goes to Nexus, one central indexer. A deploy without a Nexus, or a
-user who does not want to depend on one, has no app. The homeservers already serve everything Nexus indexes: each
-user's public event stream and files. A browser can crawl the signed-in user's social scope (their follows and two
-hops out, with a window of recent activity) and answer most of the app's reads from it.
+Every remote read the app makes for social data goes to Nexus, one central indexer. When Nexus does not answer, the
+app has nothing to show, and a deploy without a Nexus, as a self-hosted or desktop build, has no app at all. The
+homeservers already serve everything Nexus indexes: each user's public event stream and files. A browser can crawl the
+signed-in user's social scope (their follows and two hops out, with a window of recent activity) and answer most of
+the app's reads from it.
 
 `src/libs/indexer/` is that crawler and query layer. It imports nothing from the app and never touches the SDK: it
 takes an injected transport, keeps its own IndexedDB database, and answers a Nexus `/v1` request in Nexus's response
-shape. What needs the whole network rather than the user's own (a stranger's reply, a global ranking) it rejects as unavailable, and an answer over partly
-loaded history names what could be loaded to extend it.
+shape. What needs the whole network rather than the user's own (a stranger's reply, a global ranking) it rejects as
+unavailable, and an answer over partly loaded history names what could be loaded to extend it.
+
+Nexus stays the primary source: it sees the whole network and costs the device nothing. The local index is what a
+user can turn to instead, and what the app turns to, with the user's consent, while Nexus cannot be reached. So where
+reads come from is a state of the running app, not only a property of the deploy.
 
 The app's Nexus reads funnel through one function, `queryNexus`, and every Nexus URL is built by `buildNexusUrl`, so
 the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
 
 ## Decision
 
-A runtime setting, `PUBKY_RUNTIME_INDEXER_SOURCES`, names where Nexus reads are answered, in order: `nexus` (the
-default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus and CDN URLs may be left unset.
+### The read source
+
+- **What a build has.** `PUBKY_RUNTIME_INDEXER_SOURCES` names the sources a build can read from, in its order:
+  `nexus,local` (the default), `nexus`, `local`, or `local,nexus`. Without `nexus` the Nexus and CDN URLs may be left
+  unset.
+- **One picker.** `ReadSourceService` decides which sources answer, from three inputs: the build's sources, the
+  user's choice, and whether Nexus answers. `readReason` and `pickReadSources` are pure and say it as a table:
+  - a build with one source has no choice;
+  - `local,nexus` reads the local index first, and Nexus only for a read the index cannot serve or a 404 it cannot
+    vouch for, while the user allows Nexus. A partial answer is served as it is, never completed from Nexus;
+  - a Nexus-first build reads Nexus. It reads the local index alone when the user turns Nexus off (`choice`), or
+    while Nexus is unreachable and the user agreed to read locally meanwhile (`failover`).
+
+  Apart from the documented local-first build, one source answers at a time, so no screen mixes the two. Every reader
+  asks the picker at call time (`queryNexus`, `fetchNexus`, the media URL builders, the bootstrap, the indexer
+  coordinator) and every surface follows it through `subscribe`, through the controller and the
+  `useReadSources` hooks. The choice is the account's on this device, in local storage, and every tab follows a change;
+  a visitor's lasts the session.
+- **Nexus health.** `nexusHealth` is the one record of whether Nexus answers. It counts every call `queryNexus` makes:
+  three in a row that fail with a network error, a timeout or a 5xx, or that outlive 10 s, turn it unreachable. A 404
+  or any other status is an answer, and a request its caller aborted says nothing. It turns back only through a probe
+  (a raw fetch of the hot tags, which never reaches Sentry), first a minute after it turned and then every 15 s, so
+  the source does not flap. Tabs share the verdict through local storage.
+- **The failover is asked once.** In a Nexus-first build with Nexus allowed, Nexus turning unreachable with no answer
+  kept opens a dialog (`DialogReadSourceFailover`): the Pubky indexer is not answering, read from your own network on
+  this device instead, which takes a few minutes and uses data. Accepting or declining is kept for every later time,
+  and closing the dialog declines. Until the user answers, and after a decline, the app keeps reading Nexus and waits
+  for it. Settings > Network changes the answer later.
+- **A switch.** The app's cache holds rows in Nexus's shape from whichever source answered, and counts and streams
+  differ between the two (global against the network). So a switch empties every cached stream and ranking and the
+  freshness of every cached post and user, keeping the mutes, which are the account's own list; the first tab of the
+  device to switch does it, once. Each tab that switches then counts a generation, on which `GuardedAppShell` mounts
+  the header and the page again, so everything on screen is read from the new source. Writes are untouched: they go
+  to the homeserver whichever source reads. The coordinator starts the local index when it becomes a source and stops
+  it when it no longer is, keeping its database for the next switch. When Nexus answers again the picker returns to
+  it by itself, and everything follows the same way.
+- **What the user sees.** Settings lists a Network page in every build with the local index. Its first card
+  (`NetworkReadSource`) says where reads come from now, in one sentence per reason, and, while the build has both
+  sources, holds the switch "Use the Pubky indexer" (on by default; off, the app reads only from its own index on
+  this device) and, in a Nexus-first build, "Read from this device when the Pubky indexer is not answering" with the
+  kept answer. While the local index reads, the page goes on with its stats. The network mark (`NetworkMonitor`, below)
+  shows only while the local index reads, so while Nexus reads the app looks as it always did. When the user chose the
+  local index or a failover put it there, the mark says which in its accessible name, its tooltip and its summary,
+  and carries it as `data-read-reason`. What the local index cannot do (global search, hot tags, global rankings) is
+  resolved at render time from the sources (`useCapability`), so its notes and "In your network" hints appear and go
+  with a switch while the app runs, not only in a local-only build.
+
+### The local index
 
 - **Transport.** `createIndexerTransport` (`src/core/services/indexer/`) implements the library's transport over
   `HomeserverService`, which stays the only holder of the SDK client. The crawl's reads are anonymous: a batched,
@@ -58,9 +109,10 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   saved index needs the session: its file calls wait until the auth store holds the account's session, so a restore
   that starts the index first never reads the folder anonymously; a file of its folder that could not be read at start,
   or whose mark could not be checked, is read again after the next sync that ends, not after one a pause stopped. Sign-out deletes its database
-  next to the app's own. Without `local` among the sources, the coordinator only deletes, best effort, the database an
-  earlier `local` deploy left for an account that signs in.
-- **Routing.** `queryNexus` asks the local index first when `local` is a source. A 200 returns its JSON; a 404 raises
+  next to the app's own. While the local index is not a read source none runs, and the account's database stays for the
+  next switch. In a build without the local index, the coordinator only deletes, best effort, the database an earlier
+  deploy with it left for an account that signs in.
+- **Routing.** `queryNexus` asks the local index first when the picker includes it. A 200 returns its JSON; a 404 raises
   the error a Nexus 404 raises, without the Nexus 404 retry budget; an unavailable read raises a non-retryable 422.
   Both misses are expected outcomes and stay out of Sentry. An answer that lacks a post or user it names (a `by_ids`
   read, the stream of an author not loaded, an unproven 404) gets one load of it and one more ask; older history is
@@ -86,7 +138,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   feeds end at the loaded window. With `local,nexus`, an unavailable read
   or an unproven 404 goes on to Nexus. Local answers bypass the Nexus transport cache and carry no response start
   stamp: they reflect the index's last sync, not the time of the call.
-- **Media.** Without `nexus` there is no CDN. The two media URL builders (`filesApi.getAvatarUrl`,
+- **Media.** While Nexus does not read there is no CDN. The two media URL builders (`filesApi.getAvatarUrl`,
   `filesApi.getFileUrl`) return same-origin paths under `/_pubky/`, so components, the persisted file rows and the
   avatar URL parser keep working with strings. The service worker answers them: from its own bounded cache, or with
   the bytes it asks a controlled page for over a `MessageChannel`, since only the page holds the SDK client. The page
@@ -98,7 +150,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   refuses files over 100 MiB, the v1 file limit, since a first read holds the whole file in memory. The page refuses
   such a file before reading it, from its stated length or as soon as the bytes read pass the limit, and the worker
   waits longer than the page's media read deadline, which is longer than a record read's.
-- **Server.** The Next.js server has no index: without `nexus`, page metadata, mention names and preview images
+- **Server.** The Next.js server has no index: in a build without `nexus`, page metadata, mention names and preview images
   (`fetchWithValidation`, the mention lookup) make no request and render the generic fallback a failed fetch
   renders. A Nexus URL built without a configured one gets the origin `https://nexus.invalid`, which never resolves
   and which the local index ignores, and `fetchNexus` refuses to send anything without the source, so no stray
@@ -113,7 +165,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   before its first full sync; nothing in
   sign-in or bootstrap waits for that sync. The bootstrap says `indexed: false` while the index is not complete,
   during that sync and for good while a homeserver of the network never answers or a followed key has no packet;
-  with the `local` source the app reads nothing from it: the bootstrap neither tells Nexus to ingest nor schedules
+  while the local index reads the app reads nothing from it: the bootstrap neither tells Nexus to ingest nor schedules
   its retry, and the feeds fill in through the invalidation above. Whether work is still running is the status's
   `state`, `firstSyncPending` and `bodiesPending`, each of which ends. During a first read an empty Home shows the
   read's stages with the crawl's own counts (`NetworkFirstRun`). While a first read runs, a feed that ended asks again
@@ -156,7 +208,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   no saved index, no tab coordination. Shared post and profile links render from what it loads on demand, through
   the same `more` hints. A post loads with its author's profile in one batch of leaf reads, and the posts it replies
   to or quotes start loading as soon as it lands, so a shared post costs one lookup per author and the thread the
-  page asks for next is already on its way. Starting an account's index deletes the visitor's. With `local` as the only source a
+  page asks for next is already on its way. Starting an account's index deletes the visitor's. While the local index alone reads, a
   visitor's Home, Hot and Search show a join prompt instead of a feed nothing can answer; sidebar rankings and
   suggestions answer empty.
 - **Accounts not migrated yet.** Almost every production account still has its data only in the 0.x tree, until
@@ -197,7 +249,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   sync, the previous session's kept in the store, or the write time of a loaded saved file. They still get no response start
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
-- **Visibility.** With `local` among the sources a monitor (`NetworkMonitor`) sits on every page of a signed-in
+- **Visibility.** While the local index reads, a monitor (`NetworkMonitor`) sits on every page of a signed-in
   account, mounted once for the viewport: in the desktop header beside the navigation, and in the phone header's row
   between the logo and the right button, so it moves nothing on the page. It shows one word the library derives from the status (`indexState`: starting, reading, up to
   date, partial, offline, paused, error, and reload for a tab a newer version stopped, with `navigator.onLine` passed in
@@ -219,8 +271,8 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   are counted, never estimated: requests, events, files and the bytes of each response (`activity.ts`). A click opens a
   summary (a popover on desktop, a bottom sheet on a phone): the state as a title, why in a sentence, who reads when it
   is another tab, progress, the activity graph, the facts that apply, Sync now (in the reading tab, whichever it is),
-  Pause or Resume, Retry with who is unreachable when people are missing, and a link to the Network page. Settings lists a Network page
-  (`/settings/network`) with a row of section anchors that wraps and scrolls with the page: the indexer stats counted
+  Pause or Resume, Retry with who is unreachable when people are missing, and a link to the Network page. The Network page
+  (`/settings/network`) continues below its read source card with a row of section anchors that wraps and scrolls with the page: the indexer stats counted
   from the store on demand (`SocialIndexer.stats`), the same activity graph over five minutes, what runs now and ran
   last, the people the last sync could not read with why and a way to
   try them again past any backoff (`retry`), each homeserver's last answer, median time and last error, the event log
@@ -266,13 +318,19 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 
 ### Positive ✅
 
-- The app runs against homeservers alone, or uses Nexus only for what a local index cannot answer.
-- With the default setting nothing changes: `queryNexus` takes the Nexus path before touching the index.
+- The app keeps working while Nexus is down, once the user agrees, and goes back to Nexus by itself.
+- A user can stop depending on Nexus with one switch, and a deploy can run against homeservers alone.
+- With the default settings nothing changes while Nexus answers: `queryNexus` takes the Nexus path before touching
+  the index, and the index does no work.
 - The library stays independent of the app and the SDK, so it can be tested and reused on its own.
 
 ### Negative ❌
 
-- A signed-out visitor's index has no network: with `local` alone the explore feeds prompt to join.
+- A signed-out visitor's index has no network: while it reads alone, the explore feeds prompt to join.
+- A failover starts from the saved copy on the homeserver when the account has one, else from a cold sync of a few
+  minutes, during which feeds show what has arrived.
+- A switch empties the cached streams, so the screen reads everything again from the new source. The in-memory
+  notification count and the cached user connections are not emptied by it.
 - Search, rankings and hot tags range over the network; replies, mentions and follows by people outside it are not
   seen, and the post page and notifications say so.
 - Without Nexus a shared link previews with the generic title, description and image.
@@ -291,6 +349,22 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   older database behind until the account signs out or clears its index on the device.
 
 ## Alternatives Considered
+
+### The read source as a deploy setting only
+
+Each deploy would pick its sources for every user, as the first version of this decision did. A Nexus outage would
+then take the app down for everyone on a Nexus deploy, and nobody could turn Nexus off on their own device.
+
+### Failing over without asking
+
+Reading the local index starts a sync that takes minutes and uses data, and its answers range over the network, not
+everyone. The user decides once whether that is worth it, and Settings keeps the answer changeable.
+
+### Mixing sources per call
+
+Asking Nexus and falling back to the local index read by read would let one screen show global counts beside network
+counts. One source at a time keeps every screen consistent; only `local,nexus`, documented as local first, asks Nexus
+for what the local index cannot serve.
 
 ### A second read path beside `queryNexus`
 
