@@ -16,7 +16,10 @@ type PostLists = ReadonlyMap<string, readonly SocialPost[]>;
 /** By target key, each label and the users who put it there. */
 type TagsOn = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
 
-/** The reverse edges the members' records make. Never changed once built: a patch copies what it changes. */
+/**
+ * The reverse edges the members' records make, and those aimed at the seed by anyone else in view. Never changed once
+ * built: a patch copies what it changes.
+ */
 export interface Combined {
   /** By followee, the members following, sorted. */
   readonly followers: ReadonlyMap<string, readonly string[]>;
@@ -80,7 +83,7 @@ function edgeMaps<V>(make: (kind: EdgeKind) => V): Record<EdgeKind, V> {
   };
 }
 
-/** The reverse edges of every member, and those aimed at the seed by referenced authors, built at once. */
+/** The reverse edges of every member, and those aimed at the seed by anyone else in view, built at once. */
 export function combine(parts: Iterable<AuthorPart>, seed: string | null = null): Combined {
   const followers = new Map<string, string[]>();
   const tagsOn = new Map<string, Map<string, Set<string>>>();

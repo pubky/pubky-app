@@ -432,15 +432,27 @@ what is stored from there, the crawl reading the rest. Marks the store's log alr
 below it whose event the store holds, and for a homeserver never read, the mark the files give when they give one; when
 they give several, each is verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`),
 less a head grown with no event. A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
-no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s, as every lock a fold takes), takes in `hot`, the
-packs of unfolded deltas' graphs (all listed without `hot`), every other delta and the packs of a layout it replaces,
-writes each pack whose authors changed under its own lock (all of them after a reshard or without `hot`), then `hot`,
-naming folded only the deltas those files hold whole, then deletes every listed pack outside the layout `hot` names,
-of a layout it replaced or one a fold that lost its lock wrote before `hot`, whose delta still carries it, and the folded
-deltas of writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own
+no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s, as every lock a fold takes), first deletes every
+listed pack outside the layout `hot` names, one a fold cut short by a lost lock or a full storage wrote before `hot`,
+whose delta still carries it, then takes in `hot`, the packs of unfolded deltas' graphs (all listed without `hot`),
+every other delta and the packs of a layout it replaces, writes each pack whose authors changed under its own lock (all
+of them after a reshard or without `hot`), then `hot`, naming folded only the deltas those files hold whole, then
+deletes the packs of the layout it replaced, those it took in without `hot`, and the folded deltas of writers silent
+for 30 days. A fold writes the store's members alone. A file is written only once its own
 parser reads it back, and a read stops a file that unpacks past 64 MB, eight times the default budget. A file the
 listing shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before
 the delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read.
+
+Another writer may keep the folder, an always-on indexer the user runs with a grant on it: it holds the WebDAV lock on
+`indexer.lock` in the transport's index root, and with `indexerLock` a device that sees it held reads the files and
+crawls nothing (Runtime, above). The homeserver offers no lock discovery and a lock taken to look would refuse that
+writer, so a device looks with an unlocked delete of the lock's path, which holds no file: refused (423) while someone
+holds the lock, a no-op otherwise. Such a writer may also keep leaves, runs of groups the domain does not read
+(`post:<id>`, `profile`) of people outside the circle, as a reply to the seed: a load leaves their runs out, since their
+marks could read as a restore, applies the rest of the file and names them once a read (`onSavedLeaves`); the social
+indexer visits each leaf it does not hold, at most once per 5 min, and the view counts a reply, repost or mention aimed at
+the seed by anyone outside the members (`social.combine.ts`). A fold of this device drops leaf runs, which only loses
+them.
 
 The folder keeps within one budget, `savedBudgetBytes`, which has to fit the user's storage quota with room for their
 own files: a homeserver's operator sets the quota, unlimited by default, and a session scoped to the app's paths cannot

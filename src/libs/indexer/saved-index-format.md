@@ -2,7 +2,7 @@
 
 The indexer keeps a copy of its index in the user's own storage, so another device of the user starts from it instead
 of crawling the network again. This page specifies that copy's files, so a program other than this library can read and
-write them: an always-on indexer of the user's (a Nook) writing the index for the user's devices, or a tool reading it.
+write them: an always-on indexer the user runs, writing the index for the user's devices, or a tool reading it.
 The code is the reference: `indexFile.ts` (the file), `savedIndex.layout.ts` (the folder), `merge.ts` (how two copies
 of an entry combine) and `indexSealer.ts` (sealing). The example at the end is checked by `indexFile.spec.test.ts`, so
 it fails when the format changes and this page does not.
@@ -12,6 +12,7 @@ it fails when the format changes and this page does not.
 The host picks the folder's root in the user's storage; pubky-app uses `/priv/app.pubky/v1/index/`.
 
 ```
+<root>indexer.lock    the indexer lock, never a file
 <root>6/g<tag>/
   hot             shared by every writer
   p/<S>/<b>       shared: pack b of S
@@ -34,6 +35,18 @@ The host picks the folder's root in the user's storage; pubky-app uses `/priv/ap
 
 The folder is the seed's: the user's own key, at hop 0. Every member, run and mark is about the network as seen from
 that key.
+
+## The indexer lock
+
+Whoever holds the homeserver's WebDAV lock on `<root>indexer.lock` indexes for the user and keeps the folder, as an
+always-on indexer the user runs with a grant on the root does: it refreshes the lock while it can read the user's
+network and lets it lapse otherwise. Nobody writes a file at that path. A device that finds the lock held reads the
+folder again every 30 s, crawls nothing and writes nothing to the folder; once the lock lapses it indexes and saves as before.
+
+A reader never takes the lock to look at it: the homeserver offers no lock discovery, and a lock taken for a moment
+refuses the holder, or another device looking then. It deletes the path without a lock instead. The homeserver checks
+the lock before the delete runs, so the delete is refused with 423 while someone holds the lock, and otherwise finds no
+file (404) and changes nothing. A homeserver without locks never refuses it, so there nobody holds the lock.
 
 ## Bytes
 
@@ -77,6 +90,12 @@ the mark against the homeserver before it trusts the runs read from that log.
 `(tail, head]`. `author` and `homeserver` are key indexes, `group` a non-empty group id. `tail < head`. Every entry's
 path is `prefix` followed by the entry's own path; a writer sets `prefix` to the longest common prefix of the run's
 paths, or `""` for a run of fewer than two entries.
+
+**Leaves.** A run may also be of a leaf: one post (`post:<id>`) or the profile (`profile`) of someone outside the
+members, kept because it points at the seed, as a reply to the seed's post, a repost of it or a mention of the seed. A
+leaf's author is never written as a member. This library writes no leaves; a reader that does not read a run's group
+leaves that run out, since its mark could read as a restore, applies the rest of the file and may fetch the leaf from
+its author's homeserver.
 
 **Entries**, sorted by full path in UTF-16 code-unit order, one per path, each cursor in `(tail, head]`:
 
@@ -125,9 +144,10 @@ content fetches it from the author's homeserver at that path and checks it again
 ## Writing
 
 - A writer only ever writes its own `d/<writer>` freely. `hot` and the packs change only by a fold: take the
-  homeserver's WebDAV lock on `hot` (30 s, refreshed every 10 s), read the shared files, merge them with what the writer
-  holds, write each changed pack under its own lock, then `hot` naming in `folded` only the deltas those files hold
-  whole, then delete the packs of any layout `hot` does not name, then unlock. On a homeserver without locks (405)
+  homeserver's WebDAV lock on `hot` (30 s, refreshed every 10 s), delete the packs outside the layout `hot` names (a
+  fold cut short wrote them, and its writer's delta still holds what they do), read the shared files, merge them with
+  what the writer holds, write each changed pack under its own lock, then `hot` naming in `folded` only the deltas those
+  files hold whole, then delete the packs of the layout it replaced, then unlock. On a homeserver without locks (405)
   nobody folds: each writer writes only its own delta, and nothing writes or deletes a shared file.
 - A writer never overwrites a file it could not read, and reads back every file it writes with its own parser first.
 - Generations only grow: a delta's `gen` is above any of the same writer's that a `hot` lists as folded.
@@ -146,7 +166,7 @@ content fetches it from the author's homeserver at that path and checks it again
 - A write refused as over quota leaves the file as it was, so the folder stays readable. This library then stops
   saving until the indexer starts again and reports the error to the host.
 
-A program other than this library, such as a Nook, should write records without data. `data` is the domain's reduced
+A program other than this library, such as an always-on indexer, should write records without data. `data` is the domain's reduced
 value, which would tie the writer to this library's reducer; pointers and hashes are all a device needs to fetch and check the
 rest, and files of both kinds share the folder.
 

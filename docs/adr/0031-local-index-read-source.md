@@ -254,6 +254,21 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
   (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
   requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.
+- **Kept by another writer.** A user may run an always-on indexer, such as a Nook, with a grant on the index folder
+  alone: it writes the same saved index, pointers only, and holds the WebDAV lock on `indexer.lock` in that folder
+  while it can read the user's network. The index runs with `indexerLock`: the reading tab looks at that lock as it
+  starts to lead and every 30 s, and while another writer holds it the tab crawls nothing and writes nothing to the
+  folder; it loads the files again at each look, takes the members from `hot`, and still answers requests and fetches
+  files. Once the lock lapses the tab syncs at once. The homeserver offers no lock discovery and a lock taken to look
+  would refuse the holder, or another device looking then, so the look is an unlocked delete of the lock's path, which
+  holds no file: the homeserver refuses it (423) while the lock is held and finds nothing to delete otherwise
+  (`HomeserverService.deleteUnlessLocked`, never reported). Such a writer may also save leaves of people outside the
+  network that point at the user (a reply, a repost, a mention): a load leaves their runs out, the social indexer visits
+  each once, and the view counts any reply, repost or mention aimed at the user by someone outside the network, in
+  threads and in notifications. What the account's index last said of its keeper in this tab is a fact of the read
+  source (`ReadSourceService.keptElsewhere`): Settings > Network says so while the app reads the local index, and the
+  failover question says reading locally only loads the files when it is known then. While Nexus reads no index runs to
+  say it, so before the index of the account ran in the tab the question keeps its usual copy.
 - **Freshness stamp.** Local answers carry `asOf`, the newest sync time known: this tab's or another tab's last scope
   sync, the previous session's kept in the store, or the write time of a loaded saved file. They still get no response start
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
