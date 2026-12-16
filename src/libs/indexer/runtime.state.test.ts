@@ -6,8 +6,10 @@ import {
   fillEnded,
   led,
   loadEnded,
+  lockChecked,
   phaseOf,
   plan,
+  rereadDue,
   type RunState,
   scopeSettled,
   startRun,
@@ -171,6 +173,28 @@ describe('runtime state', () => {
       syncDue: true,
       loadAgain: false,
     });
+  });
+
+  it('syncs nothing while another indexer holds the lock, nor before the first check of it', () => {
+    const asked = { requests: true, scope: true };
+    const checking = { ...startRun(STOPPED, 'alice', true, true), leading: true, syncDue: true };
+    expect(checking.checking).toBe(true);
+    // The load and the requests go on; the scope sync waits for the check.
+    expect(plan(checking, asked).starts).toEqual(['load']);
+    expect(plan({ ...checking, load: false, loadDue: false }, asked).starts).toEqual(['request']);
+
+    const reading = lockChecked({ ...crawling({ syncDue: true, fillDue: true }), checking: true }, true);
+    expect(reading).toMatchObject({ checking: false, reading: true, syncDue: false });
+    expect(plan(reading, asked).starts).toEqual(['request', 'fill']);
+    // Each check while the files are read loads them again, beside the rest: no wait once a load ended.
+    const again = plan(rereadDue({ ...reading, loaded: true }), NONE);
+    expect(again.starts).toEqual(['load', 'fill']);
+    expect(again.state.awaitLoad).toBe(false);
+    expect(rereadDue(crawling())).toEqual(crawling());
+
+    // The lock free again: a sync runs at once. Free at the first check: whatever was due stays so.
+    expect(lockChecked(reading, false)).toMatchObject({ reading: false, syncDue: true });
+    expect(lockChecked({ ...crawling(), checking: true }, false)).toMatchObject({ checking: false, syncDue: false });
   });
 
   it('keeps only the pause across runs, and the seed once stopped', () => {

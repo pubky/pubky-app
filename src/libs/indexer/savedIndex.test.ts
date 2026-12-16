@@ -23,7 +23,13 @@ import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
-import { HomeserverUnreachableError, IndexFileLockedError, RateLimitedError, StorageFullError } from './indexer.errors';
+import {
+  HomeserverUnreachableError,
+  IndexerAbortedError,
+  IndexFileLockedError,
+  RateLimitedError,
+  StorageFullError,
+} from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
 import {
   decodeIndexFile,
@@ -3762,5 +3768,194 @@ describe('saved index and who is served', () => {
     expect(next.runtime.status().savedIndex?.appliedFiles).toBeGreaterThan(0);
     expect(await authorsIn(next.store)).toEqual(['alice']);
     next.runtime.stop();
+  });
+});
+
+describe('saved index kept by another writer', () => {
+  // The format's indexer lock: its holder indexes for the user and keeps the folder.
+  const INDEXER_LOCK = 'indexer.lock';
+  const CHECK_MS = 30 * 1000;
+  const crawled = (counts: { reads: ReadEventsRequest[] }) => counts.reads.filter((read) => !isMarkCheck(read));
+  /** Every request to take the indexer lock from now on, granted or refused. */
+  const lockAsks = (w: World) => {
+    const asks: string[] = [];
+    w.files.fault = ({ op, path }) => {
+      if (op === 'lock' && path === INDEXER_LOCK) asks.push(path);
+    };
+    return asks;
+  };
+  const scopeAuthors = async (store: IndexStore<Post>) =>
+    [...new Set((await store.listScopes()).map(({ author }) => author))].sort();
+
+  it('reads the files and syncs nothing while another writer holds the indexer lock, then syncs once it lets go', async () => {
+    const w = world();
+    const peer = device(w, 'other');
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    const b = runtimeDevice(w, { indexerLock: true });
+    const held = await w.files.lock(INDEXER_LOCK, 60);
+    const asks = lockAsks(w);
+    b.runtime.start('alice');
+    const status = () => b.runtime.status();
+    await until(() => status().indexedElsewhere && !status().firstSyncPending, 'reading the files');
+    await until(() => status().state === 'idle', 'the load to end');
+
+    expect(await served(b.store, 'carol', 'hs1', ACTIVITY)).toEqual(await served(peer.store, 'carol', 'hs1', ACTIVITY));
+    expect(status().lastSyncAt).toBeNull();
+
+    // The other writer reads a new post of Bob's and writes its delta: the next check loads it.
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+    await peer.sync();
+    expect(await peer.flush()).toBe('delta');
+    await w.files.refresh(held, 60);
+    await b.time.advance(CHECK_MS);
+    await until(
+      async () =>
+        JSON.stringify(await served(b.store, 'bob', 'hs1', ACTIVITY)) ===
+        JSON.stringify(await served(peer.store, 'bob', 'hs1', ACTIVITY)),
+      'Bob’s new post from the delta',
+    );
+
+    // A sync someone asks for settles with the next load of the files instead.
+    const lists = () => w.files.requests.filter(({ op }) => op === 'list').length;
+    const listed = lists();
+    await b.runtime.refresh();
+    expect(lists()).toBeGreaterThan(listed);
+
+    // Nothing crawled, nothing written, and the lock was never taken to look at it.
+    expect(crawled(b.counts)).toEqual([]);
+    expect(b.counts.writes).toBe(0);
+    expect(asks).toEqual([]);
+
+    // The other writer stops: its lock goes, and the next check syncs here.
+    await w.files.unlock(held);
+    await b.time.advance(CHECK_MS);
+    await b.synced();
+    expect(status().indexedElsewhere).toBe(false);
+    expect(crawled(b.counts).length).toBeGreaterThan(0);
+    b.runtime.stop();
+  });
+
+  it('ends the first sync once the other writer’s delta landed, not at its `hot` alone', async () => {
+    const w = world();
+    const peer = device(w, 'other');
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+    await peer.sync();
+    expect(await peer.flush()).toBe('delta');
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const b = runtimeDevice(w, { indexerLock: true }, createMemoryStore<Post>(), {
+      read: async (path) => {
+        if (path.includes('/d/')) await answered;
+        return w.files.read(path);
+      },
+    });
+    await w.files.lock(INDEXER_LOCK, 60);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().indexedElsewhere && b.runtime.status().savedIndex?.appliedFiles === 1, 'hot');
+    await settle();
+    expect(b.runtime.status().firstSyncPending).toBe(true);
+
+    answer();
+    await until(() => !b.runtime.status().firstSyncPending, 'the first sync');
+    expect(await served(b.store, 'bob', 'hs1', ACTIVITY)).toEqual(await served(peer.store, 'bob', 'hs1', ACTIVITY));
+    b.runtime.stop();
+  });
+
+  it('takes the members from `hot` while it reads, dropping whom it no longer names', async () => {
+    const w = world();
+    const peer = device(w, 'other', { limits: { deltaFoldBytes: 0 } });
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    const b = runtimeDevice(w, { indexerLock: true });
+    await w.files.lock(INDEXER_LOCK, 60);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().indexedElsewhere && !b.runtime.status().firstSyncPending, 'the first sync');
+    expect([...(await b.store.readScopeMembers('alice')).keys()].sort()).toEqual(['alice', 'bob', 'carol']);
+
+    // Alice unfollows Bob: the other writer folds the smaller circle, and the next check takes it in.
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    await b.time.advance(CHECK_MS);
+    await until(async () => (await b.store.readScopeMembers('alice')).size === 1, 'the smaller circle');
+    await until(async () => JSON.stringify(await scopeAuthors(b.store)) === '["alice"]', 'the eviction');
+    expect(crawled(b.counts)).toEqual([]);
+    b.runtime.stop();
+  });
+
+  it('checks the lock again before syncing when the tab leads again', async () => {
+    const w = world();
+    const b = runtimeDevice(w, { indexerLock: true });
+    b.runtime.start('alice');
+    await b.synced();
+    b.runtime.pause();
+    await until(() => b.runtime.status().reader !== 'this', 'the step down');
+
+    // Another writer takes the lock while the tab is hidden, past the interval a sync waits for.
+    await b.time.advance(SYNC_INTERVAL_MS);
+    await w.files.lock(INDEXER_LOCK, 60);
+    const before = crawled(b.counts).length;
+    b.runtime.resume();
+    await until(() => b.runtime.status().indexedElsewhere, 'the check');
+    await settle();
+    expect(crawled(b.counts)).toHaveLength(before);
+    b.runtime.stop();
+  });
+
+  it('stops waiting for the files read again once held', async () => {
+    const w = world();
+    const peer = device(w, 'other');
+    await peer.sync();
+    expect(await peer.flush()).toBe('folded');
+    let hang = false;
+    const b = runtimeDevice(w, { indexerLock: true }, createMemoryStore<Post>(), {
+      read: async (path) => {
+        if (hang && path.endsWith('/hot')) await new Promise(() => undefined);
+        return w.files.read(path);
+      },
+    });
+    await w.files.lock(INDEXER_LOCK, 60);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().indexedElsewhere && !b.runtime.status().firstSyncPending, 'the first sync');
+
+    hang = true;
+    const asked = b.runtime.refresh();
+    await settle();
+    b.runtime.hold(true);
+    await expect(asked).rejects.toBeInstanceOf(IndexerAbortedError);
+    b.runtime.stop();
+  });
+
+  it('syncs as before when the indexer lock is free, and never takes it to look', async () => {
+    const w = world();
+    const b = runtimeDevice(w, { indexerLock: true });
+    const asks = lockAsks(w);
+    b.runtime.start('alice');
+    await b.synced();
+    await b.time.advance(CHECK_MS);
+    await settle();
+
+    expect(b.runtime.status().indexedElsewhere).toBe(false);
+    // A check that took the lock, however briefly, would refuse another writer taking it then.
+    expect(asks).toEqual([]);
+    expect(w.files.requests.some(({ path }) => path === INDEXER_LOCK)).toBe(true);
+    b.runtime.stop();
+  });
+
+  it('syncs as before on a storage without locks, where nobody holds the indexer lock', async () => {
+    const w = world();
+    w.files.locking = false;
+    const b = runtimeDevice(w, { indexerLock: true });
+    b.runtime.start('alice');
+    await b.synced();
+
+    expect(b.runtime.status().indexedElsewhere).toBe(false);
+    expect(crawled(b.counts).length).toBeGreaterThan(0);
+    b.runtime.stop();
   });
 });
