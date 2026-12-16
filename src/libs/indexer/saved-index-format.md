@@ -78,7 +78,8 @@ the homeserver's operator can read.
 | `extra`       | Per kind, below.                                                                               |
 
 **Members.** `user` and `homeserver` are key indexes; no user appears twice. `signedAt` is when the user's PKARR packet
-naming that homeserver was signed, `resolvedAt` when the writer looked it up, both in ms.
+naming that homeserver was signed, `resolvedAt` when the writer looked it up, both in ms. A lookup some resolver did
+not answer is written with `resolvedAt` 0, so a reader looks the user up again.
 
 **Homeservers.** No homeserver appears twice. `epoch` names the log the runs were read from: `""` for a homeserver
 never read, else `c<ms>.<id>` for the first read or `r<ms>.<id>` after the log went back (a restore), `<ms>` up to 16

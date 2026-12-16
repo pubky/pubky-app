@@ -471,6 +471,10 @@ Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read 
 ## What it needs from a homeserver
 
 - From the lookup, the homeserver a user's PKARR packet names and when it was signed; `null` only for a proven miss.
+  An answer some resolver did not give is `partial`: it is used and kept, and the user is looked up again at the next
+  sync rather than after 6 h. A browser transport that reads the relays itself and checks each packet's Ed25519
+  signature, as pubky-app's does, needs WebCrypto Ed25519, in a secure context: Chrome 137, Safari 17 and Firefox 129
+  on. Without it no lookup succeeds.
 - The event stream per user list: forward and reverse, `limit` up to 1000, at most 50 users, path prefixes, and each
   event's cursor, author, kind, path and content hash for a PUT (BLAKE3, base64, which the social domain checks).
 - Public file reads addressed to the homeserver itself (the app uses path-addressed storage, a simple GET), and the

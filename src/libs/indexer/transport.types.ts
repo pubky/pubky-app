@@ -26,6 +26,11 @@ export interface ReadEventsRequest {
 export interface ResolvedHomeserver {
   homeserver: string;
   signedAt: number;
+  /**
+   * Some resolver gave no answer, so a packet signed later may sit there: the lookup is used and kept, and asked again
+   * at the next one rather than once the stored resolution ages.
+   */
+  partial?: boolean;
 }
 
 export interface GetPublicRequest {

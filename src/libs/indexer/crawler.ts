@@ -635,7 +635,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /**
    * The user's homeserver: the stored resolution while fresh, else the transport's answer, which the store keeps only
    * when signed later than the stored one. A miss or a failed lookup is never stored: the stored resolution serves,
-   * the resolvers are asked again next time, and a user with none counts as unresolved.
+   * the resolvers are asked again next time, and a user with none counts as unresolved. A partial answer is kept as
+   * never resolved (`resolvedAt` 0, when every resolver was last asked), so the next lookup asks them again.
    */
   async function lookUp(user: string): Promise<string | null> {
     const stored = await store.readUserHomeserver(user);
@@ -649,7 +650,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         return stored?.homeserver ?? null;
       }
       facts.lookupFound(user);
-      return await keepResolution(user, { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt: now() });
+      const resolvedAt = found.partial === true ? 0 : now();
+      return await keepResolution(user, { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt });
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
       facts.lookupMissed(user, error instanceof RateLimitedError ? 'lookupRefused' : 'lookupFailed', error.message);
