@@ -3569,7 +3569,7 @@
     "likes": "{count, plural, other {beğeni}}",
     "replies": "{count, plural, other {yanıt}}",
     "reposts": "{count, plural, other {yeniden paylaşım}}",
-    "viewAllCountComments": "{count, number} yorumun tümünü gör",
+    "viewAllCountComments": "{count, plural, one {# yorumu gör} other {# yorumun tümünü gör}}",
     "addAComment": "Yorum ekle...",
     "viewProfile": "Profili görüntüle",
     "viewMoreOnNetwork": "{network} üzerinde daha fazlasını gör",

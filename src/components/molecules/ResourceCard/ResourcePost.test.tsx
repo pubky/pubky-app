@@ -940,6 +940,31 @@ describe('ResourcePost', () => {
     expect(screen.getByRole('link', { name: 'Like on X, 3.6K likes' })).toBeInTheDocument();
   });
 
+  it('says one of a count in the singular: Bluesky’s counts, Instagram’s comments link', () => {
+    const { unmount } = render(
+      <ResourcePost post={post({ network: 'bluesky', counts: { likes: 1, replies: 1, reposts: 1 } })} href="/r" />,
+    );
+    // Each count, its number and then its word for screen readers.
+    const spoken = () =>
+      Array.from(screen.getByTestId('resource-card-post-counts').children, (count) => count.textContent?.trim());
+    expect(spoken()).toEqual(['1 like', '1 reply', '1 repost']);
+    unmount();
+
+    const { unmount: unmountMany } = render(
+      <ResourcePost post={post({ network: 'bluesky', counts: { likes: 2, replies: 2, reposts: 2 } })} href="/r" />,
+    );
+    expect(spoken()).toEqual(['2 likes', '2 replies', '2 reposts']);
+    unmountMany();
+
+    const instagram = (replies: number) =>
+      post({ network: 'instagram', counts: { likes: null, replies, reposts: null } });
+    const { unmount: unmountInstagram } = render(<ResourcePost post={instagram(1)} href="/r" />);
+    expect(screen.getByRole('link', { name: 'View 1 comment' })).toBeInTheDocument();
+    unmountInstagram();
+    render(<ResourcePost post={instagram(4)} href="/r" />);
+    expect(screen.getByRole('link', { name: 'View all 4 comments' })).toBeInTheDocument();
+  });
+
   it('marks an X organisation gold with a square picture and a government grey', () => {
     const { unmount } = render(
       <ResourcePost post={post({ verifiedType: 'business', avatarSquare: true })} href="/r" />,
