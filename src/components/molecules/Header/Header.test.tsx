@@ -509,6 +509,7 @@ describe('Header Components', () => {
       expect(hotLink).toHaveAttribute('href', '/hot');
       expect(collectionsLink).toHaveAttribute('href', '/collections');
       expect(settingsLink).toHaveAttribute('href', '/settings/account');
+      expect(screen.queryByRole('button', { name: 'Language' })).not.toBeInTheDocument();
       expect(profileLink).toHaveAttribute('href', '/profile');
     });
 

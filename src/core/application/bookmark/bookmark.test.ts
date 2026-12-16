@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import { db } from '@/database/franky/franky';
 import { AppError } from '@/libs/error/error';
-import { ClientErrorCode, ServerErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
+import { ServerErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
@@ -132,16 +132,11 @@ describe('BookmarkApplication', () => {
 
     it('resolves when the file is already gone: a missing bookmark is what the delete wants', async () => {
       const { url } = BookmarkNormalizer.to(postAt(1), owner);
-      vi.spyOn(HomeserverService, 'delete').mockRejectedValueOnce(
-        new AppError({
-          category: ErrorCategory.Client,
-          code: ClientErrorCode.NOT_FOUND,
-          message: 'Not found',
-          service: ErrorService.Homeserver,
-          operation: 'delete',
-          context: { statusCode: HttpStatusCode.NOT_FOUND },
-        }),
-      );
+      vi.spyOn(homeserver.session.storage, 'delete').mockRejectedValueOnce({
+        name: 'RequestError',
+        message: 'Not found',
+        data: { statusCode: HttpStatusCode.NOT_FOUND },
+      });
 
       await expect(
         BookmarkApplication.persist(HttpMethod.DELETE, { postId: compositeAt(1), userId: owner, bookmarkUrl: url }),
