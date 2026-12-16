@@ -705,6 +705,31 @@ describe('homeservers and members a sync reads', () => {
     expect(second.unresolvedUsers).toEqual([]);
   });
 
+  it('reads a user by a partial lookup and keeps it, but asks the resolvers again next sync, not hours later', async () => {
+    const { network, store, crawlerOf } = harness();
+    network.addHomeserver('hs1');
+    for (const user of ALL) network.addUser(user, 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    network.put('bob', `${FOLLOWS}carol`);
+    const lookups: string[] = [];
+    const partly = through(network, {
+      resolveHomeserver: async (user) => {
+        lookups.push(user);
+        const found = await network.resolveHomeserver(user);
+        return found !== null && user === 'bob' ? { ...found, partial: true } : found;
+      },
+    });
+
+    const first = await crawlerOf(partly).syncScope('alice');
+
+    expect([...first.members.keys()]).toEqual(ALL);
+    expect(first.unresolvedUsers).toEqual([]);
+    expect((await store.readUserHomeserver('bob'))?.homeserver).toBe('hs1');
+    const mark = lookups.length;
+    await crawlerOf(partly).syncScope('alice');
+    expect(lookups.slice(mark)).toEqual(['bob']);
+  });
+
   it('counts a user unresolved when the first lookup fails', async () => {
     const { network, crawlerOf } = harness();
     network.addHomeserver('hs1');

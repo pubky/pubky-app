@@ -98,7 +98,12 @@ describe('resolveSignedHomeserver', () => {
     let at = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => at);
     relays({ [A]: 429, [B]: await bob.naming(HS1, 7) });
-    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
+    // A packet signed later may sit on the relay that refused: the answer says it is partial.
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({
+      homeserver: HS1,
+      signedAt: 7,
+      partial: true,
+    });
     expect(relayStates([A, B], at)).toEqual([
       { relay: A, refusing: true, nextAt: at + 1000 },
       { relay: B, refusing: false, nextAt: null },
@@ -106,7 +111,11 @@ describe('resolveSignedHomeserver', () => {
 
     const asked = relays({ [A]: await bob.naming(HS2, 9), [B]: await bob.naming(HS1, 7) });
     asked.mockClear();
-    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({
+      homeserver: HS1,
+      signedAt: 7,
+      partial: true,
+    });
     expect(asked.mock.calls.map(([input]) => new URL(String(input)).origin)).toEqual([B]);
 
     at += 1000;
@@ -143,11 +152,15 @@ describe('resolveSignedHomeserver', () => {
     await expect(resolveSignedHomeserver(bob.key, [A])).rejects.toMatchObject({ retryAfterMs: 5000 });
   });
 
-  it('takes the answer of one relay while the other fails', async () => {
+  it('takes the answer of one relay while the other fails, as partial', async () => {
     const bob = await user();
     relays({ [A]: 500, [B]: await bob.naming(HS1, 7) });
 
-    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({
+      homeserver: HS1,
+      signedAt: 7,
+      partial: true,
+    });
   });
 
   it('fails on a packet whose signature does not verify', async () => {
