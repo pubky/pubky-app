@@ -1,6 +1,7 @@
 import type { CyHttpMessages } from 'cypress/types/net-stubbing';
 import { slowCypressDown } from 'cypress-slow-down';
 import { waitForServiceWorker } from '../../support/common';
+import { revealPostInTimeline } from '../../support/feeds';
 import { recordRoutes } from '../../support/routes';
 import {
   expectAppWithoutNexus,
@@ -94,9 +95,10 @@ const recordStreamReads = (users: string[]) => {
   return reads;
 };
 
+/** Home holding posts stays as loaded: what the index brings later and sorts above them waits behind the button. */
 const expectHomeShowsNetwork = (options: Partial<Cypress.Timeoutable>) => {
-  [NETWORK_TEXTS.bobNote, NETWORK_TEXTS.aliceAfterEdit, NETWORK_TEXTS.viewerRoot].forEach((text) => {
-    cy.contains('[data-cy="timeline-container"] [data-cy="post-card"]', text, options).should('be.visible');
+  [NETWORK_TEXTS.viewerRoot, NETWORK_TEXTS.aliceAfterEdit, NETWORK_TEXTS.bobNote].forEach((text) => {
+    revealPostInTimeline(text, options);
   });
 };
 
