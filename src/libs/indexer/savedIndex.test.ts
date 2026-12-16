@@ -2388,7 +2388,7 @@ describe('saved index in the runtime', () => {
       schedule: timerSchedule,
       hops: 2,
       windowDays: 30,
-      options: { savedIndex: true, saveMinIntervalMs: 0 },
+      options: { savedIndex: true, saveMinIntervalMs: 0, savedBudgetBytes: DEFAULT_RUNTIME_OPTIONS.savedBudgetBytes },
       announce: () => undefined,
       heard: () => Promise.resolve(),
       log: () => undefined,

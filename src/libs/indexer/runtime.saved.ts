@@ -2,7 +2,6 @@ import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain, GroupHistory } from './domain.types';
 import { asError, IndexFileLockLostError } from './indexer.errors';
-import { INDEX_FILE_MAX_BYTES } from './indexFile';
 import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
@@ -12,16 +11,6 @@ import type { IndexFiles } from './transport.types';
 
 /** A fold deletes another device's delta it folded once that device has not written it for this long. */
 const WRITER_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
-/**
- * Largest the saved index folder aims for, sealed: packs past their share lose data first, then windowed history. One
- * file unpacks to no more.
- */
-const FILE_BUDGET_BYTES = INDEX_FILE_MAX_BYTES;
-/**
- * The folder's budget without content: pointers of a 2-hop network measured 3 to 4.5 MB compressed (Nov 2026), and a
- * fold briefly holds old and new packs, inside a homeserver quota of 20 MB that also holds the user's own data.
- */
-const POINTERS_BUDGET_BYTES = 8 * 1024 * 1024;
 
 const failed = (error: unknown): IndexEvent => ({
   kind: 'saved.failed',
@@ -84,7 +73,7 @@ interface SavedIndexDriverParams<D> {
   schedule: Schedule;
   hops: number;
   windowDays: number;
-  options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'savedContent' | 'sealer'>;
+  options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'savedBudgetBytes' | 'savedContent' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
   /** Tells what was announced, settled once the runtime's listeners took it in. */
@@ -138,7 +127,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             schedule,
             hops: params.hops,
             windowDays: params.windowDays,
-            budget: options.savedContent === false ? POINTERS_BUDGET_BYTES : FILE_BUDGET_BYTES,
+            budget: options.savedBudgetBytes,
             content: options.savedContent,
             expiryMs: WRITER_EXPIRY_MS,
             sealer: options.sealer,

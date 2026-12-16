@@ -32,11 +32,17 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 export const INDEX_FILE_VERSION = 6;
 
 /**
- * The most bytes a file may unpack to: the saved index's whole budget (`runtime.saved.ts`), which no file of a folder
- * kept to it comes near, as a file is a few MB packed and JSON packs a few times smaller. A few packed bytes can unpack
- * to any size, so a read stops past it.
+ * The saved index folder's default budget, packed and sealed. A fold that changes the packs' layout holds both layouts
+ * until it deletes the old one, so a 20 MB quota holds it twice with room left for the user's own files.
  */
-export const INDEX_FILE_MAX_BYTES = 200 * 1024 * 1024;
+export const SAVED_BUDGET_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The most bytes a file may unpack to: eight times the default budget, room for any file of plain index JSON within
+ * it. A few packed bytes can unpack to any size, so a read stops past it, and a writer trims a file that would pass it
+ * (`fitToBudget`), as one of long repeated text does.
+ */
+export const INDEX_FILE_MAX_BYTES = 8 * SAVED_BUDGET_BYTES;
 
 const RECORD = 0;
 const TOMBSTONE = 1;
@@ -272,12 +278,25 @@ async function* indexFileText<D>(model: IndexFileModel<D>): AsyncGenerator<strin
 
 /** The file's bytes: gzip of the UTF-8 JSON. */
 export async function encodeIndexFile<D>(model: IndexFileModel<D>): Promise<Uint8Array> {
+  return (await encodeIndexFileSized(model)).bytes;
+}
+
+/** The file's bytes, and how many the JSON in them takes unpacked. */
+export async function encodeIndexFileSized<D>(
+  model: IndexFileModel<D>,
+): Promise<{ bytes: Uint8Array; unpacked: number }> {
   const { gzip } = streams();
   const encoder = new TextEncoder();
-  async function* bytes() {
-    for await (const text of indexFileText(model)) yield encoder.encode(text);
+  let unpacked = 0;
+  async function* chunks() {
+    for await (const text of indexFileText(model)) {
+      const chunk = encoder.encode(text);
+      unpacked += chunk.length;
+      yield chunk;
+    }
   }
-  return transform(bytes(), gzip());
+  const bytes = await transform(chunks(), gzip());
+  return { bytes, unpacked };
 }
 
 class Malformed extends Error {}

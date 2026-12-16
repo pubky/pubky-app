@@ -1,7 +1,7 @@
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import type { Cursor, Entry, Run } from './indexer.types';
-import { encodeIndexFile, type IndexFileModel, isWriterId } from './indexFile';
+import { encodeIndexFileSized, INDEX_FILE_MAX_BYTES, type IndexFileModel, isWriterId } from './indexFile';
 import { evictBelow } from './merge';
 import type { KnownScopes } from './savedIndex.known';
 import { scopeId } from './store.helpers';
@@ -134,19 +134,22 @@ function halve<D>(runs: readonly Run<D>[], trimmed: (run: Run<D>) => boolean): R
 }
 
 /**
- * The file's bytes, within `budget` when trimming can get there. Data goes first, then windowed history, each oldest
- * first and farthest hop first, the seed's last: a hop's scopes lose the data of their older half of records until
- * none has data, and once no hop has any, a hop's windowed scopes are halved until they are empty. The full groups'
- * pointers, follows and profiles, are never trimmed, so a file over budget with only those left is written as it is.
- * This trims what is written, never the local store.
+ * The file's bytes, within `budget` packed and `INDEX_FILE_MAX_BYTES` unpacked, which every reader enforces, when
+ * trimming can get there. Data goes first, then windowed history, each oldest first and farthest hop first, the seed's
+ * last: a hop's scopes lose the data of their older half of records until none has data, and once no hop has any, a
+ * hop's windowed scopes are halved until they are empty. The full groups' pointers, follows and profiles, are never
+ * trimmed, so a file over budget with only those left is written as it is. This trims what is written, never the local
+ * store.
  */
 export async function fitToBudget<D>(
   model: IndexFileModel<D>,
   budget: number,
   windowGroups: ReadonlySet<string>,
 ): Promise<{ bytes: Uint8Array; runs: readonly Run<D>[] }> {
-  let bytes = await encodeIndexFile(model);
-  if (bytes.length <= budget) return { bytes, runs: model.runs };
+  const within = ({ bytes, unpacked }: { bytes: Uint8Array; unpacked: number }) =>
+    bytes.length <= budget && unpacked <= INDEX_FILE_MAX_BYTES;
+  let file = await encodeIndexFileSized(model);
+  if (within(file)) return { bytes: file.bytes, runs: model.runs };
   const hopOf = new Map(model.members.map(({ user, hop }): [string, number] => [user, hop]));
   const hops = [...new Set(hopOf.values())].sort((a, b) => b - a);
   let runs = model.runs;
@@ -160,11 +163,11 @@ export async function fitToBudget<D>(
   for (const step of steps) {
     for (let next = step(runs); next !== null; next = step(runs)) {
       runs = next;
-      bytes = await encodeIndexFile({ ...model, runs });
-      if (bytes.length <= budget) return { bytes, runs };
+      file = await encodeIndexFileSized({ ...model, runs });
+      if (within(file)) return { bytes: file.bytes, runs };
     }
   }
-  return { bytes, runs };
+  return { bytes: file.bytes, runs };
 }
 
 /** What this writer keeps in its store about the folder, in one meta value so it changes atomically. */

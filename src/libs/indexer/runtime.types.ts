@@ -12,6 +12,7 @@ import type {
   StoreChange,
 } from './crawler.types';
 import type { Domain } from './domain.types';
+import { SAVED_BUDGET_BYTES } from './indexFile';
 import type { MainThread } from './mainThread';
 import type { LogEntry, LogEntryOf } from './runtime.log';
 import type { IndexStore } from './store.types';
@@ -50,9 +51,16 @@ export interface RuntimeOptions {
   /** Seals the saved index files; a file that does not open is refused, and never overwritten. */
   sealer?: IndexSealer;
   /**
+   * Largest the saved index folder aims for, packed and sealed, 8 MB by default. It lives in the user's storage, whose
+   * quota the homeserver's operator sets and a scoped session cannot read, so the host passes what it knows of it: a
+   * fold briefly holds two layouts of the packs, and the user's own files need the rest. Pointers are kept first and
+   * data fills what they leave, the nearest hop's and newest first.
+   */
+  savedBudgetBytes: number;
+  /**
    * Whether the saved index keeps the data of records the domain renders from, a post's or a profile's file
-   * (`SavedIndexParams.content`), true when unset. Off, it keeps pointers, hashes and tags' data within an 8 MB budget,
-   * and a device that starts from it fetches the rest from the authors' homeservers before it shows them.
+   * (`SavedIndexParams.content`), true when unset. Off, it keeps pointers, hashes and tags' data, and a device that
+   * starts from it fetches the rest from the authors' homeservers before it shows them.
    */
   savedContent?: boolean;
   /**
@@ -72,6 +80,7 @@ export interface RuntimeOptions {
 export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
   savedIndex: false,
   saveMinIntervalMs: 60 * 1000,
+  savedBudgetBytes: SAVED_BUDGET_BYTES,
   loadWaitMs: 3 * 1000,
   visitLimits: Object.freeze({ user: 50, leaf: 500 }),
   crawler: {},
