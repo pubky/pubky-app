@@ -2063,6 +2063,54 @@ describe('saved index folder', () => {
     expect(base.ranges).toEqual(packed.map(({ tail, head }) => [tail.toString(), head.toString()]));
   });
 
+  it('trims a pack whose share falls below zero as one of no share: its graphs whole and nothing else', async () => {
+    const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
+    const a = device(w, 'wa', { budget: 1, limits: { ...PACKED, deltaMaxBytes: 0 } });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // The second fold's share is the budget less the `hot` the first one wrote: below zero.
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    if (hot.part.kind !== 'hot') throw new Error('expected hot');
+    const { shards, packs } = hot.part;
+    expect(shards).toBeGreaterThan(0);
+    const files = await Promise.all(packs.map(({ bucket }) => decoded(w.files, packPath(FOLDER, shards, bucket))));
+    const packed = files.flatMap(({ runs }) => runs);
+    const entriesOf = (runs: readonly Run<Post>[], group: string) =>
+      runs
+        .filter((run) => run.group === group)
+        .flatMap((run) => run.entries.map(({ path, cursor }) => `${scopeId(run)} ${path} ${cursor}`))
+        .sort();
+    const stored = (await everything(a.store)).runs.flat();
+    expect(entriesOf(packed, GRAPH)).toEqual(entriesOf(stored, GRAPH));
+    expect(entriesOf(packed, ACTIVITY)).toEqual([]);
+  });
+
+  it('deletes at the next fold the packs of a layout `hot` does not name, as a fold that lost its lock leaves', async () => {
+    const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const first = await decoded(w.files, hotPath(FOLDER));
+    if (first.part.kind !== 'hot') throw new Error('expected hot');
+    const orphan = packPath(FOLDER, first.part.shards * 4, 1);
+    const copied = packPath(FOLDER, first.part.shards, first.part.packs[0].bucket);
+    await w.files.write(orphan, (await w.files.read(copied)) ?? new Uint8Array());
+
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    if (hot.part.kind !== 'hot') throw new Error('expected hot');
+    const { shards, packs } = hot.part;
+    const named = packs.map(({ bucket }) => packPath(FOLDER, shards, bucket)).sort();
+    expect(await w.files.list(`${FOLDER}p/`)).toEqual(named);
+  });
+
   it('trims a fold to the budget, never the graph', async () => {
     const w = world({ alice: 5, bob: 10, carol: 60 });
     const budget = 2000;
