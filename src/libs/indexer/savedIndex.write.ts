@@ -416,7 +416,8 @@ export function createWriter<D>(params: WriterContext<D>) {
    * the next delta. `null` when another writer folds. A file that reads as missing while the listing shows it, or `hot`
    * while this device found it before (`hotKnown`), is one it cannot read. The only packs it deletes are those of a
    * layout it replaced, each taken in and every bucket of the new layout written: a 404 says nothing of what the folder
-   * holds.
+   * holds. And once `hot` is written, any other the listing shows outside the layout it names: one a fold that lost its
+   * lock wrote before `hot`, whose writer's delta still carries what it holds, so they never outlast the next fold.
    */
   async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
     const f = await folderPath();
@@ -544,8 +545,9 @@ export function createWriter<D>(params: WriterContext<D>) {
         await writeFile(hotPath(f), model, next === 0 ? params.budget - limits.deltaMaxBytes * writers : null, hotLock);
         if (written.known !== null) Object.assign(base, written.known);
 
-        // Each deletion removes only what the files written above hold, or what a crawl can read again.
-        for (const path of replaced) await files.delete(path).catch(() => undefined);
+        // Each deletion removes only what the files written above hold, a delta carries, or a crawl can read again.
+        const unnamed = listing.filter((path) => path.startsWith(`${f}p/`) && !path.startsWith(`${f}p/${next}/`));
+        for (const path of new Set([...replaced, ...unnamed])) await files.delete(path).catch(() => undefined);
         for (const { path, model: delta } of deltas) {
           if (delta.part.kind !== 'delta' || now() - delta.writtenAt <= params.expiryMs) continue;
           if (delta.part.gen <= (folded.get(delta.writer) ?? 0)) await deleteFolded(path, delta);

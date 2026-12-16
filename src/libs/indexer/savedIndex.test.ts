@@ -1106,30 +1106,6 @@ describe('saved index folder', () => {
     expect(w.files.files.has(hidden)).toBe(true);
   });
 
-  it('leaves a pack the directory does not name where it is, whatever it holds', async () => {
-    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
-    const a = device(w, 'wa', { limits: PACKED });
-    await a.sync();
-    expect(await a.flush()).toBe('folded');
-    const shards = shardsOf(await decoded(w.files, hotPath(FOLDER)));
-    // A pack of another layout that a failed delete or a fold cut short left behind, valid and readable.
-    const named = await decoded(w.files, packPath(FOLDER, shards, 0));
-    const stray = packPath(FOLDER, shards * 4, 0);
-    await w.files.write(
-      stray,
-      await encodeIndexFile({ ...named, part: { kind: 'pack', shards: shards * 4, bucket: 0 } }),
-    );
-
-    w.network.putJson('carol', postPath(HOUR_MS / 5), { text: 'carol new' });
-    const b = device(w, 'wb', { limits: PACKED });
-    await b.load();
-    await b.sync();
-    expect(await b.flush()).toBe('folded');
-
-    expect(shardsOf(await decoded(w.files, hotPath(FOLDER)))).toBe(shards);
-    expect(w.files.files.has(stray)).toBe(true);
-  });
-
   it('takes in the packs of a folder whose hot is gone before it writes anew', async () => {
     const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
     // An old post of carol's, outside the window: only a backfill reads it, and only the packs keep it.
