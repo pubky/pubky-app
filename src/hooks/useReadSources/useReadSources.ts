@@ -3,11 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { ReadSourceController } from '@/controllers/read-source/read-source';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
-import {
-  DEFAULT_READ_SOURCE_CHOICE,
-  type ReadReason,
-  type ReadSourceChoice,
-} from '@/services/read-source/read-source';
+import { DEFAULT_READ_SOURCE_CHOICE, type ReadReason, type ReadSourceChoice } from '@/services/read-source/read-source';
 
 /** The sources reads are asked of now, in order, rendering again when they change. */
 export function useReadSources(): readonly IndexerSource[] {
