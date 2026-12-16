@@ -4,6 +4,7 @@ import { Logger } from '@/libs/logger/logger';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import { HotTagsModel } from '@/models/hot/hot';
 import type { Pubky } from '@/models/models.types';
+import { NotificationModel } from '@/models/notification/notification';
 import { PostTtlModel } from '@/models/post/ttl/postTtl';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
 import { UnreadPostStreamModel } from '@/models/stream/post/tables/postStream.unread';
@@ -12,6 +13,7 @@ import { UserStreamModel } from '@/models/stream/user/userStream';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { nexusHealth } from '@/services/nexus/nexus.health';
+import { useNotificationStore } from '@/stores/notification/notification.store';
 
 /** What the user said to reading from the local index while Nexus is unreachable, asked once and kept. */
 export type FailoverAnswer = 'unasked' | 'accepted' | 'declined';
@@ -124,12 +126,19 @@ function writeStored(key: string, value: string): void {
 }
 
 /**
- * Empties what the app's cache holds from the sources it read before: every cached stream and ranking, whose
- * membership and order differ between Nexus and the local index, and the freshness of every cached post and user, so
- * the ones on screen are read again. The mutes are the account's own list, not an answer.
+ * Empties what the app's cache holds from the sources it read before: every cached stream and ranking, and the
+ * notifications, whose membership and order differ between Nexus and the local index, and the freshness of every
+ * cached post and user, so the ones on screen are read again. The mutes are the account's own list, not an answer, and
+ * so are the user connections, which only the account's own follows write.
  */
 async function dropAnsweredRows(): Promise<void> {
-  const streams = [PostStreamModel.table, UnreadPostStreamModel.table, TagStreamModel.table, HotTagsModel.table];
+  const streams = [
+    PostStreamModel.table,
+    UnreadPostStreamModel.table,
+    TagStreamModel.table,
+    HotTagsModel.table,
+    NotificationModel.table,
+  ];
   const freshness = [PostTtlModel.table, UserTtlModel.table];
   await db.transaction('rw', [...streams, UserStreamModel.table, ...freshness], async () => {
     await Promise.all([
@@ -137,6 +146,16 @@ async function dropAnsweredRows(): Promise<void> {
       UserStreamModel.table.where('id').notEqual(UserStreamTypes.MUTED).delete(),
     ]);
   });
+}
+
+/**
+ * The notification poll's cursor and unread count are this tab's answers from the sources before: the next poll reads
+ * the newest page again. When the user last read them is the account's own, and stays.
+ */
+function forgetNotificationPoll(): void {
+  const notifications = useNotificationStore.getState();
+  notifications.setLastPolledTimestamp(undefined);
+  notifications.setUnread(0);
 }
 
 /**
@@ -279,6 +298,7 @@ export class ReadSourceService {
       .then(() => (stale ? dropAnsweredRows() : undefined))
       .catch((error: unknown) => Logger.warn('Cached reads not emptied on a read source switch', { error }))
       .then(() => {
+        forgetNotificationPoll();
         this.generationCount += 1;
         this.notify();
       });

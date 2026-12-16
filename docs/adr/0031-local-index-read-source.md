@@ -42,23 +42,26 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   Apart from the documented local-first build, one source answers at a time, so no screen mixes the two. Every reader
   asks the picker at call time (`queryNexus`, `fetchNexus`, the media URL builders, the bootstrap, the indexer
   coordinator) and every surface follows it through `subscribe`, through the controller and the
-  `useReadSources` hooks. The choice is the account's on this device, in local storage, and every tab follows a change;
-  a visitor's lasts the session.
+  `useReadSources` hooks. The choice is the account's on this device, in local storage, and every tab follows a change.
+  A visitor has no account to keep one for: a visitor reads Nexus and is never asked.
 
-- **Nexus health.** `nexusHealth` is the one record of whether Nexus answers. It counts every call `queryNexus` makes:
-  three in a row that fail with a network error, a timeout or a 5xx, or that outlive 10 s, turn it unreachable. A 404
-  or any other status is an answer, and a request its caller aborted says nothing. It turns back only through a probe
-  (a raw fetch of the hot tags, which never reaches Sentry), first a minute after it turned and then every 15 s, so
-  the source does not flap. Tabs share the verdict through local storage.
+- **Nexus health.** `nexusHealth` is the one record of whether Nexus answers. Every request to Nexus goes through
+  `requestNexus`, which ends it after 10 s and counts its outcome: three requests in a row that fail with a network
+  error or a 5xx, or time out, turn it unreachable. A 404 or any other status is an answer, and a request its caller
+  aborted says nothing. It turns back only through a probe (the hot tags, through the same request, which never
+  reaches Sentry), first a minute after it turned and then every 15 s, so the source does not flap. Tabs share the
+  verdict through local storage.
 - **The failover is asked once.** In a Nexus-first build with Nexus allowed, Nexus turning unreachable with no answer
-  kept opens a dialog (`DialogReadSourceFailover`): the Pubky indexer is not answering, read from your own network on
+  kept for the signed-in account opens a dialog (`DialogReadSourceFailover`): the Pubky indexer is not answering, read from your own network on
   this device instead, which takes a few minutes and uses data. Accepting or declining is kept for every later time,
   and closing the dialog declines. Until the user answers, and after a decline, the app keeps reading Nexus and waits
   for it. Settings > Network changes the answer later.
 - **A switch.** The app's cache holds rows in Nexus's shape from whichever source answered, and counts and streams
-  differ between the two (global against the network). So a switch empties every cached stream and ranking and the
-  freshness of every cached post and user, keeping the mutes, which are the account's own list; the first tab of the
-  device to switch does it, once. Each tab that switches then counts a generation, on which `GuardedAppShell` mounts
+  differ between the two (global against the network). So a switch empties every cached stream, ranking and
+  notification and the freshness of every cached post and user, keeping the mutes, which are the account's own list,
+  and the user connections, which only the account's own follows write; the first tab of the device to switch does
+  it, once. Each tab that switches forgets its notification poll and unread count, keeping when the user last read
+  them, and counts a generation, on which `GuardedAppShell` mounts
   the header and the page again, so everything on screen is read from the new source. Writes are untouched: they go
   to the homeserver whichever source reads. The coordinator starts the local index when it becomes a source and stops
   it when it no longer is, keeping its database for the next switch. When Nexus answers again the picker returns to
@@ -330,8 +333,8 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - A signed-out visitor's index has no network: while it reads alone, the explore feeds prompt to join.
 - A failover starts from the saved copy on the homeserver when the account has one, else from a cold sync of a few
   minutes, during which feeds show what has arrived.
-- A switch empties the cached streams, so the screen reads everything again from the new source. The in-memory
-  notification count and the cached user connections are not emptied by it.
+- A switch empties the cached streams and notifications, so the screen reads everything again from the new source,
+  and the unread count shows nothing until the next notification poll.
 - Search, rankings and hot tags range over the network; replies, mentions and follows by people outside it are not
   seen, and the post page and notifications say so.
 - Without Nexus a shared link previews with the generic title, description and image.
