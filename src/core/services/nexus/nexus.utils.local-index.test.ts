@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { INDEXER_PAGE_BACKFILL_BUDGET_MS } from '@/config/indexer';
 import type { AppError } from '@/libs/error/error';
 import { ClientErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -425,6 +426,27 @@ describe('queryNexus routing by indexer sources', () => {
 
         expect(indexer.backfill).toHaveBeenCalledTimes(20);
         expect(indexer.request).toHaveBeenCalledTimes(21);
+      });
+
+      it('serves the page as it stands once its steps outlast the budget, which ends the scroll at that page', async () => {
+        vi.useFakeTimers();
+        try {
+          const indexer = fakeIndexer(page(keysOf(0, 1), [olderOf('alice')]), page(keysOf(0, 2), [olderOf('alice')]));
+          // A step that never settles, as on a homeserver that holds the request open.
+          indexer.backfill.mockReturnValue(new Promise<BackfillOutcome>(() => undefined));
+
+          const served = queryNexus({ url: uniqueUrl(AUTHOR_PAGE) });
+          await vi.advanceTimersByTimeAsync(INDEXER_PAGE_BACKFILL_BUDGET_MS);
+
+          // The index is asked once more for what landed meanwhile; the short page reads as the end, with Load older.
+          await expect(Promise.race([served, Promise.resolve('waiting')])).resolves.toMatchObject({
+            post_keys: keysOf(0, 2),
+          });
+          expect(indexer.backfill).toHaveBeenCalledOnce();
+          expect(indexer.request).toHaveBeenCalledTimes(2);
+        } finally {
+          vi.useRealTimers();
+        }
       });
 
       it('leaves a member’s older posts to the first read while it runs, and steps back anyone else', async () => {
