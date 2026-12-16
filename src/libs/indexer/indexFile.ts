@@ -7,8 +7,8 @@ import type { Cursor, Entry, RecordEntry, Run } from './indexer.types';
 import { validateRun } from './run';
 import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 
-// A saved index file: gzipped JSON, positional and compact. Layout, version 7:
-// [7, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
+// A saved index file: gzipped JSON, positional and compact. Layout, version 6:
+// [6, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
 // Every public key is written once in `keys`; everywhere else a key is its index there.
 //   kind:        "hot", "pack" or "delta", the file's part of the saved index (`savedIndex.ts`)
 //   members:     [user, hop] or [user, hop, homeserver, signedAt, resolvedAt] once the user was resolved
@@ -27,10 +27,10 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 /**
  * What a file's writer guaranteed, so a change in what a build checks before it stores is a new version: version 5
  * files hold only data whose bytes matched their event's hash, which no version 4 writer checked; in version 6 a fold
- * marks a delta folded only once the files it wrote hold all of it, which a version 5 fold did not; in version 7 a fold
- * carries on the leaves it reads, which a version 6 fold dropped.
+ * marks a delta folded only once the files it wrote hold all of it, which a version 5 fold did not. That a fold carries
+ * on another writer's leaves is no new version: a version 6 reader already reads files with leaf runs.
  */
-export const INDEX_FILE_VERSION = 7;
+export const INDEX_FILE_VERSION = 6;
 
 /**
  * The saved index folder's default budget, packed and sealed. A fold that changes the packs' layout holds both layouts

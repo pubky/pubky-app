@@ -1,4 +1,4 @@
-# Saved index format, version 7
+# Saved index format, version 6
 
 The indexer keeps a copy of its index in the user's own storage, so another device of the user starts from it instead
 of crawling the network again. This page specifies that copy's files, so a program other than this library can read and
@@ -13,16 +13,16 @@ The host picks the folder's root in the user's storage; pubky-app uses `/priv/ap
 
 ```
 <root>indexer.lock    the indexer lock, never a file
-<root>7/g<tag>/
+<root>6/g<tag>/
   hot             shared by every writer
   p/<S>/<b>       shared: pack b of S
   d/<writer>      one per writer, written only by it
 ```
 
-- `7` is the format version. A folder of another version is never read, written or deleted: an older build may still
+- `6` is the format version. A folder of another version is never read, written or deleted: an older build may still
   use it. A new version is a new folder.
 - `<tag>` is the first five hex digits of the SHA-256 of the domain's group ids, sorted and joined with `,`. The social
-  domain reads the groups `graph` and `activity`, so its folder is `7/gbb13a/`. A deploy that reads other paths takes
+  domain reads the groups `graph` and `activity`, so its folder is `6/gbb13a/`. A deploy that reads other paths takes
   other group ids (with the older social tree, `graph+<tree>` and `activity+<tree>`), and so another folder, since one
   file cannot hold runs of two group sets.
 - `hot` holds every member, each homeserver's epoch and mark, the pack directory and which deltas were folded; the
@@ -52,19 +52,19 @@ file (404) and changes nothing. A homeserver without locks never refuses it, so 
 
 A file is the gzip of the UTF-8 JSON of one array (below). A sealed file is a 12-byte random nonce followed by the
 AES-256-GCM ciphertext and tag of those gzip bytes, under a key of the file's own: HKDF-SHA-256 of the user's index key,
-empty salt, info `index:<path>` with `<path>` the file's path inside the root (`7/gbb13a/hot`). A file therefore opens
+empty salt, info `index:<path>` with `<path>` the file's path inside the root (`6/gbb13a/hot`). A file therefore opens
 only at the path it was written to. Sealing is off unless the host passes a sealer; unsealed files are plain gzip, which
 the homeserver's operator can read.
 
 ## The file
 
 ```
-[7, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
+[6, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
 ```
 
 | Field         | Value                                                                                          |
 | ------------- | ---------------------------------------------------------------------------------------------- |
-| `7`           | The format version. Any other number: refuse the file as `unknown-version`.                    |
+| `6`           | The format version. Any other number: refuse the file as `unknown-version`.                    |
 | `kind`        | `"hot"`, `"pack"` or `"delta"`.                                                                |
 | `writer`      | Who wrote it last: 1 to 64 of `A-Z a-z 0-9 _ -`. A delta's writer is also its file name.       |
 | `writtenAt`   | When it was written, ms since the epoch, a non-negative integer.                               |
@@ -179,9 +179,11 @@ rest, and files of both kinds share the folder.
 
 ## Changing the format
 
-A change in the layout, or in what a writer checks or guarantees before it writes, is a new version: a new number and a
-new folder. Version 5 added the check that stored data matches its event's hash; version 6, that a fold names a delta
-folded only once the files it wrote hold all of it; version 7, that a fold carries on the leaves it reads.
+A change in the layout, or in what a reader may rely on in a file, is a new version: a new number and a new folder.
+Version 5 added the check that stored data matches its event's hash; version 6, that a fold names a delta folded only
+once the files it wrote hold all of it. A writer's duty that changes nothing a reader relies on stays within the
+version. Carrying leaf runs through a fold is one: a version 6 reader keeps leaf runs out of its index and applies the
+rest of the file wherever they sit, so it reads a folder written by a writer that carries them as it reads any other.
 
 ## Example
 
@@ -192,7 +194,7 @@ keys; these are stand-ins.
 
 ```json
 [
-  7,
+  6,
   "hot",
   "w1a2b3c4d5",
   1764590400000,

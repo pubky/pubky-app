@@ -417,7 +417,7 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
   doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
 
-Files are gzipped positional JSON (`indexFile.ts`, format version 7, specified for other programs in
+Files are gzipped positional JSON (`indexFile.ts`, format version 6, specified for other programs in
 `saved-index-format.md`), records with their data and hash, each payload checked by the domain's `reviveData`. With
 `savedContent: false`, records the domain renders from (`needsBody` of `render`) are written without their data; a
 loading device fetches them as any record stored without its file, before it shows them. Same format, so a folder holds
