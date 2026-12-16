@@ -681,7 +681,9 @@ below). A settled social post shows as a post from the card's own data at once (
 `ResourcePost`), with nothing loaded from its site: from Pinakes' `post` when the card has it, else from the card's
 own fields (author, handle, text, date), in the app's post look, the card's image a small thumbnail beside the text.
 A content warning holds the text until a press; the app's post look has no press for media, so it shows no card image
-for a sensitive post or one behind a content warning. The look is keyed by its post, so no press carries over to the
+for a sensitive post or one behind a content warning (`hidesPostMedia`, read from Pinakes' `post` itself). A `post`
+with no text of its own keeps both flags: the card's own text stands in behind its warning, and a post with no text at
+all shows its type's icon in its image's place. The look is keyed by its post, so no press carries over to the
 next post drawn in its place. When it carries no video (`showsPostFromCard`) there is nothing to press. One with a
 video (a video frame or stream, a
 `VideoObject` type, or an X video thumbnail as its card or link preview image: `hasPostVideo`) keeps a press: an X

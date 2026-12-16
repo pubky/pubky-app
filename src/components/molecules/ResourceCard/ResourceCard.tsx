@@ -58,7 +58,7 @@ import {
   getResourceSummary,
   isBlockedCard,
 } from './ResourceFacts.utils';
-import { getResourcePost, hasPostVideo, RESOURCE_POST_FACTS, ResourcePost } from './ResourcePost';
+import { getResourcePost, hasPostVideo, hidesPostMedia, RESOURCE_POST_FACTS, ResourcePost } from './ResourcePost';
 import { useResourceSurface } from './ResourceSurfaceContext';
 import { getResourceTypeIcon } from './ResourceTypeIcon';
 import { useCardImage } from './useCardImage';
@@ -189,8 +189,8 @@ export function ResourceCard({
     isPostVideo: post !== null && hasPostVideo(card, getHttpUrl(card.image) ? null : (postPreview.image ?? og?.image)),
   });
   // The app's post look has no press for media, so the card's image (which may be that media) is not shown
-  // beside a post with sensitive media or behind a content warning.
-  const hidesImage = post !== null && (post.sensitive || post.contentWarning !== null);
+  // for a post with sensitive media or behind a content warning, drawn as a post or not (`hidesPostMedia`).
+  const hidesImage = hidesPostMedia(card);
 
   // A Bitcoin or Lightning card shows its lines, with links to what it names, instead of a summary.
   const chain = getChainView(card, locale, chainText);
@@ -319,8 +319,8 @@ export function ResourceCard({
         {showBody(
           <Container overrideDefaults className="flex min-w-0 flex-col gap-3">
             <Container overrideDefaults className="flex min-w-0 gap-4">
-              {/* Left of the text: the card's image, small, or without one the type's icon. */}
-              {!shownImageSrc && !post && (
+              {/* Left of the text: the card's image, small, or without one (or hidden) the type's icon. */}
+              {(!shownImageSrc || hidesImage) && !post && (
                 <ResourceCardTypeTile typeIcon={getResourceTypeIcon(card)} isLarge={isLarge} />
               )}
               {shownImageSrc && !isEmbedImage && !hidesImage && (
