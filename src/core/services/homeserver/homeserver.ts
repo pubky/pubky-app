@@ -866,6 +866,29 @@ export class HomeserverService {
     return true;
   }
 
+  /**
+   * Deletes an owned file under no lock of this client; a missing file counts as deleted. `locked` while another client
+   * holds the path (423), which deletes nothing: an expected outcome, so not reported as an error.
+   */
+  static async deleteUnlessLocked(url: string): Promise<'deleted' | 'locked'> {
+    const { session, path } = this.ownedPathOf(url, 'deleteUnlessLocked');
+    try {
+      await retryHomeserverWrite(HttpMethod.DELETE, () =>
+        this.withActiveSession(session, () => session.storage.delete(path)),
+      );
+    } catch (error) {
+      if (extractStatusCode(error) === HttpStatusCode.LOCKED) return 'locked';
+      if (!isMissingFileError(error)) {
+        return handleError({
+          error,
+          additionalContext: { url, method: HttpMethod.DELETE, operation: 'deleteUnlessLocked' },
+        });
+      }
+    }
+    this.notifyOwnedWrite(path);
+    return 'deleted';
+  }
+
   /** Restarts the lifetime of a lock this client holds. `false` once the lock is gone (412). */
   static async refreshLock(url: string, lock: StorageLock, seconds: number): Promise<boolean> {
     const { session } = this.ownedPathOf(url, 'refreshLock');

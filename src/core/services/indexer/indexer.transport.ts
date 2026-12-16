@@ -166,8 +166,9 @@ function sessionIndexFiles(owner: Pubky): IndexFiles {
     async delete(path, lock) {
       await sessionOf(owner);
       const url = indexFileUrl(owner, path);
-      if (lock === undefined) await HomeserverService.deleteIdempotent(url);
-      else if (!(await HomeserverService.deleteLocked(url, accountLock(lock).storage))) {
+      if (lock === undefined) {
+        if ((await HomeserverService.deleteUnlessLocked(url)) === 'locked') throw new IndexFileLockedError(path);
+      } else if (!(await HomeserverService.deleteLocked(url, accountLock(lock).storage))) {
         throw new IndexFileLockLostError(path);
       }
     },
