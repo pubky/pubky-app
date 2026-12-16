@@ -375,6 +375,17 @@ describe('embedded Shop shell — visual regression', () => {
     await matchVrtFrameScreenshot('shop-mobile');
   });
   it.each([
+    { name: 'desktop', viewport: VRT_VIEWPORT_DESKTOP },
+    { name: 'mobile', viewport: VRT_VIEWPORT_MOBILE },
+  ])('matches the guest language globe to the adjacent Join icon on $name', async ({ viewport }) => {
+    const screen = await renderShop(viewport, { signedIn: false });
+    const iconBounds = (name: string) =>
+      screen.getByRole('button', { name, exact: true }).element().querySelector('svg')!.getBoundingClientRect();
+
+    const { width, height } = iconBounds('Join Pubky');
+    expect(iconBounds('Language')).toMatchObject({ width, height });
+  });
+  it.each([
     { name: 'signed-in 360px phone', viewport: PHONE_VIEWPORT_360, signedIn: true },
     { name: 'guest 360px phone', viewport: PHONE_VIEWPORT_360, signedIn: false },
     { name: '375px phone', viewport: { width: 375, height: 812 }, signedIn: true },
