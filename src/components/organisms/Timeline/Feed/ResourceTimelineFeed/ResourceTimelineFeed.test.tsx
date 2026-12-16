@@ -158,7 +158,9 @@ describe('ResourceTimelineFeed', () => {
     );
 
     expect(screen.getByTestId('top-card')).toBeInTheDocument();
-    expect(screen.getByText(/Pinakes is down/)).toBeInTheDocument();
+    // Nothing was listed under the card yet: the failure names no posts and no "more"
+    expect(screen.getByText('Error: Pinakes is down')).toBeInTheDocument();
+    expect(screen.queryByText(/Error loading more posts/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
