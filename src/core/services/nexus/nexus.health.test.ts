@@ -78,7 +78,7 @@ describe('NexusHealth', () => {
     await calls(health, [networkError(), networkError(), 'ok', networkError(), networkError()]);
     expect(health.reachable()).toBe(true);
 
-    await calls(health, [networkError(), status(404), status(503), networkError()]);
+    await calls(health, [status(404), networkError(), status(404), status(503), networkError()]);
     expect(health.reachable()).toBe(true);
   });
 
