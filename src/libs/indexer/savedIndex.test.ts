@@ -78,7 +78,7 @@ import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transpor
 const HOUR_MS = 60 * 60 * 1000;
 const PATHS: Record<string, string[]> = { [GRAPH]: [FOLLOWS], [ACTIVITY]: [POSTS, TAGS] };
 /** The folder of the test domain's groups: the first 5 hex digits of the SHA-256 of `activity,graph`. */
-const FOLDER = '7/gbb13a/';
+const FOLDER = '6/gbb13a/';
 const USERS = ['alice', 'bob', 'carol'];
 
 /** Polls with real timers: gzip runs outside the fake clock. */
@@ -3050,7 +3050,7 @@ describe('saved index in the runtime', () => {
     const w = world();
     await w.files.write(deltaPath(FOLDER, 'other'), await emptyDelta('other', 'dave', NOW));
     await w.files.write(deltaPath(FOLDER, 'broken'), new Uint8Array([1, 2, 3]));
-    await w.files.write(deltaPath(FOLDER, 'future'), new Uint8Array(gzipSync('[8,"future"]')));
+    await w.files.write(deltaPath(FOLDER, 'future'), new Uint8Array(gzipSync('[7,"future"]')));
     const a = runtimeDevice(w);
 
     a.runtime.start('alice');

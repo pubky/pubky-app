@@ -67,9 +67,9 @@ const RUNS_JSON =
   '[[0,1,"graph","0","4","/follows/",[["bob","2",0],["carol","4",1]]],' +
   '[2,1,"activity","5","9","",[["/posts/1","9",0,"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",{"text":"hi"}]]]]';
 
-// The reference vector of format version 7, for a reader in any language: FIXED gunzipped.
+// The reference vector of format version 6, for a reader in any language: FIXED gunzipped.
 const FIXED_JSON =
-  '[7,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999998000000,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2,"PUT","/pub/f/9","h9"]],' +
+  '[6,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999998000000,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2,"PUT","/pub/f/9","h9"]],' +
   `${RUNS_JSON},[4,[["w2",3]],[[1,2048,2,1699999990000]],[[1,"5"]]]]`;
 
 const isBody = (value: unknown): value is Body =>
@@ -252,12 +252,12 @@ describe('index file codec', () => {
     await expect(decodeIndexFile(new Uint8Array(bomb))).rejects.toMatchObject({ code: 'malformed' });
   }, 60_000);
 
-  it('rejects an unknown version with its own code, version 6 included, whose folds dropped leaves', async () => {
+  it('rejects an unknown version with its own code, version 5 included, whose folds dropped delta runs', async () => {
     const value = fixedValue();
-    value[0] = 6;
+    value[0] = 5;
 
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ code: 'unknown-version' });
-    await expect(decodeIndexFile(gzipJson([8]))).rejects.toMatchObject({ code: 'unknown-version' });
+    await expect(decodeIndexFile(gzipJson([7]))).rejects.toMatchObject({ code: 'unknown-version' });
     await expect(decodeIndexFile(gzipJson([3]))).rejects.toMatchObject({ code: 'unknown-version' });
   });
 });
