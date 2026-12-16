@@ -440,6 +440,24 @@ describe('dedupeAlsoOn by host', () => {
     expect(dedupeAlsoOn([isbn, amazon])).toEqual([isbn, amazon]);
   });
 
+  it('keeps one row per service name once the service’s own entry takes an identifier’s place', () => {
+    const isbn: TPinakesAlsoOn = { uri: 'isbn:9780140328721', refs: ['https://www.amazon.com/dp/0140328726'] };
+    const amazonCom: TPinakesAlsoOn = { site: 'Amazon', uri: 'https://www.amazon.com/dp/0140328726' };
+    const amazonUk: TPinakesAlsoOn = { site: 'Amazon', uri: 'https://www.amazon.co.uk/dp/0140328726' };
+
+    // The identifier's row becomes Amazon's: the other Amazon host is that service, not a row of its own.
+    expect(dedupeAlsoOn([isbn, amazonCom, amazonUk])).toEqual([amazonCom]);
+    expect(dedupeAlsoOn([isbn, amazonCom, amazonUk]).map((entry) => getAlsoOnName(entry))).toEqual(['Amazon']);
+    // The other host first: it is Amazon's row, where Amazon was first listed.
+    expect(dedupeAlsoOn([amazonUk, isbn, amazonCom])).toEqual([amazonUk]);
+    // At the first position of the service, before a service listed between its entries.
+    const openLibrary = { uri: 'https://openlibrary.org/works/OL45804W', site: 'Open Library' };
+    expect(dedupeAlsoOn([isbn, amazonCom, openLibrary, amazonUk])).toEqual([amazonCom, openLibrary]);
+    // A match by metadata never takes the place of an exact entry of the same name.
+    const maybeUk: TPinakesAlsoOn = { ...amazonUk, derived: true, kind: 'maybe' };
+    expect(pickAlsoOn([maybeUk, isbn, amazonCom], { site: null, uris: [] })).toEqual([amazonCom]);
+  });
+
   it('keeps the first of two identifiers that borrow a link on one host, and of two own web entries', () => {
     const viaOpenLibrary: TPinakesAlsoOn = {
       uri: 'olid:OL45804W',

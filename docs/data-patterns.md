@@ -627,7 +627,9 @@ An entry that is an identifier (`gbif:species/5219404`, `isbn:…`, `doi:…`) i
 wrote for it (`getAlsoOnLink`, its `refs`; a group member's too): that link's page, counts and ↗, its host for the
 icon, the name's fallback (`getAlsoOnName`) and the one row per service; its id shows only when it has no web link.
 On that host the service's own web entry, with the name Pinakes gives it (`site`), is the row, not the identifier
-that only borrows a link there, whichever is listed first (`dedupeAlsoOn`).
+that only borrows a link there, whichever is listed first (`dedupeAlsoOn`), and the rows left are one per name too:
+the service's own entry may share its name with one on another host (Amazon taking an `isbn:`'s place on amazon.com,
+beside Amazon on amazon.co.uk), kept by the same rule where the service is first listed.
 Exact links come first; a match by metadata (`kind: "maybe"`, `isMaybeAlsoOn`) follows them, never replaces a
 service's exact one and shows no label: `ResourceCard.matchedByTitleAndLength` is its hover text. One service in two or more languages
 (`Wikipedia (de)`) is one row with a language switch (`groupAlsoOn`, `ResourceAlsoOnLanguages`,

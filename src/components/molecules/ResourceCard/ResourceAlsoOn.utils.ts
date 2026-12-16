@@ -111,7 +111,8 @@ function getEdition(entry: TPinakesAlsoOn): { key: string; name: string; lang: s
  * or its first with a web link, never a match by metadata over an exact entry (`isMaybeAlsoOn`).
  * An identifier's link and host are those of the web link it stands for (`getAlsoOnLink`); on that
  * host, the service's own web entry (the one Pinakes names) is kept over the identifier, whichever is
- * listed first. Language editions differ in both and stay for `groupAlsoOn`.
+ * listed first, and the rows left are one per name as well (that entry's name may be another host's).
+ * Language editions differ in both and stay for `groupAlsoOn`.
  */
 export function dedupeAlsoOn(alsoOn: TPinakesAlsoOn[]): TPinakesAlsoOn[] {
   const kept = new Map<string, TPinakesAlsoOn>();
@@ -123,7 +124,15 @@ export function dedupeAlsoOn(alsoOn: TPinakesAlsoOn[]): TPinakesAlsoOn[] {
     const first = kept.get(key);
     if (!first || takesPlaceOf(entry, first)) kept.set(key, entry);
   }
-  return [...kept.values()];
+  // An entry that took an identifier's place may carry the name of a service kept on another host
+  // (Amazon for an `isbn:` on amazon.com, beside amazon.co.uk): one row each name, by the same rule.
+  const rows = new Map<string, TPinakesAlsoOn>();
+  for (const entry of kept.values()) {
+    const name = getAlsoOnName(entry).toLowerCase();
+    const first = rows.get(name);
+    if (!first || takesPlaceOf(entry, first)) rows.set(name, entry);
+  }
+  return [...rows.values()];
 }
 
 /**
