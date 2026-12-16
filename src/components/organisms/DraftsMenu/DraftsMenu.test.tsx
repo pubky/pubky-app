@@ -63,6 +63,21 @@ describe('DraftsMenu', () => {
     expect(screen.getByRole('dialog')).toHaveClass(width);
   });
 
+  it('switches back to a full-width card when only one draft remains', () => {
+    const first = draft({ content: 'first' });
+    mockUseDrafts.mockReturnValue([first, draft({ id: 'b', content: 'second' })]);
+    const props = { onSelect: vi.fn(), onDelete: vi.fn() };
+    const { rerender } = render(<DraftsMenu {...props} />);
+    openMenu();
+
+    expect(screen.getByRole('list')).toHaveClass('sm:grid-cols-2');
+
+    mockUseDrafts.mockReturnValue([first]);
+    rerender(<DraftsMenu {...props} />);
+
+    expect(screen.getByRole('list')).not.toHaveClass('sm:grid-cols-2');
+  });
+
   it('names a draft by its text without markup', () => {
     mockUseDrafts.mockReturnValue([
       draft({ id: 'a', content: '<b />\nhello' }),
