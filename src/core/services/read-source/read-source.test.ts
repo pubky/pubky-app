@@ -179,6 +179,18 @@ describe('ReadSourceService', () => {
     expect(ReadSourceService.sources()).toEqual(['nexus']);
   });
 
+  it('never offers a visitor the failover: nobody can answer it, so a visitor keeps reading Nexus', async () => {
+    useBuild('nexus,local');
+    ReadSourceService.setOwner(null);
+    turnNexusUnreachable();
+    await settle();
+
+    expect(ReadSourceService.failoverOffered()).toBe(false);
+    ReadSourceService.answerFailover(true);
+    expect(ReadSourceService.choice().failover).not.toBe('accepted');
+    expect(ReadSourceService.sources()).toEqual(['nexus']);
+  });
+
   it('falls back to the default for a stored value that is not a choice', () => {
     useBuild('nexus,local');
     localStorage.setItem(`pubky-read-source:${ALICE}`, '{"useNexus":"no","failover":"maybe"}');
