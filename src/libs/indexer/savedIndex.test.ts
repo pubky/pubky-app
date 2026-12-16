@@ -2031,7 +2031,7 @@ describe('saved index folder', () => {
     expect(await servedAll(c.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('marks folded no delta whose run a pack trimmed to the budget lost, and keeps it out of the base', async () => {
+  it('counts what a pack trimmed to the budget as shared, and marks folded no delta whose run it lost', async () => {
     const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
     const limits = { ...PACKED, deltaMaxBytes: 0 };
     const b = device(w, 'wb', { limits });
@@ -2053,7 +2053,9 @@ describe('saved index folder', () => {
     expect(packed[0].tail).toBeGreaterThan(sent[0].tail);
     expect(hot.part.folded).toEqual([]);
     const base = JSON.parse((await a.store.readMeta?.(stateKey('alice'))) ?? '{}').base[scopeId(carol)];
-    expect(base.ranges).toEqual(packed.map(({ tail, head }) => [tail.toString(), head.toString()]));
+    const coverage = (await a.store.exportScopes([carol], { runs: false })).coverage.get(scopeId(carol)) ?? [];
+    expect(base.ranges).toEqual(coverage.map(({ tail, head }) => [tail.toString(), head.toString()]));
+    expect(coverage[0].tail).toBeLessThan(packed[0].tail);
   });
 
   it('trims a pack whose share falls below zero as one of no share: its graphs whole and nothing else', async () => {

@@ -430,7 +430,8 @@ parser reads it back, and a read stops a file that unpacks past the 200 MB budge
 shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the
 delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over
 the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is
-never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read them and plant runs.
+never trimmed. What a trim leaves out counts as shared, so a writer never sends it again, and a reader crawls it.
+Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read them and plant runs.
 
 ## What it needs from a homeserver
 

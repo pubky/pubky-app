@@ -348,7 +348,8 @@ export function createWriter<D>(params: WriterContext<D>) {
 
   /**
    * Locks the pack, takes in what it holds, writes back the store's runs of its authors trimmed to `share`. Per scope
-   * of its authors, what it holds once trimmed.
+   * of its authors, all of it as written from (`known`): what the trim left out counts as shared, or every save would
+   * send it again. And what the pack holds once trimmed (`kept`), the only part a delta counts as folded into.
    */
   async function foldPack(
     path: string,
@@ -371,7 +372,7 @@ export function createWriter<D>(params: WriterContext<D>) {
       const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, exported);
       const { bytes, runs } = await writeFile(path, model, share, lock);
       const pack = { bucket, bytes, authors: users.length, writtenAt: model.writtenAt };
-      return { pack, known: keptOf(exported.known, runs) };
+      return { pack, known: exported.known, kept: keptOf(exported.known, runs) };
     });
   }
 
@@ -411,13 +412,14 @@ export function createWriter<D>(params: WriterContext<D>) {
   /**
    * One fold, holding the lock on `hot` throughout so folds of the folder run one at a time. Takes in `hot`, the packs
    * of the graphs the deltas not folded yet hold, then every other writer's delta, writes each pack their authors fall
-   * in under its own lock, then `hot`, then deletes what no file needs. The new base is what the files it wrote hold of
-   * each scope as read for them, and what it took in of the others: whatever a commit adds after those reads goes into
-   * the next delta. `null` when another writer folds. A file that reads as missing while the listing shows it, or `hot`
-   * while this device found it before (`hotKnown`), is one it cannot read. The only packs it deletes are those of a
-   * layout it replaced, each taken in and every bucket of the new layout written: a 404 says nothing of what the folder
-   * holds. And once `hot` is written, any other the listing shows outside the layout it names: one a fold that lost its
-   * lock wrote before `hot`, whose writer's delta still carries what it holds, so they never outlast the next fold.
+   * in under its own lock, then `hot`, then deletes what no file needs. The new base is each scope as read for the
+   * files it wrote, what a budget left out of them included, and what it took in of the others: whatever a commit adds
+   * after those reads goes into the next delta. `null` when another writer folds. A file that reads as missing while
+   * the listing shows it, or `hot` while this device found it before (`hotKnown`), is one it cannot read. The only
+   * packs it deletes are those of a layout it replaced, each taken in and every bucket of the new layout written: a 404
+   * says nothing of what the folder holds. And once `hot` is written, any other the listing shows outside the layout it
+   * names: one a fold that lost its lock wrote before `hot`, whose writer's delta still carries what it holds, so they
+   * never outlast the next fold.
    */
   async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
     const f = await folderPath();
@@ -515,7 +517,7 @@ export function createWriter<D>(params: WriterContext<D>) {
             const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks, listed);
             directory.set(bucket, written.pack);
             Object.assign(base, written.known);
-            Object.assign(holds, written.known);
+            Object.assign(holds, written.kept);
           }
         }
         const wholeHot = next === 0 ? (whole ?? (await hotOf(ms, WHOLE_HOT))) : null;
