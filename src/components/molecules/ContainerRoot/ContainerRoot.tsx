@@ -1,7 +1,7 @@
 import { Inter_Tight } from 'next/font/google';
 import Script from 'next/script';
 import { Container } from '@/atoms/Container/Container';
-import { hasNexusSource } from '@/config/nexus';
+import { buildHasNexus } from '@/config/nexus';
 import {
   getCdnUrl,
   getNexusUrl,
@@ -30,10 +30,10 @@ export function RootContainer({ children, locale = 'en-US' }: RootContainerProps
   // Two hints, because a CORS request (the Nexus API) cannot reuse a non-credentialed
   // preconnected socket. The origins are equal on production; keeping both hints means
   // the config can split them (staging CDN vs API host) without losing either. Without
-  // the nexus source, media is same-origin and neither hint applies.
-  const cdnUrl = hasNexusSource() ? getCdnUrl() : undefined;
+  // Nexus in the build, media is same-origin and neither hint applies.
+  const cdnUrl = buildHasNexus() ? getCdnUrl() : undefined;
   const cdnOrigin = cdnUrl ? new URL(cdnUrl).origin : null;
-  const nexusUrl = hasNexusSource() ? getNexusUrl() : undefined;
+  const nexusUrl = buildHasNexus() ? getNexusUrl() : undefined;
   const nexusOrigin = nexusUrl ? new URL(nexusUrl).origin : null;
 
   return (

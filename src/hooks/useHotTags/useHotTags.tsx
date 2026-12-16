@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { hasLocalIndexSource } from '@/config/nexus';
 import { HotController } from '@/controllers/hot/hot';
 import { useAfterLocalIndexChanges } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { type NexusHotTag, UserStreamTimeframe } from '@/services/nexus/nexus.types';
@@ -94,7 +94,8 @@ export function useHotTags({
     const hotTags = await HotController.refresh({ reach, timeframe, limit });
     if (hotTags !== null && read === readRef.current) apply(hotTags);
   }, [apply, limit, reach, timeframe]);
-  useAfterLocalIndexChanges(hasLocalIndexSource(), refreshTags);
+  const readsLocal = useReadsLocalIndex();
+  useAfterLocalIndexChanges(readsLocal, refreshTags);
 
   return {
     tags,

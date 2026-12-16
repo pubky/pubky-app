@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasLocalIndexSource } from '@/config/nexus';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import type { Activity } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
@@ -19,7 +19,7 @@ const fake = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('@/config/nexus', () => ({ hasLocalIndexSource: vi.fn(() => true) }));
+vi.mock('@/hooks/useReadSources/useReadSources', () => ({ useReadsLocalIndex: vi.fn(() => true) }));
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
 vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
 vi.mock('@/stores/auth/auth.store', () => ({
@@ -81,7 +81,7 @@ describe('NetworkMonitor', () => {
     fake.online = true;
     fake.auth = { session: {}, sessionReference: null, restoreStatus: 'ready', currentUserPubky: 'viewer-pubky' };
     fake.activity = activityOf([0, 4, 12, 30]);
-    vi.mocked(hasLocalIndexSource).mockReturnValue(true);
+    vi.mocked(useReadsLocalIndex).mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -90,7 +90,7 @@ describe('NetworkMonitor', () => {
   });
 
   it('renders nothing when Nexus is the source', () => {
-    vi.mocked(hasLocalIndexSource).mockReturnValue(false);
+    vi.mocked(useReadsLocalIndex).mockReturnValue(false);
     const { container } = renderMonitor(reading);
     expect(container).toBeEmptyDOMElement();
   });

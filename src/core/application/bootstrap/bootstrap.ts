@@ -6,7 +6,6 @@ import { MuteApplication } from '@/application/mute/mute';
 import { NotificationApplication } from '@/application/notification/notification';
 import type { TFetchNotificationsResult } from '@/application/notification/notification.types';
 import { PostStreamApplication } from '@/application/stream/posts/post';
-import { hasLocalIndexSource } from '@/config/nexus';
 import { TtlCoordinator } from '@/coordinators/ttl/ttl';
 import { parseJsonBytesOrUndefined } from '@/libs/http/response.utils';
 import { Logger } from '@/libs/logger/logger';
@@ -26,6 +25,7 @@ import { LocalUserService } from '@/services/local/user/user';
 import { NexusBootstrapService } from '@/services/nexus/bootstrap/bootstrap';
 import { UserStreamTimeframe } from '@/services/nexus/nexus.types';
 import { getNexusResponseStartedAt } from '@/services/nexus/nexus.utils';
+import { ReadSourceService } from '@/services/read-source/read-source';
 import type { NotificationState } from '@/stores/notification/notification.types';
 
 /**
@@ -96,10 +96,10 @@ export class BootstrapApplication {
     ]);
     if (params.isCurrent && !params.isCurrent()) return null;
 
-    // With the local source the local index answers the bootstrap, and `indexed: false` means it is not complete,
-    // for good while a source never answers: there is no Nexus to tell and nothing to retry, the cached streams
-    // rebuild on its changes.
-    if (!bootstrapData.indexed && !hasLocalIndexSource()) {
+    // While the local index reads it answers the bootstrap, and `indexed: false` means it is not complete, for good
+    // while a source never answers: there is no Nexus to tell and nothing to retry, the cached streams rebuild on its
+    // changes.
+    if (!bootstrapData.indexed && !ReadSourceService.sources().includes('local')) {
       // Tell Nexus this user exists (best-effort, never rejects; see NexusBootstrapService.ingest).
       void NexusBootstrapService.ingest(pubky);
 

@@ -3,14 +3,7 @@ import {
   INDEXER_PAGE_BACKFILL_AUTHORS,
   INDEXER_PAGE_BACKFILL_MAX_ROUNDS,
 } from '@/config/indexer';
-import {
-  getCdnUrl,
-  getNexusUrl,
-  getV1CdnUrl,
-  hasLocalIndexSource,
-  hasNexusSource,
-  NEXUS_API_VERSION,
-} from '@/config/nexus';
+import { getCdnUrl, getNexusUrl, getV1CdnUrl, NEXUS_API_VERSION } from '@/config/nexus';
 import type { AppError } from '@/libs/error/error';
 import { ClientErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -35,6 +28,8 @@ import {
 import { Logger } from '@/libs/logger/logger';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { IndexerService } from '@/services/indexer/indexer';
+import { ReadSourceService } from '@/services/read-source/read-source';
+import { nexusHealth } from './nexus.health';
 import { nexusQueryClient, nexusRetryPolicy } from './nexus.query-client';
 import type {
   TBuildNexusUrlOptions,
@@ -145,9 +140,9 @@ export function createFetchOptions({ method = HttpMethod.GET, body }: TCreateFet
  * @throws {NexusError} When response is not ok or JSON parsing fails
  */
 export async function fetchNexus<T>({ url, method = HttpMethod.GET, body = null }: TFetchNexusParams): Promise<T> {
-  // Without the nexus source `buildNexusUrl` spells a bare path for the local index; fetched, it would hit this app.
-  if (!hasNexusSource()) {
-    throw Err.validation(ValidationErrorCode.MISSING_FIELD, 'Nexus is not an indexer source', {
+  // Reads that left Nexus send it nothing; a build without it spells a URL that would hit nothing either.
+  if (!ReadSourceService.sources().includes('nexus')) {
+    throw Err.validation(ValidationErrorCode.MISSING_FIELD, 'Nexus is not a read source now', {
       service: ErrorService.Nexus,
       operation: FETCH_NEXUS_OPERATION,
       context: { endpoint: url },
@@ -167,10 +162,10 @@ export async function fetchNexus<T>({ url, method = HttpMethod.GET, body = null 
 
 /**
  * Like fetchNexus but for endpoints that return no body (e.g. PUT ingest/{id}); throws on non-ok. Without Nexus
- * among the sources there is nobody to tell: the local index crawls what it needs itself.
+ * among the read sources there is nobody to tell: the local index crawls what it needs itself.
  */
 export async function fetchNexusNoContent({ url, method }: Pick<TFetchNexusParams, 'url' | 'method'>): Promise<void> {
-  if (!hasNexusSource()) return;
+  if (!ReadSourceService.sources().includes('nexus')) return;
   const response = await safeFetch(url, createFetchOptions({ method }), ErrorService.Nexus, FETCH_NEXUS_OPERATION);
   if (!response.ok) {
     throw httpResponseToError(response, ErrorService.Nexus, FETCH_NEXUS_OPERATION, url);
@@ -469,7 +464,7 @@ export function unavailableCapability(error: unknown): CapabilityId | null {
 }
 
 /**
- * Answers a Nexus read from the configured sources (`PUBKY_RUNTIME_INDEXER_SOURCES`), in order:
+ * Answers a Nexus read from the read sources of the moment (`ReadSourceService`), in order:
  * - `nexus`: Nexus, through {@link queryRemoteNexus}.
  * - `local`: the local index alone. Its answer has no transport cache, retries or start stamp: it is read from the
  *   index's current view, which reflects homeserver state as of its last sync, not as of this call, so it carries
@@ -481,12 +476,13 @@ export function unavailableCapability(error: unknown): CapabilityId | null {
  * Body must be a string (typically JSON.stringify'd) to ensure proper cache key serialization.
  */
 export async function queryNexus<T>(params: TQueryNexusParams): Promise<T> {
-  if (!hasLocalIndexSource()) return await queryRemoteNexus<T>(params);
+  const sources = ReadSourceService.sources();
+  if (!sources.includes('local')) return await queryRemoteNexus<T>(params);
   const local = await askLocalIndex(params);
   // The index answers in Nexus's response shape.
   if (local.kind === 'answer') return local.json as T;
   const nexusMayKnow = local.kind === 'unavailable' || !local.known;
-  if (nexusMayKnow && hasNexusSource()) return await queryRemoteNexus<T>(params);
+  if (nexusMayKnow && sources.includes('nexus')) return await queryRemoteNexus<T>(params);
   throw localIndexMissError(local, params.url);
 }
 
@@ -538,7 +534,7 @@ async function queryRemoteNexus<T>({
     return data;
   };
 
-  if (!force) return await execute();
+  if (!force) return await observed(execute());
 
   const forceKey = JSON.stringify(queryKey);
 
@@ -576,7 +572,7 @@ async function queryRemoteNexus<T>({
   const scheduled = queuedForcedQueries.get(forceKey) as Promise<T> | undefined;
   if (scheduled) return await scheduled;
 
-  if (!inFlightForcedQueries.has(forceKey)) return await startRun();
+  if (!inFlightForcedQueries.has(forceKey)) return await observed(startRun());
 
   // A revalidation has started, and it began before this caller's event. Share one
   // follow-up behind it with the other waiters instead of handing back that older
@@ -595,5 +591,11 @@ async function queryRemoteNexus<T>({
     if (queuedForcedQueries.get(forceKey) === followUp) queuedForcedQueries.delete(forceKey);
   };
   followUp.then(clearQueued, clearQueued);
-  return await followUp;
+  return await observed(followUp);
+}
+
+/** Counts a call to Nexus toward whether it answers (`nexusHealth`); a shared run counts for whoever started it. */
+function observed<T>(call: Promise<T>): Promise<T> {
+  nexusHealth.observe(call);
+  return call;
 }

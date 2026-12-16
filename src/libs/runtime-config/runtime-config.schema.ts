@@ -78,8 +78,11 @@ const regionModesValue = z
     const parsed = parseRegionModes(val);
     if (!parsed.ok) ctx.addIssue({ code: 'custom', message: `Invalid REGION_MODES value: ${parsed.error}` });
   });
-/** The source lists Nexus reads may be answered from, in the order they are asked. */
-export const INDEXER_SOURCE_LISTS = ['nexus', 'local', 'local,nexus'] as const;
+/**
+ * The sources a build may read from, in its order: Nexus alone, the local index alone, the local index first with
+ * Nexus for what it cannot answer, or Nexus first with the local index to turn to (`ReadSourceService`).
+ */
+export const INDEXER_SOURCE_LISTS = ['nexus', 'local', 'local,nexus', 'nexus,local'] as const;
 const indexerSourcesValue = z
   .array(z.enum(['nexus', 'local']))
   .refine((sources) => (INDEXER_SOURCE_LISTS as readonly string[]).includes(sources.join(',')), {
@@ -222,7 +225,7 @@ export const APP_RUNTIME_DEFAULTS = {
   ttlRetryDelayMs: 60_000,
   // Bounded indexing grace period, matching the existing tag-mutation default, not an SLA.
   profileLocalEditTtlMs: 300_000,
-  indexerSources: ['nexus'],
+  indexerSources: ['nexus', 'local'],
   thirdPartyEmbeds: true,
   moderationId: 'nto4u7kkagk5hfjk4wgueemzy61nssic811hid1ty9u81uatmqzy',
   moderatedTags: ['nudity'],
@@ -330,7 +333,7 @@ export const runtimeConfigValueSchema = networkConfigValueSchema.extend({
   ttlUserMaxBatchSize: positiveIntValue.default(APP_RUNTIME_DEFAULTS.ttlUserMaxBatchSize),
   ttlRetryDelayMs: positiveIntValue.default(APP_RUNTIME_DEFAULTS.ttlRetryDelayMs),
   profileLocalEditTtlMs: positiveIntValue.default(APP_RUNTIME_DEFAULTS.profileLocalEditTtlMs),
-  /** Where Nexus reads are answered, in order: Nexus itself, the index this browser builds, or the index first. */
+  /** The sources this build reads from, in order: which of them answers now is the read source's call. */
   indexerSources: indexerSourcesValue.default([...APP_RUNTIME_DEFAULTS.indexerSources]),
   /**
    * How far back the local index loads each author's recent activity before older history is asked for. Absent =

@@ -1,5 +1,5 @@
 import {
-  hasNexusSource,
+  buildHasNexus,
   NEXUS_MENTION_LOOKUP_LIMIT,
   NEXUS_MENTION_LOOKUP_TIMEOUT_MS,
   NEXUS_SERVER_FETCH_TIMEOUT_MS,
@@ -31,7 +31,7 @@ import { formatMentionLabel, type MentionSegment, splitMentions, truncateSegment
  * so every caller renders its generic fallback.
  */
 export async function fetchWithValidation<T>(url: string, operation: string): Promise<T | null> {
-  if (!hasNexusSource()) return null;
+  if (!buildHasNexus()) return null;
   const res = await fetch(url, {
     next: { revalidate: 3600 },
     signal: AbortSignal.timeout(NEXUS_SERVER_FETCH_TIMEOUT_MS),
@@ -83,7 +83,7 @@ type MentionLookup = { name: string | null; failure?: string };
 
 async function fetchMentionedUserName(pubky: string): Promise<MentionLookup> {
   // No Nexus to ask: the mention renders as the shortened key, which is no failure.
-  if (!hasNexusSource()) return { name: null };
+  if (!buildHasNexus()) return { name: null };
   const url = userApi.details({ user_id: pubky });
   try {
     const res = await fetch(url, {

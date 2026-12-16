@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { hasLocalIndexSource } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { isFirstRead, type MissingReason, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
 import { Logger } from '@/libs/logger/logger';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { selectSeedMissing, useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '../useNetworkStatus/useNetworkStatus';
+import { useReadsLocalIndex } from '../useReadSources/useReadSources';
 
 /** Facts read from the view follow its changes at most this often: each read walks the members. */
 const FACTS_THROTTLE_MS = 1000;
@@ -57,7 +57,8 @@ const sameFacts = (a: LocalUserFacts | null, b: LocalUserFacts | null): boolean 
  */
 export function useLocalUserFacts(user: string | null): LocalUserFacts | null {
   const read = useMemo(() => () => (user === null ? null : IndexerController.getLocalIndexUserFacts(user)), [user]);
-  return useThrottledRead(hasLocalIndexSource() && user !== null, read, sameFacts) ?? null;
+  const readsLocal = useReadsLocalIndex();
+  return useThrottledRead(readsLocal && user !== null, read, sameFacts) ?? null;
 }
 
 /**
@@ -69,14 +70,16 @@ export function useLocalPostNotLoaded(compositeId: string | null): boolean {
     () => () => (compositeId === null ? null : IndexerController.getLocalIndexPostKnownAbsent(compositeId)),
     [compositeId],
   );
-  return useThrottledRead(hasLocalIndexSource() && compositeId !== null, read, sameValue) === false;
+  const readsLocal = useReadsLocalIndex();
+  return useThrottledRead(readsLocal && compositeId !== null, read, sameValue) === false;
 }
 
 const readNetworkComplete = () => IndexerController.getLocalIndexNetworkHistoryComplete();
 
 /** Whether every member's posts are loaded back to their first; `null` when unknown or not asked for. */
 export function useLocalNetworkHistoryComplete(enabled: boolean): boolean | null {
-  return useThrottledRead(enabled && hasLocalIndexSource(), readNetworkComplete, sameValue);
+  const readsLocal = useReadsLocalIndex();
+  return useThrottledRead(enabled && readsLocal, readNetworkComplete, sameValue);
 }
 
 /** The signed-in account's index runs its first read: lists may still grow and nothing missing is proven absent. */
@@ -84,7 +87,8 @@ const readNetworkHasPosts = () => IndexerController.getLocalIndexNetworkHasPosts
 
 /** Whether anyone in the network has a post this device holds; `null` when unknown or not asked for. */
 export function useLocalNetworkHasPosts(enabled: boolean): boolean | null {
-  return useThrottledRead(enabled && hasLocalIndexSource(), readNetworkHasPosts, sameValue);
+  const readsLocal = useReadsLocalIndex();
+  return useThrottledRead(enabled && readsLocal, readNetworkHasPosts, sameValue);
 }
 
 export const selectFirstRead = (status: RuntimeStatus | null): boolean =>
@@ -196,7 +200,8 @@ export function useLocalFeedEnd({
   author: string | null;
   atEnd: boolean;
 }): LocalFeedEnd | null | undefined {
-  const applies = enabled && atEnd && hasLocalIndexSource();
+  const readsLocal = useReadsLocalIndex();
+  const applies = enabled && atEnd && readsLocal;
   const firstRead = useLocalIndexFirstRead();
   const networkComplete = useLocalNetworkHistoryComplete(applies && author === null && !firstRead);
   const facts = useLocalUserFacts(applies && author !== null ? author : null);

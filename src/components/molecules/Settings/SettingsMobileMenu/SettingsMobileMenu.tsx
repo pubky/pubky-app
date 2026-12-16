@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { hasLocalIndexSource } from '@/config/nexus';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { MobileTabBar } from '../../MobileTabBar/MobileTabBar';
 import type { MobileTabBarItem } from '../../MobileTabBar/MobileTabBar.types';
 import { SETTINGS_MOBILE_ITEMS } from './SettingsMobileMenu.constants';
@@ -26,17 +26,18 @@ export function SettingsMobileMenu() {
   const t = useTranslations('SettingsMenu');
   const pathname = usePathname();
   const router = useRouter();
+  const readsLocal = useReadsLocalIndex();
 
-  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.filter(
-    (item) => !item.localIndexOnly || hasLocalIndexSource(),
-  ).map((item) => ({
-    key: item.path,
-    icon: item.icon,
-    label: t(item.id),
-    isActive: pathname === item.path || (pathname?.startsWith(`${item.path}/`) ?? false),
-    onSelect: () => router.push(item.path),
-    dataCy: `settings-mobile-tab-${item.id}`,
-  }));
+  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.filter((item) => !item.localIndexOnly || readsLocal).map(
+    (item) => ({
+      key: item.path,
+      icon: item.icon,
+      label: t(item.id),
+      isActive: pathname === item.path || (pathname?.startsWith(`${item.path}/`) ?? false),
+      onSelect: () => router.push(item.path),
+      dataCy: `settings-mobile-tab-${item.id}`,
+    }),
+  );
 
   return <MobileTabBar items={items} position="fixed" headerTop="compact" data-testid="settings-mobile-menu" />;
 }

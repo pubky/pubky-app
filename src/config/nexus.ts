@@ -9,11 +9,14 @@ import {
 // dev/test). See @/libs/runtime-config.
 export { getCdnUrl, getIndexerSources, getNexusUrl, getStreamCacheMaxAgeMs };
 
-/** Whether Nexus itself answers reads, alone or after the local index (`PUBKY_RUNTIME_INDEXER_SOURCES`). */
-export const hasNexusSource = (): boolean => getIndexerSources().includes('nexus');
+/**
+ * Whether this build can read from Nexus at all (`PUBKY_RUNTIME_INDEXER_SOURCES`). Which source answers a read now is
+ * the read source's call (`ReadSourceService`).
+ */
+export const buildHasNexus = (): boolean => getIndexerSources().includes('nexus');
 
-/** Whether the index this browser builds from homeservers answers reads, alone or before Nexus. */
-export const hasLocalIndexSource = (): boolean => getIndexerSources().includes('local');
+/** Whether this build can read from the index this browser builds from homeservers at all. */
+export const buildHasLocalIndex = (): boolean => getIndexerSources().includes('local');
 
 /**
  * The path Nexus serves v1 files under, in place of the `/static` the CDN runtime value ends in:
@@ -107,3 +110,6 @@ export const NEXUS_HEALTH_MIN_STAY_MS = 60_000;
 
 /** How often an unreachable Nexus is probed once the minimum stay has passed. */
 export const NEXUS_HEALTH_PROBE_INTERVAL_MS = 15_000;
+
+/** The user's read source choice on this device, in local storage under this prefix and the account's key. */
+export const READ_SOURCE_CHOICE_PREFIX = 'pubky-read-source:';

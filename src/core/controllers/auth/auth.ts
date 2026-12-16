@@ -10,13 +10,14 @@ import {
 } from '@/application/bootstrap/bootstrap';
 import { IndexerApplication } from '@/application/indexer/indexer';
 import { NotificationApplication } from '@/application/notification/notification';
+import { ReadSourceApplication } from '@/application/read-source/read-source';
 import { SettingsApplication } from '@/application/settings/settings';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { UserApplication } from '@/application/user/user';
 import { APP_CAPABILITIES, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
 import { getModerationId } from '@/config/moderation';
 import { getHomeserverCapabilities } from '@/config/network';
-import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
+import { buildHasLocalIndex } from '@/config/nexus';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
 import { LocksController } from '@/controllers/locks/locks';
 import { NotificationController } from '@/controllers/notification/notification';
@@ -1080,8 +1081,8 @@ export class AuthController {
       },
     );
     if (!isCurrent()) return;
-    // The local index is the account's data too: its database goes with the app's.
-    if (pubky && hasLocalIndexSource()) {
+    // The local index is the account's data too: its database goes with the app's, whichever source reads now.
+    if (pubky && buildHasLocalIndex()) {
       await this.bounded(
         IndexerApplication.clear(pubky),
         'clearLocalIndex',
@@ -1352,12 +1353,12 @@ export class AuthController {
   /**
    * Initializes the application bootstrap after profile creation.
    * Waits for Nexus to index the user's profile.json, then bootstraps notifications and data. Without Nexus
-   * among the sources there is nothing to wait for: the profile write refreshes the local index itself.
+   * among the read sources there is nothing to wait for: the profile write refreshes the local index itself.
    */
   static async bootstrapWithDelay() {
     const authStore = useAuthStore.getState();
     const pubky = authStore.selectCurrentUserPubky();
-    if (hasNexusSource()) {
+    if (ReadSourceApplication.sources().includes('nexus')) {
       // Wait 5 seconds before bootstrap to let Nexus index the user
       Logger.info(`Waiting 5 seconds to index ${pubky} profile.json in Nexus before bootstrap...`);
       await sleep(5000);

@@ -1,7 +1,9 @@
 'use client';
 
 import { resolveCapability, useCapabilityContext } from '@/hooks/useCapability/useCapability';
+import { useReadSources } from '@/hooks/useReadSources/useReadSources';
 import { CAPABILITY_IDS, type CapabilityClass } from '@/libs/indexer/social';
+import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import { CAPABILITY_ICONS } from '@/molecules/CapabilityNote/CapabilityNote';
 import { CAPABILITY_CLASS_COPY, CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 
@@ -9,10 +11,10 @@ import { CAPABILITY_CLASS_COPY, CAPABILITY_COPY } from '@/services/indexer/capab
 const CLASSES: readonly CapabilityClass[] = ['unavailable', 'network', 'slower', 'works'];
 
 /** The features of each class by name, as a signed-in user at this Reach meets them, each name once. */
-function namesByClass(hops: number): Map<CapabilityClass, string[]> {
+function namesByClass(hops: number, sources: readonly IndexerSource[]): Map<CapabilityClass, string[]> {
   const names = new Map<CapabilityClass, string[]>(CLASSES.map((kind) => [kind, []]));
   for (const id of CAPABILITY_IDS) {
-    const met = resolveCapability(id, { signedIn: true, hops });
+    const met = resolveCapability(id, { signedIn: true, hops }, sources);
     const name = CAPABILITY_COPY[id].name;
     const listed = met === null ? null : names.get(met.class);
     if (listed && name !== null && !listed.includes(name)) listed.push(name);
@@ -27,7 +29,8 @@ function namesByClass(hops: number): Map<CapabilityClass, string[]> {
  */
 export function NetworkCapabilities() {
   const { hops } = useCapabilityContext();
-  const names = namesByClass(hops);
+  const sources = useReadSources();
+  const names = namesByClass(hops, sources);
   const groups = CLASSES.filter((kind) => (names.get(kind)?.length ?? 0) > 0);
   return (
     <div className="flex w-full flex-col gap-5" data-testid="network-capabilities">

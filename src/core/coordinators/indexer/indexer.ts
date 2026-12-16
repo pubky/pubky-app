@@ -1,13 +1,15 @@
-import { hasLocalIndexSource } from '@/config/nexus';
+import { buildHasLocalIndex } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
+import { ReadSourceController } from '@/controllers/read-source/read-source';
 import { getStreamRespectPageVisibility } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
 import { selectAccountUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 /**
- * Runs the local index for the signed-in account while `PUBKY_RUNTIME_INDEXER_SOURCES` includes `local`, and a
- * visitor's index, with no scope, otherwise.
+ * Runs the local index while it is a read source (`ReadSourceController`): the signed-in account's, and a visitor's,
+ * with no scope, otherwise. While Nexus alone reads, none runs and the account's database stays for the next switch.
+ * The account's read source choice applies from the moment its session is known.
  *
  * - Runs the account's index while its session is in the auth store or being restored, so the pages a reload opens
  *   read what the account's index stored rather than a visitor's answers. Its crawl is anonymous; its saved index
@@ -20,7 +22,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  * - Pauses it while the tab is hidden, under the same visibility setting as the stream poller, and resumes it when
  *   the tab comes back. Its own loop syncs every minute, so there is no interval here.
  * - Sign-out deletes the index database (`AuthController`); a stop keeps it for the next session.
- * - Without `local` among the sources, it only deletes the database an earlier `local` deploy left for the visitor
+ * - In a build without the local index, it only deletes the database an earlier `local` deploy left for the visitor
  *   and for each account that signs in, best effort and without waiting.
  */
 export class IndexerCoordinator {
@@ -41,12 +43,17 @@ export class IndexerCoordinator {
 
   start(): void {
     if (this.unsubscribe) return;
-    if (!hasLocalIndexSource()) {
+    if (!buildHasLocalIndex()) {
       this.unsubscribe = useAuthStore.subscribe(this.discardLeftover);
       this.discardLeftover();
       return;
     }
-    this.unsubscribe = useAuthStore.subscribe(this.follow);
+    const stopAuth = useAuthStore.subscribe(this.follow);
+    const stopReadSource = ReadSourceController.subscribeReadSource(this.follow);
+    this.unsubscribe = () => {
+      stopAuth();
+      stopReadSource();
+    };
     document.addEventListener('visibilitychange', this.applyVisibility);
     this.follow();
   }
@@ -78,15 +85,16 @@ export class IndexerCoordinator {
   };
 
   private follow = () => {
-    if (this.isBehindGate()) {
-      if (this.owner === undefined) return;
-      this.owner = undefined;
+    const account = this.signedInOwner();
+    ReadSourceController.setReadSourceOwner(account);
+    const reads = !this.isBehindGate() && ReadSourceController.getReadSources().includes('local');
+    const owner = reads ? account : undefined;
+    if (owner === this.owner) return;
+    this.owner = owner;
+    if (owner === undefined) {
       IndexerController.stopLocalIndex();
       return;
     }
-    const owner = this.signedInOwner();
-    if (owner === this.owner) return;
-    this.owner = owner;
     IndexerController.startLocalIndex(owner);
     this.applyVisibility();
   };

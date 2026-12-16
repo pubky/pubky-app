@@ -16,10 +16,10 @@ import {
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
-import { hasLocalIndexSource } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useMuteUser } from '@/hooks/useMuteUser/useMuteUser';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import { toast } from '@/molecules/Toaster/toast';
 import { formatRelative, plural, shortKey } from '../network.format';
@@ -72,12 +72,13 @@ export function NetworkMissingPage() {
   const { toggleMute, isUserLoading } = useMuteUser();
   const [mutedHere, setMutedHere] = useState<MutedHere[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<MissingCause>>(new Set());
+  const readsLocal = useReadsLocalIndex();
 
-  if (!hasLocalIndexSource()) {
+  if (!readsLocal) {
     return (
       <SettingsSectionCard icon={UserRoundX} title={'Missing people'}>
         <Typography as="p" size="md" className="text-secondary-foreground">
-          {'This build reads from Nexus, so this device keeps no index of its own.'}
+          {'Reads come from Nexus now, so the local index does not run.'}
         </Typography>
       </SettingsSectionCard>
     );

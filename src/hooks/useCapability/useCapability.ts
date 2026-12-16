@@ -1,7 +1,8 @@
 'use client';
 
-import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
+import { useReadSources } from '@/hooks/useReadSources/useReadSources';
 import { type CapabilityClass, type CapabilityContext, capabilityFor, type CapabilityId } from '@/libs/indexer/social';
+import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import { useIndexSettings } from '@/organisms/Network/useIndexSettings';
 import { CAPABILITY_COPY, CAPABILITY_TAG } from '@/services/indexer/capabilities.copy';
 import { defaultLocalIndexSettings } from '@/services/indexer/indexer.settings';
@@ -17,13 +18,17 @@ export interface Capability {
 }
 
 /**
- * How a feature fares while the local index answers, `null` while it is as with Nexus: Nexus is the only source, or
- * the feature is unavailable locally and Nexus follows to answer it.
+ * How a feature fares while the local index answers, `null` while it is as with Nexus: Nexus is the only read source,
+ * or the feature is unavailable locally and Nexus follows to answer it.
  */
-export function resolveCapability(id: CapabilityId, context: CapabilityContext): Capability | null {
-  if (!hasLocalIndexSource()) return null;
+export function resolveCapability(
+  id: CapabilityId,
+  context: CapabilityContext,
+  sources: readonly IndexerSource[],
+): Capability | null {
+  if (!sources.includes('local')) return null;
   const met = capabilityFor(id, context);
-  if (met.class === 'unavailable' && hasNexusSource()) return null;
+  if (met.class === 'unavailable' && sources.includes('nexus')) return null;
   return {
     id: met.id,
     class: met.class,
@@ -41,7 +46,9 @@ export function useCapabilityContext(): CapabilityContext {
 
 /** How a feature fares for this user, as `resolveCapability` says. */
 export function useCapability(id: CapabilityId): Capability | null {
-  return resolveCapability(id, useCapabilityContext());
+  const context = useCapabilityContext();
+  const sources = useReadSources();
+  return resolveCapability(id, context, sources);
 }
 
 /** The tag of a feature that ranges over the network, `undefined` otherwise. */

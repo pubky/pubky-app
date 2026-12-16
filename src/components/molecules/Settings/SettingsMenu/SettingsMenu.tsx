@@ -11,19 +11,20 @@ import {
   FilterList,
   FilterRoot,
 } from '@/atoms/Filter/Filter';
-import { hasLocalIndexSource } from '@/config/nexus';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { SETTINGS_MENU_ITEMS } from './SettingsMenu.constants';
 
 export function SettingsMenu() {
   const t = useTranslations('SettingsMenu');
   const pathname = usePathname();
+  const readsLocal = useReadsLocalIndex();
 
   return (
     <FilterRoot>
       <FilterHeader title={t('title')} />
 
       <FilterList>
-        {SETTINGS_MENU_ITEMS.filter((item) => !item.localIndexOnly || hasLocalIndexSource()).map((item) => {
+        {SETTINGS_MENU_ITEMS.filter((item) => !item.localIndexOnly || readsLocal).map((item) => {
           const Icon = item.icon;
           // A page under a section, as Network's missing people, keeps the section selected.
           const isSelected = pathname === item.path || (pathname?.startsWith(`${item.path}/`) ?? false);

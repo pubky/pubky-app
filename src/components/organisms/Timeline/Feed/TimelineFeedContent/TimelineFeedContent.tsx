@@ -5,7 +5,7 @@ import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
-import { hasLocalIndexSource, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { COLLECTION_ITEMS_MAX_COUNT } from '@/config/posts';
 import { useApplyPendingFeedInsert } from '@/hooks/useApplyPendingFeedInsert/useApplyPendingFeedInsert';
 import { useCapability } from '@/hooks/useCapability/useCapability';
@@ -20,6 +20,7 @@ import {
 import { selectFirstSyncPending, useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh/usePullToRefresh';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { useStreamPagination } from '@/hooks/useStreamPagination/useStreamPagination';
 import { cn } from '@/libs/utils/utils';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
@@ -292,7 +293,8 @@ function TimelineFeedContent({
     : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null;
   // Posts the index brings above the feed's newest reach the new-posts button, as a poll's do; the feed stays as loaded.
   // Following starts once the feed shows posts, so what landed during the first page's read is counted then.
-  useFollowLocalIndex(answeredLocally && hasLocalIndexSource() && rawPostIds.length > 0, stream.follow);
+  const readsLocal = useReadsLocalIndex();
+  useFollowLocalIndex(answeredLocally && readsLocal && rawPostIds.length > 0, stream.follow);
   const localEnd = useLocalFeedEnd({
     enabled: answeredLocally,
     author: networkEnd ? null : localAuthor,

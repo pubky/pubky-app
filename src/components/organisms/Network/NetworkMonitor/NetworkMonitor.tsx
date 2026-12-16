@@ -3,10 +3,10 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/atoms/Popover/Popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/atoms/Sheet/Sheet';
-import { hasLocalIndexSource } from '@/config/nexus';
 import { getBreakpoint } from '@/config/theme';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
+import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
@@ -253,6 +253,7 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
  */
 export function NetworkMonitor({ placement }: NetworkMonitorProps) {
   const phone = usePhoneViewport();
-  if (!hasLocalIndexSource() || phone !== (placement === 'mobile')) return null;
+  const readsLocal = useReadsLocalIndex();
+  if (!readsLocal || phone !== (placement === 'mobile')) return null;
   return <MonitorOn placement={placement} />;
 }
