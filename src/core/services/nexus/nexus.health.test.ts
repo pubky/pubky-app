@@ -9,7 +9,10 @@ const OPTIONS = { failures: 3, callDeadlineMs: 10_000, minStayMs: 60_000, probeI
 
 const status = (code: number) => httpStatusCodeToError(code, 'answer', ErrorService.Nexus, 'test', 'url');
 const networkError = () =>
-  Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Failed to fetch', { service: ErrorService.Nexus, operation: 'test' });
+  Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Failed to fetch', {
+    service: ErrorService.Nexus,
+    operation: 'test',
+  });
 const aborted = () =>
   Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, 'Request was aborted', {
     service: ErrorService.Nexus,
