@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { Globe } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
 import { Link } from '@/atoms/Link/Link';
@@ -25,13 +26,15 @@ const MediaPreview = dynamic(() => import('./GenericFilePreview').then((module) 
 
 interface GenericPreviewProps {
   url: string;
+  /** A file's card's footer (a list's item, `ResourceLinkCard`'s `keepActions`); a website's preview has none. */
+  actions?: ReactNode;
 }
 
 /**
  * Generic website preview component using SWR for caching
  * Fetches OpenGraph metadata via /api/og-metadata
  */
-export function GenericPreview({ url }: GenericPreviewProps) {
+export function GenericPreview({ url, actions }: GenericPreviewProps) {
   const ui = useTranslations('GenericPreview');
   const { metadata, isLoading, error } = useOgMetadata(url);
   if (isLoading) {
@@ -42,8 +45,8 @@ export function GenericPreview({ url }: GenericPreviewProps) {
   }
   const { url: displayUrl, title, image, type } = metadata;
   // Keyed by the link: another file (the composer's Switch) starts closed and waits for its own press.
-  if (type === 'image') return <ImageFilePreview key={url} url={url} />;
-  if (type === 'video' || type === 'audio') return <MediaPreview key={url} url={url} type={type} />;
+  if (type === 'image') return <ImageFilePreview key={url} url={url} actions={actions} />;
+  if (type === 'video' || type === 'audio') return <MediaPreview key={url} url={url} type={type} actions={actions} />;
   return (
     <Link data-testid="generic-website-preview" href={url}>
       <Container className="justify-between gap-6 rounded-md bg-embed p-6 lg:flex-row @max-xl/grid:flex-col!">

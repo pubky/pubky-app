@@ -542,11 +542,21 @@ without Pinakes never fetch it. `GenericResourcePreview` keeps its box and, with
 `GenericPreview` itself; the card and its footer (`ResourcePreview`) load only with Pinakes configured. A file link's
 card (`GenericFilePreview`: `ImageFilePreview`, `MediaPreview`) loads for a file link only, with or without Pinakes:
 `GenericResourcePreview` tells a link straight to an image, video or audio file by its extension (`isDirectMediaFile`)
-and renders `GenericPreview` for it, so it loads one split and never the card's. What a split's place needs stays in
-the first load: the card's skeleton (`ResourceCardSkeleton`, with the frame's header it draws) and the card's link
-helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which the composer reads too). A unit
-test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
-loads every split before the file's first test.
+and renders `GenericPreview` for it, so it loads one split and never the card's. An item of a list of resources
+(`ResourceItem`: Bookmarks, a collection) is in no post. A web link that would preview plainly there
+(`hasResourcePreview` false: Pinakes unset, or a file extension) shows the link card with the footer instead
+(`ResourceLinkCard` with `keepActions`); a link on the card's path passes `keepActions` to `GenericResourcePreview`,
+and `ResourcePreview` hands it to the link card when Pinakes has no card to show. That link card shows the link's
+preview, or the link as its title when there is none, the title opening the link's resource page; a link whose
+preview says it is an image, video or audio file (by its content type, with or without an extension) keeps its
+file's card (Show or Play, the image the route serves) closed by the footer, its title opening that page. While the
+link's preview or an image file's card is read, the skeleton shows the link and the footer; while Pinakes reads a
+link on the card's path, the card's skeleton holds the footer's place. Nothing is asked of the link's site before a
+press.
+What a split's place needs stays in the first load: the card's skeleton (`ResourceCardSkeleton`, with the frame's
+header it draws) and the card's link helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which
+the composer reads too). A unit test that renders through a split mocks `next/dynamic` with `nextDynamicMock`
+(`src/test-utils/next-dynamic.tsx`), which loads every split before the file's first test.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,

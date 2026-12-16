@@ -38,6 +38,7 @@ function hasNothingToShow(card: TPinakesResourceDetail): boolean {
 export function ResourcePreview({
   url,
   isComposing = false,
+  keepActions = false,
   isOnScreen,
 }: GenericResourcePreviewProps & { isOnScreen: boolean }) {
   const cardText = useTranslations('ResourceCard');
@@ -82,6 +83,6 @@ export function ResourcePreview({
       isOnScreen={isOnScreen}
     />
   );
-  if (!shownCard) return <ResourceLinkCard url={url} actions={actions} />;
+  if (!shownCard) return <ResourceLinkCard url={url} actions={actions} keepActions={keepActions} />;
   return <ResourceCard card={shownCard} href={url} actions={actions} isOnScreen={isOnScreen} />;
 }
