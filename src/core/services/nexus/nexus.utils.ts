@@ -1,6 +1,7 @@
 import {
   INDEXER_HINT_BACKFILL_PAGES,
   INDEXER_PAGE_BACKFILL_AUTHORS,
+  INDEXER_PAGE_BACKFILL_BUDGET_MS,
   INDEXER_PAGE_BACKFILL_MAX_ROUNDS,
 } from '@/config/indexer';
 import { getCdnUrl, getNexusUrl, getV1CdnUrl, NEXUS_API_VERSION } from '@/config/nexus';
@@ -340,14 +341,25 @@ const brought = (outcome: BackfillOutcome | null): boolean =>
 const hasMoreAfter = (outcome: BackfillOutcome | null): boolean =>
   outcome !== null && outcome.status === 'ran' && !outcome.complete && brought(outcome);
 
+/** What `task` gives within `ms`, or `null` once that passed first; the task goes on either way. */
+async function within<T>(task: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([task, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Steps back the authors a stream page's answer names, whose older posts could join this page or the next one. A short
  * page waits for the steps, one per author and round, and asks again after each round: the app reads a short page as
  * the end of the feed, so it shows the feed's loading-more state meanwhile. An author leaves the extension once a step
  * says their history is complete, or a step of theirs was skipped, failed or read nothing; the page is served as it is
- * once no named author is left or after `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` rounds. A full page is served as it came,
- * and the authors it names, those the next page would wait for, get one step each in the background, which the next
- * page's own step joins while it runs: the reader reads this page meanwhile.
+ * once no named author is left, after `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` rounds, or once its steps outlast
+ * `INDEXER_PAGE_BACKFILL_BUDGET_MS`, with what landed by then: a short page ends the scroll at a Load older. A full
+ * page is served as it came, and the authors it names, those the next page would wait for, get one step each in the
+ * background, which the next page's own step joins while it runs: the reader reads this page meanwhile.
  */
 async function extendStreamPage(
   indexer: SocialIndexer,
@@ -356,6 +368,7 @@ async function extendStreamPage(
   limit: number,
 ): Promise<NexusResponse> {
   const done = new Set<string>();
+  const deadline = Date.now() + INDEXER_PAGE_BACKFILL_BUDGET_MS;
   let response = first;
   for (let round = 0; round < INDEXER_PAGE_BACKFILL_MAX_ROUNDS; round += 1) {
     const keys = pageKeysOf(response);
@@ -366,7 +379,11 @@ async function extendStreamPage(
       return response;
     }
     if (authors.length === 0) return response;
-    const outcomes = await Promise.all(authors.map((author) => stepBack(indexer, author, 'foreground')));
+    const outcomes = await within(
+      Promise.all(authors.map((author) => stepBack(indexer, author, 'foreground'))),
+      deadline - Date.now(),
+    );
+    if (outcomes === null) return await indexer.request(request);
     outcomes.forEach((outcome, i) => {
       if (!hasMoreAfter(outcome)) done.add(authors[i]);
     });

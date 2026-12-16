@@ -45,6 +45,12 @@ export const INDEXER_PAGE_BACKFILL_AUTHORS = 3;
  */
 export const INDEXER_PAGE_BACKFILL_MAX_ROUNDS = 20;
 
+/**
+ * How long one stream page request waits for older history before it is served as it stands, no longer than a Nexus
+ * page waits for its answer. The steps still running go on, and a later page or Load older finds what they read.
+ */
+export const INDEXER_PAGE_BACKFILL_BUDGET_MS = 10_000;
+
 /** This device's settings of an account's index, in local storage under this prefix and the account's key. */
 export const INDEXER_SETTINGS_PREFIX = 'pubky-index-settings:';
 
