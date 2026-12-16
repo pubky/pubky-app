@@ -95,3 +95,15 @@ export const STARTER_PACK_RESERVED_TAGS = [
   'illegal_activities',
   'il_adult_nu_sex_act',
 ] as const;
+
+/** Calls in a row that must fail to reach Nexus (network error, timeout, 5xx) before it counts as unreachable. */
+export const NEXUS_HEALTH_FAILURES = 3;
+
+/** A Nexus call that has not answered by then counts as a failed one, so a hung Nexus is found too. */
+export const NEXUS_HEALTH_CALL_DEADLINE_MS = 10_000;
+
+/** Least time Nexus counts as unreachable before a probe may bring it back, so the read source does not flap. */
+export const NEXUS_HEALTH_MIN_STAY_MS = 60_000;
+
+/** How often an unreachable Nexus is probed once the minimum stay has passed. */
+export const NEXUS_HEALTH_PROBE_INTERVAL_MS = 15_000;
