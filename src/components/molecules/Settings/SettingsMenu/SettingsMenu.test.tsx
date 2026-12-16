@@ -26,16 +26,16 @@ describe('SettingsMenu', () => {
     expect(screen.getByText('Help')).toBeInTheDocument();
   });
 
-  it('lists Network only while the local index is a source', () => {
+  it('lists Network in a build with the local index, while Nexus reads too', () => {
     const { unmount } = render(<SettingsMenu />);
-    expect(screen.queryByText('Network')).not.toBeInTheDocument();
+    expect(screen.getByText('Network')).toBeInTheDocument();
     unmount();
 
-    process.env.PUBKY_RUNTIME_INDEXER_SOURCES = 'local';
+    process.env.PUBKY_RUNTIME_INDEXER_SOURCES = 'nexus';
     resetRuntimeConfigForTests();
     try {
       render(<SettingsMenu />);
-      expect(screen.getByText('Network')).toBeInTheDocument();
+      expect(screen.queryByText('Network')).not.toBeInTheDocument();
     } finally {
       delete process.env.PUBKY_RUNTIME_INDEXER_SOURCES;
       resetRuntimeConfigForTests();

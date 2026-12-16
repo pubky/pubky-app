@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import type { HomeserverFacts, MissingUser } from '@/libs/indexer';
@@ -14,6 +14,12 @@ const fake = vi.hoisted(() => ({
   homeservers: [] as unknown[],
   sync: null as null | { resolve: () => void },
   names: new Map<string, string>(),
+  reason: 'build',
+}));
+
+vi.mock('@/hooks/useReadSources/useReadSources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useReadSources/useReadSources')>()),
+  useReadReason: () => fake.reason,
 }));
 
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
@@ -73,6 +79,26 @@ describe('NetworkSummary', () => {
     fake.missing = [];
     fake.homeservers = [];
     fake.names = new Map();
+    fake.reason = 'build';
+  });
+
+  it('says why the app reads from this device when the user chose it or the Pubky indexer is not answering', () => {
+    summaryOf({});
+    expect(screen.queryByTestId('network-summary-source')).toBeNull();
+    cleanup();
+
+    fake.reason = 'choice';
+    summaryOf({});
+    expect(screen.getByTestId('network-summary-source')).toHaveTextContent(
+      'The app reads only from its own index on this device.',
+    );
+    cleanup();
+
+    fake.reason = 'failover';
+    summaryOf({});
+    expect(screen.getByTestId('network-summary-source')).toHaveTextContent(
+      'The Pubky indexer is not answering, so the app reads from its own index on this device until it is back.',
+    );
   });
 
   it('says the state, why, the step with its own count apart from the bar, the bar’s share, and the activity', () => {

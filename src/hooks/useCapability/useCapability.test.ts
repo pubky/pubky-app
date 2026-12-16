@@ -1,7 +1,9 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
+import { nexusHealth } from '@/services/nexus/nexus.health';
+import { ReadSourceService } from '@/services/read-source/read-source';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { capabilityTagSuffix, useCapability, useCapabilityTag, withCapabilityTag } from './useCapability';
@@ -22,6 +24,36 @@ describe('useCapability', () => {
     resetRuntimeConfigForTests();
     useAuthStore.setState({ ...authInitialState });
     settings.hops = 2;
+  });
+
+  it('follows the read source while the app runs: a failover, its end and the user’s switch', async () => {
+    useAuthStore.setState({ currentUserPubky: ALICE });
+    ReadSourceService.setOwner(ALICE);
+    try {
+      const { result } = renderHook(() => ({
+        rankings: useCapability('rankings'),
+        inbox: useCapability('outside.inbox'),
+      }));
+      expect(result.current).toEqual({ rankings: null, inbox: null });
+
+      act(() => {
+        nexusHealth.adopt(false);
+        ReadSourceService.answerFailover(true);
+      });
+      expect(result.current.rankings).toMatchObject({ class: 'network', tag: 'In your network' });
+      expect(result.current.inbox).toMatchObject({ class: 'unavailable' });
+
+      act(() => nexusHealth.adopt(true));
+      expect(result.current).toEqual({ rankings: null, inbox: null });
+
+      act(() => ReadSourceService.setUseNexus(false));
+      expect(result.current.rankings).toMatchObject({ class: 'network' });
+    } finally {
+      await ReadSourceService.settled();
+      nexusHealth.reset();
+      ReadSourceService.reset();
+      localStorage.clear();
+    }
   });
 
   it('is null with Nexus alone, where every feature is as it always was', () => {

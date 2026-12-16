@@ -10,8 +10,10 @@ import {
   type FailoverAnswer,
   isFailoverOffered,
   pickReadSources,
+  type ReadReason,
   type ReadSourceChoice,
   ReadSourceService,
+  readReason,
 } from './read-source';
 
 const SOURCES_ENV = 'PUBKY_RUNTIME_INDEXER_SOURCES';
@@ -40,6 +42,15 @@ function expectedSources({ build, useNexus, reachable, failover }: (typeof COMBI
   if (!useNexus) return 'local';
   if (build === 'local,nexus') return 'local,nexus';
   return !reachable && failover === 'accepted' ? 'local' : 'nexus';
+}
+
+/** Why each combination reads from what it does. */
+function expectedReason({ build, useNexus, reachable, failover }: (typeof COMBINATIONS)[number]): ReadReason {
+  if (build === 'nexus') return 'nexus';
+  if (build === 'local') return 'build';
+  if (!useNexus) return 'choice';
+  if (build === 'local,nexus') return 'build';
+  return !reachable && failover === 'accepted' ? 'failover' : 'nexus';
 }
 
 const inputsOf = ({ build, useNexus, reachable, failover }: (typeof COMBINATIONS)[number]) => ({
@@ -82,6 +93,15 @@ describe('pickReadSources', () => {
     const inputs = inputsOf({ build: 'nexus,local', useNexus: true, reachable: true, failover: 'unasked' });
     expect(pickReadSources(inputs)).toBe(pickReadSources({ ...inputs, choice: { ...inputs.choice } }));
   });
+});
+
+describe('readReason', () => {
+  it.each(COMBINATIONS)(
+    'says why $build, Nexus allowed $useNexus, reachable $reachable and failover $failover reads what it reads',
+    (combination) => {
+      expect(readReason(inputsOf(combination))).toBe(expectedReason(combination));
+    },
+  );
 });
 
 describe('isFailoverOffered', () => {
@@ -180,9 +200,12 @@ describe('ReadSourceService', () => {
     expect(ReadSourceService.failoverOffered()).toBe(true);
     expect(ReadSourceService.sources()).toEqual(['nexus']);
 
+    expect(ReadSourceService.reason()).toBe('nexus');
+
     ReadSourceService.answerFailover(true);
     expect(ReadSourceService.failoverOffered()).toBe(false);
     expect(ReadSourceService.sources()).toEqual(['local']);
+    expect(ReadSourceService.reason()).toBe('failover');
   });
 
   it('remembers a declined failover and keeps reading Nexus while it is unreachable', async () => {

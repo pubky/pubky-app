@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
+import { useReadReason, useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import type { Activity } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
@@ -19,7 +19,10 @@ const fake = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('@/hooks/useReadSources/useReadSources', () => ({ useReadsLocalIndex: vi.fn(() => true) }));
+vi.mock('@/hooks/useReadSources/useReadSources', () => ({
+  useReadsLocalIndex: vi.fn(() => true),
+  useReadReason: vi.fn(() => 'build'),
+}));
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
 vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
 vi.mock('@/stores/auth/auth.store', () => ({
@@ -82,6 +85,7 @@ describe('NetworkMonitor', () => {
     fake.auth = { session: {}, sessionReference: null, restoreStatus: 'ready', currentUserPubky: 'viewer-pubky' };
     fake.activity = activityOf([0, 4, 12, 30]);
     vi.mocked(useReadsLocalIndex).mockReturnValue(true);
+    vi.mocked(useReadReason).mockReturnValue('build');
   });
 
   afterEach(() => {
@@ -93,6 +97,25 @@ describe('NetworkMonitor', () => {
     vi.mocked(useReadsLocalIndex).mockReturnValue(false);
     const { container } = renderMonitor(reading);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('says why it reads from this device: the build, the user’s choice, or the Pubky indexer not answering', () => {
+    const { unmount } = renderMonitor(reading);
+    expect(monitor()).toHaveAttribute('data-read-reason', 'build');
+    expect(monitor()).not.toHaveAccessibleName(/Pubky indexer/);
+    unmount();
+
+    vi.mocked(useReadReason).mockReturnValue('choice');
+    const chosen = renderMonitor(reading);
+    expect(monitor()).toHaveAttribute('data-read-reason', 'choice');
+    expect(monitor()).toHaveAccessibleName(/The app reads only from its own index on this device\./);
+    chosen.unmount();
+
+    vi.mocked(useReadReason).mockReturnValue('failover');
+    renderMonitor(reading);
+    expect(monitor()).toHaveAttribute('data-read-reason', 'failover');
+    expect(monitor()).toHaveAccessibleName(/The Pubky indexer is not answering/);
+    expect(monitor()).toHaveAttribute('title', expect.stringContaining('The Pubky indexer is not answering'));
   });
 
   it('renders nothing for a visitor, whose index has no network to report', () => {

@@ -2,8 +2,16 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetDatabase } from '@/database/franky/franky.helpers';
 import type { Pubky } from '@/models/models.types';
+import { nexusHealth } from '@/services/nexus/nexus.health';
 import { ReadSourceService } from '@/services/read-source/read-source';
-import { useReadsLocalIndex, useReadSourceGeneration, useReadSources } from './useReadSources';
+import {
+  useFailoverOffered,
+  useReadReason,
+  useReadsLocalIndex,
+  useReadSourceChoice,
+  useReadSourceGeneration,
+  useReadSources,
+} from './useReadSources';
 
 const ALICE = 'alice-pubky' as Pubky;
 
@@ -16,6 +24,7 @@ describe('useReadSources', () => {
 
   afterEach(async () => {
     await ReadSourceService.settled();
+    nexusHealth.reset();
     ReadSourceService.reset();
     localStorage.clear();
   });
@@ -51,5 +60,36 @@ describe('useReadSources', () => {
     });
 
     expect(result.current).toBe(1);
+  });
+
+  it('renders again with the offer, the choice and the reason as Nexus turns and the user answers', () => {
+    const { result } = renderHook(() => ({
+      offered: useFailoverOffered(),
+      choice: useReadSourceChoice(),
+      reason: useReadReason(),
+    }));
+    act(() => ReadSourceService.setOwner(ALICE));
+    expect(result.current).toEqual({
+      offered: false,
+      choice: { useNexus: true, failover: 'unasked' },
+      reason: 'nexus',
+    });
+
+    act(() => nexusHealth.adopt(false));
+    expect(result.current.offered).toBe(true);
+    expect(result.current.reason).toBe('nexus');
+
+    act(() => ReadSourceService.answerFailover(true));
+    expect(result.current).toEqual({
+      offered: false,
+      choice: { useNexus: true, failover: 'accepted' },
+      reason: 'failover',
+    });
+
+    act(() => nexusHealth.adopt(true));
+    expect(result.current.reason).toBe('nexus');
+
+    act(() => ReadSourceService.setUseNexus(false));
+    expect(result.current.reason).toBe('choice');
   });
 });
