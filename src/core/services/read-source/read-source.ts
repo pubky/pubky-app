@@ -1,6 +1,16 @@
-import { getIndexerSources, READ_SOURCE_CHOICE_PREFIX } from '@/config/nexus';
+import { getIndexerSources, READ_SOURCE_CACHE_KEY, READ_SOURCE_CHOICE_PREFIX } from '@/config/nexus';
+import { db } from '@/database/franky/franky';
+import { Logger } from '@/libs/logger/logger';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
+import { HotTagsModel } from '@/models/hot/hot';
 import type { Pubky } from '@/models/models.types';
+import { PostTtlModel } from '@/models/post/ttl/postTtl';
+import { PostStreamModel } from '@/models/stream/post/tables/postStream';
+import { UnreadPostStreamModel } from '@/models/stream/post/tables/postStream.unread';
+import { TagStreamModel } from '@/models/stream/tag/tagStream';
+import { UserStreamModel } from '@/models/stream/user/userStream';
+import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { nexusHealth } from '@/services/nexus/nexus.health';
 
 /** What the user said to reading from the local index while Nexus is unreachable, asked once and kept. */
@@ -79,6 +89,30 @@ function readStored(key: string): string | null {
   }
 }
 
+function writeStored(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // This tab still knows what it switched from.
+  }
+}
+
+/**
+ * Empties what the app's cache holds from the sources it read before: every cached stream and ranking, whose
+ * membership and order differ between Nexus and the local index, and the freshness of every cached post and user, so
+ * the ones on screen are read again. The mutes are the account's own list, not an answer.
+ */
+async function dropAnsweredRows(): Promise<void> {
+  const streams = [PostStreamModel.table, UnreadPostStreamModel.table, TagStreamModel.table, HotTagsModel.table];
+  const freshness = [PostTtlModel.table, UserTtlModel.table];
+  await db.transaction('rw', [...streams, UserStreamModel.table, ...freshness], async () => {
+    await Promise.all([
+      ...[...streams, ...freshness].map((table) => table.clear()),
+      UserStreamModel.table.where('id').notEqual(UserStreamTypes.MUTED).delete(),
+    ]);
+  });
+}
+
 /**
  * Where the app's reads come from now, and the one place that decides it: from the sources the build has, the user's
  * choice and whether Nexus answers. Every reader asks it at call time and every surface follows it through
@@ -86,12 +120,23 @@ function readStored(key: string): string | null {
  *
  * The choice is the account's on this device, in local storage, and every tab of the device follows a change. A
  * visitor has no account to keep it for: theirs lasts the session.
+ *
+ * The app's cache holds rows in Nexus's shape from whichever source answered, and counts and streams differ between
+ * the two, so a switch empties what the sources before it answered and counts a generation, on which every surface
+ * reads again (`reconcile`). Writes are untouched: they go to the homeserver whichever source reads.
  */
 export class ReadSourceService {
   private constructor() {}
 
-  /** The account whose choice applies, `null` for a visitor. */
-  private static owner: Pubky | null = null;
+  /** The account whose choice applies, `null` for a visitor, `undefined` until the session is known. */
+  private static owner: Pubky | null | undefined = undefined;
+
+  /** The sources this tab last kept the cache to, `null` before its first look. */
+  private static seen: string | null = null;
+
+  private static generationCount = 0;
+
+  private static switching: Promise<void> = Promise.resolve();
 
   private static visitorChoice: ReadSourceChoice = DEFAULT_READ_SOURCE_CHOICE;
 
@@ -119,7 +164,7 @@ export class ReadSourceService {
 
   /** The choice that applies now: the account's on this device, or the visitor's. */
   static choice(): ReadSourceChoice {
-    if (this.owner === null) return this.visitorChoice;
+    if (this.owner === null || this.owner === undefined) return this.visitorChoice;
     const text = readStored(choiceKey(this.owner));
     if (text !== this.parsed.text) this.parsed = { text, choice: parseChoice(text) };
     return this.parsed.choice;
@@ -149,16 +194,29 @@ export class ReadSourceService {
     };
   }
 
-  /** Test-only: a visitor's default choice, with no owner. */
+  /** How many times this tab's reads moved to other sources; a surface keyed on it reads again. */
+  static generation(): number {
+    return this.generationCount;
+  }
+
+  /** Settles once the cache holds nothing the sources before the last switch answered. */
+  static settled(): Promise<void> {
+    return this.switching;
+  }
+
+  /** Test-only: a visitor's default choice, with no session known and no switch seen. */
   static reset(): void {
-    this.owner = null;
+    this.owner = undefined;
     this.visitorChoice = DEFAULT_READ_SOURCE_CHOICE;
     this.parsed = { text: null, choice: DEFAULT_READ_SOURCE_CHOICE };
+    this.seen = null;
+    this.generationCount = 0;
+    this.switching = Promise.resolve();
   }
 
   private static writeChoice(patch: Partial<ReadSourceChoice>): void {
     const next = { ...this.choice(), ...patch };
-    if (this.owner === null) {
+    if (this.owner === null || this.owner === undefined) {
       this.visitorChoice = next;
     } else {
       try {
@@ -170,9 +228,35 @@ export class ReadSourceService {
     this.notify();
   }
 
-  /** Tells every subscriber an input of the pick may have changed. */
+  /** Tells every subscriber an input of the pick may have changed, then keeps the cache to the pick. */
   static notify(): void {
     for (const listener of this.listeners) listener();
+    this.reconcile();
+  }
+
+  /**
+   * Keeps the cache to the sources picked now, once the session is known. The device's cache is emptied once per
+   * switch, by the first tab to make it (`READ_SOURCE_CACHE_KEY`); every tab that switches counts a generation. A tab's
+   * first look empties only a cache other sources filled; a cache from before the sources could change counts as
+   * filled by them.
+   */
+  private static reconcile(): void {
+    if (this.owner === undefined) return;
+    const sources = this.sources().join(',');
+    if (sources === this.seen) return;
+    const previous = this.seen;
+    this.seen = sources;
+    const filled = readStored(READ_SOURCE_CACHE_KEY) ?? previous;
+    const stale = filled !== null && filled !== sources;
+    writeStored(READ_SOURCE_CACHE_KEY, sources);
+    if (previous === null && !stale) return;
+    this.switching = this.switching
+      .then(() => (stale ? dropAnsweredRows() : undefined))
+      .catch((error: unknown) => Logger.warn('Cached reads not emptied on a read source switch', { error }))
+      .then(() => {
+        this.generationCount += 1;
+        this.notify();
+      });
   }
 }
 

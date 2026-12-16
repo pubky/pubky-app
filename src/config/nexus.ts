@@ -113,3 +113,9 @@ export const NEXUS_HEALTH_PROBE_INTERVAL_MS = 15_000;
 
 /** The user's read source choice on this device, in local storage under this prefix and the account's key. */
 export const READ_SOURCE_CHOICE_PREFIX = 'pubky-read-source:';
+
+/** The read sources the app's cache was filled from on this device, so a switch in any tab empties it once. */
+export const READ_SOURCE_CACHE_KEY = 'pubky-read-source-cache';
+
+/** Whether this device's tabs reach Nexus (`up:<time>`, `down:<time>`): every tab turns with the first to find out. */
+export const NEXUS_HEALTH_KEY = 'pubky-nexus-health';

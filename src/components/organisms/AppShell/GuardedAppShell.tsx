@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
+import { useReadSourceGeneration } from '@/hooks/useReadSources/useReadSources';
 import { Fab } from '@/molecules/Fab/Fab';
 import { CoordinatorsManager } from '@/organisms/CoordinatorsManager/CoordinatorsManager';
 import { DialogSignIn } from '@/organisms/DialogSignIn/DialogSignIn';
@@ -12,6 +13,8 @@ import { DatabaseProvider } from '@/providers/DatabaseProvider/DatabaseProvider'
 import { RouteGuardProvider } from '@/providers/RouteGuardProvider/RouteGuardProvider';
 
 export function GuardedAppShell({ children }: { children: ReactNode }) {
+  // A switch of the read source mounts what shows reads again, so no screen mixes answers of two sources.
+  const readSourceGeneration = useReadSourceGeneration();
   return (
     <DatabaseProvider>
       {/* Outside the guard: its spinner unmounts what it wraps while the account is prepared. */}
@@ -19,8 +22,10 @@ export function GuardedAppShell({ children }: { children: ReactNode }) {
       <RouteGuardProvider>
         <CoordinatorsManager />
         <OwnCollectionsManager />
-        <Header />
-        {children}
+        <Fragment key={readSourceGeneration}>
+          <Header />
+          {children}
+        </Fragment>
         <Fab />
         <GuestContextualBanner />
         <DialogSignIn />

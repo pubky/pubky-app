@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetDatabase } from '@/database/franky/franky.helpers';
 import type { Pubky } from '@/models/models.types';
 import { ReadSourceService } from '@/services/read-source/read-source';
-import { useReadSourceGeneration, useReadsLocalIndex, useReadSources } from './useReadSources';
+import { useReadsLocalIndex, useReadSourceGeneration, useReadSources } from './useReadSources';
 
 const ALICE = 'alice-pubky' as Pubky;
 

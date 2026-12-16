@@ -37,6 +37,11 @@ export class ReadSourceController {
     ReadSourceApplication.answerFailover(accepted);
   }
 
+  /** How many times this tab's reads moved to other sources, each after the cache let go of the earlier answers. */
+  static getReadSourceGeneration(): number {
+    return ReadSourceApplication.generation();
+  }
+
   /** Calls `listener` after any input of the read source changed. */
   static subscribeReadSource(listener: () => void): () => void {
     return ReadSourceApplication.subscribe(listener);

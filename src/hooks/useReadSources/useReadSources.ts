@@ -15,3 +15,15 @@ export function useReadSources(): readonly IndexerSource[] {
 
 /** Whether the local index answers reads now, alone or before Nexus. */
 export const useReadsLocalIndex = (): boolean => useReadSources().includes('local');
+
+/**
+ * How many times the reads moved to other sources, once the cache let go of what the earlier ones answered: a surface
+ * keyed on it mounts again and reads everything it shows from the current sources.
+ */
+export function useReadSourceGeneration(): number {
+  return useSyncExternalStore(
+    ReadSourceController.subscribeReadSource,
+    ReadSourceController.getReadSourceGeneration,
+    () => 0,
+  );
+}

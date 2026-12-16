@@ -3,6 +3,7 @@ import {
   NEXUS_API_VERSION,
   NEXUS_HEALTH_CALL_DEADLINE_MS,
   NEXUS_HEALTH_FAILURES,
+  NEXUS_HEALTH_KEY,
   NEXUS_HEALTH_MIN_STAY_MS,
   NEXUS_HEALTH_PROBE_INTERVAL_MS,
 } from '@/config/nexus';
@@ -85,6 +86,17 @@ export class NexusHealth {
     );
   }
 
+  /**
+   * Takes the verdict another tab reached, as if this one had: unreachable waits out the minimum stay for its probe,
+   * reachable stops probing.
+   */
+  adopt(up: boolean): void {
+    if (up === this.up) return;
+    if (up) this.clearProbe();
+    this.turn(up);
+    if (!up) this.scheduleProbe(this.options.minStayMs ?? NEXUS_HEALTH_MIN_STAY_MS);
+  }
+
   /** Reachable again with no count and no probe pending. */
   reset(): void {
     this.epoch += 1;
@@ -151,5 +163,19 @@ async function probeNexus(): Promise<boolean> {
   }
 }
 
-/** The one record of whether this tab reaches Nexus. */
+/** The one record of whether this device reaches Nexus. */
 export const nexusHealth = new NexusHealth({ probe: probeNexus });
+
+// Tabs share the app's cache, so they share the verdict: each turn stores a new value, which the other tabs hear.
+if (typeof window !== 'undefined') {
+  nexusHealth.subscribe(() => {
+    try {
+      localStorage.setItem(NEXUS_HEALTH_KEY, `${nexusHealth.reachable() ? 'up' : 'down'}:${Date.now()}`);
+    } catch {
+      // Without storage each tab finds out on its own.
+    }
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === NEXUS_HEALTH_KEY && event.newValue !== null) nexusHealth.adopt(event.newValue.startsWith('up:'));
+  });
+}

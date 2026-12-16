@@ -29,6 +29,10 @@ export class ReadSourceApplication {
     ReadSourceService.answerFailover(accepted);
   }
 
+  static generation(): number {
+    return ReadSourceService.generation();
+  }
+
   static subscribe(listener: () => void): () => void {
     return ReadSourceService.subscribe(listener);
   }
