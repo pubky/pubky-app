@@ -38,24 +38,25 @@ describe('NetworkFeedEnd', () => {
     render(<NetworkFeedEnd kind="arriving" scope="network" onLoadOlder={noLoad} />);
 
     expect(screen.getByText('More posts arrive as your network is read')).toBeInTheDocument();
-    expect(screen.getByText('Reading your network, step 2 of 3')).toBeInTheDocument();
+    expect(screen.getByTestId('network-feed-end-sentence')).toHaveTextContent('Syncing');
+    expect(screen.getByTestId('network-sync-ring')).toHaveAttribute('data-kind', 'syncing');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('says what holds the posts while reading is paused, in the monitor’s words', () => {
+  it('says what holds the posts while reading is paused, in the sync indicator’s words', () => {
     fake.status = indexerStatusOf({
       state: 'syncing',
       firstSyncPending: true,
-      syncedBefore: false,
-      asOf: null,
+      syncedBefore: true,
+      asOf: Date.now() - 17 * 60 * 60 * 1000,
       held: true,
     });
 
     render(<NetworkFeedEnd kind="arriving" scope="network" onLoadOlder={noLoad} />);
 
     expect(screen.getByText('More posts arrive once reading resumes')).toBeInTheDocument();
-    expect(screen.getByText('Paused on this device')).toBeInTheDocument();
-    expect(screen.getByTestId('network-state-mark')).toHaveAttribute('data-mark', 'paused');
+    expect(screen.getByTestId('network-feed-end-sentence')).toHaveTextContent('Last synced 17h ago');
+    expect(screen.getByTestId('network-sync-ring')).toHaveAttribute('data-kind', 'stale');
   });
 
   it('says a feed over the network, or one person’s posts, is all there is', () => {

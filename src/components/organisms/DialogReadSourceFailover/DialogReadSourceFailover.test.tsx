@@ -35,7 +35,9 @@ describe('DialogReadSourceFailover', () => {
     act(() => nexusHealth.adopt(false));
 
     expect(screen.getByRole('dialog', { name: TITLE })).toBeInTheDocument();
-    expect(screen.getByText(/Read from your own network on this device instead\?/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Switch to P2P and read your feed from a local index on this device\?/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/takes a few minutes and uses data/)).toBeInTheDocument();
   });
 
@@ -45,7 +47,7 @@ describe('DialogReadSourceFailover', () => {
     act(() => nexusHealth.adopt(false));
 
     expect(screen.getByRole('dialog', { name: TITLE })).toBeInTheDocument();
-    expect(screen.getByText(/An always-on indexer you run keeps your index/)).toBeInTheDocument();
+    expect(screen.getByText(/Your always-on indexer keeps it, so this device only loads it./)).toBeInTheDocument();
     expect(screen.queryByText(/takes a few minutes and uses data/)).toBeNull();
   });
 
@@ -53,7 +55,7 @@ describe('DialogReadSourceFailover', () => {
     render(<DialogReadSourceFailover />);
     act(() => nexusHealth.adopt(false));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Read from this device' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to P2P' }));
 
     expect(ReadSourceService.choice().failover).toBe('accepted');
     expect(ReadSourceService.sources()).toEqual(['local']);

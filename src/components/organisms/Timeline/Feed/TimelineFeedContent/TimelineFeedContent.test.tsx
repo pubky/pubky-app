@@ -1416,7 +1416,7 @@ describe('Visual layout variants', () => {
       const note = screen.getByTestId('capability-note');
       expect(note).toHaveAttribute('data-capability', 'unserved');
       expect(note).toHaveAttribute('data-class', 'unavailable');
-      expect(note).toHaveTextContent('This view is not available in this version.');
+      expect(note).toHaveTextContent('This view is not available in P2P.');
     });
 
     it('says where a custom feed ends, as Home does', () => {

@@ -8,7 +8,9 @@ vi.mock('@/hooks/useReadSources/useReadSources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useReadSources/useReadSources')>()),
   useReadsLocalIndex: vi.fn(() => false),
 }));
-vi.mock('../NetworkStats/NetworkStats', () => ({ NetworkStats: () => <div data-testid="network-stats" /> }));
+vi.mock('../NetworkSections/NetworkSections', () => ({
+  NetworkSections: () => <div data-testid="network-sections" />,
+}));
 
 describe('NetworkSettings', () => {
   afterEach(() => {
@@ -16,28 +18,28 @@ describe('NetworkSettings', () => {
     resetRuntimeConfigForTests();
   });
 
-  it('offers the read source while the Pubky indexer reads, and no stats of an index that does not run', () => {
+  it('offers the read source while the Pubky indexer reads, and no details of an index that does not run', () => {
     render(<NetworkSettings />);
 
     expect(screen.getByRole('switch', { name: 'Use the Pubky indexer' })).toBeInTheDocument();
-    expect(screen.queryByTestId('network-stats')).toBeNull();
+    expect(screen.queryByTestId('network-sections')).toBeNull();
   });
 
-  it('shows the read source above the index’s stats while the index reads', () => {
+  it('shows the read source above the index’s details while the index reads', () => {
     vi.mocked(useReadsLocalIndex).mockReturnValue(true);
     render(<NetworkSettings />);
 
-    const [source, stats] = [screen.getByTestId('network-read-source'), screen.getByTestId('network-stats')];
-    expect(source.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const [source, sections] = [screen.getByTestId('network-read-source'), screen.getByTestId('network-sections')];
+    expect(source.compareDocumentPosition(sections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('shows only the stats in a build whose one source is the local index', () => {
+  it('shows only the details in a build whose one source is the local index', () => {
     process.env.PUBKY_RUNTIME_INDEXER_SOURCES = 'local';
     resetRuntimeConfigForTests();
     vi.mocked(useReadsLocalIndex).mockReturnValue(true);
     render(<NetworkSettings />);
 
     expect(screen.queryByTestId('network-read-source')).toBeNull();
-    expect(screen.getByTestId('network-stats')).toBeInTheDocument();
+    expect(screen.getByTestId('network-sections')).toBeInTheDocument();
   });
 });

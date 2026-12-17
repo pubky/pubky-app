@@ -16,7 +16,7 @@ function useBuild(sources: string) {
 
 const useNexusSwitch = () => screen.getByRole('switch', { name: 'Use the Pubky indexer' });
 const failoverSwitch = () =>
-  screen.queryByRole('switch', { name: 'Read from this device when the Pubky indexer is not answering' });
+  screen.queryByRole('switch', { name: 'Switch to P2P when the Pubky indexer is not answering' });
 const state = () => screen.getByTestId('network-read-source-state').textContent;
 
 describe('NetworkReadSource', () => {
@@ -49,7 +49,7 @@ describe('NetworkReadSource', () => {
     expect(ReadSourceService.choice().useNexus).toBe(false);
     expect(ReadSourceService.sources()).toEqual(['local']);
     expect(useNexusSwitch()).not.toBeChecked();
-    expect(state()).toBe('The app reads only from its own index on this device.');
+    expect(state()).toBe('The app reads only from the local index on this device.');
   });
 
   it('says another writer keeps the index while the app reads from it, and nothing of it while Nexus reads', () => {
@@ -60,7 +60,7 @@ describe('NetworkReadSource', () => {
 
     fireEvent.click(useNexusSwitch());
 
-    expect(kept()).toHaveTextContent('An always-on indexer you run keeps your index');
+    expect(kept()).toHaveTextContent('Your always-on indexer keeps your local index');
     act(() => ReadSourceService.setKeptElsewhere(ALICE, false));
     expect(kept()).toBeNull();
   });
@@ -75,7 +75,7 @@ describe('NetworkReadSource', () => {
     expect(ReadSourceService.choice().failover).toBe('accepted');
     expect(failoverSwitch()).toBeChecked();
     expect(state()).toBe(
-      'The Pubky indexer is not answering, so the app reads from its own index on this device until it is back.',
+      'The Pubky indexer is not answering, so the app reads from the local index on this device until it is back.',
     );
 
     fireEvent.click(failoverSwitch()!);
@@ -95,7 +95,7 @@ describe('NetworkReadSource', () => {
     render(<NetworkReadSource />);
 
     expect(state()).toBe(
-      'The app reads from its own index on this device first, and asks the Pubky indexer for what it cannot answer.',
+      'The app reads from the local index on this device first, and asks the Pubky indexer for what it cannot answer.',
     );
     expect(useNexusSwitch()).toBeChecked();
     expect(failoverSwitch()).toBeNull();

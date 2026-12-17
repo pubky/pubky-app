@@ -1,4 +1,5 @@
 import type { RuntimeStatus } from '@/libs/indexer';
+import type { RecordCounts, SocialStats } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 /** A whole local index status for tests: the reading tab, idle, its last sync complete; `overrides` on top. */
@@ -57,5 +58,45 @@ export const indexerStatusOf = (overrides: Partial<IndexerStatus> = {}): Indexer
   answering: true,
   packetsUnverifiable: false,
   relays: [],
+  ...overrides,
+});
+
+const MB = 1024 * 1024;
+
+/** Record counts holding nothing but their size. */
+export const recordCountsOf = (estimatedBytes: number, windowedBytes = 0): RecordCounts => ({
+  posts: 0,
+  replies: 0,
+  reposts: 0,
+  postTags: 0,
+  userTags: 0,
+  otherTags: 0,
+  follows: 0,
+  profiles: 0,
+  files: 0,
+  waiting: 0,
+  older: 0,
+  tombstones: 0,
+  estimatedBytes,
+  windowedBytes,
+});
+
+/** The production network of 2026-12-01 in round numbers: 55 people followed, 431 two hops out, 1,500 one further. */
+export const socialStatsOf = (overrides: Partial<SocialStats> = {}): SocialStats => ({
+  seed: 'viewer-pubky',
+  atMs: Date.UTC(2026, 11, 1, 12),
+  people: 487,
+  totals: recordCountsOf(3 * MB, 2 * MB),
+  hops: [
+    { hop: 0, people: 1, records: recordCountsOf(20_000) },
+    { hop: 1, people: 55, records: recordCountsOf(MB) },
+    { hop: 2, people: 431, records: recordCountsOf(2 * MB) },
+  ],
+  next: { hop: 3, people: 1500, unknown: 0, capped: false },
+  persons: [],
+  homeservers: [],
+  feeds: [],
+  visits: { kinds: [], records: recordCountsOf(0) },
+  leftover: recordCountsOf(0),
   ...overrides,
 });
