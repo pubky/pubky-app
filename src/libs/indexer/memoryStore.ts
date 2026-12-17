@@ -1,5 +1,5 @@
 import { yieldIfSpent } from './concurrency';
-import type { Coverage, Cursor, Entry } from './indexer.types';
+import type { Coverage, Cursor, Entry, RecordEntry } from './indexer.types';
 import {
   applyRun,
   assertFromStart,
@@ -92,8 +92,8 @@ export function createMemoryStore<D>(
   /** Per scope id, the records `unfillable` named, by path, at their cursor; any write of the path clears its own. */
   const unfillable = new Map<string, Map<string, Cursor>>();
   /** Per scope id, its entries whose file is still to fetch, by path: what `readUnfilled` reads, and nothing more. */
-  const waiting = new Map<string, Map<string, Entry<D>>>();
-  const waitsForFile = (entry: Entry<D> | undefined): entry is Entry<D> =>
+  const waiting = new Map<string, Map<string, RecordEntry<D>>>();
+  const waitsForFile = (entry: Entry<D> | undefined): entry is RecordEntry<D> =>
     entry?.kind === 'record' && entry.data === undefined && needsFile(entry.path);
 
   async function commit(batch: StoreBatch<D>): Promise<Committed<D>> {
