@@ -449,6 +449,30 @@ describe('queryNexus routing by indexer sources', () => {
         }
       });
 
+      it('starts no round of steps once the budget is spent, serving the page as it stands', async () => {
+        vi.useFakeTimers();
+        try {
+          const short = page(keysOf(0, 1), [olderOf('alice')]);
+          const indexer = fakeIndexer();
+          // The read after the first round answers only as the budget runs out.
+          indexer.request
+            .mockResolvedValueOnce(short)
+            .mockImplementationOnce(
+              () => new Promise((resolve) => setTimeout(() => resolve(short), INDEXER_PAGE_BACKFILL_BUDGET_MS)),
+            )
+            .mockResolvedValueOnce(page(keysOf(0, 3)));
+
+          const served = queryNexus({ url: uniqueUrl(AUTHOR_PAGE) });
+          await vi.advanceTimersByTimeAsync(INDEXER_PAGE_BACKFILL_BUDGET_MS);
+
+          await expect(served).resolves.toMatchObject({ post_keys: keysOf(0, 1) });
+          expect(indexer.backfill).toHaveBeenCalledOnce();
+          expect(indexer.request).toHaveBeenCalledTimes(2);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it('leaves a member’s older posts to the first read while it runs, and steps back anyone else', async () => {
         const both = [olderOf('ann'), olderOf('olga')];
         const indexer = fakeIndexer(page(['ann:1'], both), page(['ann:1', 'olga:1'], both), page(['ann:1', 'olga:1']));
