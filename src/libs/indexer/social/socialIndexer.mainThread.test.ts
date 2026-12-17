@@ -53,7 +53,7 @@ const HOP1 = Array.from({ length: 61 }, (_, i) => keyOf(1 + i));
 const HOP2 = Array.from({ length: 423 }, (_, i) => keyOf(100 + i));
 const MEMBERS = 1 + HOP1.length + HOP2.length;
 const BOT = HOP2[0];
-const POSTS_EACH = 8;
+const POSTS_EACH = 16;
 const TAG_FILES = 2300;
 const PER_SECOND = 4;
 
