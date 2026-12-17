@@ -351,9 +351,9 @@ export const readLocalIndexDiagnostics = <T>(): Cypress.Chainable<T> => {
   });
   cy.get('#network-copy-diagnostics').filter(':visible').click();
   cy.get('#network-copy-diagnostics').filter(':visible').should('contain.text', 'Copied');
-  return readFilledClipboard().then((text) => {
+  return readFilledClipboard().then((text): Cypress.Chainable<T> => {
     expect(text, 'copied diagnostics').not.to.equal('');
-    return JSON.parse(text) as T;
+    return cy.wrap(JSON.parse(text) as T, { log: false });
   });
 };
 
