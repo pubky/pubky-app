@@ -13,7 +13,8 @@ import turkish from '../../messages/tr.json';
 import { LANGUAGES } from './locales';
 
 type Catalog = Record<string, Record<string, string>>;
-const catalogs: Record<keyof typeof LANGUAGES, typeof english> = {
+// pt-BR is not offered yet but its catalog is kept complete.
+const catalogs: Record<keyof typeof LANGUAGES | 'pt-BR', typeof english> = {
   'en-US': english,
   'pt-BR': brazilian,
   'pt-PT': portuguese,

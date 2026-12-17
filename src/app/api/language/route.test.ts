@@ -24,6 +24,7 @@ describe('saving a language preference', () => {
     ['{}', 400],
     ['"fr"', 400],
     ['"constructor"', 400],
+    ['"pt-BR"', 400],
     ['broken', 400],
   ])('rejects %s', async (body, status) => {
     const response = await post(String(body));

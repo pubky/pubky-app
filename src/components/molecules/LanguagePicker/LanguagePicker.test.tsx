@@ -20,7 +20,7 @@ describe('Language selector in Settings', () => {
     vi.unstubAllGlobals();
   });
 
-  it('marks the active language and switches Portuguese variants using the keyboard', async () => {
+  it('marks the active language and switches language using the keyboard', async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     const user = userEvent.setup();
     render(
@@ -35,12 +35,15 @@ describe('Language selector in Settings', () => {
     await user.keyboard('{ArrowDown}');
     const active = screen.getByRole('menuitemradio', { name: 'Português (Portugal)', checked: true });
     await waitFor(() => expect(active).toHaveFocus());
-    const choice = screen.getByRole('menuitemradio', { name: 'Português (Brasil)', checked: false });
-    await user.keyboard('por');
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).not.toContainEqual(
+      expect.stringContaining('Brasil'),
+    );
+    const choice = screen.getByRole('menuitemradio', { name: 'Español', checked: false });
+    await user.keyboard('esp');
     await waitFor(() => expect(choice).toHaveFocus());
     await user.keyboard('{Enter}');
     await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith('/api/language', expect.objectContaining({ body: JSON.stringify('pt-BR') })),
+      expect(fetch).toHaveBeenCalledWith('/api/language', expect.objectContaining({ body: JSON.stringify('es') })),
     );
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
@@ -78,8 +81,9 @@ describe('Language selector in Settings', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: /Selecionar idioma.*Português \(Portugal\)/ }));
     expect(screen.getByRole('button', { pressed: true })).toHaveAccessibleName('Português (Portugal)');
-    const choice = screen.getByRole('button', { name: 'Português (Brasil)' });
-    expect(choice).toHaveTextContent('🇧🇷');
+    expect(screen.queryByRole('button', { name: 'Português (Brasil)' })).not.toBeInTheDocument();
+    const choice = screen.getByRole('button', { name: 'Español' });
+    expect(choice).toHaveTextContent('🇪🇸');
     fireEvent.click(choice);
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
