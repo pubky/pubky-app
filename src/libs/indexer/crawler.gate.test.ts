@@ -104,6 +104,28 @@ describe('crawler requests per homeserver', () => {
     for (const post of posts) expect(carol.get(post)).toEqual({ text: post });
   });
 
+  it('reads leaves asked at idle in the slots the fill may take, so a visit asked after them starts at once', async () => {
+    const { posts, gets, releaseOldest, crawler } = world();
+    gets.hold = true;
+    const leaves = posts.map((post, i) => ({ author: 'carol', group: `post:${i}`, paths: [post] }));
+
+    const reading = crawler.syncLeaves(leaves, undefined, 'idle');
+    await settle();
+    // As the fill, they leave one of the three slots free.
+    expect(gets.started).toHaveLength(2);
+
+    const visiting = crawler.syncUsers(['bob']);
+    await settle();
+    expect(gets.started[2]?.startsWith('bob:')).toBe(true);
+
+    for (let turn = 0; turn < 20 && gets.held.length > 0; turn += 1) {
+      releaseOldest();
+      await settle();
+    }
+    await Promise.all([reading, visiting]);
+    expect(gets.started.filter((get) => get.startsWith('carol:'))).toHaveLength(posts.length);
+  });
+
   it('lets the fill finish a fetch whose record a crawl replaced meanwhile, then fetches the newer one', async () => {
     const { network, tags, gets, releaseOldest, store, crawler } = world();
     await crawler.syncUsers(['bob']);
