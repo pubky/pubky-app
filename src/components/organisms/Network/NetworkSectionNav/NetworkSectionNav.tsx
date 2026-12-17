@@ -11,7 +11,7 @@ export interface NetworkSection {
 export function NetworkSectionNav({ sections }: { sections: readonly NetworkSection[] }) {
   return (
     <nav aria-label={'Sections'} className="relative w-full" data-testid="network-section-nav">
-      <ul className="flex w-full gap-1.5 overflow-x-auto pr-10 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible lg:pr-0 [&::-webkit-scrollbar]:hidden">
+      <ul className="flex w-full [scrollbar-width:none] gap-1.5 overflow-x-auto pr-10 lg:flex-wrap lg:overflow-visible lg:pr-0 [&::-webkit-scrollbar]:hidden">
         {sections.map(({ id, label }) => (
           <li key={id} className="shrink-0">
             <a

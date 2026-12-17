@@ -224,7 +224,7 @@ describe('NetworkSections', () => {
   it('counts again from Storage, saying when it last counted', () => {
     renderSections();
     const storage = within(section('storage'));
-    expect(storage.getByTestId('network-as-of')).toHaveTextContent(/^As of /);
+    expect(storage.getByTestId('network-as-of').textContent).toMatch(/^As of /);
     expect(storage.getByRole('button', { name: 'Refresh' })).toBeEnabled();
   });
 

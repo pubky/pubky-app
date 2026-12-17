@@ -83,6 +83,8 @@ export function removedByLimit(used: number | null, mb: number | null): number |
 export const formatMegabytes = (bytes: number, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 }).format(bytes / MB);
 
+export const limitLabel = (mb: number | null): string => (mb === null ? 'No limit' : `${formatCount(mb)} MB`);
+
 /** A change made from this tab, and what the index does about it until the next sync after it ends. */
 export interface ControlChange {
   /** The last sync the status knew of when the change was made: the line stays until a later one ends. */
