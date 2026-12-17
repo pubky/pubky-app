@@ -375,6 +375,25 @@ describe('yieldIfSpent', () => {
 
     expect(most).toBeGreaterThan(BOUND);
   });
+
+  it('resumes behind the tasks the page queued, through scheduler.postTask, never ahead of them', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const postTask = vi.fn((task: () => void) => Promise.resolve().then(task));
+    const yieldAhead = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('scheduler', { postTask, yield: yieldAhead });
+    try {
+      await yieldIfSpent();
+      now += SLICE_MS;
+      await yieldIfSpent();
+
+      expect(postTask).toHaveBeenCalled();
+      expect(yieldAhead).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('whenIdle', () => {
