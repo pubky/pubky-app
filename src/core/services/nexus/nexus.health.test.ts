@@ -211,7 +211,10 @@ describe('requestNexus', () => {
         ),
     );
     const asked = requestNexus(HOT_TAGS, {}, 'test', (response) => response.text());
-    const outcome = asked.then(() => 'answered', (error: unknown) => error);
+    const outcome = asked.then(
+      () => 'answered',
+      (error: unknown) => error,
+    );
 
     await vi.waitFor(() => expect(timeouts).toHaveLength(1));
     timeouts[0].abort(new DOMException('The operation timed out.', 'TimeoutError'));

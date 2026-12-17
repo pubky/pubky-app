@@ -71,7 +71,10 @@ export class NexusHealth {
 
   /** Counts one call to Nexus once it settles. */
   observe(call: Promise<unknown>): void {
-    void call.then(() => this.count(null), (error: unknown) => this.count(error));
+    void call.then(
+      () => this.count(null),
+      (error: unknown) => this.count(error),
+    );
   }
 
   /** Counts one call to Nexus by its outcome: `null` for an answer, else what it failed with. */
@@ -164,19 +167,26 @@ export async function requestNexus<T>(
   try {
     const response = await safeFetch(url, { ...init, signal: ended.signal }, ErrorService.Nexus, operation);
     if (!response.ok) throw httpResponseToError(response, ErrorService.Nexus, operation, url);
-    try {
-      return await read(response);
-    } catch (error) {
-      if (!ended.signal.aborted) throw error;
-      const params = { service: ErrorService.Nexus, operation, context: { url }, cause: error };
-      if (init.signal?.aborted) {
-        throw Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, 'Request was aborted', {
-          ...params,
-          context: { url, signalAborted: true },
-        });
-      }
-      throw Err.timeout(TimeoutErrorCode.REQUEST_TIMEOUT, 'Nexus did not send the whole body in time', params);
+    return await read(response);
+  } catch (error) {
+    // What an abort fails with depends on where it hit and on its reason: the signal that fired says what it was.
+    if (init.signal?.aborted) {
+      throw Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, 'Request was aborted', {
+        service: ErrorService.Nexus,
+        operation,
+        context: { url, signalAborted: true },
+        cause: error,
+      });
     }
+    if (timeout.aborted && !meansUnreachable(error)) {
+      throw Err.timeout(TimeoutErrorCode.REQUEST_TIMEOUT, 'Nexus did not answer in time', {
+        service: ErrorService.Nexus,
+        operation,
+        context: { url },
+        cause: error,
+      });
+    }
+    throw error;
   } finally {
     for (const signal of signals) signal.removeEventListener('abort', end);
   }
