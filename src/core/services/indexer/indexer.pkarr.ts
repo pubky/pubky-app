@@ -224,8 +224,8 @@ const isRefusal = (error: unknown): boolean =>
  * The homeserver of the newest packet the relays hold for `user`, `null` when every relay answered and none names one
  * (a miss, as for a key that is none). Every relay is asked, so a packet only one of them holds yet still wins, except a
  * relay paced after refusing: skipping it keeps its limit, and the packets of the others are taken meanwhile. The
- * answer is `partial` when a relay asked failed or did not answer, as a newer packet there could replace it; a relay
- * skipped while paced makes no answer partial, or every lookup of a sync would be while one relay rate limits. Without
+ * answer is `partial` when a relay asked failed or did not answer, or was skipped while paced, as a newer packet there
+ * could replace it: the index keeps it for minutes, not hours, which still spaces its lookups many syncs apart. Without
  * a packet, a relay that refused, did not answer or was skipped leaves the miss unproven: `RateLimitedError` with the
  * wait until the first of them is asked again. `HomeserverUnreachableError` when relays failed otherwise.
  */
@@ -258,7 +258,7 @@ export async function resolveSignedHomeserver(
   }
   if (newest !== null) {
     if (newest.homeserver === null) return null;
-    const partial = answers.some(({ status }) => status === 'rejected');
+    const partial = asked.length < relays.length || answers.some(({ status }) => status === 'rejected');
     return { homeserver: newest.homeserver, signedAt: newest.signedAt, ...(partial ? { partial } : {}) };
   }
   const now = Date.now();
