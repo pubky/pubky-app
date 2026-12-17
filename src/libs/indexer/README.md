@@ -300,9 +300,9 @@ store reads (`UnfilledAfter`), an optional bulk read (`readScopes`) and optional
 index. `exportScopes` and `readUnfilled` also read since a stamp: given one per scope (`SinceStamps`), they give of
 that scope only the entries, or the files to fetch, that commits stamped after it, over the same ranges. A save after a
 sync, which moves every head, reads what changed since its files took each scope in, never the whole index again, and
-a running fill reads only what each commit wrote, never a scope's whole backlog at each commit. Everything else, the merge, eviction, the full-group rule, the conditions, lives in `store.helpers.ts`, which
-both stores call, so a new backend, SQLite on React Native for one, writes rows and transactions and calls the same
-rules. To prove it, register the contract suite in a test of the new store:
+a running fill reads only what each commit wrote, never a scope's whole backlog at each commit. Everything else, the
+merge, eviction, the full-group rule, the conditions, lives in `store.helpers.ts`, which both stores call, so a new
+backend, SQLite on React Native for one, writes rows and transactions and calls the same rules. To prove it, register the contract suite in a test of the new store:
 
 ```ts
 import { describeIndexStoreContract, type Payload } from './store.contract';
