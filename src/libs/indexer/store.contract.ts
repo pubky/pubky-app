@@ -966,6 +966,66 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       }
     });
 
+    it('reads the records of a homeserver newest first, under a cursor, as many as asked', async () => {
+      const store = fresh();
+      const bob: ScopeKey = { ...META, author: 'bob' };
+      const elsewhere: ScopeKey = { ...META, author: 'carol', homeserver: 'hs2' };
+      const bare = (path: string, cursor: number): Entry<Payload> => ({
+        kind: 'record',
+        path,
+        cursor: c(cursor),
+        hash: `h${cursor}`,
+      });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c1.a' } }] });
+      await store.commit({
+        applyRuns: [
+          runWith(0, 9, [bare('a', 1), bare('b', 5), rec('c', 6), bare('d', 9)]),
+          runWith(0, 8, [bare('e', 2), bare('f', 8)], bob),
+          runWith(0, 7, [bare('g', 7)], elsewhere),
+        ],
+      });
+      await store.commit({ unfillable: [{ scope: META, path: 'b', cursor: c(5) }] });
+      const newest = async (below: number | null, limit: number) => {
+        const items = await store.readUnfilledNewest('hs1', below === null ? null : c(below), limit);
+        return items.map(({ scope, record, epoch }) => [scope.author, record.path, record.cursor, record.hash, epoch]);
+      };
+      const all = [
+        ['alice', 'd', c(9), 'h9', 'c1.a'],
+        ['bob', 'f', c(8), 'h8', 'c1.a'],
+        ['bob', 'e', c(2), 'h2', 'c1.a'],
+        ['alice', 'a', c(1), 'h1', 'c1.a'],
+      ];
+
+      expect(await newest(null, 10)).toEqual(all);
+      expect(await newest(null, 2)).toEqual(all.slice(0, 2));
+      expect(await newest(8, 10)).toEqual(all.slice(2));
+      expect(await newest(9, 1)).toEqual(all.slice(1, 2));
+      expect(await newest(1, 10)).toEqual([]);
+      expect(await store.readUnfilledNewest('hs3', null, 10)).toEqual([]);
+      await store.commit({ recordData: [{ scope: bob, path: 'f', cursor: c(8), data: { n: 8 } }] });
+      expect(await newest(null, 10)).toEqual([all[0], ...all.slice(2)]);
+    });
+
+    it('reads on from the last cursor of a read to every record of the homeserver readUnfilled lists', async () => {
+      const store = fresh();
+      const other: ScopeKey = { ...META, author: 'bob', homeserver: 'hs2' };
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const many = Array.from({ length: 1500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, ((i * 7) % 1500) + 1));
+      await store.commit({ applyRuns: [runWith(0, 1500, many), runWith(0, 3, [bare('x', 3)], other)] });
+
+      const read: string[] = [];
+      for (let below: Cursor | null = null; ; ) {
+        const page = await store.readUnfilledNewest('hs1', below, 501);
+        read.push(...page.map(({ record }) => record.path));
+        if (page.length < 501) break;
+        below = page[page.length - 1].record.cursor;
+      }
+      const listed = (await store.readUnfilled()).items.filter(({ scope }) => scope.homeserver === 'hs1');
+      expect(read).toEqual(
+        listed.sort((a, b) => Number(b.record.cursor - a.record.cursor)).map(({ record }) => record.path),
+      );
+    });
+
     it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {
       const graph: ScopeKey = { ...META, group: 'graph' };
       const store = fresh({
