@@ -81,7 +81,7 @@ const MS_PER_BYTE = 0.0001;
 
 /**
  * Bytes of text encoded in one task, the most of them: the slices the saved index is written in, counted in work, not
- * in this machine's speed. The clock charges each byte; a task ends at the index's `scheduler.yield`, as in a browser,
+ * in this machine's speed. The clock charges each byte; a task ends at the index's `scheduler.postTask`, as in a browser,
  * or as an answer comes in (`newTask`).
  */
 function encodedPerTask() {
@@ -102,12 +102,12 @@ function encodedPerTask() {
     work.inTask = 0;
   };
   host.scheduler = {
-    yield: () => {
+    postTask: (task: () => void) => {
       newTask();
       work.yields += 1;
       return new Promise<void>((resolve) => {
         setTimeout(resolve, 0);
-      });
+      }).then(task);
     },
   };
   const restore = () => {

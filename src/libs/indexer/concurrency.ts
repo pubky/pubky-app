@@ -23,12 +23,14 @@ export const SLICE_MS = 8;
 let sliceStart: number | null = null;
 
 /**
- * The next task: `scheduler.yield` where there is one, which resumes ahead of other tasks, else the next macrotask.
- * The slice ends the same way the yields wait, so a continuation never resumes ahead of the end of its slice.
+ * The next task, queued behind the page's own: `scheduler.postTask` where there is one, else the next macrotask. A
+ * continuation that resumed ahead of them (`scheduler.yield`) held the page's renders and answers back for as long as
+ * the index had work. The slice ends the same way the yields wait, so a continuation never resumes ahead of the end of
+ * its slice.
  */
 function nextTask(): Promise<void> {
-  const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
-  if (typeof scheduler?.yield === 'function') return scheduler.yield();
+  const { scheduler } = globalThis as { scheduler?: { postTask?: (task: () => void) => Promise<void> } };
+  if (typeof scheduler?.postTask === 'function') return scheduler.postTask(() => undefined);
   return new Promise((resolve) => {
     setTimeout(resolve, 0);
   });

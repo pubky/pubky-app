@@ -309,8 +309,8 @@ describe('yieldIfSpent', () => {
 
   /**
    * Runs `LOOPS` loops of steps that each cost the clock `STEP_MS`, awaiting `between` after each, on a host that runs
-   * every continuation due in one turn, as Node runs due timers: `scheduler.yield`, also handed to `between`, queues
-   * its caller for the next turn. The clock moves only as the loops work, so the most work one turn ran is the same on
+   * every continuation due in one turn, as Node runs due timers: `scheduler.postTask`, as `nextTurn` also handed to
+   * `between`, queues its caller for the next turn. The clock moves only as the loops work, so the most work one turn ran is the same on
    * any machine.
    */
   async function workPerTurn(between: (nextTurn: () => Promise<void>) => Promise<void>) {
@@ -318,7 +318,7 @@ describe('yieldIfSpent', () => {
     let due: Array<() => void> = [];
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     const nextTurn = () => new Promise<void>((resolve) => due.push(() => resolve()));
-    vi.stubGlobal('scheduler', { yield: nextTurn });
+    vi.stubGlobal('scheduler', { postTask: (task: () => void) => nextTurn().then(task) });
     // A macrotask: every microtask the last resume queued has run.
     const drain = () => new Promise((resolve) => setImmediate(resolve));
     try {

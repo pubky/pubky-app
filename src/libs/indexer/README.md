@@ -134,8 +134,10 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   an index of its own.
 - `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
 - `concurrency.ts`: the gate, and the one scheduler of main-thread work (`yieldIfSpent`): every loop over many items
-  yields once 8 ms of the task are spent or input waits (`isInputPending` where there is one), through `scheduler.yield`
-  where there is one, else a macrotask. Work nobody waits for starts in the host's idle periods (`whenIdle`).
+  yields once 8 ms of the task are spent or input waits (`isInputPending` where there is one), through
+  `scheduler.postTask` where there is one, else a macrotask: the index's next slice queues behind the page's own tasks,
+  so a render or an answer never waits for all of its work. Work nobody waits for starts in the host's idle periods
+  (`whenIdle`).
   `mainThread.ts`: the page's long tasks of the last 5 minutes, for diagnostics.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`: a request is retried (1 s doubling to 8 s, 8 tries at most) until 3 retries fail with no other
@@ -279,7 +281,7 @@ run in a worker, `/social` the social domain on `pubky-social-specs`, `/social/l
 | `performance.now`                          | the slice (`concurrency.ts`)                | required                                       |
 | `TextEncoder`, `TextDecoder`               | saved files, the older social tree          | required                                       |
 | `structuredClone`                          | the memory and IndexedDB stores             | required by those stores, polyfill on Hermes   |
-| `scheduler.yield`                          | the slice                                   | a macrotask (`setTimeout(0)`)                  |
+| `scheduler.postTask`                       | the slice                                   | a macrotask (`setTimeout(0)`)                  |
 | `requestIdleCallback`                      | the fill (`whenIdle`)                       | idle work starts at once                       |
 | `navigator.scheduling.isInputPending`      | the slice                                   | slices end by time alone                       |
 | `navigator.locks`, `BroadcastChannel`      | `browserApis`                               | `null`: no coordination, one reader per store  |
@@ -290,7 +292,7 @@ run in a worker, `/social` the social domain on `pubky-social-specs`, `/social/l
 | `Worker`                                   | `@/libs/indexer/worker`, made by the app    | `createIdbStore` on the same thread            |
 
 Time and timers the runtime takes injected (`now`, `schedule`); the slice reads `performance.now` and
-`scheduler.yield` per call, so a test controls both with stubs (`concurrency.test.ts`, `workCount.fixtures.ts`).
+`scheduler.postTask` per call, so a test controls both with stubs (`concurrency.test.ts`, `workCount.fixtures.ts`).
 
 A store is any `IndexStore` (`store.types.ts`): atomic `commit` of a `StoreBatch` with its conditions checked inside,
 reads that copy values out, the stamps and `ScopeWrite`s each commit returns, `readUnfilled` pages under a key only the
@@ -564,4 +566,4 @@ Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read 
   owns the long tasks; `diagnostics().mainThread` tells that from a tester's phone. The seam stays: callers ask
   asynchronously (`request`, `ensure*`, `backfill`), hear changes and status as plain, cloneable records (`statusJson`,
   `SocialChange`), and get no mutable object of the index's; the tab lock (`navigator.locks`), `BroadcastChannel`,
-  IndexedDB, timers and `scheduler.yield` all exist in a worker.
+  IndexedDB, timers and `scheduler.postTask` all exist in a worker.
