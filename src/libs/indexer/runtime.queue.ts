@@ -34,15 +34,18 @@ export function createRequestQueue(tab: string) {
     },
     waiting: (): Waiting => ({ requests: queue.length > 0, scope: scopeWaiters.length > 0 }),
     /**
-     * The next request, `null` when none waits. Leaves are small and independent: the ones waiting run with it, so a
-     * page's post and profiles load at once.
+     * The next request, `null` when none waits. Leaves are small and independent: the ones waiting at its priority run
+     * with it, so a page's post and profiles load at once.
      */
     takeNext(): Task<QueuedRequest>[] | null {
       const task = queue.shift();
       if (task === undefined) return null;
-      if (task.request.kind !== 'leaf') return [task];
-      const leaves = [task, ...queue.filter(({ request }) => request.kind === 'leaf')];
-      queue = queue.filter(({ request }) => request.kind !== 'leaf');
+      const { request: first } = task;
+      if (first.kind !== 'leaf') return [task];
+      const joins = ({ request }: Task<QueuedRequest>) =>
+        request.kind === 'leaf' && request.priority === first.priority;
+      const leaves = [task, ...queue.filter(joins)];
+      queue = queue.filter((waiting) => !joins(waiting));
       return leaves;
     },
     takeScopeWaiters(): Task[] {

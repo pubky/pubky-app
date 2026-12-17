@@ -1211,10 +1211,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return null;
   }
 
-  async function syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal): Promise<LeavesOutcome> {
+  async function syncLeaves(
+    leaves: readonly LeafRequest[],
+    signal?: AbortSignal,
+    priority: Priority = 'foreground',
+  ): Promise<LeavesOutcome> {
     const errors = leaves.map(leafError);
     const valid = leaves.filter((_, i) => errors[i] === null);
-    const { ctx } = await operation(contextOf(signal), async (op) => {
+    const { ctx } = await operation(contextOf(signal, priority), async (op) => {
       const homeserverOf = await resolveAll(op, [...new Set(valid.map(({ author }) => author))]);
       // One restore check per homeserver, before any leaf of it is read.
       const readable = new Set<string>();

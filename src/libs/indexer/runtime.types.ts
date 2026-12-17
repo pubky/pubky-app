@@ -107,14 +107,14 @@ export interface BackfillOptions {
 export type CrawlRequest =
   | { kind: 'scope' }
   | { kind: 'users'; users: string[]; force?: boolean }
-  | { kind: 'leaf'; leaf: LeafRequest }
+  | { kind: 'leaf'; leaf: LeafRequest; priority?: Priority }
   | { kind: 'backfill'; author: string; group: string; pages: number; priority?: Priority };
 
 /**
  * The version of what tabs tell each other and of the lock they share, apart from the store's rows: a change of a message
  * bumps it and costs no device a read of its network. A tab that hears a newer one stops reading and asks for a reload.
  */
-export const TAB_PROTOCOL = 5;
+export const TAB_PROTOCOL = 6;
 
 /** What runtimes of one store tell each other, each with the `TAB_PROTOCOL` of its sender. */
 export type CoordinationMessage = CoordinationBody & { protocol: number };
@@ -401,9 +401,10 @@ export interface IndexerRuntime {
   ensureUser(user: string): Promise<void>;
   /**
    * Visits the leaf, of `kind` (`leaf` by default), then syncs it; as `ensureUser` otherwise. `at`, now by default, is
-   * when it counts as asked for: an earlier time puts it first to end when its kind's limit is passed.
+   * when it counts as asked for: an earlier time puts it first to end when its kind's limit is passed. `priority`,
+   * `foreground` by default, is that of its reads: `idle` for a leaf nobody waits for, which reads as the fill does.
    */
-  ensureLeaf(leaf: LeafRequest, kind?: string, at?: number): Promise<void>;
+  ensureLeaf(leaf: LeafRequest, kind?: string, at?: number, priority?: Priority): Promise<void>;
   /**
    * Shares a call while one for the same author and group is pending, and settles at once with `null`, doing nothing,
    * within 30 s after one finished, unless `force`: each finished backfill moves further back.

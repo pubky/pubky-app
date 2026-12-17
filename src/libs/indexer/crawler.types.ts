@@ -302,9 +302,9 @@ export interface Crawler {
   syncLeaf(leaf: LeafRequest, signal?: AbortSignal): Promise<SyncOutcome>;
   /**
    * Syncs several leaf scopes as one operation: each author is resolved once, each homeserver checked once, and the
-   * leaves are read concurrently. A leaf with invalid paths is refused alone.
+   * leaves are read concurrently, at `priority` (`foreground` by default). A leaf with invalid paths is refused alone.
    */
-  syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal): Promise<LeavesOutcome>;
+  syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal, priority?: Priority): Promise<LeavesOutcome>;
   /**
    * Fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`), newest cursor first at each
    * homeserver, and commits them as they arrive, on the record if it is still stored: one commit at a time, each taking

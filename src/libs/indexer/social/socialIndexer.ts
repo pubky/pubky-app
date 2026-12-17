@@ -970,7 +970,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   /**
    * Fetches the posts and profiles a saved file keeps as leaves, as another writer keeps a reply to the seed by someone
-   * outside the circle, each as a visit of its own: the view then shows them as it shows a post opened here. Each read
+   * outside the circle, each as a visit of its own: the view then shows them as it shows a post opened here. Nobody
+   * waits for them, so they read at `idle`, as the fill does, in the slots what someone waits for leaves. Each read
    * of the files names them again: a leaf the store holds is not asked again, and one whose read failed or found
    * nothing is asked again only after `SAVED_LEAF_RETRY_MS`.
    */
@@ -989,7 +990,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           : null;
       if (leaf === null) continue;
       savedLeafTries.set(key, now());
-      void runtime.ensureLeaf(leaf.request, leaf.kind).catch(() => undefined);
+      void runtime.ensureLeaf(leaf.request, leaf.kind, undefined, 'idle').catch(() => undefined);
     }
   }
 

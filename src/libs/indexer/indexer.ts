@@ -633,11 +633,12 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   async function execute(tasks: Task<QueuedRequest>[], signal: AbortSignal): Promise<void> {
     const leaves = tasks.flatMap(({ request }) => (request.kind === 'leaf' ? [request.leaf] : []));
     try {
-      if (leaves.length === 0) {
-        tasks[0].resolve(await crawl(tasks[0].request, signal));
+      const [{ request }] = tasks;
+      if (request.kind !== 'leaf') {
+        tasks[0].resolve(await crawl(request, signal));
         return;
       }
-      const { errors } = await crawler.syncLeaves(leaves, signal);
+      const { errors } = await crawler.syncLeaves(leaves, signal, request.priority);
       tasks.forEach((task, i) => {
         const error = errors[i];
         if (error === null) task.resolve();
@@ -1455,11 +1456,17 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         done(submit({ kind: 'users', users: [user] })),
       );
     },
-    ensureLeaf(leaf, kind = LEAF_VISIT, at) {
+    ensureLeaf(leaf, kind = LEAF_VISIT, at, priority) {
       if (!state.started) return Promise.reject(new IndexerNotStartedError());
       const { author, group, paths } = leaf;
       return ensureVisited(leafKey(author, group), visit(author, group, paths, kind, at), () =>
-        done(submit({ kind: 'leaf', leaf: { author, group, paths: [...paths] } })),
+        done(
+          submit({
+            kind: 'leaf',
+            leaf: { author, group, paths: [...paths] },
+            ...(priority === undefined ? {} : { priority }),
+          }),
+        ),
       );
     },
     backfill(author, group, pages, backfillOptions) {
