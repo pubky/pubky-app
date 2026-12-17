@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NEXUS_REQUEST_TIMEOUT_MS } from '@/config/nexus';
+import { NEXUS_HEALTH_KEY, NEXUS_HEALTH_MIN_STAY_MS, NEXUS_REQUEST_TIMEOUT_MS } from '@/config/nexus';
 import { NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpStatusCodeToError } from '@/libs/error/error.http';
@@ -274,5 +274,59 @@ describe('probeNexus', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('missing', { status: 404 }));
 
     expect(await probeNexus()).toBe(true);
+  });
+});
+
+describe('a new tab', () => {
+  /** This module as a tab that just opened loads it. */
+  async function openTab() {
+    vi.resetModules();
+    return (await import('./nexus.health')).nexusHealth;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]'));
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('starts unreachable when another tab found Nexus unreachable, probing once the minimum stay from then passed', async () => {
+    localStorage.setItem(NEXUS_HEALTH_KEY, `down:${Date.now() - 20_000}`);
+
+    const health = await openTab();
+    expect(health.reachable()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(NEXUS_HEALTH_MIN_STAY_MS - 20_000 - 1);
+    expect(fetch).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(health.reachable()).toBe(true);
+    health.reset();
+  });
+
+  it('probes at once from a verdict older than the minimum stay', async () => {
+    localStorage.setItem(NEXUS_HEALTH_KEY, `down:${Date.now() - NEXUS_HEALTH_MIN_STAY_MS * 10}`);
+
+    const health = await openTab();
+    expect(health.reachable()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(health.reachable()).toBe(true);
+    health.reset();
+  });
+
+  it.each([['up:1'], ['down:'], ['garbage']])('starts reachable from a stored %s', async (stored) => {
+    localStorage.setItem(NEXUS_HEALTH_KEY, stored);
+
+    const health = await openTab();
+
+    expect(health.reachable()).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

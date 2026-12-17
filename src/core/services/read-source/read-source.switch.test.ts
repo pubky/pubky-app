@@ -120,6 +120,33 @@ describe('ReadSourceService switching sources', () => {
     expect(await NotificationModel.table.count()).toBe(0);
   });
 
+  it('tells subscribers of a switch only once the rows of the sources before are gone', async () => {
+    ReadSourceService.setOwner(ALICE);
+    await ReadSourceService.settled();
+    const seen: Array<{ sources: string; rows: number }> = [];
+    ReadSourceService.subscribe(() => {
+      const sources = ReadSourceService.sources().join(',');
+      void PostStreamModel.table.count().then((rows) => seen.push({ sources, rows }));
+    });
+
+    ReadSourceService.setUseNexus(false);
+    await ReadSourceService.settled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(seen).toEqual([{ sources: 'local', rows: 0 }]);
+  });
+
+  it('marks the cache as the new sources only once their rows are gone, so a reload before then empties it again', async () => {
+    ReadSourceService.setOwner(ALICE);
+    await ReadSourceService.settled();
+
+    ReadSourceService.setUseNexus(false);
+    expect(localStorage.getItem(CACHE_KEY)).toBe('nexus');
+
+    await ReadSourceService.settled();
+    expect(localStorage.getItem(CACHE_KEY)).toBe('local');
+  });
+
   it('counts the generation only once the rows are gone, so what mounts again reads the new source', async () => {
     ReadSourceService.setOwner(ALICE);
     const seen: Array<{ generation: number; rows: number }> = [];
