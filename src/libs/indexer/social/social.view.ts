@@ -249,6 +249,8 @@ function stateOf(
   };
   const postsBy = (author: string): readonly SocialPost[] => parts.get(author)?.posts ?? NONE;
   const isReply = (post: SocialPost) => post.data.parent !== null;
+  /** Every feed reads them per author, made on first use. */
+  const roots = new Map<string, readonly SocialPost[]>();
   const listOf = (kind: EdgeKind, key: string): readonly SocialPost[] => edges[kind].get(key) ?? NONE;
   const tagsOnPost = (author: string, postId: string) => groupTags(tagsOn.get(postKey(author, postId)));
   const tagsOnUser = (user: string) => groupTags(tagsOn.get(userKey(user)));
@@ -269,7 +271,11 @@ function stateOf(
     post: (author, postId) => parts.get(author)?.byId.get(postId) ?? null,
     postAwaitingFile: (author, postId) => typeof parts.get(author)?.index.newest.get(postId) === 'number',
     postsBy,
-    rootPostsBy: (author) => postsBy(author).filter((post) => !isReply(post)),
+    rootPostsBy: (author) => {
+      let known = roots.get(author);
+      if (known === undefined) roots.set(author, (known = postsBy(author).filter((post) => !isReply(post))));
+      return known;
+    },
     repliesBy: (author) => postsBy(author).filter(isReply),
     repliesTo: (author, postId) => listOf('replies', postKey(author, postId)),
     repostsOf: (author, postId) => listOf('reposts', postKey(author, postId)),

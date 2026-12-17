@@ -26,6 +26,30 @@ export const UNBOUNDED = Number.MAX_SAFE_INTEGER;
 
 export const page = <T>(list: readonly T[], skip: number, limit: number): T[] => list.slice(skip, skip + limit);
 
+/**
+ * The first `count` items in `compare`'s order, as a stable sort of all of them would give: a page of a long stream
+ * is a few of many, and sorting the rest only to drop it was most of the read.
+ */
+export function firstSorted<T>(items: readonly T[], count: number, compare: (a: T, b: T) => number): T[] {
+  if (count <= 0) return [];
+  // Inserting costs up to `count` moves per item, so for a page near the list's length a sort is cheaper.
+  if (count * 8 >= items.length) return [...items].sort(compare).slice(0, count);
+  const kept: T[] = [];
+  for (const item of items) {
+    if (kept.length === count && compare(item, kept[count - 1]) >= 0) continue;
+    let low = 0;
+    let high = kept.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (compare(kept[mid], item) <= 0) low = mid + 1;
+      else high = mid;
+    }
+    kept.splice(low, 0, item);
+    if (kept.length > count) kept.pop();
+  }
+  return kept;
+}
+
 /** One of `names`, `fallback` when absent. */
 export function oneOf<N extends string>(
   query: string,

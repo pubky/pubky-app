@@ -4,7 +4,7 @@ import type { CapabilityId } from '../capabilities';
 import type { SocialPost, SocialView } from '../social.view';
 import { isCrawled, webOfTrust } from './graph';
 import { latestStart, partlyLoaded, scopeMergeNote } from './loaded';
-import { compareText, labelsOf, limitOf, oneOf, page, skipOf } from './params';
+import { compareText, firstSorted, labelsOf, limitOf, oneOf, page, skipOf } from './params';
 import { postOrNotFound } from './presence';
 import { InvalidQueryError, UnavailableQueryError } from './queries.errors';
 import { type Answer, exact, isoOf, type MoreHint, type PostKeyStreamJson, scoped, withMore } from './queries.types';
@@ -319,16 +319,21 @@ export function postStreamKeys(
   // Oldest first, a page starts at its lowest score: only one starting above the bound skips nothing.
   const above = (score: number) =>
     boundMs === null || (order === 'descending' ? score > boundMs : (params.end ?? Number.NEGATIVE_INFINITY) > boundMs);
-  const scored = candidates.posts
-    .filter((post) => tagged(post) && ofKind(post))
-    .map((post) => ({ key: postKeyOf(post.author, post.postId), score: scoreOf(post) }))
-    .filter(
-      ({ score }) =>
-        (params.start === undefined || score <= params.start) &&
-        (params.end === undefined || score >= params.end) &&
-        above(score),
-    )
-    .sort((a, b) => sign * (a.score - b.score || compareText(a.key, b.key)));
+  const kept: Array<{ post: SocialPost; score: number }> = [];
+  for (const post of candidates.posts) {
+    if (!tagged(post) || !ofKind(post)) continue;
+    const score = scoreOf(post);
+    if (params.start !== undefined && score > params.start) continue;
+    if (params.end !== undefined && score < params.end) continue;
+    if (above(score)) kept.push({ post, score });
+  }
+  const keyOf = ({ post }: { post: SocialPost }) => postKeyOf(post.author, post.postId);
+  // This page and the next are all a read looks at.
+  const scored = firstSorted(
+    kept,
+    skip + 2 * limit,
+    (a, b) => sign * (a.score - b.score || compareText(keyOf(a), keyOf(b))),
+  ).map((item) => ({ key: keyOf(item), score: item.score }));
   const selected = page(scored, skip, limit);
   const last = selected[selected.length - 1];
   const data = {
