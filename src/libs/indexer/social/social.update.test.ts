@@ -153,6 +153,7 @@ function world(seed: number) {
       replace({
         membership: rng.pick(['member', 'visited', 'referenced'] as const),
         loose: rng.next() < 0.5 ? new Map(entry.activity) : undefined,
+        leafPosts: rng.next() < 0.5 ? new Set((posts.get(author) ?? []).map(({ id }) => id)) : undefined,
       });
       return `membership ${records[index].membership}`;
     } else if (op === 12 && records.length > 8) {

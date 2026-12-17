@@ -548,6 +548,39 @@ describe('createSocialIndexer', () => {
     expect(stream).toMatchObject({ json: { post_keys: [] }, more: [{ kind: 'user', user: DION }] });
   });
 
+  it('counts a reply to the seed by someone outside the network as a leaf, never as a visit of their profile', async () => {
+    const { fixture, network, indexerOf } = socialWorld({ hops: 0 }, { visitLimits: { user: 1 } });
+    const { a1 } = fixture.posts;
+    const reply = at(20, () => buildPost(DION, { content: 'Late to this', parent: buildUri(ALICE, 'post', a1.id) }));
+    network.put(DION, reply.path, reply.body);
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    const counted = async () => {
+      const replies = indexer.view().repliesTo(ALICE, a1.id);
+      const answer = await indexer.request({ url: `/v1/user/${ALICE}/notifications?skip=0&limit=30`, method: 'GET' });
+      return {
+        replies: replies.some(({ author, postId }) => author === DION && postId === reply.id),
+        notified: JSON.stringify(answer.json).includes(reply.id),
+      };
+    };
+    const none = { replies: false, notified: false };
+    const both = { replies: true, notified: true };
+    expect(await counted()).toEqual(none);
+
+    await indexer.ensureUser(DION);
+    expect(indexer.view().membershipOf(DION)).toBe('visited');
+    expect(indexer.view().post(DION, reply.id)).not.toBeNull();
+    expect(await counted()).toEqual(none);
+
+    // Loaded alone, as a leaf a saved file names is fetched, it counts during the visit and once it ends.
+    await indexer.ensurePost(DION, reply.id);
+    expect(await counted()).toEqual(both);
+    await indexer.ensureUser(CLEO);
+    expect(indexer.view().membershipOf(DION)).toBe('referenced');
+    expect(await counted()).toEqual(both);
+  });
+
   it('serves a post loaded alone that the seed’s window holds as history, after the sync, the fill and when asked again', async () => {
     const { network, time, indexerOf } = socialWorld();
     // An old post copied today: its id dates it before the window, its write lies inside it, so the window stores it

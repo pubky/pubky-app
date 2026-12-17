@@ -88,7 +88,12 @@ describe('notifications', () => {
     const records = recordsOf(network);
     const cleo = records.find(({ author }) => author === CLEO);
     const outside = buildSocialView(
-      withAuthor(records, CLEO, { membership: 'referenced', hop: null, loose: cleo?.activity }),
+      withAuthor(records, CLEO, {
+        membership: 'referenced',
+        hop: null,
+        loose: cleo?.activity,
+        leafPosts: new Set([quote.id]),
+      }),
     );
     const bodies = notifications(outside, context, { user_id: ALICE }).data.map(({ body }) => body);
 

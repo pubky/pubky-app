@@ -368,7 +368,7 @@ describe('buildSocialView time estimates', () => {
 });
 
 describe('buildSocialView membership', () => {
-  it('serves a visited author their own records, while only members make edges and counts but those aimed at the seed', () => {
+  it('serves a visited author their own records, while only members make edges and counts', () => {
     const visited = buildSocialView(withAuthor(recordsOf(network), DION, { membership: 'visited' }));
 
     expect(visited.authors).toEqual([ALICE, BRAN, CLEO]);
@@ -384,15 +384,20 @@ describe('buildSocialView membership', () => {
       { label: 'pubky', taggers: [CLEO] },
     ]);
     expect(visited.collectionsContaining(ALICE, a1.id)).toEqual([]);
-    // Dion's reply to the seed's post counts though he is only visited, as a referenced author's would.
-    expect(ids(visited.repliesTo(ALICE, gone.id))).toEqual([id(DION, orphan)]);
+    // Visiting Dion changes none of the seed's counts: his reply to their post counts only as a leaf.
+    expect(visited.repliesTo(ALICE, gone.id)).toEqual([]);
+    const leaf = buildSocialView(
+      withAuthor(recordsOf(network), DION, { membership: 'visited', leafPosts: new Set([orphan.id]) }),
+    );
+    expect(ids(leaf.repliesTo(ALICE, gone.id))).toEqual([id(DION, orphan)]);
   });
 
   it('keeps of a referenced author only the profile and the posts loaded alone, which make edges only at the seed', () => {
     const records = recordsOf(network);
     const cleo = records.find(({ author }) => author === CLEO);
+    const leafPosts = new Set([c1.id, quote.id]);
     const referenced = buildSocialView(
-      withAuthor(records, CLEO, { membership: 'referenced', hop: null, loose: cleo?.activity }),
+      withAuthor(records, CLEO, { membership: 'referenced', hop: null, loose: cleo?.activity, leafPosts }),
     );
 
     expect(referenced.authors).toEqual([ALICE, BRAN, DION]);
@@ -414,8 +419,14 @@ describe('buildSocialView membership', () => {
   it('links a referenced post aimed at the seed when it arrives in an update, as when built at once', () => {
     const records = recordsOf(network);
     const cleo = records.find(({ author }) => author === CLEO);
+    const leafPosts = new Set([c1.id, quote.id]);
     const without = records.filter(({ author }) => author !== CLEO);
-    const referenced = withAuthor(records, CLEO, { membership: 'referenced', hop: null, loose: cleo?.activity });
+    const referenced = withAuthor(records, CLEO, {
+      membership: 'referenced',
+      hop: null,
+      loose: cleo?.activity,
+      leafPosts,
+    });
     const updated = updateSocialState(buildSocialState(without), referenced).view;
     const built = buildSocialView(referenced);
 
