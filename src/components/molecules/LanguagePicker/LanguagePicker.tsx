@@ -17,7 +17,7 @@ import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { isLanguage, type Language, LANGUAGES } from '@/i18n/locales';
 import { useLanguagePreference } from '@/i18n/useLanguagePreference';
 
-const flags: Record<Language, string> = { 'en-US': '🇺🇸', 'pt-BR': '🇧🇷', 'pt-PT': '🇵🇹', es: '🇪🇸', tr: '🇹🇷', id: '🇮🇩' };
+const flags: Record<Language, string> = { 'en-US': '🇺🇸', 'pt-PT': '🇵🇹', es: '🇪🇸', tr: '🇹🇷', id: '🇮🇩' };
 const languages = Object.keys(LANGUAGES).filter(isLanguage);
 
 function LanguageName({ code }: { code: Language }) {

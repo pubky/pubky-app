@@ -26,6 +26,7 @@ describe('precached offline page', () => {
 
   it.each([
     { saved: 'pt-PT', languages: ['pt-BR'] },
+    { saved: 'pt-BR', languages: ['pt-BR', 'pt'] },
     { saved: 'missing', languages: ['de', 'pt-PT', 'es'] },
     { saved: undefined, languages: ['pT-AO', 'es'] },
     { saved: undefined, languages: ['id-ID'] },
@@ -33,5 +34,11 @@ describe('precached offline page', () => {
     { saved: undefined, languages: [] },
   ])('matches app negotiation for $saved and $languages', ({ saved, languages }) => {
     expect(renderOffline(saved, languages).documentElement.lang).toBe(resolveLanguage(saved, languages.join(',')));
+  });
+
+  it('serves European Portuguese to Brazilian browsers and a saved Brazilian choice', () => {
+    expect(renderOffline('pt-BR', ['pt-BR']).documentElement.lang).toBe('pt-PT');
+    expect(renderOffline(undefined, ['pt']).documentElement.lang).toBe('pt-PT');
+    expect(html).not.toContain('"pt-BR"');
   });
 });

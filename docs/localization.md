@@ -2,6 +2,8 @@
 
 Signed-in users choose Settings → Language. Guests choose a language from the globe in the navigation and stay on the current page. Both entry points show the country flags alongside the native names, in a dropdown on desktop and a bottom sheet on mobile. The server saves a manual choice in a site-wide cookie. If saving fails, the current page and language stay in place. The embedded Shop shares the parent origin’s cookie. A standalone Shop on a separate domain keeps its own preference. On the first visit the server reads the browser’s preferred languages. If none of those languages is supported, the server uses the configured deployment locale and then English (US). The standalone offline page uses English (US) as its final fallback.
 
+Brazilian Portuguese is held back: `messages/pt-BR.json` is kept complete and translated with every feature, but `pt-BR` is not in `LANGUAGES` (`src/i18n/locales.ts`), so no menu offers it, the server never selects it, a `pt` or `pt-BR` browser gets Português (Portugal), and a `pt-BR` cookie saved earlier is ignored in favour of the browser languages. Re-adding the entry to `LANGUAGES`, the flag in `LanguagePicker`, the `RouteError` catalog in `fallback-document.ts`, the copy in `public/offline.html`, and the `pt` base fallback in both resolvers releases it.
+
 Use the selected interface locale when formatting dates and numbers for display. The Interests feed created during onboarding is an ordinary, editable feed. Its initial name uses the language selected at creation and stays with the feed across devices and later language changes.
 
 ## Shared vocabulary for review
