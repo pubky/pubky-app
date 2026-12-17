@@ -1,6 +1,5 @@
 'use client';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
-import { useDefaultHomeReach } from '@/hooks/useDefaultHomeReach/useDefaultHomeReach';
 import { TaggedAsHeadline } from '@/molecules/TaggedAsHeadline/TaggedAsHeadline';
 import { AlertBackup } from '@/organisms/AlertBackup/AlertBackup';
 import { AlertInstall } from '@/organisms/AlertInstall/AlertInstall';
@@ -16,8 +15,6 @@ import { TimelineFeed } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFee
  * is the single owner of feed scroll positioning across the persistent layout.
  */
 export function Home() {
-  useDefaultHomeReach();
-
   return (
     <>
       <DialogWelcome />

@@ -1,4 +1,5 @@
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { useDefaultHomeReach } from '@/hooks/useDefaultHomeReach/useDefaultHomeReach';
 import { servableReach, useReachGates } from '@/hooks/useReachGates/useReachGates';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -40,8 +41,9 @@ export function useStreamIdFromFilters(contentOverride?: ContentType): PostStrea
   const effectiveContent = contentOverride ?? content;
   // A reach the device's setting cannot serve reads as All, as its filter shows
   const gates = useReachGates();
+  const reachPending = useDefaultHomeReach();
 
-  if (!homeHasHydrated || !authHasHydrated) {
+  if (!homeHasHydrated || !authHasHydrated || reachPending) {
     return undefined;
   }
 
