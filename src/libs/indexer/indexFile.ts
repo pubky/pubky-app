@@ -28,7 +28,8 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
  * What a file's writer guaranteed, so a change in what a build checks before it stores is a new version: version 5
  * files hold only data whose bytes matched their event's hash, which no version 4 writer checked; in version 6 a fold
  * marks a delta folded only once the files it wrote hold all of it, which a version 5 fold did not. That a fold carries
- * on another writer's leaves is no new version: a version 6 reader already reads files with leaf runs.
+ * on another writer's leaves stays within version 6: builds of this reader from before leaf runs refuse such a file,
+ * and none of them was released.
  */
 export const INDEX_FILE_VERSION = 6;
 

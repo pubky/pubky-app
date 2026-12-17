@@ -184,8 +184,10 @@ rest, and files of both kinds share the folder.
 A change in the layout, or in what a reader may rely on in a file, is a new version: a new number and a new folder.
 Version 5 added the check that stored data matches its event's hash; version 6, that a fold names a delta folded only
 once the files it wrote hold all of it. A writer's duty that changes nothing a reader relies on stays within the
-version. Carrying leaf runs through a fold is one: a version 6 reader keeps leaf runs out of its index and applies the
-rest of the file wherever they sit, so it reads a folder written by a writer that carries them as it reads any other.
+version. Carrying leaf runs through a fold is kept within version 6: this reader keeps leaf runs out of its index and
+applies the rest of the file wherever they sit. Builds of it from before leaf runs existed refuse a file that carries
+them, and a writer never overwrites a file it refused; none of those builds was released, so no released reader is
+affected.
 
 ## Example
 
