@@ -19,7 +19,7 @@ import {
   withPartialActivity,
   withProfile,
 } from '../social.fixtures';
-import { buildSocialView } from '../social.view';
+import { buildSocialState, buildSocialView, updateSocialState } from '../social.view';
 import { InvalidQueryError, NotFoundQueryError, UnavailableQueryError } from './queries.errors';
 import {
   ingest,
@@ -246,6 +246,17 @@ describe('userStreamIds', () => {
     expect(today.coverage.note).toBe('ranked inside the scope; tag and follow times estimated');
     expect(ids({ source: 'influencers', timeframe: 'this_week' }, view, later)).toEqual([CLEO, BRAN, ALICE]);
     expect(userStreamIds(view, later, { source: 'influencers' }).coverage.note).toBe('ranked inside the scope');
+  });
+
+  it('ranks an updated view by its own records, not by what an earlier view scored', () => {
+    const state = buildSocialState(records);
+    const later = { ...context, now: () => T0 + 2 * DAY_MS };
+    expect(ids({ source: 'influencers' }, state.view)).toEqual([CLEO, BRAN, ALICE]);
+    expect(ids({ source: 'influencers', timeframe: 'this_week' }, state.view, later)).toEqual([CLEO, BRAN, ALICE]);
+
+    const quiet = updateSocialState(state, withAuthor(records, CLEO, { activity: new Map() })).view;
+    expect(ids({ source: 'influencers' }, quiet)).toEqual([BRAN, ALICE]);
+    expect(ids({ source: 'influencers', timeframe: 'this_week' }, quiet, later)).toEqual([BRAN, ALICE]);
   });
 
   it('ranks and recommends members only, and serves a visited user their own counts', () => {

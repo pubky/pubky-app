@@ -4,7 +4,6 @@ import { inScope, isCrawled, REACHES, reachOf } from './graph';
 import {
   compareText,
   foldLabel,
-  inWindow,
   labelsOf,
   limitOf,
   oneOf,
@@ -165,23 +164,68 @@ function byFollowers(view: SocialView, users: Iterable<string>): string[] {
     .sort((a, b) => view.followers(b).length - view.followers(a).length || compareText(a, b));
 }
 
+/** What a member's influence is scored from, times ascending; the follow times only once a window needs them. */
+interface Activity {
+  /** Tags given on anything but a target of no known kind. */
+  tags: number;
+  postTagMs: number[];
+  postMs: number[];
+  followedMs: number[] | null;
+}
+
+/** Per view, which never changes once built: a ranking per call scored every member again. */
+const activities = new WeakMap<SocialView, Map<string, Activity>>();
+
+const ascending = (times: Iterable<number | null>): number[] =>
+  [...times].filter((ms): ms is number => ms !== null).sort((a, b) => a - b);
+
+/** The index of the first time at `ms` or later. */
+function firstFrom(times: readonly number[], ms: number): number {
+  let low = 0;
+  let high = times.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (times[mid] < ms) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+const countIn = (times: readonly number[], { from, to }: TimeWindow): number =>
+  firstFrom(times, to) - firstFrom(times, from);
+
+function activityOf(view: SocialView, user: string): Activity {
+  let known = activities.get(view);
+  if (known === undefined) activities.set(view, (known = new Map()));
+  let activity = known.get(user);
+  if (activity === undefined) {
+    const given = view.tagsBy(user);
+    activity = {
+      tags: given.filter(({ target }) => target.kind !== 'other').length,
+      postTagMs: ascending(given.filter(({ target }) => target.kind === 'post').map(({ atMs }) => atMs)),
+      postMs: ascending(view.postsBy(user).map(({ createdAtMs }) => createdAtMs)),
+      followedMs: null,
+    };
+    known.set(user, activity);
+  }
+  return activity;
+}
+
 /**
  * Members with a profile by `(tags given + posts) * sqrt(followers)`, highest first, then by id, as the central
  * indexer scores influence. Inside a window only tags on posts count and, without a reach, only follows made in it.
  */
 function byInfluence(view: SocialView, users: Iterable<string>, frame: TimeWindow | null, reached: boolean): string[] {
   const scoreOf = (user: string): number => {
-    const tags = view
-      .tagsBy(user)
-      .filter(({ target, atMs }) =>
-        frame === null ? target.kind !== 'other' : target.kind === 'post' && inWindow(frame, atMs),
-      ).length;
-    const posts = view.postsBy(user).filter(({ createdAtMs }) => inWindow(frame, createdAtMs)).length;
-    const followers =
-      frame === null || reached
-        ? view.followers(user)
-        : view.followers(user).filter((follower) => inWindow(frame, view.followedAtMs(follower, user)));
-    return (tags + posts) * Math.sqrt(followers.length);
+    const activity = activityOf(view, user);
+    const given =
+      frame === null
+        ? activity.tags + activity.postMs.length
+        : countIn(activity.postTagMs, frame) + countIn(activity.postMs, frame);
+    if (given === 0) return 0;
+    if (frame === null || reached) return given * Math.sqrt(view.followers(user).length);
+    activity.followedMs ??= ascending(view.followers(user).map((follower) => view.followedAtMs(follower, user)));
+    return given * Math.sqrt(countIn(activity.followedMs, frame));
   };
   return [...new Set(users)]
     .filter((user) => inScope(view, user) && view.profile(user) !== null)
