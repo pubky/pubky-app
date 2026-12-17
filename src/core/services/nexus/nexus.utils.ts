@@ -382,10 +382,12 @@ async function extendStreamPage(
       for (const author of authors) void stepBack(indexer, author, 'background');
       return response;
     }
-    if (authors.length === 0) return response;
+    const left = deadline - Date.now();
+    // A wave started past the budget would run on unawaited, on the homeservers' time.
+    if (authors.length === 0 || left <= 0) return response;
     const outcomes = await within(
       Promise.all(authors.map((author) => stepBack(indexer, author, 'foreground'))),
-      deadline - Date.now(),
+      left,
     );
     if (outcomes === null) return await indexer.request(request);
     outcomes.forEach((outcome, i) => {
