@@ -12,6 +12,8 @@ export interface ProfileStats {
 export interface UseProfileStatsResult {
   stats: ProfileStats;
   isLoading: boolean;
+  /** True until the local database has answered, with counts or without; never waits on the network. */
+  isLocalReadPending: boolean;
 }
 
 export interface UseProfileStatsOptions {

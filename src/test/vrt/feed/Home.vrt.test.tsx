@@ -536,9 +536,8 @@ vi.mock('@/hooks/useCurrentUserProfile/useCurrentUserProfile', async () => {
   return { useCurrentUserProfile: () => result };
 });
 
-// Home reads no stream until the viewer's counts settle the default reach; left
-// to the network they take seconds, so the feed would still be loading.
-// Following nobody keeps the global feed.
+// Home reads no stream until the viewer's counts are read locally and settle the
+// default reach. Following nobody keeps the global feed.
 vi.mock('@/hooks/useProfileStats/useProfileStats', () => {
   const result = {
     stats: {
@@ -552,6 +551,7 @@ vi.mock('@/hooks/useProfileStats/useProfileStats', () => {
       uniqueTags: 0,
     },
     isLoading: false,
+    isLocalReadPending: false,
   };
   return { useProfileStats: () => result };
 });
