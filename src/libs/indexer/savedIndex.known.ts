@@ -100,30 +100,12 @@ const sameKnown = (a: Known | undefined, b: Known | undefined) => JSON.stringify
 export const sameKnownScopes = (a: KnownScopes, b: KnownScopes): boolean =>
   Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((id) => sameKnown(a[id], b[id]));
 
-/** The known range a range of the scope's coverage grew from at its top alone, `null` when it grew otherwise. */
-function grownFrom(known: Coverage, { tail, head }: Range): Range | null {
-  const inside = known.filter((range) => range.tail >= tail && range.head <= head);
-  return inside.length === 1 && inside[0].tail === tail ? inside[0] : null;
-}
-
-/**
- * The stamp after which the store holds every entry `unknownRuns` takes of the scope as read: what is known's own when
- * each range of its coverage grew from a known one at its top alone, as everything a known range lacks is written after
- * it; `undefined`, all of it, for another log or a range that grew otherwise, whose run goes whole.
- */
-export function sinceOf<D>(known: Known | undefined, read: ScopesExport<D>, scope: ScopeKey): number | undefined {
-  const coverage = read.coverage.get(scopeId(scope));
-  if (known === undefined || coverage === undefined || !sameLog(known, read, scope)) return undefined;
-  const ranges = rangesOf(known);
-  return coverage.every((range) => grownFrom(ranges, range) !== null) ? known.stamp : undefined;
-}
-
 /**
  * The runs of a scope, as read with `runs` and the stamps of their entries, that what is known lacks, each valid on
  * its own: per range all of it, or the part above the known head when only its top grew and an event lies there; then
  * each entry stamped since, such as data set on a record already shared, as the run of its one event. All of it under
  * another epoch. A top that grew with no event only moves a head, which no reader needs: it reads on from the known
- * head and finds nothing there either. A read `since` its `sinceOf` holds all it takes.
+ * head and finds nothing there either.
  */
 export function unknownRuns<D>(
   known: Known | undefined,
@@ -137,7 +119,8 @@ export function unknownRuns<D>(
   const out: Run<D>[] = [];
   const whole: Range[] = [];
   for (const run of runs) {
-    const below = grownFrom(knownRanges, run);
+    const inside = knownRanges.filter(({ tail, head }) => tail >= run.tail && head <= run.head);
+    const below = inside.length === 1 && inside[0].tail === run.tail ? inside[0] : null;
     if (below !== null && below.head === run.head) continue;
     const from = below === null ? run.tail : below.head;
     if (below !== null && !run.entries.some(({ cursor }) => cursor > from)) continue;

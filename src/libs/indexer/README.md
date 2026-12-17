@@ -131,7 +131,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   entry it writes, higher than any before, and says what it wrote of each scope (`ScopeWrite`: the stamp before and
   after, the coverage after and the entry after of every path written, copied out as reads are). An IndexedDB store's database leaves Dexie's
   observation and cache out: nothing watches it through Dexie, and every live query of the page paid for each commit. An IndexedDB store keeps the files to fetch as
-  an index of its own, each with its entry's stamp.
+  an index of its own.
 - `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
 - `concurrency.ts`: the gate, and the one scheduler of main-thread work (`yieldIfSpent`): every loop over many items
   yields once 8 ms of the task are spent or input waits (`isInputPending` where there is one), through
@@ -297,12 +297,9 @@ Time and timers the runtime takes injected (`now`, `schedule`); the slice reads 
 A store is any `IndexStore` (`store.types.ts`): atomic `commit` of a `StoreBatch` with its conditions checked inside,
 reads that copy values out, the stamps and `ScopeWrite`s each commit returns, `readUnfilled` pages under a key only the
 store reads (`UnfilledAfter`), an optional bulk read (`readScopes`) and optional meta values for the saved
-index. `exportScopes` and `readUnfilled` also read since a stamp: given one per scope (`SinceStamps`), they give of
-that scope only the entries, or the files to fetch, that commits stamped after it, over the same ranges. A save after a
-sync, which moves every head, reads what changed since its files took each scope in, never the whole index again, and
-a running fill reads only what each commit wrote, never a scope's whole backlog at each commit. Everything else, the
-merge, eviction, the full-group rule, the conditions, lives in `store.helpers.ts`, which both stores call, so a new
-backend, SQLite on React Native for one, writes rows and transactions and calls the same rules. To prove it, register the contract suite in a test of the new store:
+index. Everything else, the merge, eviction, the full-group rule, the conditions, lives in `store.helpers.ts`, which
+both stores call, so a new backend, SQLite on React Native for one, writes rows and transactions and calls the same
+rules. To prove it, register the contract suite in a test of the new store:
 
 ```ts
 import { describeIndexStoreContract, type Payload } from './store.contract';

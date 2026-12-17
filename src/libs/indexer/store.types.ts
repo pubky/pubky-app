@@ -100,20 +100,10 @@ export interface UnfilledRecord<D> {
   epoch: Epoch;
 }
 
-/**
- * Per `scopeId`, a stamp (`ScopesExport.stamps`, `Committed.stamp`): a read given one reads of each scope it names only
- * the entries commits stamped after it, what changed since a reader last held the scope; of any other scope, all.
- */
-export type SinceStamps = ReadonlyMap<string, number>;
-
-/**
- * Where a read of `readUnfilled` starts, after the last record of the page before, how many it reads at most, and of
- * the scopes `since` names only the records whose entries commits stamped after their stamp there.
- */
+/** Where a read of `readUnfilled` starts, after the last record of the page before, and how many it reads at most. */
 interface UnfilledFrom {
   after?: UnfilledAfter | null;
   limit?: number;
-  since?: SinceStamps;
 }
 
 declare const unfilledAfter: unique symbol;
@@ -251,10 +241,7 @@ export interface ScopesExport<D> {
    * data of one, or its coverage. Every commit that changes a scope stamps it higher than any stamp before.
    */
   stamps: Map<string, number>;
-  /**
-   * With `runs`, by `scopeId`, each asked scope with coverage as `exportRuns` gives it, or of a scope `since` names its
-   * ranges with only the entries stamped after it; empty otherwise.
-   */
+  /** With `runs`, by `scopeId`, each asked scope with coverage as `exportRuns` gives it; empty otherwise. */
   runs: Map<string, Run<D>[]>;
   /** With `runs`, by `scopeId` then path, the stamp of the commit that wrote each of those runs' entries. */
   written: Map<string, Map<string, number>>;
@@ -291,17 +278,16 @@ export interface IndexStore<D> {
   exportRuns(scope: ScopeKey): Promise<Run<D>[]>;
   /**
    * The scopes' coverage and stamps, with `runs` their runs and the stamps of their entries too, and their homeservers'
-   * states, all in one read. With `since`, a scope it names gives only the entries stamped after its stamp there.
+   * states, all in one read.
    */
-  exportScopes(scopes: readonly ScopeKey[], options: { runs: boolean; since?: SinceStamps }): Promise<ScopesExport<D>>;
+  exportScopes(scopes: readonly ScopeKey[], options: { runs: boolean }): Promise<ScopesExport<D>>;
   /** Every scope with coverage. */
   listScopes(): Promise<ScopeKey[]>;
   /**
    * Every record stored without data whose file is still to fetch: from the commit that wrote it until data is set on
    * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `filePaths` holds only
    * those whose path a pattern matches. With `scopes`, those of these scopes alone. A page at a time with `from`: a first read
-   * leaves tens of thousands, which nothing need hold at once. With `from.since`, of a scope it names only those
-   * written after its stamp there: what a reader that listed the scope then has not seen.
+   * leaves tens of thousands, which nothing need hold at once.
    */
   readUnfilled(scopes?: readonly ScopeKey[], from?: UnfilledFrom): Promise<UnfilledPage<D>>;
   /** `null` when the user was never resolved. */

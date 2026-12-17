@@ -966,58 +966,6 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       }
     });
 
-    it('reads of each scope `since` names only what commits stamped after its stamp there', async () => {
-      const store = fresh();
-      const other: RunMeta = { ...META, author: 'bob' };
-      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
-      const { stamp } = await store.commit({
-        applyRuns: [runWith(0, 10, [bare('a', 4), rec('b', 7), bare('d', 8)]), runOf(0, 3, other)],
-      });
-      await store.commit({ applyRuns: [runWith(10, 20, [bare('c', 15)])] });
-      await store.commit({ recordData: [{ scope: META, path: 'a', cursor: c(4), data: { n: 4 } }] });
-      const since = new Map([
-        [scopeId(META), stamp ?? -1],
-        [scopeId(other), stamp ?? -1],
-      ]);
-
-      // Over the same ranges, with the entries written since alone; everything else read as without it.
-      const read = await store.exportScopes([META, other], { runs: true, since });
-      const whole = await store.exportScopes([META, other], { runs: true });
-      expect(read.runs).toEqual(
-        new Map([
-          [scopeId(META), [runWith(0, 20, [rec('a', 4), bare('c', 15)])]],
-          [scopeId(other), [runWith(0, 3, [], other)]],
-        ]),
-      );
-      const written = whole.written.get(scopeId(META));
-      expect(read.written.get(scopeId(META))).toEqual(
-        new Map([
-          ['a', written?.get('a')],
-          ['c', written?.get('c')],
-        ]),
-      );
-      expect([read.coverage, read.stamps, read.homeservers]).toEqual([whole.coverage, whole.stamps, whole.homeservers]);
-      // A scope it does not name reads whole.
-      const one = await store.exportScopes([META, other], { runs: true, since: new Map([[scopeId(other), 0]]) });
-      expect(one.runs).toEqual(whole.runs);
-
-      const paths = async (scopes: ScopeKey[] | undefined, named: ReadonlyMap<string, number>) => {
-        const out: string[] = [];
-        let after: UnfilledAfter | null = null;
-        do {
-          // A page of one, so every page but the last ends past records it leaves out.
-          const page: UnfilledPage<Payload> = await store.readUnfilled(scopes, { after, limit: 1, since: named });
-          out.push(...page.items.map(({ record }) => record.path));
-          after = page.next;
-        } while (after !== null);
-        return out;
-      };
-      expect(await paths([META, other], since)).toEqual(['c']);
-      expect(await paths(undefined, since)).toEqual(['c']);
-      expect(await paths([META], new Map())).toEqual(['c', 'd']);
-      expect(await paths([META], new Map([[scopeId(META), stamp ?? -1]]))).toEqual(['c']);
-    });
-
     it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {
       const graph: ScopeKey = { ...META, group: 'graph' };
       const store = fresh({
