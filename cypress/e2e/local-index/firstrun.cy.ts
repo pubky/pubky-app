@@ -127,6 +127,15 @@ describe('local index: the first run and the inline lines', () => {
     cy.get('[data-testid="network-feed-end"]')
       .filter(':visible')
       .should('contain.text', 'More posts arrive as your network is read');
+    // and the state in the sync indicator's own ring and words
+    cy.get('[data-testid="network-feed-end-sentence"]')
+      .filter(':visible')
+      .invoke('text')
+      .should('match', /^(Syncing|Feed ready)$/);
+    cy.get('[data-testid="network-feed-end-sentence"] [data-testid="network-sync-ring"]')
+      .filter(':visible')
+      .should('have.attr', 'data-kind')
+      .and('match', /^(syncing|feedReady)$/);
     cy.contains("You've reached the end").should('not.exist');
     // Its tags may still arrive: a placeholder in the tag row, not an empty row
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot)
@@ -146,7 +155,7 @@ describe('local index: the first run and the inline lines', () => {
     // new posts button, as with Nexus
     setGate('open');
     logPhase('every read let through');
-    cy.get('[data-testid="network-monitor"]', FIRST_SYNC_TIMEOUT)
+    cy.get('[data-testid="network-sync"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
       .should('have.attr', 'data-network-state', 'upToDate');
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote).should('not.exist');
@@ -182,7 +191,7 @@ describe('local index: the first run and the inline lines', () => {
   it('says on a profile who is outside the network, and that search and hot tags range over it', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.signInWithPubkyRing(network.viewer.name, '/home');
-    cy.get('[data-testid="network-monitor"]', FIRST_SYNC_TIMEOUT)
+    cy.get('[data-testid="network-sync"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
       .should('have.attr', 'data-network-state', 'upToDate');
 

@@ -4,7 +4,7 @@ import { slowCypressDown } from 'cypress-slow-down';
 // Every screen settles within this
 const SETTLE_TIMEOUT = { timeout: 30_000 };
 
-/** Opens `path` and checks that nothing of the local index's notes, gates or What works section renders. */
+/** Opens `path` and checks that none of the local index's notes, gates, What works or sync indicator renders. */
 const walkTo = (path: string) => {
   cy.visit(path);
   cy.get('body', SETTLE_TIMEOUT).should(($body) => {
@@ -13,7 +13,7 @@ const walkTo = (path: string) => {
   cy.get('[data-testid="capability-note"]').should('not.exist');
   cy.get('[data-cy="filter-reach-radiogroup"] [aria-disabled="true"]').should('not.exist');
   cy.get('#what-works').should('not.exist');
-  cy.get('[data-testid="network-summary-what-works"]').should('not.exist');
+  cy.get('[data-testid="network-sync"]').should('not.exist');
 };
 
 // With Nexus as the source every feature is as it always was: no note, no disabled reach, the original titles.

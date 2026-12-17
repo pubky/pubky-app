@@ -311,7 +311,7 @@ const localIndexStats = () =>
         .join(', '),
     );
 
-// The raw counter next to `label` in the Network page's Advanced fold, e.g. 'First sync' or 'Users at hop 1'
+// The raw counter next to `label` in the Network page's developer details, e.g. 'First sync' or 'Users at hop 1'
 export const localIndexStat = (label: string, options: Partial<Cypress.Timeoutable> = {}) =>
   cy
     .get('[data-testid="local-index-stats"]', options)
@@ -319,24 +319,42 @@ export const localIndexStat = (label: string, options: Partial<Cypress.Timeoutab
     .contains('dt', new RegExp(`^${Cypress._.escapeRegExp(label)}$`), options)
     .next('dd', options);
 
-/** Opens the Network page's fold of developer sections, which then stays open on this device for the test. */
-export const openDeveloperDetails = () =>
-  cy
-    .get('[data-testid="network-developer-toggle"]')
-    .filter(':visible')
-    .then(($toggle) => {
-      if ($toggle.attr('aria-expanded') !== 'true') cy.wrap($toggle).click();
-    });
-
-/** Opens Settings > Network with its Advanced fold open, where the raw counters of the local index are. */
+/** Opens Settings > Network, whose developer details hold the raw counters of the local index. */
 export const openLocalIndexStatus = () => {
   goToSettingsPage();
   openSettingsSection('network');
   cy.location('pathname').should('eq', '/settings/network');
-  openDeveloperDetails();
-  cy.contains('h2', 'Advanced').should('be.visible');
-  cy.get('[data-testid="network-advanced-toggle"]').filter(':visible').click();
+  cy.contains('h2', 'Developer details').should('exist');
   cy.get('[data-testid="local-index-stats"]').filter(':visible').should('have.length', 1);
+};
+
+const CLIPBOARD_READS = 40;
+
+/** The clipboard once something wrote it; empty only after every try. */
+const readFilledClipboard = (tries = CLIPBOARD_READS): Cypress.Chainable<string> =>
+  cy
+    .window({ log: false })
+    .then((win) => win.navigator.clipboard.readText())
+    .then((text): Cypress.Chainable<string> => {
+      if (text !== '' || tries <= 1) return cy.wrap(text, { log: false });
+      return cy.wait(250, { log: false }).then(() => readFilledClipboard(tries - 1));
+    });
+
+/**
+ * The Network page's "Copy diagnostics", read back from the clipboard. The clipboard is emptied first: the button
+ * keeps saying Copied after its first copy, so only a filled clipboard tells this copy landed.
+ */
+export const readLocalIndexDiagnostics = <T>(): Cypress.Chainable<T> => {
+  cy.window().then((win) => {
+    win.focus();
+    return win.navigator.clipboard.writeText('');
+  });
+  cy.get('#network-copy-diagnostics').filter(':visible').click();
+  cy.get('#network-copy-diagnostics').filter(':visible').should('contain.text', 'Copied');
+  return readFilledClipboard().then((text) => {
+    expect(text, 'copied diagnostics').not.to.equal('');
+    return JSON.parse(text) as T;
+  });
 };
 
 /**

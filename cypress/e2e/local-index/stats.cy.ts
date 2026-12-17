@@ -8,14 +8,13 @@ import {
   FIRST_SYNC_TIMEOUT,
   forbidNexusRequests,
   type LocalNetwork,
+  localIndexStat,
   logPhase,
-  NETWORK_NAMES,
-  openDeveloperDetails,
   seedLocalNetwork,
   signInToLocalIndex,
 } from '../../support/local-index';
 
-const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy'];
+const SECTIONS = ['reach', 'history', 'storage', 'saved-copy', 'activity', 'what-works', 'developer'];
 
 const setFixedChromeHidden = (hidden: boolean) =>
   cy.document().then((doc) => {
@@ -33,15 +32,7 @@ const VIEWPORTS = [
 ] as const;
 
 // The page counts again a few seconds after the index changes, so a figure can lag the fill by that much
-const figure = (id: string) => cy.get(`[data-testid="network-figure-${id}"]`, FIRST_SYNC_TIMEOUT).filter(':visible');
-
-const feedValue = (label: string) =>
-  cy
-    .get('[data-testid="network-feeds"]', FIRST_SYNC_TIMEOUT)
-    .filter(':visible')
-    .contains('dt', label)
-    .siblings('dd')
-    .first();
+const reach = () => cy.get('[data-testid="network-reach"]', FIRST_SYNC_TIMEOUT).filter(':visible');
 
 describe('local index: indexer stats', () => {
   forbidNexusRequests();
@@ -59,44 +50,42 @@ describe('local index: indexer stats', () => {
     waitForServiceWorker();
   });
 
-  it('counts the seeded network by hop, kind, person and feed, and saves how the page looks', () => {
+  it('counts the seeded network by hop, and saves how each section of the Network page looks', () => {
     signInToLocalIndex(network.viewer);
     goToSettingsPage();
     openSettingsSection('network');
     cy.location('pathname').should('eq', '/settings/network');
-    cy.contains('h2', 'Overview').should('be.visible');
-    openDeveloperDetails();
+    cy.get('[data-testid="network-sections"]').should('be.visible');
 
     // The two the viewer follows and Carol whom Alice follows, the viewer not counted; Olga is followed by nobody
-    figure('people').should('have.text', '3');
-    cy.get('[data-testid="network-hop-0"]').filter(':visible').should('contain.text', '1 person');
-    cy.get('[data-testid="network-hop-1"]').filter(':visible').should('contain.text', '2 people');
-    cy.get('[data-testid="network-hop-2"]').filter(':visible').should('contain.text', '1 person');
-    // Six root posts (the deleted one gone, the edited one once), two replies and Bob's quote
-    figure('posts').should('have.text', '9');
-    // Tags land with the fill after the first sync; the page counts again once they do
-    figure('tags').should('have.text', '2');
-    // Alice's three root posts and Bob's note and quote
-    feedValue('Following').should('have.text', '5');
-    feedValue('Your posts').should('have.text', '1');
-    cy.get('[data-testid="network-person-name"]').filter(':visible').should('have.length', 4);
-    cy.contains('[data-testid="network-person-name"]', NETWORK_NAMES.carol).should('be.visible');
-    cy.get('body').should('not.contain.text', NETWORK_NAMES.olga);
-    cy.get('[data-testid="network-homeserver"]').filter(':visible').should('have.length.at.least', 1);
-    cy.get('#local-index-sync-btn').filter(':visible').should('not.be.disabled');
+    reach()
+      .find('[data-testid="network-block"]')
+      .first()
+      .should('contain.text', '3 people')
+      .and('contain.text', 'You follow 2 people.')
+      .and('contain.text', 'They follow 1 other person.');
+    // The sync's own counters of whom each hop read, beside the count above
+    localIndexStat('Users at hop 0').should('have.text', '1');
+    localIndexStat('Users at hop 1').should(($value) => {
+      expect(Number($value.text()), 'users the viewer follows').to.be.at.least(2);
+    });
+    localIndexStat('Users at hop 2').should(($value) => {
+      expect(Number($value.text()), 'users two hops out').to.be.at.least(1);
+    });
+    localIndexStat('Homeservers found').should(($value) => {
+      expect(Number($value.text()), 'homeservers found').to.be.at.least(1);
+    });
     logPhase('stats counted');
 
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
-      cy.contains('h2', 'Overview', FIRST_SYNC_TIMEOUT).filter(':visible').should('have.length', 1);
-      cy.get('[data-testid="network-figures"]').filter(':visible').should('have.length', 1);
+      cy.get('[data-testid="network-sections"]', FIRST_SYNC_TIMEOUT).filter(':visible').should('have.length', 1);
       // A stitched page or a section scrolled to the top would show the fixed header and tab bar over it
       setFixedChromeHidden(true);
       cy.scrollTo('top');
       cy.screenshot(`stats-${name}-page`, { capture: 'fullPage' });
-      ['Overview', ...SECTIONS].forEach((title) => {
-        const file = title === 'Overview' ? 'headline' : title.toLowerCase().replace(/ /g, '-');
-        cy.contains('h2', title).closest('.shadow-lg').screenshot(`stats-${name}-${file}`);
+      SECTIONS.forEach((id) => {
+        cy.get(`[data-testid="network-section-${id}"]`).screenshot(`stats-${name}-${id}`);
       });
       setFixedChromeHidden(false);
     });

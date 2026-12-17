@@ -5,9 +5,8 @@ import {
   FIRST_SYNC_TIMEOUT,
   forbidNexusRequests,
   type LocalNetwork,
+  localIndexStat,
   logPhase,
-  NETWORK_NAMES,
-  openDeveloperDetails,
   seedLocalNetwork,
   signInToLocalIndex,
 } from '../../support/local-index';
@@ -33,32 +32,34 @@ const setChromeHidden = (hidden: boolean) =>
   });
 
 // The page counts again a few seconds after the index changes, so a figure can lag a sync by that much
-const figure = (id: string) => cy.get(`[data-testid="network-figure-${id}"]`, FIRST_SYNC_TIMEOUT).filter(':visible');
-const feedValue = (label: string) =>
+const reachTitle = () =>
   cy
-    .get('[data-testid="network-feeds"]', FIRST_SYNC_TIMEOUT)
+    .get('[data-testid="network-reach"]', FIRST_SYNC_TIMEOUT)
     .filter(':visible')
-    .contains('dt', label)
-    .siblings('dd')
-    .first();
-const control = (id: string) => cy.get(`[data-testid="network-control-${id}"]`).filter(':visible');
-const choose = (label: string) =>
-  cy.contains('[data-testid="network-controls"] label', label).filter(':visible').click();
+    .find('[data-testid="network-block"]')
+    .first()
+    .find('b');
+const section = (id: string) => cy.get(`[data-testid="network-${id}"]`).filter(':visible');
+const choose = (id: string) => cy.get(`#${id}`).filter(':visible').click();
 const confirmDialog = () => cy.get('[role="dialog"]').filter(':visible');
-const state = (expected: string | RegExp) =>
+const state = (expected: RegExp) =>
   cy
-    .get('[data-testid="network-state"]', FIRST_SYNC_TIMEOUT)
+    .get('[data-testid="network-sync"]', FIRST_SYNC_TIMEOUT)
     .filter(':visible')
     .should('have.attr', 'data-network-state')
-    .and('match', typeof expected === 'string' ? new RegExp(`^${expected}$`) : expected);
+    .and('match', expected);
+
+const CONTROL_SECTIONS = ['reach', 'history', 'storage', 'saved-copy'];
 
 const shootControls = (round: string) =>
   VIEWPORTS.forEach(({ name, width, height }) => {
     cy.viewport(width, height);
-    cy.get('#controls').scrollIntoView();
-    setChromeHidden(true);
-    cy.get('#controls').screenshot(`controls-${round}-${name}`);
-    setChromeHidden(false);
+    CONTROL_SECTIONS.forEach((id) => {
+      cy.get(`#${id}`).scrollIntoView();
+      setChromeHidden(true);
+      cy.get(`#${id}`).screenshot(`controls-${round}-${id}-${name}`);
+      setChromeHidden(false);
+    });
   });
 
 const shootDialog = (file: string) =>
@@ -93,91 +94,83 @@ describe('local index: controls', () => {
     waitForServiceWorker();
   });
 
-  it('changes reach, history, limit, pause, saved copy and clear, each with its effect on the index', () => {
+  it('changes reach, history, limit, saved copy and rebuild, each with its effect on the index', () => {
     signInToLocalIndex(network.viewer);
     goToSettingsPage();
     openSettingsSection('network');
-    openDeveloperDetails();
-    cy.get('[data-testid="network-section-nav"]').filter(':visible').contains('a', 'Controls').click();
-    figure('people').should('have.text', '3');
-    feedValue('All').invoke('text').as('allAtTwoHops', { type: 'static' });
+    cy.get('#reach').scrollIntoView();
+    reachTitle().should('have.text', '3 people');
 
     // Reach: counted where read, Dan estimated from Carol's follows, which the index already holds
-    control('reach').should('contain.text', '2 people').and('contain.text', '3 people');
-    control('reach').should('contain.text', 'About 4 people');
-    control('storage').find('[data-testid="network-control-storage-figure"]').should('contain.text', 'of 50 MB');
+    section('reach').should('contain.text', '2 people').and('contain.text', '3 people');
+    section('reach').should('contain.text', 'About 4 people');
+    section('storage').find('[data-testid="network-block"] b').first().should('contain.text', 'of 50 MB used');
     shootControls('initial');
 
-    // Three hops: asked first, with the estimate, then Dan joins and his post is in the All feed
-    choose('And one step further');
+    // Three hops: asked first, with the estimate, then Dan joins the index's third hop
+    choose('network-reach-3');
     confirmDialog()
       .should('contain.text', 'Read one step further?')
       .and('contain.text', 'About 4 people in reach, 1 more than now');
     shootDialog('reach-confirm');
     cy.viewport(DESKTOP.width, DESKTOP.height);
-    cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
-    figure('people').should('have.text', '4');
-    cy.get('[data-testid="network-hop-3"]').filter(':visible').should('contain.text', '1 person');
-    cy.contains('[data-testid="network-person-name"]', DAN).should('exist');
-    cy.get<string>('@allAtTwoHops').then((before) => feedValue('All').should('have.text', String(Number(before) + 1)));
+    cy.get('[data-testid="network-control-confirm"]').filter(':visible').should('contain.text', 'Read further').click();
+    reachTitle().should('have.text', '4 people');
+    localIndexStat('Users at hop 3', FIRST_SYNC_TIMEOUT).should(($value) => {
+      expect(Number($value.text()), 'users three hops out').to.be.at.least(1);
+    });
     logPhase('three hops');
 
-    // One hop: Carol and Dan leave, and their posts leave the All feed
-    choose('People you follow');
-    figure('people').should('have.text', '2');
-    cy.get('[data-testid="network-hop-2"]').should('not.exist');
-    cy.contains('[data-testid="network-person-name"]', NETWORK_NAMES.carol).should('not.exist');
-    cy.get<string>('@allAtTwoHops').then((before) => feedValue('All').should('have.text', String(Number(before) - 1)));
+    // One hop: Carol and Dan leave, and nobody the people followed follow is counted
+    choose('network-reach-1');
+    reachTitle().should('have.text', '2 people');
+    section('reach').should('contain.text', 'You follow 2 people.').and('not.contain.text', 'They follow');
     logPhase('one hop');
-    choose('And the people they follow');
-    figure('people').should('have.text', '3');
+    choose('network-reach-2');
+    reachTitle().should('have.text', '3 people');
 
     // History: fewer days keeps every post of this network, all minutes old
-    choose('7 days');
+    choose('network-history-7');
+    cy.get('#network-history-7').filter(':visible').should('have.attr', 'data-state', 'checked');
+    section('history').find('[data-testid="network-block"] b').first().should('have.text', 'Last 7 days');
     state(/^(upToDate|partial)$/);
-    feedValue('Following').should('have.text', '5');
-    choose('30 days');
+    choose('network-history-30');
 
-    // Storage limit: the figure follows, nothing of this small network is over it
-    choose('10 MB');
-    control('storage').find('[data-testid="network-control-storage-figure"]').should('contain.text', 'of 10 MB');
-    choose('50 MB');
-
-    // Pause: the monitor and the page say so, in this tab and after a reload, and resume
-    choose('Pause');
-    state('paused');
-    cy.get('[data-testid="network-monitor"]').filter(':visible').should('have.attr', 'data-network-state', 'paused');
-    cy.get('[data-testid="network-state"]').filter(':visible').should('contain.text', 'Paused on this device');
-    shootControls('paused');
-    cy.reload();
-    state('paused');
-    cy.get('#network-control-pause-switch').filter(':visible').should('have.attr', 'data-state', 'checked');
-    cy.get('#network-control-pause-switch').filter(':visible').click();
-    state(/^(upToDate|partial|reading)$/);
-    logPhase('paused and resumed');
+    // Storage limit: the figure follows, nothing of this small network is over it, so nothing asks
+    choose('network-storage-10');
+    cy.get('[role="dialog"]').should('not.exist');
+    section('storage').find('[data-testid="network-block"] b').first().should('contain.text', 'of 10 MB used');
+    choose('network-storage-50');
 
     // Saved copy: off says so on the page; the delete asks first and leaves it off
-    cy.get('#network-control-saved-switch').filter(':visible').click();
-    cy.get('[data-testid="network-saved-copy"]').filter(':visible').should('contain.text', 'keeps no saved copy');
-    cy.get('#network-control-saved-switch').filter(':visible').click();
-    cy.get('[data-testid="network-control-saved-delete"]').filter(':visible').click();
+    cy.get('#network-saved-copy-switch').filter(':visible').click();
+    section('saved-copy').should('contain.text', 'Not kept from this device.');
+    cy.get('#network-saved-copy-switch').filter(':visible').click();
+    section('saved-copy').should('not.contain.text', 'Not kept from this device.');
+    cy.get('[data-testid="network-saved-copy-delete"]').filter(':visible').click();
     confirmDialog().should('contain.text', 'Delete the saved copy?');
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
     cy.get('[role="dialog"]').should('not.exist');
-    cy.get('#network-control-saved-switch').filter(':visible').should('have.attr', 'data-state', 'unchecked');
-    cy.get('[data-testid="network-controls-status"]').should('not.exist');
+    cy.get('#network-saved-copy-switch').filter(':visible').should('have.attr', 'data-state', 'unchecked');
 
-    // Clear: asked first, then the store is read again from the start and holds the same network
-    cy.get('[data-testid="network-control-clear-button"]').filter(':visible').click();
-    confirmDialog().should('contain.text', 'Clear this device?');
-    shootDialog('clear-confirm');
+    // Rebuild: asked first, then the store is read again from the start and holds the same network
+    cy.get('[data-testid="network-storage-rebuild"]')
+      .filter(':visible')
+      .should('contain.text', 'Rebuild local index')
+      .click();
+    confirmDialog().should('contain.text', 'Rebuild local index?').and('contain.text', 'Pubky will reload your feed');
+    shootDialog('rebuild-confirm');
     cy.viewport(DESKTOP.width, DESKTOP.height);
-    cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
+    cy.get('[data-testid="network-control-confirm"]')
+      .filter(':visible')
+      .should('contain.text', 'Rebuild index')
+      .click();
     cy.get('[role="dialog"]').should('not.exist');
-    figure('people').should('have.text', '3');
-    feedValue('Following').should('have.text', '5');
+    reachTitle().should('have.text', '3 people');
+    localIndexStat('First sync', FIRST_SYNC_TIMEOUT).should('have.text', 'Done');
+    state(/^(upToDate|partial)$/);
     shootControls('final');
-    logPhase('cleared and read again');
+    logPhase('rebuilt and read again');
 
     // The line under a profile outside the network, in the app's secondary text
     cy.visit(`/profile/${network.olga.id}`);

@@ -70,7 +70,7 @@ const walkTo = (path: string) => {
       // What a person reads: the inline config script is text of the body too
       const text = $main[0].innerText;
       expect(text, `failure text on ${path}`).not.to.match(FAILURE_TEXT);
-      // The Network page is the inspector: its log and figures name what they count
+      // The Network page is the inspector: its developer details name what they count
       if (!path.startsWith('/settings/network'))
         expect(text, `machinery named on ${path}`).not.to.match(MACHINERY_TEXT);
       const red = $main.find('.text-destructive:visible').not('button, button *, [role="button"], [role="menuitem"] *');
@@ -210,37 +210,34 @@ describe('local index: every screen without Nexus', () => {
     shootAll('who-to-follow', () => cy.get('[data-cy="who-to-follow-page"]').should('be.visible'));
   });
 
-  it('says what works in this version, from every note’s link', () => {
+  it('says what works in P2P, from every note’s link', () => {
     signInToLocalIndex(network.viewer);
     const { viewer, posts } = network;
 
-    // Every note links to the section, which lists the four classes
+    // Every note links to the section, which says what is ready, what ranges over the network and what is limited
     walkTo(`/post/${viewer.id}/${posts.viewerRoot.id}`);
     note('replies').find('[data-testid="capability-note-link"]').click();
     cy.location('pathname').should('eq', '/settings/network');
     cy.location('hash').should('eq', '#what-works');
-    cy.get('#what-works', SETTLE_TIMEOUT).should('be.visible');
-    // What a person cannot do first, each feature once
-    cy.get('[data-testid="network-capability-group"]')
-      .then(($groups) => [...$groups].map((group) => group.getAttribute('data-class')))
-      .should('deep.equal', ['unavailable', 'network', 'slower', 'works']);
-    cy.get('#what-works').should('contain.text', 'until homeservers offer an inbox');
-    cy.get('[data-testid="network-capability-name"]')
-      .then(($names) => [...$names].map((name) => name.textContent))
-      .then((names) => expect(new Set(names).size, 'each feature once').to.equal(names.length));
+    cy.get('#what-works', SETTLE_TIMEOUT).should('be.visible').and('contain.text', 'What works in P2P');
+    cy.get('#what-works [data-testid="network-capabilities"] [data-testid="network-block"] > b')
+      .then(($titles) => [...$titles].map((title) => title.textContent))
+      .should('deep.equal', ['Ready to use', 'In your network', 'Still limited']);
     cy.get('#what-works').invoke('text').should('not.match', NOTE_MACHINERY_TEXT);
-    cy.get('[data-testid="network-section-nav"] a').first().should('have.attr', 'href', '#what-works');
     shootAll('what-works', () => cy.get('#what-works').scrollIntoView({ offset: { top: -140, left: 0 } }));
 
-    // The monitor's summary leads there too, on a desktop and on a phone, whose summary is a sheet
-    shootAll('summary', () =>
+    // The sync details lead there too, on a desktop and on a phone: the same section on a screen of its own
+    shootAll('sync-details', () =>
       cy.get('body').then(($body) => {
-        if ($body.find('[data-testid="network-summary"]:visible').length === 0) {
-          cy.get('[data-testid="network-monitor"]').filter(':visible').click();
-        }
-        cy.get('[data-testid="network-summary-what-works"]')
+        if ($body.find('[data-testid="network-sync-sub"][data-page="what-works"]:visible').length > 0) return;
+        cy.get('[data-testid="network-sync"]').filter(':visible').click();
+        cy.get('[data-testid="network-sync-toggle"]').filter(':visible').click();
+        cy.get('[data-testid="network-sync-row"][data-row="what-works"]').filter(':visible').click();
+        cy.get('[data-testid="network-sync-sub"][data-page="what-works"]')
           .filter(':visible')
-          .should('have.attr', 'href', '/settings/network#what-works');
+          .should('contain.text', 'What works in P2P')
+          .find('[data-testid="network-capabilities"]')
+          .should('exist');
       }),
     );
   });
@@ -251,8 +248,8 @@ describe('local index: every screen without Nexus', () => {
     cy.get('[data-cy="network-reach-toggle"]').filter(':visible').click();
     cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
     walkTo('/settings/network');
-    cy.contains('[data-testid="network-controls"] label', 'People you follow').filter(':visible').click();
-    cy.get('[data-testid="network-state"]', FIRST_SYNC_TIMEOUT)
+    cy.get('#network-reach-1').filter(':visible').click();
+    cy.get('[data-testid="network-sync"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
       .should('have.attr', 'data-network-state')
       .and('match', /^(upToDate|partial)$/);
@@ -292,38 +289,33 @@ describe('local index: every screen without Nexus', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
     note('feed.wot').find('[data-testid="capability-note-link"]').should('have.text', 'Change Reach').click();
     cy.location('pathname').should('eq', '/settings/network');
-    cy.location('hash').should('eq', '#controls');
+    cy.location('hash').should('eq', '#reach');
+    cy.get('#reach', SETTLE_TIMEOUT).should('be.visible');
 
-    cy.contains('[data-testid="network-controls"] label', 'And the people they follow', SETTLE_TIMEOUT)
-      .filter(':visible')
-      .click();
+    cy.get('#network-reach-2', SETTLE_TIMEOUT).filter(':visible').click();
     // A wider Reach gives the choice back
     walkTo('/home');
     cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
   });
 
-  it('shows nothing as loading while reading is paused or the device offline', () => {
+  it('shows nothing as loading while the device is offline', () => {
     signInToLocalIndex(network.viewer);
     const { alice } = network;
-    walkTo('/settings/network');
-    cy.get('#network-control-pause-switch').filter(':visible').click();
-    cy.get('[data-testid="network-monitor"]').filter(':visible').should('have.attr', 'data-network-state', 'paused');
-    const noSkeleton = (path: string) => {
+    ['/home', `/profile/${alice.id}`].forEach((path) => {
       cy.visit(path);
+      cy.get('[data-testid="network-sync"]', FIRST_SYNC_TIMEOUT)
+        .filter(':visible')
+        .should('have.attr', 'data-network-state')
+        .and('match', /^(upToDate|partial)$/);
+      cy.window().then((win) => {
+        Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
+        win.dispatchEvent(new Event('offline'));
+      });
+      cy.get('[data-testid="network-sync"]').filter(':visible').should('have.attr', 'data-network-state', 'offline');
       cy.wait(2000);
       cy.get('body').should(($body) => {
-        expect($body.find('[data-slot="skeleton"]:visible').length, `skeletons on ${path}`).to.equal(0);
+        expect($body.find('[data-slot="skeleton"]:visible').length, `skeletons offline on ${path}`).to.equal(0);
       });
-    };
-    ['/home', `/profile/${alice.id}`].forEach(noSkeleton);
-    cy.window().then((win) => {
-      Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
-      win.dispatchEvent(new Event('offline'));
-    });
-    cy.get('[data-testid="network-monitor"]').filter(':visible').should('have.attr', 'data-network-state', 'offline');
-    cy.wait(2000);
-    cy.get('body').should(($body) => {
-      expect($body.find('[data-slot="skeleton"]:visible').length, 'skeletons offline').to.equal(0);
     });
   });
 
@@ -385,6 +377,8 @@ describe('local index: every screen without Nexus', () => {
     cy.onboardAsNewUser(`Walk Newcomer ${Date.now()}`);
     cy.get('[data-cy="network-empty"]', FIRST_SYNC_TIMEOUT).should('be.visible');
     cy.get('[data-cy="network-empty"]').within(() => {
+      cy.contains('Find someone to follow').should('be.visible');
+      cy.contains('Posts from people you follow will appear here.').should('be.visible');
       cy.contains('a', 'Find people').should('have.attr', 'href', '/search');
       cy.contains('a', 'Who to follow').should('have.attr', 'href', '/who-to-follow');
     });

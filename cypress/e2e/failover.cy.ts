@@ -15,7 +15,7 @@ const LOCAL_READ_TIMEOUT = { timeout: 90_000 };
 // Nexus is probed a minute after it turned unreachable, then every 15 s
 const RETURN_TIMEOUT = { timeout: 150_000 };
 
-const monitor = () => cy.get('[data-testid="network-monitor"]').filter(':visible');
+const syncIndicator = () => cy.get('[data-testid="network-sync"]').filter(':visible');
 
 /**
  * Takes Nexus away from the browser mid-session and brings it back, with the stack's Nexus running throughout: every
@@ -57,37 +57,38 @@ describe('read source failover', () => {
       });
   });
 
-  it('asks to read from this device when Nexus stops answering, reads Home there, and returns to Nexus', () => {
+  it('asks to switch to P2P when Nexus stops answering, reads Home there, and returns to Nexus', () => {
     cy.signInWithPubkyRing(NAMES.viewer);
     expectTimelineContains(ALICE_TEXT);
-    // Nexus reads: the local index does nothing and shows no mark
-    cy.get('[data-testid="network-monitor"]').should('not.exist');
+    // Nexus reads: the local index does nothing and shows no sync indicator
+    cy.get('[data-testid="network-sync"]').should('not.exist');
 
     cy.then(() => {
       down = true;
     });
     cy.contains('[role="dialog"]', 'The Pubky indexer is not answering', QUESTION_TIMEOUT)
       .should('be.visible')
-      .and('contain.text', 'Read from your own network on this device instead?')
+      .and('contain.text', 'Switch to P2P and read your feed from a local index on this device?')
       .and('contain.text', 'takes a few minutes and uses data');
-    cy.get('[data-cy="read-source-failover-accept"]').click();
+    cy.get('[data-cy="read-source-failover-accept"]').should('contain.text', 'Switch to P2P').click();
     cy.get('[role="dialog"]').should('not.exist');
 
     // Nothing answers from Nexus now, so Home is the local index's
     cy.contains('[data-cy="timeline-container"] [data-cy="post-card"]', ALICE_TEXT, LOCAL_READ_TIMEOUT).should(
       'be.visible',
     );
-    monitor()
+    syncIndicator()
       .should('have.length', 1)
       .and('have.attr', 'data-read-reason', 'failover')
       .and('have.attr', 'aria-label')
-      .and('contain', 'The Pubky indexer is not answering');
+      .and('contain', 'The Pubky indexer is not answering')
+      .and('match', /Open sync details$/);
 
     cy.then(() => {
       down = false;
     });
-    // The picker returns to Nexus by itself, and the mark goes with the local index
-    cy.get('[data-testid="network-monitor"]', RETURN_TIMEOUT).should('not.exist');
+    // The picker returns to Nexus by itself, and the indicator goes with the local index
+    cy.get('[data-testid="network-sync"]', RETURN_TIMEOUT).should('not.exist');
     expectTimelineContains(ALICE_TEXT);
     cy.get('[role="dialog"]').should('not.exist');
 

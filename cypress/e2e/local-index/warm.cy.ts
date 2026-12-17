@@ -12,6 +12,7 @@ import {
   logPhase,
   NETWORK_TEXTS,
   openLocalIndexStatus,
+  readLocalIndexDiagnostics,
   seedLocalNetwork,
   signInToLocalIndex,
 } from '../../support/local-index';
@@ -25,7 +26,7 @@ const SAME_DEVICE_FEED_TIMEOUT = { timeout: 5_000 };
 // slow runner and still catches a Home that waits for the network
 const NEW_DEVICE_FEED_TIMEOUT = { timeout: 30_000 };
 // The save follows the first sync by up to the save interval (60 s)
-const SAVED_COPY_TIMEOUT = { timeout: 90_000 };
+const SAVED_COPY_TIMEOUT_MS = 90_000;
 // Past the 12 s the sign-in gives the account's first data: a sign-in that waited on the index would fail
 const SLOW_INDEX_MS = 15_000;
 
@@ -34,17 +35,17 @@ type Diagnostics = {
   log: Array<{ kind: string; applied?: number }>;
 };
 
-/** The Network page's "Copy diagnostics", read back from the clipboard. */
-const readDiagnostics = (): Cypress.Chainable<Diagnostics> => {
-  cy.get('#network-copy-diagnostics').filter(':visible').click();
-  cy.contains('Diagnostics copied').should('be.visible');
-  return cy
-    .window()
-    .then((win) => {
-      win.focus();
-      return win.navigator.clipboard.readText();
-    })
-    .then((text) => JSON.parse(text) as Diagnostics);
+// Between two reads of the diagnostics while the save is awaited
+const SAVED_COPY_POLL_MS = 5_000;
+
+/** Reads the diagnostics until they say a copy was saved, failing past `deadline`. */
+const waitForSavedCopy = (deadline: number) => {
+  readLocalIndexDiagnostics<Diagnostics>().then((diagnostics) => {
+    if (typeof diagnostics.status.savedIndex?.lastSavedAt === 'number') return;
+    if (Date.now() > deadline) throw new Error('the diagnostics never said a copy was saved');
+    cy.wait(SAVED_COPY_POLL_MS);
+    waitForSavedCopy(deadline);
+  });
 };
 
 const EVENT_STREAMS = /\/events-stream(\?|$)/;
@@ -120,10 +121,7 @@ describe('local index: warm starts without Nexus', () => {
   it('saves a copy of the index once the first read is done', () => {
     signInToLocalIndex(network.viewer);
     openLocalIndexStatus();
-    cy.contains('[data-testid="network-log-entry"]', /Saved copy (updated|folded)/, SAVED_COPY_TIMEOUT).should('exist');
-    readDiagnostics().then((diagnostics) => {
-      expect(diagnostics.status.savedIndex?.lastSavedAt, 'saved copy time').to.be.a('number');
-    });
+    cy.then(() => waitForSavedCopy(Date.now() + SAVED_COPY_TIMEOUT_MS));
     logPhase('saved copy written');
   });
 
@@ -150,7 +148,7 @@ describe('local index: warm starts without Nexus', () => {
     logPhase('Home shows the network on the new device');
 
     openLocalIndexStatus();
-    readDiagnostics().then((diagnostics) => {
+    readLocalIndexDiagnostics<Diagnostics>().then((diagnostics) => {
       expect(diagnostics.status.savedIndex?.appliedFiles, 'saved files applied').to.be.greaterThan(0);
       const applied = diagnostics.log
         .filter(({ kind }) => kind === 'saved.loaded')

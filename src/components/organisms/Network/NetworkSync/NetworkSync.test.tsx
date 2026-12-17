@@ -215,7 +215,7 @@ describe('NetworkSync', () => {
       'Synced. The Pubky indexer is not answering, so the app reads from the local index on this device until it is back. Open sync details',
     );
     open();
-    expect(screen.getByTestId('network-sync-detail')).toHaveTextContent(/^Your feed is up to date\. The Pubky indexer/);
+    expect(screen.getByTestId('network-sync-detail').textContent).toMatch(/^Your feed is up to date\. The Pubky indexer/);
   });
 
   it('opens the sync details as a region, the name saying how to close them', () => {

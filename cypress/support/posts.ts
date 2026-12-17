@@ -488,10 +488,9 @@ export const waitForFeedToLoad = () => {
 
     cy.get('body').then(($body) => {
       // A Home the local index answers says so while its first sync runs, outside the timeline container, and its
-      // monitor says Starting while the index opens: the feed waits for it either way
+      // sync indicator says starting while the index opens: the feed waits for it either way
       if ($body.find('[data-cy="local-index-first-sync"]').length > 0) return;
-      const monitorWord = $body.find('[data-testid="network-monitor-word"]:visible').first().text().trim();
-      if (monitorWord === 'Starting') return;
+      if ($body.find('[data-testid="network-sync"][data-network-state="starting"]:visible').length > 0) return;
 
       const $feed = $body.find('[data-cy="timeline-container"]');
       if ($feed.length === 0) {
