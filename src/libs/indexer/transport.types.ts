@@ -27,8 +27,8 @@ export interface ResolvedHomeserver {
   homeserver: string;
   signedAt: number;
   /**
-   * Some resolver gave no answer, so a packet signed later may sit there: the lookup is used and kept, and asked again
-   * at the next one rather than once the stored resolution ages.
+   * A resolver asked failed or gave no answer, so a packet signed later may sit there: the lookup is used and kept, and
+   * asked again within minutes rather than hours. A resolver the transport skipped to keep its own pace is no failure.
    */
   partial?: boolean;
 }

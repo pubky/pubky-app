@@ -61,6 +61,8 @@ import { endedVisits, unservedScopes } from './visits';
 const LOOKUP_CONCURRENCY = 8;
 /** How long a stored resolution is used before asking the resolvers again. */
 const HOMESERVER_TTL_MS = 6 * 60 * 60 * 1000;
+/** How long a partial answer is used: soon asked again, yet not at every sync, while a relay stays down. */
+const PARTIAL_TTL_MS = 10 * 60 * 1000;
 /** Deadline of one homeserver lookup; past it the lookup fails like any other. */
 const LOOKUP_TIMEOUT_MS = 10 * 1000;
 /** Lookups the resolvers refused are asked again this many times, each once they say they take it, at most this late. */
@@ -636,7 +638,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
    * The user's homeserver: the stored resolution while fresh, else the transport's answer, which the store keeps only
    * when signed later than the stored one. A miss or a failed lookup is never stored: the stored resolution serves,
    * the resolvers are asked again next time, and a user with none counts as unresolved. A partial answer is kept as
-   * never resolved (`resolvedAt` 0, when every resolver was last asked), so the next lookup asks them again.
+   * resolved `PARTIAL_TTL_MS` before it ages out, so the resolvers are asked again within minutes.
    */
   async function lookUp(user: string): Promise<string | null> {
     const stored = await store.readUserHomeserver(user);
@@ -650,7 +652,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         return stored?.homeserver ?? null;
       }
       facts.lookupFound(user);
-      const resolvedAt = found.partial === true ? 0 : now();
+      const resolvedAt = found.partial === true ? now() - HOMESERVER_TTL_MS + PARTIAL_TTL_MS : now();
       return await keepResolution(user, { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt });
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
