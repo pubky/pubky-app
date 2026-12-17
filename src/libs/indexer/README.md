@@ -548,7 +548,7 @@ Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read 
   (`socialIndexer.incremental.test.ts`, seeded); the social indexer's tests also build each update from scratch over
   the same records and fail on a difference (`checkedUpdates`).
 - **One scheduler.** Every loop of the index over many items (the fill's list, the store's unfilled rows, a rebuild's
-  authors, counts compared, a saved file's entries as it is encoded) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
+  authors, counts compared, a saved file's entries as it is encoded and as it is read) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
   `socialIndexer.mainThread.test.ts` holds a production-sized first read and a quiet periodic sync to no turn of
   Node's loop over 50 ms of work, counted in operations on a clock that charges them (`workCount.fixtures.ts`), so the
   verdict is the same on any machine (store answers in tasks of their own, as IndexedDB's do), at most 4 statuses and

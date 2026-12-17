@@ -150,3 +150,14 @@ In CI:
   sets its quota per user or per signup token (unlimited by default), and a session scoped to the app's paths cannot
   read it. A write past the quota is refused (507) and saving stops for that run.
 - **VRT baselines are not updated** for the UI this branch changes.
+- **The index runs on the page's main thread; only its database is in a worker.** Measured on a local testnet at 4x
+  CPU, this costs a new device about 0.5 s of decoding and checking the saved copy during sign-in (now in slices, no
+  longer one task), and a warm reload about 1.1 to 1.5 s of view build before the first local read answers. Decoding in
+  the database worker alone does not fit: it would need a second copy of the social domain in the worker, set up as the
+  page's is (the legacy tree included), and the page would still copy every decoded run back and send it to the
+  worker again to store it. Running the whole indexer in that worker would move the decode, the view build and the
+  view's heap off the page at once. It needs: the transport in the worker (public reads as plain fetches, the saved
+  folder's signed reads and writes either with the session there or asked of the page), the media reads the service
+  worker asks for, `request`, `ensure*` and `backfill` as messages, status, log and changes as messages (they are
+  already plain records), and the app's synchronous `view()` reads in `services/indexer/indexer.ts` (user facts, ties,
+  names, known-absent posts, feed sizes) turned into requests or a small mirror the worker keeps up to date.
