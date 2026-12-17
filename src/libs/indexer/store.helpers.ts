@@ -31,7 +31,7 @@ import type { AuthoredStreamEvent } from './transport.types';
  * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
  * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
  */
-export const STORE_GENERATION = 12;
+export const STORE_GENERATION = 13;
 
 /** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>

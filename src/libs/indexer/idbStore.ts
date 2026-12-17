@@ -33,6 +33,7 @@ import {
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
+  type SinceStamps,
   type StoreBatch,
   type StoreOptions,
   type UnfilledAfter,
@@ -61,8 +62,8 @@ const RECORD = 1;
  */
 type StoredEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, stamp: number, hash?: string, data?: D];
 
-/** A record whose file is still to fetch, under the key of its entry: its cursor and hash. */
-type UnfilledRow = [cursor: Cursor, hash?: string];
+/** A record whose file is still to fetch, under the key of its entry: its cursor, its entry's stamp and its hash. */
+type UnfilledRow = [cursor: Cursor, stamp: number, hash?: string];
 
 /** Rows one read request brings at most: about 10 ms of structured cloning on a laptop. */
 const READ_PAGE = 1000;
@@ -80,6 +81,13 @@ const KEY_PAGE = 100;
 const STAMP_KEY = 'store.stamp';
 
 type PathKey = [number, string];
+
+/** How `readPages` reads a range: `lower` left out with `afterLower`, `limit` rows at most, those `kept` keeps. */
+interface PageOptions<R> {
+  afterLower?: boolean;
+  limit?: number;
+  kept?: (key: PathKey, row: R) => boolean;
+}
 
 /** Rows to put under their keys, in order. */
 interface Rows<R> {
@@ -168,6 +176,12 @@ function noteWrite<D>(
 }
 
 const scopeTuple = ({ author, homeserver, group }: ScopeKey): [string, string, string] => [author, homeserver, group];
+
+/** The scope a `scopeId` names. */
+function scopeOfId(id: string): ScopeKey {
+  const [author, homeserver, group] = JSON.parse(id) as [string, string, string];
+  return { author, homeserver, group };
+}
 
 function packEntry<D>(entry: Entry<D>, stamp: number): StoredEntry<D> {
   if (entry.kind === 'tombstone') return [TOMBSTONE, entry.cursor, stamp];
@@ -262,21 +276,24 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
    * The keys and rows of a key range, `READ_PAGE` at a time: a request's rows are made in one task, so no read of
    * tens of thousands of rows holds the main thread for its whole length.
    */
-  /** The rows of the range, `lower` itself left out with `afterLower`, `limit` of them at most. Whether it read them all. */
+  /** The rows of the range as `options` say (`PageOptions`). Whether it read them all. */
   async function readPages<R>(
     table: Dexie.Table<R, PathKey>,
     [lower, upper]: [PathKey, PathKey],
     keys: PathKey[],
     rows: R[],
-    { afterLower = false, limit = Number.POSITIVE_INFINITY } = {},
+    { afterLower = false, limit = Number.POSITIVE_INFINITY, kept }: PageOptions<R> = {},
   ): Promise<boolean> {
     for (let from = lower, first = !afterLower; ; first = false) {
       const want = Math.min(READ_PAGE, limit - keys.length);
       if (want <= 0) return false;
       const page = table.where(':id').between(from, upper, first, true).limit(want);
       const [pageKeys, pageRows] = await Promise.all([page.primaryKeys(), page.toArray()]);
-      keys.push(...pageKeys);
-      rows.push(...pageRows);
+      pageKeys.forEach((key, i) => {
+        if (kept !== undefined && !kept(key, pageRows[i])) return;
+        keys.push(key);
+        rows.push(pageRows[i]);
+      });
       if (pageKeys.length < want) return true;
       from = pageKeys[pageKeys.length - 1];
     }
@@ -407,7 +424,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         written.rows.push(packEntry(entry, stamp));
         written.keys.push(key);
         if (isUnfilled(entry) && entry.kind === 'record') {
-          listed.rows.push(entry.hash === undefined ? [entry.cursor] : [entry.cursor, entry.hash]);
+          listed.rows.push(entry.hash === undefined ? [entry.cursor, stamp] : [entry.cursor, stamp, entry.hash]);
           listed.keys.push(key);
         } else if (was.has(entry.path)) unlisted.push(key);
       }
@@ -543,7 +560,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     db.transaction('r', [scopes, paths], async () => Promise.all((await scopeRows(asked)).map(stateOf)));
 
   // One transaction, so a run and the epoch given with it come from the same state; its reads all in flight at once.
-  const exportScopes = (asked: readonly ScopeKey[], { runs }: { runs: boolean }) =>
+  const exportScopes = (asked: readonly ScopeKey[], { runs, since }: { runs: boolean; since?: SinceStamps }) =>
     db.transaction('r', [scopes, paths, homeserverStates], async () => {
       const out = emptyExport<D>();
       const homeservers = [...new Set(asked.map(({ homeserver }) => homeserver))];
@@ -556,7 +573,8 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         const id = scopeId(scope);
         out.coverage.set(id, row.coverage);
         out.stamps.set(id, row.stamp);
-        const stamped = read[i];
+        const after = since?.get(id);
+        const stamped = after === undefined ? read[i] : (read[i]?.filter(({ stamp }) => stamp > after) ?? null);
         if (stamped === null) return;
         out.runs.set(
           id,
@@ -590,6 +608,13 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         'r',
         [unfilled, scopes, homeserverStates],
         async () => {
+          // By the small id each row is keyed by, the stamp of each scope `since` names.
+          const named = [...(from?.since ?? [])];
+          const namedRows = await scopeRows(named.map(([id]) => scopeOfId(id)));
+          const since = new Map(
+            namedRows.flatMap((row, i): Array<[number, number]> => (row === undefined ? [] : [[row.id, named[i][1]]])),
+          );
+          const kept = ([id]: PathKey, [, stamp]: UnfilledRow) => stamp > (since.get(id) ?? Number.NEGATIVE_INFINITY);
           const ranges: Array<[PathKey, PathKey]> =
             asked === undefined
               ? [
@@ -615,7 +640,9 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
           for (const [lower, upper] of ranges) {
             if (after !== null && cmp(upper, after) <= 0) continue;
             const from = after !== null && cmp(lower, after) < 0 ? after : lower;
-            if (!(await readPages(unfilled, [from, upper], keys, rows, { afterLower: from === after, limit }))) break;
+            if (!(await readPages(unfilled, [from, upper], keys, rows, { afterLower: from === after, limit, kept }))) {
+              break;
+            }
           }
           const ids = [...new Set(keys.map(([id]) => id))];
           const owners = new Map(
@@ -640,7 +667,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         const [id, path] = keys[i];
         const owner = owners.get(id);
         if (owner !== undefined) {
-          const [cursor, hash] = rows[i];
+          const [cursor, , hash] = rows[i];
           const record: RecordEntry<D> =
             hash === undefined ? { kind: 'record', path, cursor } : { kind: 'record', path, cursor, hash };
           out.push({

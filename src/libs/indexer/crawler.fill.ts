@@ -9,7 +9,15 @@ import { isHistory } from './history';
 import { HomeserverUnreachableError } from './indexer.errors';
 import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
-import type { IndexStore, ScopeKey, StoreBatch, UnfilledAfter, UnfilledRecord } from './store.types';
+import type {
+  IndexStore,
+  ScopeKey,
+  ScopeWrite,
+  SinceStamps,
+  StoreBatch,
+  UnfilledAfter,
+  UnfilledRecord,
+} from './store.types';
 
 /**
  * A fill commits its files in batches of this many, or what arrived this long after the first, on the main thread's own
@@ -47,8 +55,11 @@ interface FillDeps<D> {
 
 /** The fill: fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`). */
 export interface Fill<D> {
-  /** Whether the runs leave a record without the file it needs; a fill running reads the store again for it. */
-  noteRuns(runs: readonly Run<D>[]): boolean;
+  /**
+   * Whether the runs leave a record without the file it needs; a fill running then reads what the commit `written`
+   * says it wrote of each scope since the scope's stamp before it.
+   */
+  noteRuns(runs: readonly Run<D>[], written: readonly ScopeWrite<D>[]): boolean;
   hydrate(signal?: AbortSignal): Promise<HydrateResult>;
   /**
    * Fetches up to `limit` files of the scope's history (`isHistory`) the store lists, dated at `fromMs` or later (any
@@ -117,8 +128,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       retryAt: now() + Math.min(ABSENT_FIRST_MS * 2 ** (answers - 1), ABSENT_MAX_MS),
     });
   };
-  /** The fills running, each told the scopes where a commit left records without files. */
-  const fills = new Set<(scopes: readonly ScopeKey[]) => void>();
+  /** The fills running, each told what a commit that left records without files wrote. */
+  const fills = new Set<(written: readonly ScopeWrite<D>[]) => void>();
   /**
    * Files tried since the count started, and per running fill the files it found to fetch and has not tried: the count
    * is their sum, numbers kept as files are found and tried, never a list of them.
@@ -162,26 +173,24 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     return out;
   }
 
-  function noteRuns(runs: readonly Run<D>[]): boolean {
+  function noteRuns(runs: readonly Run<D>[], written: readonly ScopeWrite<D>[]): boolean {
     const left = leavesFiles(domain, runs, startMs());
-    if (left) {
-      const scopes = [...new Map(runs.map((run): [string, ScopeKey] => [scopeId(run), scopeOf(run)])).values()];
-      for (const wake of fills) wake(scopes);
-    }
+    if (left) for (const wake of fills) wake(written);
     return left;
   }
 
   /**
    * What the store lists to fetch that the domain needs a file for and reads (`readsFile`), of the scopes on the
    * homeserver each author's records are read from (`heldOnOf`), history included: the scopes answers serve. Another
-   * is read by nothing until an eviction drops it, and its files would fail for good. A page of the store at a time.
+   * is read by nothing until an eviction drops it, and its files would fail for good. A page of the store at a time;
+   * of a scope `since` names, only what was written after its stamp there.
    */
-  async function* listed(scopes?: readonly ScopeKey[]): AsyncGenerator<UnfilledRecord<D>[]> {
+  async function* listed(scopes?: readonly ScopeKey[], since?: SinceStamps): AsyncGenerator<UnfilledRecord<D>[]> {
     const authors = new Set<string>();
     const absentListed = new Set<string>();
     let after: UnfilledAfter | null = null;
     do {
-      const page = await store.readUnfilled(scopes, { after, limit: PAGE_FILES });
+      const page = await store.readUnfilled(scopes, { after, limit: PAGE_FILES, since });
       after = page.next;
       const needed = page.items.filter(({ record }) => domain.needsBody(record.path) !== null);
       const held = await readHeld(
@@ -272,14 +281,15 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
     /**
      * Reads the store and queues the newest it lists that is not taken and is due; whether it queued any. All of it at
-     * the start, the end and as a queue runs low with more found than queued, in between only the scopes commits left
-     * files in since: a read costs what changed, and holds a page and the queues.
+     * the start, the end and as a queue runs low with more found than queued, in between only what commits wrote since
+     * the stamp each scope had before them: a read costs what changed, and holds a page and the queues.
      */
     let reading: Promise<boolean> | null = null;
     let again = false;
     let whole = true;
     let moreThanQueued = false;
-    const noted = new Map<string, ScopeKey>();
+    /** Per scope a commit wrote, the lowest stamp it had before one of them since the last read. */
+    const noted = new Map<string, { scope: ScopeKey; since: number }>();
     const read = (all = false): Promise<boolean> => {
       whole = whole || all;
       if (reading !== null) {
@@ -290,16 +300,18 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         let queued = false;
         do {
           again = false;
-          const scopes = whole ? undefined : [...noted.values()];
+          const asked = whole ? undefined : [...noted.values()];
           whole = false;
           noted.clear();
-          if (scopes !== undefined && scopes.length === 0) continue;
+          if (asked !== undefined && asked.length === 0) continue;
+          const scopes = asked?.map(({ scope }) => scope);
+          const since = new Map(asked?.map(({ scope, since: stamp }): [string, number] => [scopeId(scope), stamp]));
           recent.clear();
           const counts = new Map<string, number>();
           const remaining = { remaining: 0, homeservers: new Set<string>() };
           const found = new Map<string, Newest<UnfilledRecord<D>>>();
           let more = false;
-          for await (const page of listed(scopes)) {
+          for await (const page of listed(scopes, since)) {
             for (const item of page) {
               // History is a backfill's to fetch.
               if (historyOf(item)) continue;
@@ -329,11 +341,12 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
             last = remaining;
             moreThanQueued = more;
             for (const id of [...waiting.keys()]) if (!counts.has(id)) setWaiting(id, 0);
+            for (const [id, count] of counts) setWaiting(id, count);
           } else {
+            // Written since the last read of the scope: beside what that read found.
             moreThanQueued ||= more;
-            for (const scope of scopes) if (!counts.has(scopeId(scope))) setWaiting(scopeId(scope), 0);
+            for (const [id, count] of counts) setWaiting(id, (waiting.get(id) ?? 0) + count);
           }
-          for (const [id, count] of counts) setWaiting(id, count);
           for (const best of found.values()) {
             for (let item = best.pop(); item !== undefined; item = best.pop()) {
               const counted = !absent.has(keyOf(item));
@@ -544,8 +557,11 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       return true;
     }
 
-    const wake = (scopes: readonly ScopeKey[]) => {
-      for (const scope of scopes) noted.set(scopeId(scope), scope);
+    const wake = (written: readonly ScopeWrite<D>[]) => {
+      for (const { scope, from } of written) {
+        const id = scopeId(scope);
+        noted.set(id, { scope, since: Math.min(noted.get(id)?.since ?? from, from) });
+      }
       void read().catch((error: unknown) => errors.push(error));
     };
     fills.add(wake);

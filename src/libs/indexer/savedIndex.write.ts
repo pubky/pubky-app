@@ -16,7 +16,7 @@ import {
 import { compactRuns, evictBelow } from './merge';
 import type { Applied, Checks } from './savedIndex.apply';
 import { newChecks } from './savedIndex.apply';
-import { holdsRange, keptOf, knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
+import { holdsRange, keptOf, knownOf, type KnownScopes, knowsAll, sinceOf, unknownRuns } from './savedIndex.known';
 import { bucketOf, deltaPath, hotPath, packPath, type SavedState, withoutData } from './savedIndex.layout';
 import { fullGroupsOf, scopeId } from './store.helpers';
 import type { HomeserverState, IndexStore, ScopeKey, ScopesExport, UserHomeserver } from './store.types';
@@ -253,6 +253,28 @@ export function createWriter<D>(params: WriterContext<D>) {
   }
 
   /**
+   * The scopes with their runs, each read only from where what is known of it can lack anything (`sinceOf`), as judged
+   * on `glance`. A scope a commit since made lack more, by a range read below a known one, is read again whole, the
+   * others with it, so that every run comes with the one read of its homeserver's state.
+   */
+  async function exportLacking(scopes: readonly ScopeKey[], known: KnownScopes, glance: ScopesExport<D>) {
+    const since = new Map<string, number>();
+    for (const scope of scopes) {
+      const stamp = sinceOf(known[scopeId(scope)], glance, scope);
+      if (stamp !== undefined) since.set(scopeId(scope), stamp);
+    }
+    for (;;) {
+      const read = await store.exportScopes(scopes, { runs: true, since });
+      const short = scopes.filter((scope) => {
+        const id = scopeId(scope);
+        return since.has(id) && read.coverage.has(id) && sinceOf(known[id], read, scope) === undefined;
+      });
+      if (short.length === 0) return read;
+      for (const scope of short) since.delete(scopeId(scope));
+    }
+  }
+
+  /**
    * The authors with entries the store holds that `shared` lacks, a pack's reason to be rewritten: a sync moves every
    * head, and a range grown with no event in it waits for the next write of the pack. Each scope is judged by a read of
    * its own, so `HOLDING_SCOPES` at a time: after a first sync every scope is unsure, and one read would copy the whole
@@ -264,7 +286,7 @@ export function createWriter<D>(params: WriterContext<D>) {
     const authors = new Set<string>();
     for (let at = 0; at < unsure.length; at += HOLDING_SCOPES) {
       const scopes = unsure.slice(at, at + HOLDING_SCOPES).filter(({ author }) => !authors.has(author));
-      const stored = await store.exportScopes(scopes, { runs: true });
+      const stored = await exportLacking(scopes, shared, glance);
       for (const scope of scopes) {
         const { runs } = unknownRuns(shared[scopeId(scope)], stored, scope);
         if (runs.some(({ entries }) => entries.length > 0)) authors.add(scope.author);
@@ -281,7 +303,7 @@ export function createWriter<D>(params: WriterContext<D>) {
     const glance = await store.exportScopes(ms.scopes, { runs: false });
     const moved = ms.scopes.filter((scope) => !knowsAll(state.base[scopeId(scope)], glance, scope));
     // Read again with the runs, and judged by what this read says: a restore since the glance moved the epoch.
-    const read = await store.exportScopes(moved, { runs: true });
+    const read = await exportLacking(moved, state.base, glance);
     const runs: Run<D>[] = [];
     const users = new Set<string>();
     const sent: KnownScopes = {};

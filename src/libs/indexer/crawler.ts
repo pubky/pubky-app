@@ -291,7 +291,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const { stale, removed, written } = await store.commit(batch);
     if (stale) return false;
     if ((batch.evictions?.length ?? 0) > 0 && removed.length > 0) emit({ kind: 'evicted', scopes: removed.length });
-    const filesLeft = fill.noteRuns(batch.applyRuns ?? []);
+    const filesLeft = fill.noteRuns(batch.applyRuns ?? [], written);
     const forgot =
       removed.length === 0 ? change : { ...change, scopes: byId(change.scopes, removed), forgotten: removed };
     // Told even when no served record differs, so a view keeps up with a moved coverage by its writes alone.

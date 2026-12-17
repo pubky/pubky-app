@@ -243,6 +243,9 @@ export function createMemoryStore<D>(
     const id = scopeId(scope);
     return scopeState(entries.get(id)?.values() ?? [], coverage.get(id)?.coverage ?? []);
   };
+  /** Whether the scope's entry of the path was written after `since`, as every entry is without one. */
+  const writtenAfter = (id: string, path: string, since: number | undefined) =>
+    since === undefined || (written.get(id)?.get(path) ?? 0) > since;
 
   return {
     commit,
@@ -250,7 +253,7 @@ export function createMemoryStore<D>(
     readCoverage: async (scope) => structuredClone(coverage.get(scopeId(scope))?.coverage ?? []),
     exportRuns: async (scope) => structuredClone(runsOfScope(scope, stateOf(scope))),
     // Nothing awaited in between: one read.
-    exportScopes: async (asked, { runs }) => {
+    exportScopes: async (asked, { runs, since }) => {
       const out = emptyExport<D>();
       for (const scope of asked) {
         if (!out.homeservers.has(scope.homeserver)) {
@@ -262,8 +265,10 @@ export function createMemoryStore<D>(
         out.coverage.set(id, row.coverage);
         out.stamps.set(id, row.stamp);
         if (!runs) continue;
-        out.runs.set(id, runsOfScope(scope, stateOf(scope)));
-        out.written.set(id, new Map(written.get(id) ?? []));
+        const after = since?.get(id);
+        const kept = [...(entries.get(id)?.values() ?? [])].filter(({ path }) => writtenAfter(id, path, after));
+        out.runs.set(id, runsOfScope(scope, scopeState(kept, row.coverage)));
+        out.written.set(id, new Map(kept.map(({ path }) => [path, written.get(id)?.get(path) ?? 0])));
       }
       return structuredClone(out);
     },
@@ -280,9 +285,10 @@ export function createMemoryStore<D>(
         const paths = waiting.get(id);
         if (scope === undefined || paths === undefined) continue;
         const { epoch } = homeserverStateOf(homeserverStates.get(scope.homeserver));
+        const since = from?.since?.get(id);
         for (const [path, entry] of [...paths].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
           if (id === afterId && path <= afterPath) continue;
-          if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
+          if (unfillable.get(id)?.get(entry.path) === entry.cursor || !writtenAfter(id, path, since)) continue;
           if (out.length === limit) {
             const last = out[out.length - 1];
             next = [scopeId(last.scope), last.record.path] as unknown as UnfilledAfter;
