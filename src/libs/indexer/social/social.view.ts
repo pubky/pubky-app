@@ -86,9 +86,9 @@ interface TimelineOptions {
 }
 
 /**
- * What the records in view say. Reverse edges and the counts built on them come from members' records alone, so
- * loading a user or a post on demand changes no answer about the scope; a visited author serves their own
- * records, a post loaded alone is resolvable by key. Lists of posts are newest first.
+ * What the records in view say. Reverse edges and the counts built on them come from members' records, and of anyone
+ * else only from their posts loaded alone aimed at the seed, so visiting a user changes no count; a visited author
+ * serves their own records, a post loaded alone is resolvable by key. Lists of posts are newest first.
  */
 export interface SocialView {
   /** The scope's members, in the order of the records: the users every network-wide answer ranges over. */
@@ -465,7 +465,7 @@ export function updateSocialState(
   }
   const tables = new Map([...previous.tables].filter(([homeserver]) => !stale.has(homeserver)));
   // A patch costs what the changed authors' records changed, so it costs no more than combining all from nothing.
-  // Which edges of a referenced author count depends on the seed: a new seed combines from nothing.
+  // Which edges of an author who is no member count depends on the seed: a new seed combines from nothing.
   const seed = seedOf(parts.values());
   const combined =
     previous.parts.size === 0 || seedOf(previous.parts.values()) !== seed

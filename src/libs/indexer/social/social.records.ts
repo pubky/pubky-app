@@ -268,8 +268,11 @@ export function authorRecords(
     return { records, activity: owned };
   }
   const loose = new Map<string, RecordEntry<SocialData>>();
+  const leafPosts = new Set<string>();
   for (const leaf of leaves) {
     for (const [path, record] of leaf.live) {
+      const key = tree.keyOf(author, path);
+      if (key?.kind === 'post') leafPosts.add(key.postId);
       // As in a merge of one scope: the stream's copy of the event wins unless only the leaf's has the file, as for
       // history the window stores without one.
       if (replaces(activity.entries.get(path), record)) loose.set(path, record);
@@ -283,6 +286,7 @@ export function authorRecords(
     graph: ownRecords(domain, tree, graph.live),
     activity: ownRecords(domain, tree, activity.live),
     loose: ownRecords(domain, tree, loose),
+    leafPosts,
     deleted: {
       posts: leaves.length === 0 ? new Set() : deletedPosts(tree, author, [activity, ...leaves]),
       profile: deletedProfile,

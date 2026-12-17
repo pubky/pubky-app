@@ -175,8 +175,13 @@ export interface AuthorRecords {
   followedSince?: ReadonlyMap<string, Cursor>;
   /** The dated writes of the author's other trees: real events of the homeserver's log, so they place its clock too. */
   olderSamples?: readonly TimeSample[];
-  /** Versions of posts loaded one at a time: resolvable by key, never in the author's stream nor in any edge. */
+  /** Versions of posts loaded one at a time that the stream lacks: resolvable by key, never in the author's stream. */
   loose?: ReadonlyMap<string, RecordEntry<SocialData>>;
+  /**
+   * The posts loaded one at a time, by id, whichever copy of them wins: of an author who is no member, only these make
+   * edges, those aimed at the seed.
+   */
+  leafPosts?: ReadonlySet<string>;
   deleted?: Deletions;
   history: { graph: GroupHistory; activity: GroupHistory };
   /** The tree the records were read from, social v1 when absent. Every path of the maps above is one of its own. */

@@ -265,8 +265,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   holds no file: the homeserver refuses it (423) while the lock is held and finds nothing to delete otherwise
   (`HomeserverService.deleteUnlessLocked`, never reported). Such a writer may also save leaves of people outside the
   network that point at the user (a reply, a repost, a mention): a load leaves their runs out, a fold of this device
-  carries them on into the files it writes, the social indexer visits each once, and the view counts any reply, repost or mention aimed at the user by someone outside the network, in
-  threads and in notifications. What the account's index last said of its keeper in this tab is a fact of the read
+  carries them on into the files it writes, the social indexer visits each once, and the view counts any reply, repost or mention such a leaf holds aimed at the user, in
+  threads and in notifications. Only a post loaded alone counts this way: visiting the profile of someone outside the
+  network changes no count. What the account's index last said of its keeper in this tab is a fact of the read
   source (`ReadSourceService.keptElsewhere`): Settings > Network says so while the app reads the local index, and the
   failover question says reading locally only loads the files when it is known then. While Nexus reads no index runs to
   say it, so before the index of the account ran in the tab the question keeps its usual copy.

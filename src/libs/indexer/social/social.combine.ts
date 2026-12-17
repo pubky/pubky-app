@@ -48,22 +48,22 @@ const aimsAt = (seed: string, kind: EdgeKind, key: string) =>
   kind === 'mentions' ? key === seed : (kind === 'replies' || kind === 'reposts') && key.startsWith(`${seed}/`);
 
 /**
- * The posts whose reverse edges count, newest first, and which of their edges: every edge of a member's posts; of the
- * posts of anyone else in view, a visited profile or a referenced author (as a leaf another writer saved of a reply
- * to the seed), only those aimed at the seed. Opening someone's profile or post still changes no answer about anyone
- * else.
+ * The posts whose reverse edges count, newest first, and which of their edges: every edge of a member's posts; of
+ * anyone else's, only the edges aimed at the seed of their posts loaded alone, as a leaf another writer saved of a
+ * reply to the seed is. Visiting someone's profile changes no count, the seed's included.
  */
 function edgeSource(part: AuthorPart | undefined, seed: string | null) {
   if (part?.records.membership === 'member') return { posts: part.posts, keeps: () => true };
-  if (seed === null || part === undefined || part.byId.size === 0) {
-    return { posts: NONE, keeps: () => false };
-  }
-  const aimed = [...part.byId.values()].filter((post) => {
+  const leafPosts = part?.records.leafPosts;
+  if (seed === null || part === undefined || leafPosts === undefined) return { posts: NONE, keeps: () => false };
+  const aimed = [...leafPosts].flatMap((postId) => {
+    const post = part.byId.get(postId);
+    if (post === undefined) return [];
     let found = false;
     forEachEdge(post, (kind, key) => {
       found ||= aimsAt(seed, kind, key);
     });
-    return found;
+    return found ? [post] : [];
   });
   return { posts: aimed.sort(compareNewest), keeps: (kind: EdgeKind, key: string) => aimsAt(seed, kind, key) };
 }

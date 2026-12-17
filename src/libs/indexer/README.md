@@ -454,7 +454,7 @@ holds the lock, a no-op otherwise. Such a writer may also keep leaves, runs of g
 (`post:<id>`, `profile`) of people outside the circle, as a reply to the seed: a load keeps their runs out of the store,
 applies the rest of the file and names them once a read (`onSavedLeaves`); the social indexer visits each leaf it does
 not hold, at most once per 5 min, and the view counts a reply, repost or mention aimed at the seed by anyone outside the
-members (`social.combine.ts`). A fold of this device carries the leaves it reads on into the files it writes, in their
+members when a post loaded alone holds it, never because their profile is visited (`social.combine.ts`). A fold of this device carries the leaves it reads on into the files it writes, in their
 author's bucket, so a device that writes for a while loses none of what the other writer collected; in a trim they lose
 data before any hop and history after every hop's windowed history (`fitToBudget`).
 
