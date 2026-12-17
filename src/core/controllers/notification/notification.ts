@@ -209,6 +209,16 @@ export class NotificationController {
     return await NotificationApplication.getAllFromCache();
   }
 
+  /**
+   * Forgets this tab's poll cursor and unread count, answers of the read sources before a switch: the next poll reads
+   * the newest page again. When the user last read them is the account's own, and stays.
+   */
+  static forgetPoll(): void {
+    const notifications = useNotificationStore.getState();
+    notifications.setLastPolledTimestamp(undefined);
+    notifications.setUnread(0);
+  }
+
   static getNotificationsCountsNow(): number {
     const notificationStore = useNotificationStore.getState();
     return notificationStore.selectUnread();

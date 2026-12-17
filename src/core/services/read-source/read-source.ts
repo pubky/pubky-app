@@ -13,7 +13,6 @@ import { UserStreamModel } from '@/models/stream/user/userStream';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { nexusHealth } from '@/services/nexus/nexus.health';
-import { useNotificationStore } from '@/stores/notification/notification.store';
 
 /** What the user said to reading from the local index while Nexus is unreachable, asked once and kept. */
 export type FailoverAnswer = 'unasked' | 'accepted' | 'declined';
@@ -146,16 +145,6 @@ async function dropAnsweredRows(): Promise<void> {
       UserStreamModel.table.where('id').notEqual(UserStreamTypes.MUTED).delete(),
     ]);
   });
-}
-
-/**
- * The notification poll's cursor and unread count are this tab's answers from the sources before: the next poll reads
- * the newest page again. When the user last read them is the account's own, and stays.
- */
-function forgetNotificationPoll(): void {
-  const notifications = useNotificationStore.getState();
-  notifications.setLastPolledTimestamp(undefined);
-  notifications.setUnread(0);
 }
 
 /**
@@ -317,7 +306,6 @@ export class ReadSourceService {
       .then(() => (stale ? dropAnsweredRows() : undefined))
       .catch((error: unknown) => Logger.warn('Cached reads not emptied on a read source switch', { error }))
       .then(() => {
-        forgetNotificationPoll();
         this.generationCount += 1;
         this.notify();
       });

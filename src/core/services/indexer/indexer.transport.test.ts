@@ -1,4 +1,4 @@
-import type { StorageLock } from '@synonymdev/pubky';
+import type { Session, StorageLock } from '@synonymdev/pubky';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
 import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
@@ -15,36 +15,35 @@ import {
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { resolveSignedHomeserver } from './indexer.pkarr';
 import { createIndexerTransport } from './indexer.transport';
+import type { LocalIndexAuthSource } from './indexer.types';
 
 vi.mock('./indexer.pkarr', () => ({ resolveSignedHomeserver: vi.fn() }));
 
-/** The auth store's session: the owner's, or none while a saved one is restoring. */
-const auth = vi.hoisted(() => {
-  const ownerSession = { info: { publicKey: { z32: () => 'owner-pubky' } } };
-  return {
-    ownerSession,
-    session: ownerSession as unknown,
-    currentUserPubky: 'owner-pubky' as string | null,
-    restoreStatus: 'restoring',
-    listeners: new Set<() => void>(),
-  };
-});
+/** The auth state the coordinator hands down: the owner's session, or none while a saved one is restoring. */
+const auth = {
+  ownerSession: asOpaque<Session>({ info: { publicKey: { z32: () => 'owner-pubky' } } }),
+  session: null as Session | null,
+  currentUserPubky: 'owner-pubky' as string | null,
+  restoreStatus: 'restoring',
+  listeners: new Set<() => void>(),
+};
 
-vi.mock('@/stores/auth/auth.store', () => ({
-  useAuthStore: {
-    getState: () => ({
-      selectSession: () => auth.session,
-      currentUserPubky: auth.currentUserPubky,
-      restoreStatus: auth.restoreStatus,
-    }),
-    subscribe: (listener: () => void) => {
-      auth.listeners.add(listener);
-      return () => auth.listeners.delete(listener);
-    },
+const authSource: LocalIndexAuthSource = {
+  current: () => ({
+    session: auth.session,
+    account: auth.currentUserPubky as Pubky | null,
+    restoring: auth.restoreStatus === 'idle' || auth.restoreStatus === 'restoring',
+  }),
+  subscribe: (listener) => {
+    auth.listeners.add(listener);
+    return () => {
+      auth.listeners.delete(listener);
+    };
   },
-}));
+};
 
 vi.mock('@/services/homeserver/homeserver', () => ({
   HomeserverService: {
@@ -67,7 +66,7 @@ const FILES = `pubky://${OWNER}/priv/app.pubky/v1/index/`;
 const params = { service: ErrorService.Homeserver, operation: 'test' };
 
 describe('createIndexerTransport', () => {
-  const transport = createIndexerTransport(OWNER);
+  const transport = createIndexerTransport(OWNER, authSource);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -242,7 +241,7 @@ describe('createIndexerTransport', () => {
       expect(HomeserverService.getBytesIfExists).not.toHaveBeenCalled();
 
       // Another account's session is not the owner's: still waiting.
-      auth.session = { info: { publicKey: { z32: () => 'someone-else' } } };
+      auth.session = asOpaque<Session>({ info: { publicKey: { z32: () => 'someone-else' } } });
       auth.listeners.forEach((listener) => listener());
       await Promise.resolve();
       expect(HomeserverService.listAll).not.toHaveBeenCalled();
@@ -375,7 +374,7 @@ describe('createIndexerTransport', () => {
     });
 
     it('has none for a visitor, who has no storage', async () => {
-      const visitor = createIndexerTransport(null);
+      const visitor = createIndexerTransport(null, authSource);
 
       await expect(visitor.indexFiles.list('')).resolves.toEqual([]);
       await expect(visitor.indexFiles.read(HOT)).resolves.toBeNull();

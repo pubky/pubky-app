@@ -35,6 +35,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     pauseLocalIndex: vi.fn(),
     resumeLocalIndex: vi.fn(),
     discardLocalIndex: vi.fn(),
+    setLocalIndexAuth: vi.fn(),
     getLocalIndexStatus: () => config.status,
     subscribeLocalIndexStatus: (listener: () => void) => {
       config.statusListeners.add(listener);
@@ -273,6 +274,30 @@ describe('IndexerCoordinator', () => {
     useAuthStore.setState({ restoreStatus: 'reauth-required' });
     expect(IndexerController.startLocalIndex).toHaveBeenLastCalledWith(null);
     expect(IndexerController.startLocalIndex).toHaveBeenCalledTimes(3);
+  });
+
+  it('hands the index the session and whether a restore runs, before it starts and on every change', () => {
+    useAuthStore.setState({ sessionReference: mockGrantReference(), currentUserPubky: ALICE, restoreStatus: 'idle' });
+    coordinator.start();
+    expect(IndexerController.setLocalIndexAuth).toHaveBeenLastCalledWith({
+      session: null,
+      account: ALICE,
+      restoring: true,
+    });
+    expect(vi.mocked(IndexerController.setLocalIndexAuth).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(IndexerController.startLocalIndex).mock.invocationCallOrder[0],
+    );
+
+    useAuthStore.setState({ restoreStatus: 'temporary-error' });
+    expect(IndexerController.setLocalIndexAuth).toHaveBeenLastCalledWith({
+      session: null,
+      account: ALICE,
+      restoring: false,
+    });
+
+    const session = mockSession();
+    useAuthStore.setState({ session, restoreStatus: 'ready' });
+    expect(IndexerController.setLocalIndexAuth).toHaveBeenLastCalledWith({ session, account: ALICE, restoring: false });
   });
 
   it('starts no visitor’s index behind the gate of a first sign-in', () => {

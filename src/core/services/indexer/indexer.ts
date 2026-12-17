@@ -46,7 +46,6 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUserCounts } from '@/services/nexus/nexus.types';
-import { useAuthStore } from '@/stores/auth/auth.store';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
 import {
@@ -60,7 +59,14 @@ import {
 } from './indexer.settings';
 import { STORE_OPTIONS } from './indexer.store';
 import { createIndexerTransport, indexerRelays } from './indexer.transport';
-import type { IndexerDiagnostics, IndexerStatus, LocalIndexReach, LocalUserFacts } from './indexer.types';
+import type {
+  IndexerDiagnostics,
+  IndexerStatus,
+  LocalIndexAuth,
+  LocalIndexAuthSource,
+  LocalIndexReach,
+  LocalUserFacts,
+} from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
 
@@ -103,12 +109,9 @@ type RunningIndex = {
   held: boolean;
 };
 
-/** Whether a restore of `owner`'s session runs: the auth store does not hold it yet, and has not given up for now. */
-const restoringSessionOf = (owner: Pubky): boolean => {
-  const state = useAuthStore.getState();
-  if (state.selectSession()?.info?.publicKey?.z32?.() === owner) return false;
-  return state.restoreStatus === 'idle' || state.restoreStatus === 'restoring';
-};
+/** Whether a restore of `owner`'s session runs: the app does not hold it yet, and has not given up for now. */
+const restoringSessionOf = (owner: Pubky, { session, restoring }: LocalIndexAuth): boolean =>
+  session?.info?.publicKey?.z32?.() !== owner && restoring;
 
 /**
  * Whether a run reads on its own: not while paused, and an account's not while its session is being restored, so a
@@ -116,8 +119,8 @@ const restoringSessionOf = (owner: Pubky): boolean => {
  * crawl needs no session, and the saved copy's calls wait or fail on their own. A page's own reads still run against
  * what it stored.
  */
-const isHeld = (owner: Pubky | null, settings: LocalIndexSettings): boolean =>
-  settings.paused || (owner !== null && restoringSessionOf(owner));
+const isHeld = (owner: Pubky | null, settings: LocalIndexSettings, auth: LocalIndexAuth): boolean =>
+  settings.paused || (owner !== null && restoringSessionOf(owner, auth));
 
 /**
  * Marks dirty the cached post streams a change of the index can reach; each rebuilds on its next initial load and
@@ -230,6 +233,31 @@ export class IndexerService {
   /** Whether the coordinator paused this tab, hidden: kept across a restart for new settings. */
   private static tabPaused = false;
 
+  /** The auth state the coordinator last handed down; as the app starts, nobody signed in and a restore yet to run. */
+  private static auth: LocalIndexAuth = { session: null, account: null, restoring: true };
+
+  private static readonly authListeners = new Set<() => void>();
+
+  /** What the transport reads the session from. */
+  private static readonly authSource: LocalIndexAuthSource = {
+    current: () => this.auth,
+    subscribe: (listener) => {
+      this.authListeners.add(listener);
+      return () => {
+        this.authListeners.delete(listener);
+      };
+    },
+  };
+
+  /** Takes the auth state the index runs under: it holds an account's run while its session is being restored. */
+  static setAuth(auth: LocalIndexAuth): void {
+    const { session, account, restoring } = this.auth;
+    if (auth.session === session && auth.account === account && auth.restoring === restoring) return;
+    this.auth = auth;
+    if (this.running !== null) this.applyHold(this.running);
+    for (const listener of [...this.authListeners]) listener();
+  }
+
   private static publishStatus(status: ViewedStatus | null): void {
     this.latestStatus =
       status === null
@@ -265,7 +293,7 @@ export class IndexerService {
     // Authors who have not moved to social v1 yet are read from their older tree too; the app still writes v1 only.
     const legacy = getIndexerLegacyTree();
     const indexer = createSocialIndexer({
-      transport: createIndexerTransport(owner),
+      transport: createIndexerTransport(owner, this.authSource),
       store,
       now: () => Date.now(),
       coordination,
@@ -322,18 +350,14 @@ export class IndexerService {
             const stopCleared = subscribeLocalIndexCleared((cleared) => {
               if (cleared === owner) this.restart(owner);
             });
-            const stopSession = useAuthStore.subscribe(() => {
-              if (this.running?.owner === owner) this.applyHold(this.running);
-            });
             return () => {
               stopSettings();
               stopCleared();
-              stopSession();
             };
           })();
     const startedAt = Date.now();
     if (owner !== null) markPhase('local index started');
-    const held = isHeld(owner, settings);
+    const held = isHeld(owner, settings, this.auth);
     if (held) indexer.hold(true);
     if (this.tabPaused) indexer.pause();
     indexer.start(owner);
@@ -596,7 +620,7 @@ export class IndexerService {
   }
 
   private static applyHold(running: RunningIndex): void {
-    const held = isHeld(running.owner, running.settings);
+    const held = isHeld(running.owner, running.settings, this.auth);
     if (held === running.held) return;
     running.held = held;
     running.indexer.hold(held);
@@ -637,7 +661,7 @@ export class IndexerService {
     const running = this.running;
     if (running === null || running.owner !== owner) return;
     await deleteSavedIndex({
-      files: createIndexerTransport(owner).indexFiles,
+      files: createIndexerTransport(owner, this.authSource).indexFiles,
       store: running.store,
       domain: createSocialDomain(getIndexerLegacyTree() ? legacySocialTree : undefined),
       seed: owner,

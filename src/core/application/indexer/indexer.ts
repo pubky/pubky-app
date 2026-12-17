@@ -6,6 +6,7 @@ import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type {
   IndexerDiagnostics,
   IndexerStatus,
+  LocalIndexAuth,
   LocalIndexReach,
   LocalUserFacts,
 } from '@/services/indexer/indexer.types';
@@ -21,6 +22,10 @@ export class IndexerApplication {
 
   static stop(): void {
     IndexerService.stop();
+  }
+
+  static setAuth(auth: LocalIndexAuth): void {
+    IndexerService.setAuth(auth);
   }
 
   static pause(): void {

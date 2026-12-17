@@ -1,5 +1,6 @@
 import { AUTH_ROUTES } from '@/app/routes';
 import { NotificationController } from '@/controllers/notification/notification';
+import { ReadSourceController } from '@/controllers/read-source/read-source';
 import { Coordinator } from '@/coordinators/base/coordinator';
 import { routeToRegex } from '@/coordinators/base/coordinators.utils';
 import type {
@@ -18,8 +19,8 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  * This is a singleton coordinator that should be accessed via getInstance().
  * Typically managed by CoordinatorsManager component in the app layout.
  *
- * The coordinator's only responsibility is to poll and update indexdb. UI components
- * query notification store using useNotificationStore to get the latest unread count.
+ * The coordinator polls and updates indexdb. UI components query notification store using useNotificationStore to
+ * get the latest unread count. When reads move to other sources, it forgets the poll the sources before answered.
  */
 export class NotificationCoordinator extends Coordinator<NotificationCoordinatorConfig, NotificationCoordinatorState> {
   private static instance: NotificationCoordinator | null = null;
@@ -28,6 +29,10 @@ export class NotificationCoordinator extends Coordinator<NotificationCoordinator
   private notificationConfig: Required<Pick<NotificationCoordinatorConfig, 'disabledRoutes'>> = {
     disabledRoutes: [routeToRegex('/onboarding'), routeToRegex(AUTH_ROUTES.LOGOUT), routeToRegex(AUTH_ROUTES.SIGN_IN)],
   };
+
+  /** The read source generation the poll's cursor and count were read under. */
+  private readSourceGeneration = 0;
+  private stopFollowingReadSource: (() => void) | null = null;
 
   private constructor() {
     super();
@@ -80,6 +85,27 @@ export class NotificationCoordinator extends Coordinator<NotificationCoordinator
       this.notificationConfig.disabledRoutes = config.disabledRoutes;
     }
   }
+
+  public async start(): Promise<void> {
+    if (this.stopFollowingReadSource === null) {
+      this.readSourceGeneration = ReadSourceController.getReadSourceGeneration();
+      this.stopFollowingReadSource = ReadSourceController.subscribeReadSource(this.forgetPollOnSwitch);
+    }
+    await super.start();
+  }
+
+  public stop(): void {
+    this.stopFollowingReadSource?.();
+    this.stopFollowingReadSource = null;
+    super.stop();
+  }
+
+  private forgetPollOnSwitch = (): void => {
+    const generation = ReadSourceController.getReadSourceGeneration();
+    if (generation === this.readSourceGeneration) return;
+    this.readSourceGeneration = generation;
+    NotificationController.forgetPoll();
+  };
 
   // ============================================================================
   // Protected API (abstract method implementations)

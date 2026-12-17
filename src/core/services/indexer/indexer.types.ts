@@ -1,5 +1,7 @@
+import type { Session } from '@synonymdev/pubky';
 import type { MissingUser, ViewedStatus } from '@/libs/indexer';
 import type { History, Membership, SocialDiagnostics } from '@/libs/indexer/social';
+import type { Pubky } from '@/models/models.types';
 import type { RelayState } from './indexer.pkarr';
 
 export type { RelayState };
@@ -34,3 +36,19 @@ export interface LocalUserFacts {
 
 /** Whom the local index's answers may now differ for: `everyone`, as when an index starts or its members change. */
 export type LocalIndexReach = 'everyone' | ReadonlySet<string>;
+
+/** The auth state the local index runs under, as `IndexerCoordinator` hands it down. */
+export interface LocalIndexAuth {
+  /** The session the app holds, whichever account's it is. */
+  session: Session | null;
+  /** The account signed in or being restored. */
+  account: Pubky | null;
+  /** Whether the saved session is being restored or yet to be: not held, and not given up on for now. */
+  restoring: boolean;
+}
+
+/** Where the transport reads the auth state the index runs under, and hears it change. */
+export interface LocalIndexAuthSource {
+  current: () => LocalIndexAuth;
+  subscribe: (listener: () => void) => () => void;
+}

@@ -26,8 +26,8 @@ import {
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
-import { useAuthStore } from '@/stores/auth/auth.store';
 import { resolveSignedHomeserver } from './indexer.pkarr';
+import type { LocalIndexAuthSource } from './indexer.types';
 
 /** The relay the SDK's testnet client asks, on the testnet's host. */
 const TESTNET_PKARR_RELAY = 'http://localhost:15411';
@@ -97,8 +97,8 @@ function accountLock(lock: IndexFileLock): AccountIndexLock {
  * The index's own files in `owner`'s private tree, written with the session. A failure crosses as the library's error,
  * so the crawler's gate paces these calls after a 429 as it does its own.
  */
-function accountIndexFiles(owner: Pubky): IndexFiles {
-  const files = sessionIndexFiles(owner);
+function accountIndexFiles(owner: Pubky, auth: LocalIndexAuthSource): IndexFiles {
+  const files = sessionIndexFiles(owner, auth);
   const crossing = async <T>(call: () => Promise<T>): Promise<T> => {
     try {
       return await call();
@@ -118,26 +118,26 @@ function accountIndexFiles(owner: Pubky): IndexFiles {
 }
 
 /**
- * `owner`'s session, once the auth store holds it. The index starts as a saved session starts restoring, before the
+ * `owner`'s session, once the app holds it (`auth`). The index starts as a saved session starts restoring, before the
  * session is back: its files wait for it, since a read without it is an anonymous one the storage refuses. The wait
- * ends unanswered once the store no longer restores that session (another account, a failed restore, a sign-out), so
+ * ends unanswered once the app no longer restores that session (another account, a failed restore, a sign-out), so
  * no listener outlives it; the library tries the files again later.
  */
-function sessionOf(owner: Pubky): Promise<Session> {
+function sessionOf(owner: Pubky, auth: LocalIndexAuthSource): Promise<Session> {
   const owned = (): Session | null => {
-    const session = useAuthStore.getState().selectSession();
+    const { session } = auth.current();
     return session?.info?.publicKey?.z32?.() === owner ? session : null;
   };
   const coming = (): boolean => {
-    const { currentUserPubky, restoreStatus } = useAuthStore.getState();
-    return currentUserPubky === owner && (restoreStatus === 'idle' || restoreStatus === 'restoring');
+    const { account, restoring } = auth.current();
+    return account === owner && restoring;
   };
   const abandoned = () => new HomeserverUnreachableError(owner, { cause: new Error('no session for this account') });
   const now = owned();
   if (now !== null) return Promise.resolve(now);
   if (!coming()) return Promise.reject(abandoned());
   return new Promise((resolve, reject) => {
-    const stop = useAuthStore.subscribe(() => {
+    const stop = auth.subscribe(() => {
       const session = owned();
       if (session !== null) {
         stop();
@@ -150,11 +150,11 @@ function sessionOf(owner: Pubky): Promise<Session> {
   });
 }
 
-function sessionIndexFiles(owner: Pubky): IndexFiles {
+function sessionIndexFiles(owner: Pubky, auth: LocalIndexAuthSource): IndexFiles {
   const root = `pubky://${owner}${INDEXER_FILES_PATH}`;
   return {
     async list(prefix) {
-      const session = await sessionOf(owner);
+      const session = await sessionOf(owner, auth);
       const urls = await HomeserverService.listAll({ baseDirectory: indexFileUrl(owner, prefix, true), session });
       // Every file at any depth; a folder entry ends in `/` and names no file.
       return urls
@@ -163,11 +163,11 @@ function sessionIndexFiles(owner: Pubky): IndexFiles {
         .filter((path) => isIndexFilePath(path, false));
     },
     async read(path) {
-      const file = await HomeserverService.getBytesIfExists(indexFileUrl(owner, path), await sessionOf(owner));
+      const file = await HomeserverService.getBytesIfExists(indexFileUrl(owner, path), await sessionOf(owner, auth));
       return file?.bytes ?? null;
     },
     async write(path, bytes, lock) {
-      await sessionOf(owner);
+      await sessionOf(owner, auth);
       const url = indexFileUrl(owner, path);
       if (lock === undefined) await HomeserverService.putBlob({ url, blob: bytes });
       else if (!(await HomeserverService.putBytesLocked(url, accountLock(lock).storage, bytes))) {
@@ -175,7 +175,7 @@ function sessionIndexFiles(owner: Pubky): IndexFiles {
       }
     },
     async delete(path, lock) {
-      await sessionOf(owner);
+      await sessionOf(owner, auth);
       const url = indexFileUrl(owner, path);
       if (lock === undefined) {
         if ((await HomeserverService.deleteUnlessLocked(url)) === 'locked') throw new IndexFileLockedError(path);
@@ -184,7 +184,7 @@ function sessionIndexFiles(owner: Pubky): IndexFiles {
       }
     },
     async lock(path, seconds) {
-      await sessionOf(owner);
+      await sessionOf(owner, auth);
       const url = indexFileUrl(owner, path);
       const granted = await HomeserverService.lockOwned(url, seconds);
       // Without locks nothing keeps another device out, so the path counts as held and only own deltas get written.
@@ -228,11 +228,12 @@ export const indexerRelays = (): string[] => (getTestnet() ? [TESTNET_PKARR_RELA
 
 /**
  * The local index's way out: anonymous public reads of any homeserver, and the index's own files in `owner`'s
- * private tree, none for a visitor (`null`). Every request goes through `HomeserverService`.
+ * private tree, none for a visitor (`null`), read under the account's session from `auth`. Every request goes through
+ * `HomeserverService`.
  */
-export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
+export function createIndexerTransport(owner: Pubky | null, auth: LocalIndexAuthSource): IndexerTransport {
   return {
-    indexFiles: owner === null ? VISITOR_INDEX_FILES : accountIndexFiles(owner),
+    indexFiles: owner === null ? VISITOR_INDEX_FILES : accountIndexFiles(owner, auth),
     resolveHomeserver: (user) => resolveSignedHomeserver(user, indexerRelays()),
     async readEvents({ homeserver, users, paths, limit, reverse, priority, signal, onReceived }) {
       try {

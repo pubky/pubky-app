@@ -7,6 +7,7 @@ import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type {
   IndexerDiagnostics,
   IndexerStatus,
+  LocalIndexAuth,
   LocalIndexReach,
   LocalUserFacts,
 } from '@/services/indexer/indexer.types';
@@ -22,6 +23,11 @@ export class IndexerController {
 
   static stopLocalIndex(): void {
     IndexerApplication.stop();
+  }
+
+  /** Hands the local index the auth state it runs under: the session it reads its files with, and whether one comes. */
+  static setLocalIndexAuth(auth: LocalIndexAuth): void {
+    IndexerApplication.setAuth(auth);
   }
 
   static pauseLocalIndex(): void {

@@ -24,6 +24,8 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  *   the tab comes back. Its own loop syncs every minute, so there is no interval here.
  * - Tells the read source whether another writer holding the indexer lock keeps the account's index, as its status
  *   says.
+ * - Hands the index the auth state it runs under on every change of the auth store: the session its files are read
+ *   with, and whether a restore runs, which holds the account's run.
  * - Sign-out deletes the index database (`AuthController`); a stop keeps it for the next session.
  * - In a build without the local index, it only deletes the database an earlier `local` deploy left for the visitor
  *   and for each account that signs in, best effort and without waiting.
@@ -89,7 +91,18 @@ export class IndexerCoordinator {
     IndexerController.discardLocalIndex(owner);
   };
 
+  /** What the index needs of the auth store, so no layer below the coordinator reads it. */
+  private handDownAuth(): void {
+    const { session, currentUserPubky, restoreStatus } = useAuthStore.getState();
+    IndexerController.setLocalIndexAuth({
+      session,
+      account: currentUserPubky,
+      restoring: restoreStatus === 'idle' || restoreStatus === 'restoring',
+    });
+  }
+
   private follow = () => {
+    this.handDownAuth();
     const account = this.signedInOwner();
     ReadSourceController.setReadSourceOwner(account);
     const reads = !this.isBehindGate() && ReadSourceController.getReadSources().includes('local');
