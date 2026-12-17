@@ -548,6 +548,29 @@ describe('saved index folder', () => {
     expect(w.files.requests.length).toBe(from);
   });
 
+  it('reads from the store only what changed since the files took it in, though a sync moved every head', async () => {
+    const w = world();
+    const inner = createMemoryStore<Post>({ groups: savedDomain.groups });
+    let entries = 0;
+    const store: IndexStore<Post> = {
+      ...inner,
+      exportScopes: async (scopes, options) => {
+        const read = await inner.exportScopes(scopes, options);
+        for (const runs of read.runs.values()) for (const run of runs) entries += run.entries.length;
+        return read;
+      },
+    };
+    const a = device(w, 'wa', { store });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'bob new' });
+    await a.sync();
+
+    entries = 0;
+    expect(await a.flush(false)).toBe('delta');
+    expect(entries).toBe(1);
+  });
+
   it('rebases its delta once hot records its generation folded, and then carries only what came after', async () => {
     const w = world();
     const a = device(w, 'wa');

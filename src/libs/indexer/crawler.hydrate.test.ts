@@ -344,6 +344,42 @@ describe('createCrawler hydrate', () => {
     expect(work.commits).toBeLessThan(tags + 100);
   });
 
+  it('lists each file a sync beside it leaves about once, not the scope’s whole backlog at every commit', async () => {
+    const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    const tags = 3000;
+    for (let i = 0; i < tags; i += 1) network.putJson('bob', `${TAGS}t${i}`, { text: `t${i}` });
+    const memory = createMemoryStore<Post>();
+    // Files listed by reads of the scopes commits named, apart from the fill’s reads of everything.
+    let listed = 0;
+    const store: IndexStore<Post> = {
+      ...memory,
+      readUnfilled: async (scopes, from) => {
+        const page = await memory.readUnfilled(scopes, from);
+        if (scopes !== undefined) listed += page.items.length;
+        return page;
+      },
+    };
+    const crawler = createCrawler<Post>({
+      transport: network,
+      store,
+      domain: taggedDomain,
+      now: () => NOW,
+      sleep: async () => undefined,
+      options: { windowMaxEntries: 2 * tags },
+    });
+    const fills: Promise<HydrateResult>[] = [];
+    crawler.onCommit((_change, filesLeft) => {
+      if (fills.length === 0 && filesLeft) fills.push(crawler.hydrate());
+    });
+
+    await crawler.syncScope('alice');
+    await Promise.all(fills);
+    expect(await crawler.hydrate()).toMatchObject({ remaining: 0 });
+
+    expect(listed).toBeLessThan(2 * tags);
+  });
+
   it('holds a few pages of the files a fill of thousands lists, never the list, fetching each once', async () => {
     const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
     network.put('alice', `${FOLLOWS}bob`);
