@@ -69,12 +69,6 @@
     "Check your connection and try again.",
     "Retry"
   ],
-  "pt-BR": [
-    "Sem conexão - Pubky App",
-    "Você está sem conexão",
-    "Verifique sua conexão e tente novamente.",
-    "Tentar novamente"
-  ],
   "pt-PT": [
     "Sem ligação - Pubky App",
     "Está sem ligação",
@@ -105,7 +99,7 @@
         const exact = Object.keys(copy).find((key) => key.toLowerCase() === tag.toLowerCase());
         if (exact) return exact;
         const base = tag.toLowerCase().split('-')[0];
-        if (base === 'pt') return 'pt-BR';
+        if (base === 'pt') return 'pt-PT';
         if (base === 'en') return 'en-US';
         return Object.hasOwn(copy, base) ? base : undefined;
       };
