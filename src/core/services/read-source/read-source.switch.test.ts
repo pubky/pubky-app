@@ -124,14 +124,15 @@ describe('ReadSourceService switching sources', () => {
     ReadSourceService.setOwner(ALICE);
     await ReadSourceService.settled();
     const seen: Array<{ sources: string; rows: number }> = [];
+    const reads: Array<Promise<unknown>> = [];
     ReadSourceService.subscribe(() => {
       const sources = ReadSourceService.sources().join(',');
-      void PostStreamModel.table.count().then((rows) => seen.push({ sources, rows }));
+      reads.push(PostStreamModel.table.count().then((rows) => seen.push({ sources, rows })));
     });
 
     ReadSourceService.setUseNexus(false);
     await ReadSourceService.settled();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.all(reads);
 
     expect(seen).toEqual([{ sources: 'local', rows: 0 }]);
   });
@@ -150,14 +151,15 @@ describe('ReadSourceService switching sources', () => {
   it('counts the generation only once the rows are gone, so what mounts again reads the new source', async () => {
     ReadSourceService.setOwner(ALICE);
     const seen: Array<{ generation: number; rows: number }> = [];
+    const reads: Array<Promise<unknown>> = [];
     ReadSourceService.subscribe(() => {
       const generation = ReadSourceService.generation();
-      void PostStreamModel.table.count().then((rows) => seen.push({ generation, rows }));
+      reads.push(PostStreamModel.table.count().then((rows) => seen.push({ generation, rows })));
     });
 
     ReadSourceService.setUseNexus(false);
     await ReadSourceService.settled();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.all(reads);
 
     expect(seen.filter(({ generation }) => generation === 1)).toEqual([{ generation: 1, rows: 0 }]);
   });
