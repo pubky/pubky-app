@@ -2197,6 +2197,21 @@ describe('saved index folder', () => {
     expect(w.files.files.has(copied)).toBe(true);
   });
 
+  it('deletes the packs a fold wrote for a layout `hot` never came to name when the full storage refuses it', async () => {
+    const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    w.files.fault = ({ op, path }) => {
+      if (op === 'write' && path === hotPath(FOLDER)) throw new StorageFullError('hs1');
+    };
+
+    await a.flush().catch(() => undefined);
+
+    w.files.fault = null;
+    expect(w.files.requests.some(({ op, path }) => op === 'write' && path.startsWith(`${FOLDER}p/`))).toBe(true);
+    expect(await w.files.list(`${FOLDER}p/`)).toEqual([]);
+  });
+
   it('trims a fold to the budget, never the graph', async () => {
     const w = world({ alice: 5, bob: 10, carol: 60 });
     const budget = 2000;
