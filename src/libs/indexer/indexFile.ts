@@ -337,7 +337,8 @@ function cursor(value: unknown, what: string): Cursor {
 /** Shards are 0 or a power of two. */
 const isShards = (value: number) => value === 0 || (value & (value - 1)) === 0;
 
-function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFileModel<D> {
+/** As the encoder, the parse yields between entries: a file of tens of thousands of them held a page's thread whole. */
+async function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): Promise<IndexFileModel<D>> {
   const fields = array(top, 'the file');
   if (fields.length === 0 || typeof fields[0] !== 'number') fail('the file has no version');
   const version = fields[0];
@@ -404,14 +405,15 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     return { homeserver, epoch, highWater: { ...mark, event } };
   });
 
-  const runs = array(rawRuns, 'runs').map((value, i): Run<D> => {
+  const runs: Run<D>[] = [];
+  for (const [i, value] of array(rawRuns, 'runs').entries()) {
     const what = `run ${i}`;
     const [rawAuthor, rawHomeserver, rawGroup, rawTail, rawHead, rawPrefix, rawEntries] = tuple(value, [7], what);
     const author = key(rawAuthor, `${what} author`);
     const group = string(rawGroup, `${what} group`);
     if (group.length === 0) fail(`${what} group is empty`);
     const prefix = string(rawPrefix, `${what} prefix`);
-    const entries = array(rawEntries, `${what} entries`).map((item, j): Entry<D> => {
+    const entryOf = (item: unknown, j: number): Entry<D> => {
       const at = `${what} entry ${j}`;
       const entry = tuple(item, [3, 4, 5], at);
       const path = `${prefix}${string(entry[0], `${at} path`)}`;
@@ -424,7 +426,12 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
       const data = entry.length === 5 ? reviveSafely(revive, author, path, entry[4]) : null;
       if (data !== null) record.data = data;
       return record;
-    });
+    };
+    const entries: Entry<D>[] = [];
+    for (const [j, item] of array(rawEntries, `${what} entries`).entries()) {
+      entries.push(entryOf(item, j));
+      await yieldIfSpent();
+    }
     const run: Run<D> = {
       author,
       homeserver: key(rawHomeserver, `${what} homeserver`),
@@ -435,8 +442,8 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     };
     const violations = validateRun(run);
     if (violations.length > 0) fail(`${what} is invalid: ${violations.join('; ')}`);
-    return run;
-  });
+    runs.push(run);
+  }
 
   return {
     part: parsePart(rawKind, fields[11], key),
@@ -530,7 +537,7 @@ export async function decodeIndexFile<D = never>(
     throw new IndexFileError('malformed', 'the index file is not gzipped UTF-8 JSON', { cause: error });
   }
   try {
-    return parseModel(top, revive);
+    return await parseModel(top, revive);
   } catch (error) {
     if (error instanceof Malformed) throw new IndexFileError('malformed', `malformed index file: ${error.message}`);
     throw error;
