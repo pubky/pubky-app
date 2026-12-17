@@ -40,6 +40,9 @@ import {
   type Visit,
 } from './store.types';
 
+/** Unfilled records copied at once. */
+const COPY_SLICE = 256;
+
 interface CoverageRow {
   scope: ScopeKey;
   coverage: Coverage;
@@ -290,10 +293,11 @@ export function createMemoryStore<D>(
         if (next !== null) break;
       }
       // Copied a slice at a time, as the IndexedDB store makes them: a first read leaves tens of thousands. A commit
-      // replaces entries, never changes them, so the copies still tell this read.
+      // replaces entries, never changes them, so the copies still tell this read. One copy per item cost more than
+      // the copying.
       const copies: UnfilledRecord<D>[] = [];
-      for (const item of out) {
-        copies.push(structuredClone(item));
+      for (let start = 0; start < out.length; start += COPY_SLICE) {
+        for (const item of structuredClone(out.slice(start, start + COPY_SLICE))) copies.push(item);
         await yieldIfSpent();
       }
       return { items: copies, next };
