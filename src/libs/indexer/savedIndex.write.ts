@@ -3,7 +3,7 @@ import { addRange } from './coverage';
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import { NO_EPOCH } from './epoch';
-import { IndexerError, IndexFileLockedError, InvalidIndexInputError } from './indexer.errors';
+import { IndexerError, IndexFileLockedError, InvalidIndexInputError, StorageFullError } from './indexer.errors';
 import type { Coverage, Cursor, Run } from './indexer.types';
 import {
   encodeIndexFile,
@@ -557,6 +557,18 @@ export function createWriter<D>(params: WriterContext<D>) {
         const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
         const next = shardsAfter(shards, wholeBytes, part?.packs ?? [], hotBytes);
         const reshard = next !== shards;
+        /** The packs this fold wrote. */
+        const wrote: string[] = [];
+        // A full storage refuses the rest of the fold: the packs it wrote for a layout `hot` does not name would only
+        // hold the room every later write needs, until another fold starts. Deleted under the lock on `hot`.
+        const refusedFull = async (error: unknown): Promise<never> => {
+          if (error instanceof StorageFullError) {
+            for (const path of wrote) {
+              if (!path.startsWith(`${f}p/${shards}/`)) await files.delete(path).catch(() => undefined);
+            }
+          }
+          throw error;
+        };
         const writers = deltaPaths.length + 1;
         const directory = new Map<number, IndexFilePack>(
           reshard ? [] : (part?.packs ?? []).map((pack): [number, IndexFilePack] => [pack.bucket, pack]),
@@ -588,7 +600,10 @@ export function createWriter<D>(params: WriterContext<D>) {
           for (const bucket of buckets.sort((a, b) => a - b)) {
             const ofBucket = leaves.filter(({ author }) => bucketOf(author, next) === bucket);
             const path = packPath(f, next, bucket);
-            const written = await foldPack(path, next, bucket, ms, share, shared, checks, listed, ofBucket);
+            const written = await foldPack(path, next, bucket, ms, share, shared, checks, listed, ofBucket).catch(
+              refusedFull,
+            );
+            wrote.push(path);
             directory.set(bucket, written.pack);
             Object.assign(base, written.known);
             Object.assign(holds, written.kept);
@@ -628,7 +643,12 @@ export function createWriter<D>(params: WriterContext<D>) {
             ? { ...wholeHot, model: { ...wholeHot.model, part: hotPart } }
             : await hotOf(ms, hotPart, []);
         const { model } = written;
-        await writeFile(hotPath(f), model, next === 0 ? params.budget - limits.deltaMaxBytes * writers : null, hotLock);
+        await writeFile(
+          hotPath(f),
+          model,
+          next === 0 ? params.budget - limits.deltaMaxBytes * writers : null,
+          hotLock,
+        ).catch(refusedFull);
         if (written.known !== null) Object.assign(base, written.known);
 
         // Each deletion removes only what the files written above hold, a delta carries, or a crawl can read again.
