@@ -2,7 +2,14 @@ import { type Schedule, timerSchedule } from './concurrency';
 import type { StoreChange } from './crawler.types';
 import type { Domain, GroupHistory } from './domain.types';
 import { HomeserverUnreachableError, IndexerAbortedError, RateLimitedError } from './indexer.errors';
-import { decodeIndexFile, encodeIndexFile, IndexFileError, type IndexFileModel, type IndexFilePack } from './indexFile';
+import {
+  decodeIndexFile,
+  encodeIndexFile,
+  IndexFileError,
+  type IndexFileModel,
+  type IndexFilePack,
+  type IndexFilePart,
+} from './indexFile';
 import type { IndexSealer } from './runtime.types';
 import { type Checks, createApplier, newChecks } from './savedIndex.apply';
 import { type KnownScopes, laterAll, sameKnownScopes } from './savedIndex.known';
@@ -187,10 +194,19 @@ interface Waiting {
   settle: () => void;
 }
 
+/** A read of `hot` or a delta, with the hash of its bytes; `unchanged` for the bytes last applied from its path. */
+type VersionRead<D> = Exclude<ReadResult<D>, object> | 'unchanged' | { model: IndexFileModel<D>; hash: string };
+
 /** The listing of the deltas, and each delta's read. */
 interface DeltaReads<D> {
   paths: string[] | typeof FAILED;
-  reads: Array<ReadResult<D> | typeof FAILED>;
+  reads: Array<VersionRead<D> | typeof FAILED>;
+}
+
+/** Hex SHA-256 of the bytes. */
+async function hashOf(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 async function orFailed<T>(call: () => Promise<T>): Promise<T | typeof FAILED> {
@@ -221,6 +237,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
    * writer's delta its `hot` records folded.
    */
   let later: { deltas: Promise<DeltaReads<D>>; checks: Checks; mine: number | null } | null = null;
+  /**
+   * Per path of `hot` or a delta, the hash of the bytes last applied from it whole: a load that finds them again skips
+   * them, so a reader rereading another writer's folder opens only what changed.
+   */
+  const applied = new Map<string, string>();
+  /** The part of the `hot` last applied whole, which stands for it while its bytes stay the same. */
+  let appliedHot: Extract<IndexFilePart, { kind: 'hot' }> | null = null;
   /** The members of the last `hot` read, and per bucket of a pack due that has not landed or failed, its wait. */
   let packsDue: {
     members: ReadonlySet<string>;
@@ -256,7 +279,30 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   ): Promise<ReadResult<D>> {
     const bytes = await files.read(path);
     onRead?.();
+    return bytes === null ? 'missing' : opened(path, bytes, expected);
+  }
+
+  /** As `readFile`, but `unchanged` while the bytes are the ones last applied whole from the path. */
+  async function readVersion(
+    path: string,
+    expected: (model: IndexFileModel<D>) => boolean,
+    onRead?: () => void,
+  ): Promise<VersionRead<D>> {
+    const bytes = await files.read(path);
+    onRead?.();
     if (bytes === null) return 'missing';
+    const hash = await hashOf(bytes);
+    if (applied.get(path) === hash) return 'unchanged';
+    const read = await opened(path, bytes, expected);
+    return typeof read === 'object' ? { model: read.model, hash } : read;
+  }
+
+  /** The file's model from its bytes, or why there is none. */
+  async function opened(
+    path: string,
+    bytes: Uint8Array,
+    expected: (model: IndexFileModel<D>) => boolean,
+  ): Promise<ReadResult<D>> {
     let model: IndexFileModel<D>;
     try {
       model = await decodeIndexFile(sealer === undefined ? bytes : await sealer.open(bytes, path), revive);
@@ -333,15 +379,22 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const deltas = orFailed(() => files.list(`${f}d/`)).then(async (paths) => ({
           paths,
           reads: await Promise.all(
-            (paths === FAILED ? [] : paths).map((path) => orFailed(() => readFile(path, isDeltaAt(path)))),
+            (paths === FAILED ? [] : paths).map((path) => orFailed(() => readVersion(path, isDeltaAt(path)))),
           ),
         }));
         void deltas.catch(() => undefined);
-        const hot = await orFailed(() => readFile(hotPath(f), isHot, onRead));
+        const hot = await orFailed(() => readVersion(hotPath(f), isHot, onRead));
         // A homeserver never read takes `hot`'s mark, which the crawl checks before it reads, so a first feed waits for
         // no check; the deltas' marks are checked against it.
         const outcome = await applyFiles(typeof hot === 'object' ? [hot.model] : [], checks, base);
-        const part = typeof hot === 'object' && hot.model.part.kind === 'hot' ? hot.model.part : null;
+        const readPart = typeof hot === 'object' && hot.model.part.kind === 'hot' ? hot.model.part : null;
+        const part = hot === 'unchanged' ? appliedHot : readPart;
+        if (hot !== 'unchanged') {
+          const whole = typeof hot === 'object' && outcome.pending.length === 0 ? hot : null;
+          if (whole === null) applied.delete(hotPath(f));
+          else applied.set(hotPath(f), whole.hash);
+          appliedHot = whole === null ? null : readPart;
+        }
         directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
         later = { deltas, checks, mine: part?.folded.find(({ writer: who }) => who === writer)?.gen ?? null };
         await writeState({ ...state, base });
@@ -394,6 +447,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           read.checks,
           base,
         );
+        if (paths !== FAILED) {
+          reads.forEach((result, i) => {
+            if (typeof result !== 'object') return;
+            if (outcome.pending.includes(result.model)) applied.delete(paths[i]);
+            else applied.set(paths[i], result.hash);
+          });
+        }
         // Once `hot` records this writer's delta folded, all it sent is shared.
         const rebased = read.mine !== null && state.gen > 0 && read.mine >= state.gen;
         await writeState({

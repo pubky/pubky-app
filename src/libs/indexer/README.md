@@ -155,7 +155,10 @@ folder) as it starts to lead and every 30 s, without taking it: while another wr
 runs, holds it, the run starts no scope sync and loads the saved index again at each check, a `hot` among the files
 setting the members; requests, visits and fills run as before, and a scope sync someone asks for settles with the next
 load. Its first load, deltas and packs included, ends the first sync, and it saves nothing. Free again, a scope sync
-runs at once.
+runs at once. A load skips `hot` or a delta whose bytes are those it applied last, and a pack whose `writtenAt` did not
+change, so a check of an unchanged folder opens nothing. The bytes still come through `read`: a transport that keeps
+the homeserver's `ETag` saves the download as well, as a browser does for a private file a homeserver from 0.18 on
+sends with `Cache-Control: private, no-cache`.
 Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
 a start first loads the saved index's `hot`, and the crawls wait for it until it is applied, or until `loadWaitMs` passes
 with its read unanswered: once its bytes are here only this device's work is left, whose commit a crawl's would queue
@@ -398,7 +401,7 @@ The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, k
 Options are fixed for a runtime; a change is a new runtime on the same store: more hops or days are read at its first
 sync, members past fewer hops leave at its end, and fewer days keep what is stored until the limit needs room.
 
-Fixed: request deadline 30 s, the longest idle work waits for an idle period 2 s, a homeserver's named wait past 30 s refused at once (the operation fails it), lookup 10 s, index file call 2 min, a user looked up again after 6 h, one whose lookup missed after 1 min doubling per miss up to 6 h, 8 lookups at once, a
+Fixed: request deadline 30 s, the longest idle work waits for an idle period 2 s, a homeserver's named wait past 30 s refused at once (the operation fails it), lookup 10 s, index file call 2 min, a user looked up again after 6 h, after 10 min when a relay failed, one whose lookup missed after 1 min doubling per miss up to 6 h, 8 lookups at once, a
 refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
 changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the social
 indexer's status at most every 250 ms (at once as it starts to answer and as it stops), the report to other tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
