@@ -90,7 +90,6 @@ export enum SETTINGS_ROUTES {
   LANGUAGE = '/settings/language',
   PRIVACY_SAFETY = '/settings/privacy-safety',
   NETWORK = '/settings/network',
-  NETWORK_MISSING = '/settings/network/missing',
   MUTED_USERS = '/settings/muted-users',
   HELP = '/settings/help',
 }

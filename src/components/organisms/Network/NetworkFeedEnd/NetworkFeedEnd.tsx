@@ -5,10 +5,11 @@ import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import type { FeedEndKind } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
-import type { IndexState } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { arrivingLine, feedEndLine, networkView, stateOf } from '../network.state';
-import { NetworkStateMark } from '../NetworkStateMark/NetworkStateMark';
+import { arrivingLine, feedEndLine, stateOf } from '../network.state';
+import { syncOf, type SyncView } from '../network.sync';
+import { NetworkSyncRing } from '../NetworkSyncRing/NetworkSyncRing';
+import { useSyncTitle } from '../NetworkSyncStatus/NetworkSyncStatus';
 import { useNow } from '../useNow';
 
 interface NetworkFeedEndProps {
@@ -19,12 +20,23 @@ interface NetworkFeedEndProps {
   onLoadOlder: () => Promise<void>;
 }
 
-/** The state and its sentence, as a string so the status's other changes re-render nothing. */
-const arrivingKey = (status: IndexerStatus | null, online: boolean, nowMs: number): string => {
-  if (status === null) return '';
-  const { state, sentence } = networkView(status, online, nowMs);
-  return JSON.stringify({ state, sentence });
-};
+/** The sync state, as a string so the status's other changes re-render nothing. */
+const arrivingKey = (status: IndexerStatus | null, online: boolean, nowMs: number): string =>
+  status === null ? '' : JSON.stringify(syncOf(status, online, nowMs));
+
+/** The state as the sync indicator shows it: its ring and its title. */
+function ArrivingState({ view }: { view: SyncView }) {
+  const title = useSyncTitle(view);
+  return (
+    <p
+      className="flex items-center gap-1.5 text-xs leading-4 font-medium text-muted-foreground/80"
+      data-testid="network-feed-end-sentence"
+    >
+      <NetworkSyncRing kind={view.kind} percent={view.percent} className="size-3" />
+      {title}
+    </p>
+  );
+}
 
 /** Every post of the feed's authors is loaded: what that is true of, in the state the index is in. */
 function Everything({ scope }: { scope: NetworkFeedEndProps['scope'] }) {
@@ -47,7 +59,7 @@ function Arriving() {
   const online = useNetworkStatus();
   const nowMs = useNow(useLocalIndexStatus((status) => status?.asOf ?? null));
   const key = useLocalIndexStatus((status) => arrivingKey(status, online, nowMs));
-  const view = key === '' ? null : (JSON.parse(key) as { state: IndexState; sentence: string });
+  const view = key === '' ? null : (JSON.parse(key) as SyncView);
   return (
     <div
       className="flex flex-col items-center gap-1 py-8 text-center max-lg:pb-[45dvh]"
@@ -56,15 +68,8 @@ function Arriving() {
       data-kind="arriving"
       data-network-state={view?.state}
     >
-      <p className="flex items-center gap-2 text-base leading-6 font-medium text-muted-foreground">
-        {view !== null && <NetworkStateMark state={view.state} className="size-1.5" />}
-        {arrivingLine(view?.state ?? 'reading')}
-      </p>
-      {view !== null && (
-        <p className="text-xs leading-4 font-medium text-muted-foreground/80" data-testid="network-feed-end-sentence">
-          {view.sentence}
-        </p>
-      )}
+      <p className="text-base leading-6 font-medium text-muted-foreground">{arrivingLine(view?.state ?? 'reading')}</p>
+      {view !== null && <ArrivingState view={view} />}
     </div>
   );
 }

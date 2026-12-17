@@ -16,7 +16,7 @@ import { HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
-import { NetworkMonitor } from '@/organisms/Network/NetworkMonitor/NetworkMonitor';
+import { NetworkSync } from '@/organisms/Network/NetworkSync/NetworkSync';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
@@ -131,7 +131,7 @@ export function HeaderNavigationButtons({
   const counterString = counter > 21 ? '21+' : counter.toString();
   return (
     <Container className={cn('hidden w-auto flex-row items-center justify-start gap-3 lg:flex', className)}>
-      <NetworkMonitor placement="header" />
+      <NetworkSync placement="header" />
       {accountNavItems.map((item) => (
         <NavigationButton
           key={item.href}

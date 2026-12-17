@@ -68,12 +68,12 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   it by itself, and everything follows the same way.
 - **What the user sees.** Settings lists a Network page in every build with the local index. In a build that also
   has Nexus, its first card (`NetworkReadSource`) says where reads come from now, in one sentence per reason, and holds
-  the switch "Use the Pubky indexer" (on by default; off, the app reads only from its own index on
-  this device) and, in a Nexus-first build, "Read from this device when the Pubky indexer is not answering" with the
-  kept answer. While the local index reads, the page goes on with its stats. The network mark (`NetworkMonitor`, below)
-  shows only while the local index reads, so while Nexus reads the app looks as it always did. When the user chose the
-  local index or a failover put it there, the mark says which in its accessible name, its tooltip and its summary,
-  and carries it as `data-read-reason`. What the local index cannot do (global search, hot tags, global rankings) is
+  the switch "Use the Pubky indexer" (on by default; off, the app reads in P2P, only from the local index on
+  this device) and, in a Nexus-first build, "Switch to P2P when the Pubky indexer is not answering" with the
+  kept answer. While the local index reads, the page goes on with its details. The sync indicator (`NetworkSync`,
+  below) shows only while the local index reads, so while Nexus reads the app looks as it always did. When the user
+  chose the local index or a failover put it there, the indicator says which in its accessible name and in the status
+  line of its details, and carries it as `data-read-reason`. What the local index cannot do (global search, hot tags, global rankings) is
   resolved at render time from the sources (`useCapability`), so its notes and "In your network" hints appear and go
   with a switch while the app runs, not only in a local-only build.
 
@@ -193,9 +193,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   homeserver behind a changing tunnel or a sign-up on a second homeserver by mistake, keeps everything stored and reads
   on from where it was. The last sync names such a person missing, `notOnHomeserver` (or `homeserverFailing` when the
   new one does not answer) with the previous homeserver, so the state is Partial, never Up to date, and the answers are
-  not complete. For the account itself the status carries that entry as `seedMissing`, and the summary says it in
-  plain words, naming both homeservers: the pubky now points to a homeserver that holds none of its data, what shows is
-  what the previous one served, and what the person posts now goes to the new one, which does not know this sign-in.
+  not complete. For the account itself the status carries that entry as `seedMissing`. When the new homeserver holds none of its
+  data the sync indicator says "Your homeserver changed", and its review names both homeservers: the previous one,
+  where the saved feed came from, and the current one, where new posts go.
   That last part is the app's session: the SDK resolves the account's homeserver from its packet for every owned read
   and write, so after the move they go to the new homeserver, which answers 401 to a session it never issued, and the
   app asks to authorize again. An empty Home and Who to follow never ask to follow someone while the account's own data
@@ -275,15 +275,18 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   sync, the previous session's kept in the store, or the write time of a loaded saved file. They still get no response start
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
-- **Visibility.** While the local index reads, a monitor (`NetworkMonitor`) sits on every page of a signed-in
+- **Visibility.** While the local index reads, a sync indicator (`NetworkSync`) sits on every page of a signed-in
   account, mounted once for the viewport: in the desktop header beside the navigation, and in the phone header's row
-  between the logo and the right button, so it moves nothing on the page. It shows one word the library derives from the status (`indexState`: starting, reading, up to
-  date, partial, offline, paused, error, and reload for a tab a newer version stopped, with `navigator.onLine` passed in
-  by the app), a short line under it (how far,
-  with real denominators, or since when, or who is missing), a live line of the items read per second and, while
-  reading, a progress line. Lime shows only while a person waits on work (a first sync of a store that knows none, a
-  sync someone asked for, a fill with files it has not tried yet); a sync the interval brings stays quiet. Paused means
-  the person paused reading (`hold`); a tab in the background, or a reader that stopped, makes no tab say so.
+  before the right button, so it moves nothing on the page. It is a 44 px ring whose arc and colour say one of six
+  states (`syncOf`, from the library's `indexState`: starting, reading, up to date, partial, offline, paused, error, and
+  reload for a tab a newer version stopped, with `navigator.onLine` passed in by the app). Syncing draws the share of
+  the work done in lime, Feed ready the share of the tag files fetched once the posts are in, Synced a full grey ring,
+  Some updates are delayed an amber two thirds when people other than the account could not be read, Last synced
+  {age} ago a dashed amber ring, and a warning sign when the account's homeserver holds none of its data. Anything
+  that keeps the device from syncing now (offline, an error, a pause, a stopped tab) and an up to date index whose
+  last sync is more than ten sync intervals old show the stale feed: ten missed intervals mean no tab synced, so what
+  shows is saved. Before any sync ended there is no age to say, and such a state shows Syncing. The ring's progress is
+  exposed as a progressbar beside the button.
   Progress is what is proved: a sync reads only who no sync since the last one ended brought current, in any tab, so a
   sync stopped by a pause, a reload or a handover goes on from there and its bar starts from them. A tab sent to the
   background while another tab waits to read stops its scope sync and hands the lock on at once, so a hidden or frozen
@@ -294,16 +297,17 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   read and as it lets the lock go, then at most once a second (`reader`, `activity`); a tab that starts to read takes
   that record in whole, and an epoch per reading keeps a late report of an earlier reader from overwriting a later one.
   The numbers
-  are counted, never estimated: requests, events, files and the bytes of each response (`activity.ts`). A click opens a
-  summary (a popover on desktop, a bottom sheet on a phone): the state as a title, why in a sentence, who reads when it
-  is another tab, progress, the activity graph, the facts that apply, Sync now (in the reading tab, whichever it is),
-  Pause or Resume, Retry with who is unreachable when people are missing, and a link to the Network page. The Network page
-  (`/settings/network`) continues below its read source card with a row of section anchors that wraps and scrolls with the page: the indexer stats counted
-  from the store on demand (`SocialIndexer.stats`), the same activity graph over five minutes, what runs now and ran
-  last, the people the last sync could not read with why and a way to
-  try them again past any backoff (`retry`), each homeserver's last answer, median time and last error, the event log
-  with copyable diagnostics (`diagnostics`, JSON), and the raw counters with build, store generation and saved format
-  version in a fold. The log is the tab's own and lives in memory for the session; homeserver facts and who is missing are the reading tab's. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
+  are counted, never estimated: requests, events, files and the bytes of each response (`activity.ts`). A click opens
+  the sync details (a popover on desktop, the same panel under a dimmed page on a phone): the state as a title, what it
+  means in a line, with why the app reads the local index when it is a choice or a failover, progress while syncing,
+  and the state's action: Retry now and View details (who could not be read, and when the next try is) when updates
+  are delayed, Check now when the feed is stale (resuming a pause, or reloading a stopped tab), Review connection when
+  the homeserver changed. Show details lists seven rows, each opening a screen in place: Reach, History, Storage (with
+  Rebuild local index), Saved copy, Sync activity, What works in P2P and Developer details. Escape steps back one
+  screen at a time. The Network page (`/settings/network`) continues below its read source card with the same seven
+  sections, each under its own anchor and drawn by the same component as its screen in the details. Developer details
+  hold the raw counters with build, store generation and saved format version, and copy the tab's diagnostics
+  (`diagnostics`, JSON). Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number
   (`HintTooltip`) and the hint appended to the accessible name (`withLocalScopeHint`). They are a post's tag, reply
@@ -314,9 +318,10 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   says so in one line under its header: why the last sync could not read the person, or, once no first read can still
   reach them, that they are outside the network and read from their homeserver (`NetworkProfileNote`).
 
-- **Controls.** The Network page has a Controls section: reach (1, 2 or 3 hops), history (7, 30, 90 or 365 days), a
-  storage limit (10, 25, 50 or 100 MB, or none; 50 by default), the saved copy on or off with a delete, a pause and a
-  clear. They are this device's settings for the account, in local storage (`indexer.settings.ts`), and every tab of
+- **Controls.** The Reach, History, Storage and Saved copy sections, in the sync details and on the Network page, hold
+  this device's settings: reach (1, 2 or 3 hops), history (7, 30, 90 or 365 days), a storage limit (10, 25, 50 or
+  100 MB, or none; 50 by default), the saved copy on or off with a delete, and a rebuild of the local index. A pause set
+  earlier still holds, and Check now resumes it. They are this device's settings for the account, in local storage (`indexer.settings.ts`), and every tab of
   the device applies a change: a pause holds the running index (`hold`: only what a page waits for is read), anything
   else starts a new runtime on the same store under the new options. Nothing travels with the saved copy, which holds
   only what was read and stays true under any settings; a device with other settings takes from it what its own
@@ -325,7 +330,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   shortens for everyone and the crawl reads no further back, so feeds end where it cut and say older posts load on
   scroll; who follows whom and what was opened are never cut. The reach choice shows people counted where read and,
   one hop out, an estimate from the follows already held; three hops ask first. A web of trust feed deeper than the
-  hops read is unavailable. A clear deletes the database and the media, tells the other tabs through local storage, and
+  hops read is unavailable. A rebuild deletes the database and the media, tells the other tabs through local storage, and
   starts again, from the saved copy when kept. Deleting the saved copy takes the lock on `hot`, as a fold does.
 - **Network views.** What a central index ranks over everyone, the local index answers over the network, and the app
   says so where it shows. Post text search reads the posts the view holds (`postsByContent`: every word of the query

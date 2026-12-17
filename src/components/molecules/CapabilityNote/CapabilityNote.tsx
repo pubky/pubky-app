@@ -29,7 +29,7 @@ interface CapabilityNoteProps {
 }
 
 /**
- * The one quiet line that says how a feature fares in this version, with the way to what works, or to the control that
+ * The one quiet line that says how a feature fares in P2P, with the way to what works, or to the control that
  * changes it, for a signed-in user. Nothing renders while the feature is as with Nexus, or where it simply works.
  */
 export function CapabilityNote({ capability, align = 'start', id, className }: CapabilityNoteProps) {

@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { useLocalIndexOwnMissing } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
-import { ownDataLine } from '@/services/indexer/capabilities.copy';
 
 /**
  * What Home shows once the local index has read the network and found no posts in it. As for a new account, the feed
@@ -14,19 +14,20 @@ import { ownDataLine } from '@/services/indexer/capabilities.copy';
  * be read, when whom they follow is unknown and the page says why instead.
  */
 export function NetworkEmpty() {
+  const t = useTranslations('NetworkEmpty');
   const ownMissing = useLocalIndexOwnMissing();
   if (ownMissing !== null) {
     return (
       <IllustratedEmptyState
         imageSrc="/images/posts-replies-empty-state.webp"
-        imageAlt="Home - Your data could not be read"
+        imageAlt=""
         icon={UsersRound}
-        title={'Your data could not be read'}
-        subtitle={`${ownDataLine(ownMissing)} Home shows posts from the people you follow once your follows can be read.`}
+        title={t('ownTitle')}
+        subtitle={t('ownBody', { reason: ownMissing })}
         dataCy="network-empty-own"
       >
         <Button asChild variant={ButtonVariant.SECONDARY}>
-          <Link href={SETTINGS_ROUTES.NETWORK}>{'Network details'}</Link>
+          <Link href={SETTINGS_ROUTES.NETWORK}>{t('networkDetails')}</Link>
         </Button>
       </IllustratedEmptyState>
     );
@@ -34,20 +35,18 @@ export function NetworkEmpty() {
   return (
     <IllustratedEmptyState
       imageSrc="/images/posts-replies-empty-state.webp"
-      imageAlt="Home - Nothing from your network yet"
+      imageAlt=""
       icon={UsersRound}
-      title={'Nothing from your network yet'}
-      subtitle={
-        'Home shows posts from the people you follow and the people they follow. Follow someone to start: paste their pubky in search, or open a profile link they shared.'
-      }
+      title={t('title')}
+      subtitle={t('subtitle')}
       dataCy="network-empty"
     >
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Button asChild>
-          <Link href={APP_ROUTES.SEARCH}>{'Find people'}</Link>
+          <Link href={APP_ROUTES.SEARCH}>{t('findPeople')}</Link>
         </Button>
         <Button asChild variant={ButtonVariant.SECONDARY}>
-          <Link href={APP_ROUTES.WHO_TO_FOLLOW}>{'Who to follow'}</Link>
+          <Link href={APP_ROUTES.WHO_TO_FOLLOW}>{t('whoToFollow')}</Link>
         </Button>
       </div>
     </IllustratedEmptyState>

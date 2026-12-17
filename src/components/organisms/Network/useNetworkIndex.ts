@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
+import type { MissingUser } from '@/libs/indexer';
 import type { Ties } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import type { MissingPerson } from './network.missing';
 
 /** The status changes with every request of a crawl; the page follows it at most this often. */
 const PAGE_STATUS_MS = 500;
@@ -35,11 +34,9 @@ export interface PageIndex {
   missing: MissingUser[];
   /** The names their stored profiles give, for those this device holds one of. */
   names: ReadonlyMap<string, string>;
-  /** What this tab's own crawls learned of each homeserver. */
-  homeservers: HomeserverFacts[];
 }
 
-const NO_INDEX: PageIndex = { status: null, missing: [], names: new Map(), homeservers: [] };
+const NO_INDEX: PageIndex = { status: null, missing: [], names: new Map() };
 
 function namesOf(missing: readonly MissingUser[]): Map<string, string> {
   const names = new Map<string, string>();
@@ -60,7 +57,7 @@ function pageSnapshot(): PageIndex {
     return lastPage;
   }
   const missing = IndexerController.getLocalIndexMissing();
-  lastPage = { status, missing, names: namesOf(missing), homeservers: IndexerController.getLocalIndexHomeservers() };
+  lastPage = { status, missing, names: namesOf(missing) };
   return lastPage;
 }
 
@@ -69,16 +66,22 @@ export function usePageIndex(): PageIndex {
   return useSyncExternalStore(subscribePageStatus, pageSnapshot, () => NO_INDEX);
 }
 
-/** The page index with each missing person's ties to the account, and names for them and the followers shown. */
+/** Someone the last sync could not read, with what this device knows of them. */
+export interface MissingPerson {
+  missing: MissingUser;
+  /** The name their profile gives, `null` when this device holds none. */
+  name: string | null;
+  /** What ties the account to them, `null` when the index cannot say. */
+  ties: Ties | null;
+}
+
+/** The page index with each missing person's ties to the account. */
 export interface MissingPage extends PageIndex {
-  /** Everyone missing but the account itself, whose own data the state's reason speaks of. */
+  /** Everyone missing but the account itself, whose own data has its own state. */
   people: MissingPerson[];
 }
 
 const NO_MISSING: MissingPage = { ...NO_INDEX, people: [] };
-
-/** Followers named in a person's line, the rest counted. */
-const NAMED_FOLLOWERS = 3;
 
 let lastMissing: { page: PageIndex; value: MissingPage } = { page: NO_INDEX, value: NO_MISSING };
 
@@ -92,37 +95,16 @@ function missingSnapshot(): MissingPage {
     missing.length === 0
       ? new Map<string, Ties>()
       : IndexerController.getLocalIndexTies(missing.map(({ user }) => user));
-  const names = new Map(page.names);
-  for (const entry of ties.values()) {
-    for (const follower of entry.followers.slice(0, NAMED_FOLLOWERS)) {
-      if (names.has(follower)) continue;
-      const name = IndexerController.getLocalIndexName(follower);
-      if (name !== null) names.set(follower, name);
-    }
-  }
   const people = missing.map((entry) => ({
     missing: entry,
-    name: names.get(entry.user) ?? null,
+    name: page.names.get(entry.user) ?? null,
     ties: ties.get(entry.user) ?? null,
   }));
-  lastMissing = { page, value: { ...page, names, people } };
+  lastMissing = { page, value: { ...page, people } };
   return lastMissing.value;
 }
 
-/** The missing people page's index: who could not be read, with what ties the account to each. */
+/** Who the last sync could not read, with what ties the account to each. */
 export function useMissingPeople(): MissingPage {
   return useSyncExternalStore(subscribePageStatus, missingSnapshot, () => NO_MISSING);
-}
-
-/** This tab's index events, oldest first, following new ones as they come, a burst at once. */
-export function useNetworkLog(): LogEntry[] {
-  const [entries, setEntries] = useState<LogEntry[]>(() => IndexerController.getLocalIndexLog());
-  useEffect(() => {
-    setEntries(IndexerController.getLocalIndexLog());
-    return subscribeThrottled(
-      () => setEntries(IndexerController.getLocalIndexLog()),
-      (listener) => IndexerController.subscribeLocalIndexLog(listener),
-    );
-  }, []);
-  return entries;
 }
