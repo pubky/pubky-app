@@ -3,6 +3,8 @@ import { useReducedMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_MAX_CHARACTER_LENGTH } from '@/config/posts';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
+import { DraftsMenu } from '@/organisms/DraftsMenu/DraftsMenu';
+import { PostInputDraftPrompts } from '@/organisms/PostInputDraftPrompts/PostInputDraftPrompts';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { mockGrantReference } from '@/test-utils/pubky';
@@ -63,6 +65,12 @@ function createUsePostInputReturn(options: unknown, overrides: Record<string, un
     handlePaste: vi.fn(),
     handleSelectionChange: vi.fn(),
     setTags: vi.fn(),
+    selectDraft: vi.fn(),
+    deleteDraft: vi.fn(),
+    draftToLoad: null,
+    resolveDraftLoad: vi.fn(),
+    trimPromptCount: null,
+    answerTrimPrompt: vi.fn(),
     ...overrides,
   };
 }
@@ -180,17 +188,20 @@ vi.mock('@/organisms/PostInputExpandableSection/PostInputExpandableSection', () 
     isPostDisabled,
     onSubmit,
     onImageClick,
+    draftsMenu,
   }: {
     isDisabled?: boolean;
     isPostDisabled?: boolean;
     onSubmit?: () => void | Promise<void>;
     onImageClick?: () => void;
+    draftsMenu?: React.ReactNode;
   }) => (
     <div
       data-testid="post-input-expandable-section"
       data-disabled={String(isDisabled)}
       data-post-disabled={String(isPostDisabled)}
     >
+      {draftsMenu}
       <button data-testid="quick-reply-submit" onClick={() => onSubmit?.()}>
         Submit
       </button>
@@ -199,6 +210,16 @@ vi.mock('@/organisms/PostInputExpandableSection/PostInputExpandableSection', () 
       </button>
     </div>
   ),
+}));
+
+vi.mock('@/organisms/DraftsMenu/DraftsMenu', () => ({
+  DraftsMenu: vi.fn(({ disabled }: { disabled?: boolean }) => (
+    <div data-testid="drafts-menu" data-disabled={String(disabled)} />
+  )),
+}));
+
+vi.mock('@/organisms/PostInputDraftPrompts/PostInputDraftPrompts', () => ({
+  PostInputDraftPrompts: vi.fn(() => null),
 }));
 
 vi.mock('@/hooks/useElementHeight/useElementHeight', () => ({
@@ -249,6 +270,64 @@ describe('QuickReply', () => {
     mockRequireAuth.mockImplementation(<T,>(action: () => T) => action());
     mockUseEnterSubmit.mockReturnValue(() => undefined);
     mockUsePostInput.mockImplementation((options: unknown) => createUsePostInputReturn(options));
+  });
+
+  it('offers the drafts list once expanded, as the reply dialog does', () => {
+    const selectDraft = vi.fn();
+    const deleteDraft = vi.fn();
+    mockUsePostInput.mockImplementation((options: unknown) =>
+      createUsePostInputReturn(options, { isExpanded: true, selectDraft, deleteDraft }),
+    );
+
+    render(<QuickReply parentPostId="author:post1" />);
+
+    expect(screen.getByTestId('drafts-menu')).toHaveAttribute('data-disabled', 'false');
+    expect(vi.mocked(DraftsMenu).mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({ onSelect: selectDraft, onDelete: deleteDraft }),
+    );
+  });
+
+  it('offers no drafts list while collapsed', () => {
+    render(<QuickReply parentPostId="author:post1" />);
+
+    expect(screen.queryByTestId('drafts-menu')).not.toBeInTheDocument();
+  });
+
+  it('disables the drafts list while the reply is sent', () => {
+    mockUsePostInput.mockImplementation((options: unknown) =>
+      createUsePostInputReturn(options, { isExpanded: true, isSubmitting: true }),
+    );
+
+    render(<QuickReply parentPostId="author:post1" />);
+
+    expect(screen.getByTestId('drafts-menu')).toHaveAttribute('data-disabled', 'true');
+  });
+
+  it('disables the drafts list when signed out', () => {
+    mockIsAuthenticated = false;
+    mockUsePostInput.mockImplementation((options: unknown) => createUsePostInputReturn(options, { isExpanded: true }));
+
+    render(<QuickReply parentPostId="author:post1" />);
+
+    expect(screen.getByTestId('drafts-menu')).toHaveAttribute('data-disabled', 'true');
+  });
+
+  it('asks the composer draft questions', () => {
+    const draftToLoad = { id: 'saved-1' };
+    const resolveDraftLoad = vi.fn();
+    const answerTrimPrompt = vi.fn();
+    mockUsePostInput.mockImplementation((options: unknown) =>
+      createUsePostInputReturn(options, { draftToLoad, resolveDraftLoad, trimPromptCount: 2, answerTrimPrompt }),
+    );
+
+    render(<QuickReply parentPostId="author:post1" />);
+
+    expect(vi.mocked(PostInputDraftPrompts).mock.lastCall?.[0]).toEqual({
+      draftToLoad,
+      resolveDraftLoad,
+      trimPromptCount: 2,
+      answerTrimPrompt,
+    });
   });
 
   it.each([

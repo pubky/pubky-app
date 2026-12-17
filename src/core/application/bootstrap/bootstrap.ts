@@ -1,5 +1,6 @@
 import { BookmarkApplication } from '@/application/bookmark/bookmark';
 import type { TBootstrapParams } from '@/application/bootstrap/bootstrap.types';
+import { DraftApplication } from '@/application/draft/draft';
 import { FeedApplication } from '@/application/feed/feed';
 import { FileApplication } from '@/application/file/file';
 import { MuteApplication } from '@/application/mute/mute';
@@ -57,6 +58,11 @@ export class BootstrapApplication {
     onProgress?: BootstrapProgressCallback,
   ): Promise<NotificationState> {
     const pubky = params.pubky;
+    // Not awaited: a fetch that reads every draft's media must not hold up sign-in, and the app works
+    // without drafts
+    DraftApplication.fetchDrafts(pubky, { isCurrent: params.isCurrent }).catch((error: unknown) =>
+      Logger.warn('[BootstrapApplication] Could not fetch drafts', { error }),
+    );
     const lastRead = this.fetchOrPutLastRead(params);
     void this.persistIndexAnswer({ ...params, lastRead }).then(
       (summary) => {
@@ -67,7 +73,7 @@ export class BootstrapApplication {
     const [userLastRead, allowedTypes] = await Promise.all([
       lastRead,
       params.allowedTypes,
-      // The three private trees, which no index sees; each fetch persists its own rows and skips the
+      // The private trees, which no index sees; each fetch persists its own rows and skips the
       // write once the account it started for is gone.
       MuteApplication.fetchMutedUsers(pubky, { isCurrent: params.isCurrent }),
       FeedApplication.fetchFeeds(pubky, { isCurrent: params.isCurrent }),

@@ -202,6 +202,19 @@
     "notReady": "Bu içerik üreticisiyle Bitkit bağlantınız henüz hazır değil. Bitkit’i açık tutun.",
     "checkRequest": "Ödeme isteğini Bitkit’te kontrol edin. İstek göründüğünde inceleyip onaylayın."
   },
+  "DialogSaveDraft": {
+    "saveAsDraft": "Gönderi taslak olarak kaydedilsin mi?",
+    "saveToSendLater": "Gönderinizi daha sonra taslaklarınızdan göndermek için kaydedebilirsiniz.",
+    "discard": "Vazgeç",
+    "save": "Kaydet"
+  },
+  "DraftsMenu": {
+    "drafts": "Taslaklar",
+    "noDrafts": "Henüz taslak yok",
+    "autosaved": "Bu cihazda otomatik kaydedildi",
+    "noText": "Metin yok",
+    "delete": "Taslağı sil"
+  },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Bir emoji seç",
     "picker": "Emoji seçici"
@@ -1365,7 +1378,9 @@
     "dropFilesHere": "Dosyaları buraya bırak",
     "writeAShortAnnouncementToTeaseYourContent": "İçeriğinizi tanıtmak için kısa bir duyuru yazın.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "Geçersiz referansı olan {length} ek, makaleden kaldırıldı.",
-    "lockFileLimits": "Kilitli içeriğe her biri en fazla {size} olan en çok {count} dosya eklenebilir."
+    "lockFileLimits": "Kilitli içeriğe her biri en fazla {size} olan en çok {count} dosya eklenebilir.",
+    "draftsFullTitle": "En eski taslaklarınız silinsin mi?",
+    "draftsFullDescription": "En fazla {max} taslak saklayabilirsiniz. Bunu kaydetmek {count, plural, one {en eski taslağınızı} other {en eski # taslağınızı}} siler."
   },
   "PostInputActionBar": {
     "addEmoji": "Emoji Ekle",
@@ -2315,7 +2330,11 @@
     "rejectedMaxFiles": "En fazla {maxFiles} dosyaya izin verilir. Bazı dosyalar eklenmedi.",
     "rejectedType": "{count} dosyanın türü desteklenmiyor. Desteklenen türler: {types}.",
     "rejectedImageSize": "{count} görsel {limit} sınırını aşıyor.",
-    "rejectedFileSize": "{count} dosya {limit} sınırını aşıyor."
+    "rejectedFileSize": "{count} dosya {limit} sınırını aşıyor.",
+    "draftSaved": "Taslak kaydedildi",
+    "draftNotSaved": "Taslak kaydedilemedi",
+    "draftCannotBeLoaded": "Bu taslak burada kullanılamaz",
+    "articleDraftsLoadInNewPost": "Makale taslakları yalnızca yeni bir gönderide açılabilir."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Bir sorun oluştu. Tekrar deneyin."

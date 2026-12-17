@@ -3,6 +3,7 @@ import { listPrefix } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
 import { BootstrapApplication } from '@/application/bootstrap/bootstrap';
+import { DraftApplication } from '@/application/draft/draft';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
 import { APP_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
@@ -160,6 +161,7 @@ describe('AuthController and the social v1 migration gate (ADR-0026)', () => {
     vi.spyOn(SettingsApplication, 'initializeSettings').mockResolvedValue(null);
     vi.spyOn(BootstrapApplication, 'initialize').mockResolvedValue(notificationInitialState);
     vi.spyOn(UserApplication, 'ensureModerationFollow').mockResolvedValue(undefined);
+    vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
     vi.spyOn(HomeserverService, 'logout').mockResolvedValue(undefined);
     vi.spyOn(HomeserverService, 'logoutLegacyCookie').mockResolvedValue(undefined);
     vi.spyOn(databaseHelpers, 'clearDatabase').mockResolvedValue(undefined);

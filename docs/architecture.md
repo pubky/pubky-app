@@ -183,7 +183,7 @@ PostApplication | NotificationApplication | TtlApplication
 PostApplication → FileApplication → ImageProcessorApplication  // VIOLATION
 ```
 
-The two root-node orchestrators, `BootstrapApplication` and `MigrationApplication` (the DB-reset resync), also call the leaf `BookmarkApplication.fetchBookmarks` beside the mute and feed fetches, still at depth 1 (ADR-0028's note on ADR-0009). `SocialMigrationApplication` (the migration gate's leaf, ADR-0026) calls no other Application and is called by its controller only.
+The two root-node orchestrators, `BootstrapApplication` and `MigrationApplication` (the DB-reset resync), also call the leaves `BookmarkApplication.fetchBookmarks` and `DraftApplication.fetchDrafts` beside the mute and feed fetches, still at depth 1 (ADR-0028's note on ADR-0009, ADR-0031). `SocialMigrationApplication` (the migration gate's leaf, ADR-0026) calls no other Application and is called by its controller only.
 
 Since the architecture uses static classes without dependency injection, these constraints **cannot be enforced at compile time**. They are enforced through code reviews and documentation. See ADR-0009.
 
@@ -356,6 +356,7 @@ ADRs capture the _why_ behind key architectural decisions. Stored in `docs/adr/`
 | 0028 | Private, locally owned bookmarks                                          |
 | 0029 | Cross-device notification `last_read` sync                                |
 | 0030 | Bounded IndexedDB connection recovery                                     |
+| 0031 | Composer drafts                                                           |
 | 0031 | The local index as a read source (proposed)                               |
 | 0032 | A static export of the app, served from 127.0.0.1 (proposed)              |
 
