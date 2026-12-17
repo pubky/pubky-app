@@ -30,7 +30,7 @@ import { Logger } from '@/libs/logger/logger';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { IndexerService } from '@/services/indexer/indexer';
 import { ReadSourceService } from '@/services/read-source/read-source';
-import { requestNexus } from './nexus.health';
+import { nexusHealth, requestNexus } from './nexus.health';
 import { nexusQueryClient, nexusRetryPolicy } from './nexus.query-client';
 import type {
   TBuildNexusUrlOptions,
@@ -149,17 +149,21 @@ export async function fetchNexus<T>({ url, method = HttpMethod.GET, body = null 
       context: { endpoint: url },
     });
   }
-  const response = await requestNexus(url, createFetchOptions({ method, body }), FETCH_NEXUS_OPERATION);
-  return parseResponseOrThrow<T>(response, ErrorService.Nexus, FETCH_NEXUS_OPERATION, url);
+  const parse = (response: Response) =>
+    parseResponseOrThrow<T>(response, ErrorService.Nexus, FETCH_NEXUS_OPERATION, url);
+  return await requestNexus(url, createFetchOptions({ method, body }), FETCH_NEXUS_OPERATION, parse);
 }
 
 /**
  * Like fetchNexus but for endpoints that return no body (e.g. PUT ingest/{id}); throws on non-ok. Without Nexus
- * among the read sources there is nobody to tell: the local index crawls what it needs itself.
+ * among the read sources there is nobody to tell: the local index crawls what it needs itself. Not a query, so it
+ * counts toward whether Nexus answers on its own.
  */
 export async function fetchNexusNoContent({ url, method }: Pick<TFetchNexusParams, 'url' | 'method'>): Promise<void> {
   if (!ReadSourceService.sources().includes('nexus')) return;
-  await requestNexus(url, createFetchOptions({ method }), FETCH_NEXUS_OPERATION);
+  const call = requestNexus(url, createFetchOptions({ method }), FETCH_NEXUS_OPERATION, () => Promise.resolve());
+  nexusHealth.observe(call);
+  await call;
 }
 
 const responseStartedAt = new WeakMap<object, number>();

@@ -603,7 +603,7 @@ describe('queryNexus routing by indexer sources', () => {
       expect(nexusHealth.reachable()).toBe(false);
     });
 
-    it('ends a request Nexus does not answer at its timeout, and counts it as Nexus not answering', async () => {
+    it('ends a request Nexus does not answer at its timeout, as Nexus not answering', async () => {
       const timeouts: AbortController[] = [];
       vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
         const controller = new AbortController();
@@ -625,7 +625,6 @@ describe('queryNexus routing by indexer sources', () => {
         timeouts[i].abort(new DOMException('The operation timed out.', 'TimeoutError'));
         expect(meansUnreachable(await outcome)).toBe(true);
       }
-      expect(nexusHealth.reachable()).toBe(false);
     });
   });
 });

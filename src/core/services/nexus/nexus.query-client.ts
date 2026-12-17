@@ -1,6 +1,8 @@
+import { isCancelledError } from '@tanstack/react-query';
 import { ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { createQueryClient, createRetryPolicy, type RetryPolicy } from '@/libs/query-client/query-client.factory';
 import type { RetryConfig } from '@/libs/query-client/query-client.types';
+import { nexusHealth } from './nexus.health';
 
 /**
  * Retry configuration shared by every Nexus query.
@@ -34,6 +36,14 @@ const NEXUS_RETRY_CONFIG: RetryConfig = {
 export const nexusQueryClient = createQueryClient({
   retry: NEXUS_RETRY_CONFIG,
   staleTime: 20_000,
+});
+
+// A query counts once toward whether Nexus answers, after its retries; a cached or shared answer asked it nothing.
+nexusQueryClient.getQueryCache().subscribe((event) => {
+  if (event.type !== 'updated') return;
+  const { action } = event;
+  if (action.type === 'success' && action.manual !== true) nexusHealth.count(null);
+  else if (action.type === 'error' && !isCancelledError(action.error)) nexusHealth.count(action.error);
 });
 
 /**

@@ -8,6 +8,7 @@ import {
   NEXUS_REQUEST_TIMEOUT_MS,
 } from '@/config/nexus';
 import { TimeoutErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
@@ -23,21 +24,24 @@ export interface NexusHealthOptions {
 
 /**
  * Whether a failed call says Nexus did not answer: a network error, a timeout or a 5xx. Any other status is an
- * answer, a 404 above all, and a request its caller aborted says nothing.
+ * answer, a 404 above all, and a request its caller aborted says nothing (`saysNothing`).
  */
 export function meansUnreachable(error: unknown): boolean {
   if (!isAppError(error)) return false;
   const statusCode = error.context?.statusCode;
   if (typeof statusCode === 'number') return statusCode >= HttpStatusCode.INTERNAL_SERVER_ERROR;
   if (error.category === ErrorCategory.Network) return true;
-  return error.category === ErrorCategory.Timeout && error.code !== TimeoutErrorCode.REQUEST_ABORTED;
+  return error.category === ErrorCategory.Timeout && !saysNothing(error);
 }
 
+/** Whether a failed call was aborted before Nexus could answer it: neither an answer nor a failure. */
+const saysNothing = (error: unknown): boolean => isAppError(error) && error.code === TimeoutErrorCode.REQUEST_ABORTED;
+
 /**
- * Whether Nexus answers, from the outcomes of the requests made to it, each ended by its timeout (`requestNexus`). It
- * turns unreachable after `failures` requests in a row that `meansUnreachable`, and back only through a probe that
- * succeeds, the first one `minStayMs` after it turned, then every `probeIntervalMs`: answers from requests in between
- * bring it back no sooner, so the read source does not flap.
+ * Whether Nexus answers, from the outcomes of the calls made to it: a query counts once, after its retries, each
+ * request of it ended by its timeout (`requestNexus`). It turns unreachable after `failures` calls in a row that
+ * `meansUnreachable`, and back only through a probe that succeeds, the first one `minStayMs` after it turned, then
+ * every `probeIntervalMs`: answers from calls in between bring it back no sooner, so the read source does not flap.
  */
 export class NexusHealth {
   private readonly options: NexusHealthOptions;
@@ -65,15 +69,16 @@ export class NexusHealth {
     };
   }
 
-  /** Counts one request to Nexus by its outcome. */
+  /** Counts one call to Nexus once it settles. */
   observe(call: Promise<unknown>): void {
-    void call.then(
-      () => this.answered(),
-      (error: unknown) => {
-        if (meansUnreachable(error)) this.failed();
-        else this.answered();
-      },
-    );
+    void call.then(() => this.count(null), (error: unknown) => this.count(error));
+  }
+
+  /** Counts one call to Nexus by its outcome: `null` for an answer, else what it failed with. */
+  count(failure: unknown): void {
+    if (failure === null) this.answered();
+    else if (meansUnreachable(failure)) this.failed();
+    else if (!saysNothing(failure)) this.answered();
   }
 
   /**
@@ -139,18 +144,42 @@ export class NexusHealth {
 const PROBE_OPERATION = 'probeNexus';
 
 /**
- * Sends one request to Nexus, the way every request to it goes: it ends at `NEXUS_REQUEST_TIMEOUT_MS` and its outcome
- * counts toward whether Nexus answers. A status that is not ok throws its HTTP error.
+ * Sends one request to Nexus and reads its body with `read`, the way every request to it goes: it ends with the
+ * caller's signal or at `NEXUS_REQUEST_TIMEOUT_MS`, body included, so a body that stalls fails as a timeout. A status
+ * that is not ok throws its HTTP error. Its caller counts it toward whether Nexus answers, once per query.
  */
-export function requestNexus(url: string, init: RequestInit, operation: string): Promise<Response> {
-  const call = (async () => {
-    const signal = AbortSignal.timeout(NEXUS_REQUEST_TIMEOUT_MS);
-    const response = await safeFetch(url, { ...init, signal }, ErrorService.Nexus, operation);
+export async function requestNexus<T>(
+  url: string,
+  init: RequestInit,
+  operation: string,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(NEXUS_REQUEST_TIMEOUT_MS);
+  const signals = init.signal ? [timeout, init.signal] : [timeout];
+  // By hand: older Safari has no `AbortSignal.any`.
+  const ended = new AbortController();
+  const end = () => ended.abort(signals.find((signal) => signal.aborted)?.reason);
+  for (const signal of signals) signal.addEventListener('abort', end, { once: true });
+  if (signals.some((signal) => signal.aborted)) end();
+  try {
+    const response = await safeFetch(url, { ...init, signal: ended.signal }, ErrorService.Nexus, operation);
     if (!response.ok) throw httpResponseToError(response, ErrorService.Nexus, operation, url);
-    return response;
-  })();
-  nexusHealth.observe(call);
-  return call;
+    try {
+      return await read(response);
+    } catch (error) {
+      if (!ended.signal.aborted) throw error;
+      const params = { service: ErrorService.Nexus, operation, context: { url }, cause: error };
+      if (init.signal?.aborted) {
+        throw Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, 'Request was aborted', {
+          ...params,
+          context: { url, signalAborted: true },
+        });
+      }
+      throw Err.timeout(TimeoutErrorCode.REQUEST_TIMEOUT, 'Nexus did not send the whole body in time', params);
+    }
+  } finally {
+    for (const signal of signals) signal.removeEventListener('abort', end);
+  }
 }
 
 /**
@@ -161,7 +190,8 @@ async function probeNexus(): Promise<boolean> {
   const nexusUrl = getNexusUrl();
   if (nexusUrl === undefined) return false;
   try {
-    await requestNexus(`${nexusUrl}/${NEXUS_API_VERSION}/tags/hot`, { method: HttpMethod.GET }, PROBE_OPERATION);
+    const url = `${nexusUrl}/${NEXUS_API_VERSION}/tags/hot`;
+    await requestNexus(url, { method: HttpMethod.GET }, PROBE_OPERATION, () => Promise.resolve());
     return true;
   } catch (error) {
     return !meansUnreachable(error);

@@ -184,9 +184,8 @@ describe('requestNexus', () => {
         }),
     );
     const caller = new AbortController();
-    const outcome = requestNexus(HOT_TAGS, { signal: caller.signal }, 'test', (response) => response.text()).catch(
-      (error: unknown) => error,
-    );
+    const asked = requestNexus(HOT_TAGS, { signal: caller.signal }, 'test', (response) => response.text());
+    const outcome = asked.catch((error: unknown) => error);
 
     caller.abort();
 
@@ -211,10 +210,8 @@ describe('requestNexus', () => {
           }),
         ),
     );
-    const outcome = requestNexus(HOT_TAGS, {}, 'test', (response) => response.text()).then(
-      () => 'answered',
-      (error: unknown) => error,
-    );
+    const asked = requestNexus(HOT_TAGS, {}, 'test', (response) => response.text());
+    const outcome = asked.then(() => 'answered', (error: unknown) => error);
 
     await vi.waitFor(() => expect(timeouts).toHaveLength(1));
     timeouts[0].abort(new DOMException('The operation timed out.', 'TimeoutError'));
