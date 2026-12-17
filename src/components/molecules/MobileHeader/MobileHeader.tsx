@@ -59,17 +59,18 @@ export function MobileHeader({
       className={cn(
         fixed ? 'fixed inset-x-0' : 'sticky',
         'top-0 z-(--z-mobile-menu) w-full lg:hidden',
-        hasGradientBackground
-          ? 'bg-linear-to-b from-(--background) from-35% to-transparent'
-          : 'bg-background shadow-xs',
         hideOnScroll && MOBILE_FEED_BARS_TRANSITION_CLASS,
         isHiddenOnScroll && MOBILE_FEED_BARS_HIDDEN_CLASS,
       )}
     >
+      {/* The row paints the background: what the header layers under itself, as a shade, stays under the bar */}
       <Container
         overrideDefaults
         className={cn(
           'relative flex min-h-12 w-full items-center justify-between py-6',
+          hasGradientBackground
+            ? 'bg-linear-to-b from-(--background) from-35% to-transparent'
+            : 'bg-background shadow-xs',
           CONTENT_GUTTER_CLASS,
           containerClassName,
         )}

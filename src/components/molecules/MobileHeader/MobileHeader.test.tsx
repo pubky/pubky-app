@@ -73,7 +73,12 @@ describe('MobileHeader', () => {
     const outerContainer = container.firstChild as HTMLElement;
     expect(outerContainer).toHaveClass('sticky', 'top-0', 'z-(--z-mobile-menu)', 'lg:hidden');
     expect(outerContainer).not.toHaveClass('bg-linear-to-b');
-    expect(outerContainer.firstChild).toHaveClass('bg-linear-to-b', 'from-(--background)', 'from-35%', 'to-transparent');
+    expect(outerContainer.firstChild).toHaveClass(
+      'bg-linear-to-b',
+      'from-(--background)',
+      'from-35%',
+      'to-transparent',
+    );
   });
 
   it('renders with solid background when hasGradientBackground is false', () => {
