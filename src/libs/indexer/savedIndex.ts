@@ -4,7 +4,7 @@ import type { Domain, GroupHistory } from './domain.types';
 import { HomeserverUnreachableError, IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import {
   decodeIndexFile,
-  encodeIndexFile,
+  encodesPast,
   IndexFileError,
   type IndexFileModel,
   type IndexFilePack,
@@ -546,12 +546,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const state = await readState();
         const ms = await memberScopes();
         const delta = await deltaOf(state, ms);
-        const bytes = delta.model.runs.length === 0 ? null : await encodeIndexFile(delta.model);
+        const empty = delta.model.runs.length === 0;
+        // Packed only as far as the fold threshold: after a first sync the delta is the whole index.
         const due =
-          foldWanted ||
-          (bytes !== null && bytes.length > limits.deltaFoldBytes) ||
-          (state.since !== null && now() - state.since >= FOLD_AGE_MS);
-        if (mayFold && due) {
+          mayFold &&
+          (foldWanted ||
+            (state.since !== null && now() - state.since >= FOLD_AGE_MS) ||
+            (!empty && (await encodesPast(delta.model, limits.deltaFoldBytes))));
+        if (due) {
           let folded: SavedState | null = null;
           try {
             // A load that found `hot`, or a fold that wrote it, says it is there.
@@ -568,7 +570,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         }
         const base = delta.base ?? state.base;
         // The delta on the homeserver already carries all of it: a commit of something else changed nothing here.
-        if (bytes === null || (state.gen > 0 && sameKnownScopes(delta.sent, state.sent))) {
+        if (empty || (state.gen > 0 && sameKnownScopes(delta.sent, state.sent))) {
           if (delta.base !== null) await writeState({ ...state, base });
           return 'unchanged';
         }

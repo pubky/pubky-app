@@ -132,14 +132,14 @@ function streams(): { gzip: () => CompressionStream; gunzip: () => Decompression
 }
 
 /**
- * The bytes of `chunks` through `stream`, read as they come out so a long input never waits on its output, refused
- * once they pass `maxBytes`.
+ * The bytes of `chunks` through `stream`, read as they come out so a long input never waits on its output; `null` as
+ * soon as they pass `maxBytes`, the rest never made.
  */
 async function transform(
   chunks: Iterable<Uint8Array<ArrayBuffer>> | AsyncIterable<Uint8Array<ArrayBuffer>>,
   stream: CompressionStream | DecompressionStream,
   maxBytes = Number.POSITIVE_INFINITY,
-): Promise<Uint8Array> {
+): Promise<Uint8Array | null> {
   const writer = stream.writable.getWriter();
   const written = (async () => {
     try {
@@ -162,7 +162,7 @@ async function transform(
     size += value.length;
     if (size > maxBytes) {
       await reader.cancel().catch(() => undefined);
-      throw new IndexFileError('malformed', `the index file unpacks past ${maxBytes} bytes`);
+      return null;
     }
     parts.push(value);
   }
@@ -283,10 +283,8 @@ export async function encodeIndexFile<D>(model: IndexFileModel<D>): Promise<Uint
   return (await encodeIndexFileSized(model)).bytes;
 }
 
-/** The file's bytes, and how many the JSON in them takes unpacked. */
-export async function encodeIndexFileSized<D>(
-  model: IndexFileModel<D>,
-): Promise<{ bytes: Uint8Array; unpacked: number }> {
+/** The file's bytes, and how many the JSON in them takes unpacked; `null` once the bytes pass `maxBytes`. */
+async function packed<D>(model: IndexFileModel<D>, maxBytes?: number) {
   const { gzip } = streams();
   const encoder = new TextEncoder();
   let unpacked = 0;
@@ -297,8 +295,23 @@ export async function encodeIndexFileSized<D>(
       yield chunk;
     }
   }
-  const bytes = await transform(chunks(), gzip());
-  return { bytes, unpacked };
+  const bytes = await transform(chunks(), gzip(), maxBytes);
+  return bytes === null ? null : { bytes, unpacked };
+}
+
+/** The file's bytes, and how many the JSON in them takes unpacked. */
+export async function encodeIndexFileSized<D>(
+  model: IndexFileModel<D>,
+): Promise<{ bytes: Uint8Array; unpacked: number }> {
+  const file = await packed(model);
+  // Without a bound it always packs.
+  if (file === null) throw new IndexFileError('malformed', 'the index file has no bound to pass');
+  return file;
+}
+
+/** Whether the file's bytes pass `bytes`: packs only as far as it takes to tell. */
+export async function encodesPast<D>(model: IndexFileModel<D>, bytes: number): Promise<boolean> {
+  return (await packed(model, bytes)) === null;
 }
 
 class Malformed extends Error {}
@@ -531,6 +544,9 @@ export async function decodeIndexFile<D = never>(
   let top: unknown;
   try {
     const text = await transform([new Uint8Array(bytes)], gunzip(), INDEX_FILE_MAX_BYTES);
+    if (text === null) {
+      throw new IndexFileError('malformed', `the index file unpacks past ${INDEX_FILE_MAX_BYTES} bytes`);
+    }
     top = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(text));
   } catch (error) {
     if (error instanceof IndexFileError) throw error;

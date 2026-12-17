@@ -3,7 +3,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { shortHash } from './hash';
 import type { Entry, Run } from './indexer.types';
-import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
+import { decodeIndexFile, encodeIndexFile, encodesPast, type IndexFileModel, type ReviveData } from './indexFile';
 import { int, randomCase, type Rng, seeded } from './merge.generators';
 import type { MarkEvent } from './store.types';
 
@@ -191,6 +191,16 @@ describe('index file codec', () => {
     expect(gunzipJson(bytes)).toBe(FIXED_JSON);
     expect(await decodeIndexFile(gzipJson(fixedValue()), revive)).toEqual(FIXED);
     expect(await decodeIndexFile(gzipJson(fixedValue()))).toEqual(stripped(FIXED));
+  });
+
+  it('tells whether a file packs past a size, as its bytes say', async () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const model = randomModel(seeded(seed));
+      const size = (await encodeIndexFile(model)).length;
+
+      expect(await encodesPast(model, size), `seed ${seed}`).toBe(false);
+      expect(await encodesPast(model, size - 1), `seed ${seed}`).toBe(true);
+    }
   });
 
   it('loads a record whose payload the reviver refuses without data, keeping its whole hash', async () => {
