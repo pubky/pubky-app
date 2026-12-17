@@ -1,6 +1,5 @@
 import Dexie, { cmp, type IndexableTypeArrayReadonly } from 'dexie';
 import { yieldIfSpent } from './concurrency';
-import type { Epoch } from './epoch';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
 import {
   applyRun,
@@ -62,18 +61,8 @@ const RECORD = 1;
  */
 type StoredEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, stamp: number, hash?: string, data?: D];
 
-/**
- * A record whose file is still to fetch, under the key of its entry: its cursor and hash, and `newest`, its place in the
- * fill's order, its homeserver then its cursor as a key can hold one (`cursorKey`).
- */
-interface UnfilledRow {
-  cursor: Cursor;
-  hash?: string;
-  newest: [homeserver: string, cursor: string];
-}
-
-/** A cursor as a key: zero-padded to the 20 digits of the largest, so keys sort as the cursors do. */
-const cursorKey = (cursor: Cursor) => cursor.toString().padStart(20, '0');
+/** A record whose file is still to fetch, under the key of its entry: its cursor and hash. */
+type UnfilledRow = [cursor: Cursor, hash?: string];
 
 /** Rows one read request brings at most: about 10 ms of structured cloning on a laptop. */
 const READ_PAGE = 1000;
@@ -234,7 +223,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     visits: 'key',
     scopes: `++id, &${SCOPE_INDEX}, homeserver`,
     paths: '',
-    unfilled: ',newest',
+    unfilled: '',
     meta: 'key',
   };
   // A change of the schema or of a row's shape is a new generation, under another name: never an upgrade in place.
@@ -291,32 +280,6 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       if (pageKeys.length < want) return true;
       from = pageKeys[pageKeys.length - 1];
     }
-  }
-
-  /** The records of unfilled rows, made outside the transaction that read them, a slice at a time. */
-  async function unfilledRecords(
-    keys: readonly PathKey[],
-    rows: readonly UnfilledRow[],
-    owners: ReadonlyMap<number, ScopeRow>,
-    epochs: ReadonlyMap<string, Epoch>,
-  ): Promise<UnfilledRecord<D>[]> {
-    const out: UnfilledRecord<D>[] = [];
-    for (let i = 0; i < keys.length; i += 1) {
-      const [id, path] = keys[i];
-      const owner = owners.get(id);
-      if (owner !== undefined) {
-        const { cursor, hash } = rows[i];
-        const record: RecordEntry<D> =
-          hash === undefined ? { kind: 'record', path, cursor } : { kind: 'record', path, cursor, hash };
-        out.push({
-          scope: scopeOf(owner),
-          record,
-          epoch: epochs.get(owner.homeserver) ?? EMPTY_HOMESERVER_STATE.epoch,
-        });
-      }
-      await yieldIfSpent();
-    }
-    return out;
   }
 
   const isUnfilled = (entry: Entry<D> | undefined) =>
@@ -438,18 +401,13 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     const written: Rows<StoredEntry<D>> = { rows: [], keys: [] };
     const listed: Rows<UnfilledRow> = { rows: [], keys: [] };
     const unlisted: PathKey[] = [];
-    touched.forEach(({ scope, changed, unfilled: was }, i) => {
+    touched.forEach(({ changed, unfilled: was }, i) => {
       for (const entry of changed.values()) {
         const key: PathKey = [ids[i], entry.path];
         written.rows.push(packEntry(entry, stamp));
         written.keys.push(key);
         if (isUnfilled(entry) && entry.kind === 'record') {
-          const newest: UnfilledRow['newest'] = [scope.homeserver, cursorKey(entry.cursor)];
-          listed.rows.push(
-            entry.hash === undefined
-              ? { cursor: entry.cursor, newest }
-              : { cursor: entry.cursor, hash: entry.hash, newest },
-          );
+          listed.rows.push(entry.hash === undefined ? [entry.cursor] : [entry.cursor, entry.hash]);
           listed.keys.push(key);
         } else if (was.has(entry.path)) unlisted.push(key);
       }
@@ -538,7 +496,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       whole.forEach((scope, i) => assertFromStart(scope, left[i]?.coverage ?? []));
       for (const { scope, path, cursor } of copy.unfillable ?? []) {
         const row = await scopeRow(scope);
-        if (row !== undefined && (await unfilled.get([row.id, path]))?.cursor === cursor) {
+        if (row !== undefined && (await unfilled.get([row.id, path]))?.[0] === cursor) {
           await unfilled.delete([row.id, path]);
         }
       }
@@ -676,29 +634,24 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         keys.pop();
         rows.pop();
       }
-      const items = await unfilledRecords(keys, rows, owners, epochs);
-      return { items, next: more ? (keys[keys.length - 1] as unknown as UnfilledAfter) : null };
-    },
-    readUnfilledNewest: async (homeserver, below, limit) => {
-      const { keys, rows, owners, epochs } = await db.transaction(
-        'r',
-        [unfilled, scopes, homeserverStates],
-        async () => {
-          const page = unfilled
-            .where('newest')
-            .between([homeserver, Dexie.minKey], [homeserver, below === null ? Dexie.maxKey : cursorKey(below)])
-            .reverse()
-            .limit(limit);
-          const [keys, rows] = await Promise.all([page.primaryKeys(), page.toArray()]);
-          const ids = [...new Set(keys.map(([id]) => id))];
-          const owners = new Map(
-            (await scopes.bulkGet(ids)).flatMap((row) => (row === undefined ? [] : [[row.id, row]])),
-          );
-          const { epoch } = homeserverStateOf((await homeserverStates.get(homeserver))?.state);
-          return { keys, rows, owners, epochs: new Map([[homeserver, epoch]]) };
-        },
-      );
-      return unfilledRecords(keys, rows, owners, epochs);
+      // Made outside the transaction, a slice at a time: a first read leaves tens of thousands of them.
+      const out: UnfilledRecord<D>[] = [];
+      for (let i = 0; i < keys.length; i += 1) {
+        const [id, path] = keys[i];
+        const owner = owners.get(id);
+        if (owner !== undefined) {
+          const [cursor, hash] = rows[i];
+          const record: RecordEntry<D> =
+            hash === undefined ? { kind: 'record', path, cursor } : { kind: 'record', path, cursor, hash };
+          out.push({
+            scope: scopeOf(owner),
+            record,
+            epoch: epochs.get(owner.homeserver) ?? EMPTY_HOMESERVER_STATE.epoch,
+          });
+        }
+        await yieldIfSpent();
+      }
+      return { items: out, next: more ? (keys[keys.length - 1] as unknown as UnfilledAfter) : null };
     },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {

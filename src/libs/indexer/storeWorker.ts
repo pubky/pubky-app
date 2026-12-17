@@ -72,7 +72,6 @@ const METHODS = Object.keys({
   exportScopes: true,
   listScopes: true,
   readUnfilled: true,
-  readUnfilledNewest: true,
   readUserHomeserver: true,
   readUserHomeservers: true,
   readHomeserverState: true,

@@ -361,12 +361,6 @@ describe('createCrawler hydrate', () => {
         for (const item of page.items) handedOut.push(new WeakRef(item));
         return page;
       },
-      readUnfilledNewest: async (homeserver, below, limit) => {
-        const items = await memory.readUnfilledNewest(homeserver, below, limit);
-        largestPage = Math.max(largestPage, items.length);
-        for (const item of items) handedOut.push(new WeakRef(item));
-        return items;
-      },
     };
     const held: Array<() => void> = [];
     const fetched: string[] = [];
@@ -411,8 +405,6 @@ describe('createCrawler hydrate', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     expect(await fill).toMatchObject({ fetched: tags, remaining: 0 });
-    // As its queue runs low it reads on under what it left out, so the store hands out each file a few times at most.
-    expect(handedOut.length).toBeLessThan(3 * tags);
     expect(new Set(fetched).size).toBe(tags);
     expect(fetched.slice(0, 3)).toEqual([`${TAGS}t${tags - 1}`, `${TAGS}t${tags - 2}`, `${TAGS}t${tags - 3}`]);
   }, 60_000);

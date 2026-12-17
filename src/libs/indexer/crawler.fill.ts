@@ -7,7 +7,7 @@ import type { Domain } from './domain.types';
 import { readHeld } from './held';
 import { isHistory } from './history';
 import { HomeserverUnreachableError } from './indexer.errors';
-import type { Cursor, Run } from './indexer.types';
+import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, ScopeKey, StoreBatch, UnfilledAfter, UnfilledRecord } from './store.types';
 
@@ -64,12 +64,6 @@ export interface Fill<D> {
   progress(): Count;
   /** Starts the count afresh; files a running fill queued count in the new one. */
   restartProgress(): void;
-}
-
-/** A page of what the store lists to fetch, and where the next starts: `null` after the last. */
-interface Page<A, D> {
-  items: UnfilledRecord<D>[];
-  next: A | null;
 }
 
 const keyOf = <D>({ scope, record }: UnfilledRecord<D>) =>
@@ -177,35 +171,17 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     return left;
   }
 
-  /** Pages of what the store lists to fetch: of these scopes, or all of it for `undefined`, in the store's order. */
-  const pagesOf =
-    (scopes?: readonly ScopeKey[]) =>
-    (after: UnfilledAfter | null): Promise<Page<UnfilledAfter, D>> =>
-      store.readUnfilled(scopes, { after, limit: PAGE_FILES });
-
-  /** Pages of what the store lists to fetch on the homeserver under the cursor, newest first. */
-  const newestOf =
-    (homeserver: string, below: Cursor) =>
-    async (after: Cursor | null): Promise<Page<Cursor, D>> => {
-      const items = await store.readUnfilledNewest(homeserver, after ?? below, PAGE_FILES);
-      return { items, next: items.length < PAGE_FILES ? null : items[items.length - 1].record.cursor };
-    };
-
   /**
    * What the store lists to fetch that the domain needs a file for and reads (`readsFile`), of the scopes on the
    * homeserver each author's records are read from (`heldOnOf`), history included: the scopes answers serve. Another
-   * is read by nothing until an eviction drops it, and its files would fail for good. A page of the store at a time;
-   * only a read of all of it (`whole`) says what the store no longer lists.
+   * is read by nothing until an eviction drops it, and its files would fail for good. A page of the store at a time.
    */
-  async function* listed<A>(
-    read: (after: A | null) => Promise<Page<A, D>>,
-    whole: boolean,
-  ): AsyncGenerator<UnfilledRecord<D>[]> {
+  async function* listed(scopes?: readonly ScopeKey[]): AsyncGenerator<UnfilledRecord<D>[]> {
     const authors = new Set<string>();
     const absentListed = new Set<string>();
-    let after: A | null = null;
+    let after: UnfilledAfter | null = null;
     do {
-      const page = await read(after);
+      const page = await store.readUnfilled(scopes, { after, limit: PAGE_FILES });
       after = page.next;
       const needed = page.items.filter(({ record }) => domain.needsBody(record.path) !== null);
       const held = await readHeld(
@@ -221,7 +197,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       }
       yield kept;
     } while (after !== null);
-    if (whole) {
+    // Only a read of all of it says which authors and which 404s the store no longer lists.
+    if (scopes === undefined) {
       for (const key of reads.keys()) if (!authors.has(key)) reads.delete(key);
       for (const key of absent.keys()) if (!absentListed.has(key)) absent.delete(key);
     }
@@ -284,30 +261,25 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       }
       return queue;
     };
-    /** Queues the file; one the full queue leaves out, it or an older one, waits for a later read and is returned. */
-    const enqueue = (item: UnfilledRecord<D>, counted: boolean): UnfilledRecord<D> | undefined => {
+    /** Queues the file; one the full queue leaves out, it or an older one, waits for a later read. */
+    const enqueue = (item: UnfilledRecord<D>, counted: boolean) => {
       taken.set(keyOf(item), { counted });
       if (counted) pending.taken += 1;
       const out = queueOf(item.scope.homeserver).add(item);
       if (out !== undefined) release(out, false);
       startDrain(item.scope.homeserver);
-      return out;
     };
 
     /**
      * Reads the store and queues the newest it lists that is not taken and is due; whether it queued any. All of it at
-     * the start and the end, in between the scopes commits left files in since, and, as a homeserver's queue runs low,
-     * its next newest under the ones it left out: a read costs what changed or what is queued, and holds a page and
-     * the queues.
+     * the start, the end and as a queue runs low with more found than queued, in between only the scopes commits left
+     * files in since: a read costs what changed, and holds a page and the queues.
      */
     let reading: Promise<boolean> | null = null;
     let again = false;
     let whole = true;
+    let moreThanQueued = false;
     const noted = new Map<string, ScopeKey>();
-    /** Per homeserver, the cursor under which a read left listed files out of its queue. */
-    const below = new Map<string, Cursor>();
-    /** Per homeserver whose queue ran low, the cursor its next read starts under. */
-    const low = new Map<string, Cursor>();
     const read = (all = false): Promise<boolean> => {
       whole = whole || all;
       if (reading !== null) {
@@ -321,86 +293,44 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           const scopes = whole ? undefined : [...noted.values()];
           whole = false;
           noted.clear();
-          // A read of all of it reads on for every homeserver too.
-          const going = scopes === undefined ? [] : [...low];
-          low.clear();
-          if (scopes !== undefined && scopes.length === 0 && going.length === 0) continue;
+          if (scopes !== undefined && scopes.length === 0) continue;
           recent.clear();
           const counts = new Map<string, number>();
           const remaining = { remaining: 0, homeservers: new Set<string>() };
           const found = new Map<string, Newest<UnfilledRecord<D>>>();
-          // A scope a commit named may list what reading on lists too.
-          const seen = going.length > 0 ? new Set<string>() : null;
-          /** Per homeserver, the newest cursor this read left out of its queue. */
-          const left = new Map<string, Cursor>();
-          const leave = (homeserver: string, cursor: Cursor) => {
-            if (cursor >= (left.get(homeserver) ?? cursor)) left.set(homeserver, cursor);
-          };
-          const foundOn = (homeserver: string) => {
-            let best = found.get(homeserver);
-            if (best === undefined) {
-              best = newest<UnfilledRecord<D>>(QUEUE_FILES, ({ record }) => record.cursor);
-              found.set(homeserver, best);
-            }
-            return best;
-          };
-          /** Whether the item is one to queue; `counting` counts it among the files waiting of its scope. */
-          const due = (item: UnfilledRecord<D>, counting: boolean) => {
-            // History is a backfill's to fetch.
-            if (historyOf(item)) return false;
-            const { homeserver } = item.scope;
-            if (counting) {
+          let more = false;
+          for await (const page of listed(scopes)) {
+            for (const item of page) {
+              // History is a backfill's to fetch.
+              if (historyOf(item)) continue;
+              const { homeserver } = item.scope;
               remaining.remaining += 1;
               remaining.homeservers.add(homeserver);
-            }
-            const key = keyOf(item);
-            if (
-              seen?.has(key) ||
-              taken.has(key) ||
-              recent.has(key) ||
-              ctx.failed.has(homeserver) ||
-              (absent.get(key)?.retryAt ?? 0) > now()
-            )
-              return false;
-            seen?.add(key);
-            // A file that answered 404 before was tried: asking again counts nothing a person waits on.
-            if (counting && !absent.has(key)) {
-              counts.set(scopeId(item.scope), (counts.get(scopeId(item.scope)) ?? 0) + 1);
-            }
-            return true;
-          };
-          if (scopes === undefined || scopes.length > 0) {
-            for await (const page of listed(pagesOf(scopes), scopes === undefined)) {
-              for (const item of page) {
-                if (!due(item, true)) continue;
-                const out = foundOn(item.scope.homeserver).add(item);
-                if (out !== undefined) leave(item.scope.homeserver, out.record.cursor);
+              const key = keyOf(item);
+              if (
+                taken.has(key) ||
+                recent.has(key) ||
+                ctx.failed.has(homeserver) ||
+                (absent.get(key)?.retryAt ?? 0) > now()
+              )
+                continue;
+              // A file that answered 404 before was tried: asking again counts nothing a person waits on.
+              if (!absent.has(key)) counts.set(scopeId(item.scope), (counts.get(scopeId(item.scope)) ?? 0) + 1);
+              let best = found.get(homeserver);
+              if (best === undefined) {
+                best = newest<UnfilledRecord<D>>(QUEUE_FILES, ({ record }) => record.cursor);
+                found.set(homeserver, best);
               }
-              await yieldIfSpent();
+              if (best.add(item) !== undefined) more = true;
             }
-          }
-          // Read on under what was left out, the newest first, as far as the queue has room; counted when listed whole.
-          for (const [homeserver, under] of going) {
-            const best = foundOn(homeserver);
-            let full = false;
-            for await (const page of listed(newestOf(homeserver, under), false)) {
-              for (const item of page) {
-                full = best.size + queueOf(homeserver).size >= QUEUE_FILES;
-                if (full) {
-                  leave(homeserver, item.record.cursor);
-                  break;
-                }
-                if (due(item, false)) best.add(item);
-              }
-              if (full) break;
-              await yieldIfSpent();
-            }
+            await yieldIfSpent();
           }
           if (scopes === undefined) {
             last = remaining;
-            below.clear();
+            moreThanQueued = more;
             for (const id of [...waiting.keys()]) if (!counts.has(id)) setWaiting(id, 0);
           } else {
+            moreThanQueued ||= more;
             for (const scope of scopes) if (!counts.has(scopeId(scope))) setWaiting(scopeId(scope), 0);
           }
           for (const [id, count] of counts) setWaiting(id, count);
@@ -408,14 +338,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
             for (let item = best.pop(); item !== undefined; item = best.pop()) {
               const counted = !absent.has(keyOf(item));
               if (counted) setWaiting(scopeId(item.scope), (waiting.get(scopeId(item.scope)) ?? 1) - 1);
-              const out = enqueue(item, counted);
-              if (out !== undefined) leave(out.scope.homeserver, out.record.cursor);
+              enqueue(item, counted);
               queued = true;
             }
-          }
-          for (const [homeserver, cursor] of left) {
-            const under = cursor + BigInt(1);
-            if (under > (below.get(homeserver) ?? under - BigInt(1))) below.set(homeserver, under);
           }
         } while (again);
         return queued;
@@ -486,11 +411,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           const item = queue.pop();
           if (item === undefined) break;
           // Running low with more listed than it held: the next ones are read while these are fetched.
-          const under = below.get(homeserver);
-          if (queue.size < QUEUE_FILES / 4 && under !== undefined) {
-            below.delete(homeserver);
-            low.set(homeserver, under);
-            void read().catch((error: unknown) => errors.push(error));
+          if (queue.size < QUEUE_FILES / 4 && moreThanQueued) {
+            moreThanQueued = false;
+            void read(true).catch((error: unknown) => errors.push(error));
           }
           let landing = false;
           try {
@@ -663,7 +586,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const timeOf = ({ record }: UnfilledRecord<D>) => domain.timeOfPath(record.path) ?? BigInt(0);
     const from = fromMs === null ? null : BigInt(Math.floor(fromMs)) * BigInt(1000);
     const due = newest<UnfilledRecord<D>>(limit, timeOf);
-    for await (const page of listed(pagesOf([scope]), false)) {
+    for await (const page of listed([scope])) {
       for (const item of page) {
         const wanted =
           scopeId(item.scope) === id &&

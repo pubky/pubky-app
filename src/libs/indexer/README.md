@@ -64,9 +64,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   (`readUnfilled`, by the path patterns of `StoreOptions.filePaths`, Portability) until the file lands, a later event
   replaces the record, it is evicted or dropped, or the file proves
   it can never be the record's: a `render` file fetched before its run commits proves that in the run's own commit.
-  The fill fetches what it lists, history aside, of scopes where their author's records are served from. It reads the
-  whole list at its start and end, and as a homeserver's queue runs low only that homeserver's next newest under the
-  ones it left out (`readUnfilledNewest`): its reads together list each file about twice.
+  The fill fetches what it lists, history aside, of scopes where their author's records are served from.
 - **Held**: the homeserver a user's records are served from (`heldOnOf`): their newest packet's once a scope of theirs
   is stored there, else the one a scope of theirs was last written on. Only the scopes there are served.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
