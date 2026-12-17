@@ -69,6 +69,8 @@ interface Fact {
   lastRefusedAt: number | null;
   durations: Float64Array;
   answered: number;
+  /** The median as of `answered` answers: a status is built on every request, the durations change on fewer. */
+  median: { answered: number; ms: number | null };
   backoffUntil: number | null;
   answering: boolean | null;
 }
@@ -76,11 +78,13 @@ interface Fact {
 export type Facts = ReturnType<typeof createFacts>;
 
 function median(fact: Fact): number | null {
+  if (fact.median.answered === fact.answered) return fact.median.ms;
   const count = Math.min(fact.answered, DURATIONS);
-  if (count === 0) return null;
-  const sorted = Array.from(fact.durations.subarray(0, count)).sort((a, b) => a - b);
+  const sorted = fact.durations.slice(0, count).sort();
   const middle = count >> 1;
-  return count % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  const ms = count === 0 ? null : count % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  fact.median = { answered: fact.answered, ms };
+  return ms;
 }
 
 export function createFacts(now: () => number, emit: (event: IndexEvent) => void) {
@@ -105,6 +109,7 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
         lastRefusedAt: null,
         durations: new Float64Array(DURATIONS),
         answered: 0,
+        median: { answered: 0, ms: null },
         backoffUntil: null,
         answering: null,
       };
