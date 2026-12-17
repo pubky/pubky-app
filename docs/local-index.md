@@ -22,10 +22,10 @@ The read source has four inputs:
 - **The user's switch.** In a `nexus,local` deploy, Settings > Network has "Use the Pubky indexer". Turning it off reads
   the local index alone. The choice is stored per account in local storage (`pubky-read-source:<pubky>`). A visitor
   always reads Nexus there.
-- **Failover.** Every Nexus request ends at 10 s and counts toward Nexus health (`nexus.health.ts`). Three network, 5xx
-  or timeout failures in a row mark Nexus down, shared across tabs. A signed-in user then gets one question
-  (`DialogReadSourceFailover`): read from this device? Accepting reads the local index, empties the query cache and
-  remounts the page. The answer can be kept in Settings > Network.
+- **Failover.** Every Nexus request ends at 10 s, and each query counts once toward Nexus health, after its retries
+  (`nexus.health.ts`). Three network, 5xx or timeout failures in a row mark Nexus down, shared across tabs. A signed-in user then gets one question
+  (`DialogReadSourceFailover`): read from this device? Accepting reads the local index, empties the cached streams,
+  rankings and notifications, and remounts the page. The answer can be kept in Settings > Network.
 - **Return.** While Nexus is down a probe runs every 15 s after a 60 s stay. When it answers, the app goes back to Nexus
   on its own.
 
@@ -87,7 +87,7 @@ These run in a `nexus` deploy, and in a `nexus,local` deploy while it reads Nexu
    `useBulkUserAvatars`). One shared read of the viewer's collections instead of one per card, and shared live reads
    for tag rows. Not visible. Keep.
 9. **Nexus request timeout and health** (`nexus.health.ts`, `fetchNexus` in `nexus.utils.ts`). Every Nexus request
-   ends at 10 s and counts toward health. In a `nexus` deploy a request slower than 10 s now fails where dev waited;
+   ends at 10 s, and each query counts once toward health. In a `nexus` deploy a request slower than 10 s now fails where dev waited;
    nothing else shows, since the picker answers `nexus` there anyway. The health record exists for failover; the
    timeout stands on its own.
 10. **Sign-in bootstrap** (`auth.ts`, `bootstrap.ts`, `NotificationController.adoptSummary`, `SignIn.tsx`). The

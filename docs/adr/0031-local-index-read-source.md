@@ -46,9 +46,9 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   A visitor has no account to keep one for: a visitor reads Nexus and is never asked.
 
 - **Nexus health.** `nexusHealth` is the one record of whether Nexus answers. Every request to Nexus goes through
-  `requestNexus`, which ends it after 10 s and counts its outcome: three requests in a row that fail with a network
-  error or a 5xx, or time out, turn it unreachable. A 404 or any other status is an answer, and a request its caller
-  aborted says nothing. It turns back only through a probe (the hot tags, through the same request, which never
+  `requestNexus`, which ends it with its caller's signal or after 10 s, body included. A query counts once, after its
+  retries: three in a row that fail with a network error or a 5xx, or time out, turn it unreachable. A 404 or any other
+  status is an answer, and a request its caller aborted says nothing. It turns back only through a probe (the hot tags, through the same request, which never
   reaches Sentry), first a minute after it turned and then every 15 s, so the source does not flap. Tabs share the
   verdict through local storage.
 - **The failover is asked once.** In a Nexus-first build with Nexus allowed, Nexus turning unreachable with no answer
@@ -66,9 +66,9 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   to the homeserver whichever source reads. The coordinator starts the local index when it becomes a source and stops
   it when it no longer is, keeping its database for the next switch. When Nexus answers again the picker returns to
   it by itself, and everything follows the same way.
-- **What the user sees.** Settings lists a Network page in every build with the local index. Its first card
-  (`NetworkReadSource`) says where reads come from now, in one sentence per reason, and, while the build has both
-  sources, holds the switch "Use the Pubky indexer" (on by default; off, the app reads only from its own index on
+- **What the user sees.** Settings lists a Network page in every build with the local index. In a build that also
+  has Nexus, its first card (`NetworkReadSource`) says where reads come from now, in one sentence per reason, and holds
+  the switch "Use the Pubky indexer" (on by default; off, the app reads only from its own index on
   this device) and, in a Nexus-first build, "Read from this device when the Pubky indexer is not answering" with the
   kept answer. While the local index reads, the page goes on with its stats. The network mark (`NetworkMonitor`, below)
   shows only while the local index reads, so while Nexus reads the app looks as it always did. When the user chose the
@@ -109,9 +109,10 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
   stops it when the session leaves, behind the gate or once a restore needs a new sign-in (a restore that failed for
-  now is retried and keeps it, so a slow one never opens it twice), and pauses it with the tab. Only the
-  saved index needs the session: its file calls wait until the auth store holds the account's session, so a restore
-  that starts the index first never reads the folder anonymously; a file of its folder that could not be read at start,
+  now is retried and keeps it, so a slow one never opens it twice), and pauses it with the tab. While the session is
+  being restored the whole account run is held, so a restore never waits behind its crawl, its saved index or its
+  fill; a restore that failed for now releases it, since the crawl needs no session. The saved index's file calls wait
+  until the auth store holds the account's session, so the folder is never read anonymously; a file of its folder that could not be read at start,
   or whose mark could not be checked, is read again after the next sync that ends, not after one a pause stopped. Sign-out deletes its database
   next to the app's own. While the local index is not a read source none runs, and the account's database stays for the
   next switch. In a build without the local index, the coordinator only deletes, best effort, the database an earlier

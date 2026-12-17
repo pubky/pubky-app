@@ -514,7 +514,7 @@ export function createWriter<D>(params: WriterContext<D>) {
         carried.push(...hotLeaves);
         // The packs go in before the deltas, so a delta's newer part of a graph joins the older part a pack holds.
         // Without `hot`, the packs the listing shows are all the folder holds besides the deltas, and the fold rewrites
-        // every pack. With `hot`, a pack it does not name holds nothing the named ones lack, and stays.
+        // every pack. With `hot`, the packs it does not name were deleted above.
         const before =
           previous === null
             ? listing.filter((path) => path.startsWith(`${f}p/`))
