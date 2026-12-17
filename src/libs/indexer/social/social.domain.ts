@@ -63,8 +63,10 @@ export function isPublicKey(key: string): boolean {
 
 /** What the path names in the author's tree, `null` when it is no canonical path or the author no key. */
 export function locate(author: string, path: string): ParsedUri | null {
+  // `parseUri` checks the key and every segment itself: going through `toUrl` checked both twice.
+  if (!path.startsWith('/')) return null;
   try {
-    return parseUri(toUrl(author, path));
+    return parseUri(`pubky://${author}${path}`);
   } catch {
     return null;
   }
