@@ -99,20 +99,25 @@ type RunningIndex = {
   unsubscribe: () => void;
   /** Set once this browser proved it cannot verify the packets that name users' homeservers. */
   packetsUnverifiable: boolean;
-  /** Whether the run is held: paused by the device's settings, or an account's whose session is not back yet. */
+  /** Whether the run is held: paused by the device's settings, or an account's while its session is being restored. */
   held: boolean;
 };
 
-/** Whether the auth store holds `owner`'s session. */
-const hasSessionOf = (owner: Pubky): boolean =>
-  useAuthStore.getState().selectSession()?.info?.publicKey?.z32?.() === owner;
+/** Whether a restore of `owner`'s session runs: the auth store does not hold it yet, and has not given up for now. */
+const restoringSessionOf = (owner: Pubky): boolean => {
+  const state = useAuthStore.getState();
+  if (state.selectSession()?.info?.publicKey?.z32?.() === owner) return false;
+  return state.restoreStatus === 'idle' || state.restoreStatus === 'restoring';
+};
 
 /**
- * Whether a run reads on its own: not while paused, and an account's not before its session is back, so a restore never
- * waits behind its crawl, its saved copy or its fill. A page's own reads still run against what it stored.
+ * Whether a run reads on its own: not while paused, and an account's not while its session is being restored, so a
+ * restore never waits behind its crawl, its saved copy or its fill. A restore that failed for now releases it: the
+ * crawl needs no session, and the saved copy's calls wait or fail on their own. A page's own reads still run against
+ * what it stored.
  */
 const isHeld = (owner: Pubky | null, settings: LocalIndexSettings): boolean =>
-  settings.paused || (owner !== null && !hasSessionOf(owner));
+  settings.paused || (owner !== null && restoringSessionOf(owner));
 
 /**
  * Marks dirty the cached post streams a change of the index can reach; each rebuilds on its next initial load and
