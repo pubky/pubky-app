@@ -40,6 +40,7 @@ export function PostInputExpandableSection({
   lockCard,
   leadingContent,
   fullscreen,
+  draftsMenu,
 }: PostInputExpandableSectionProps) {
   const ui = useTranslations('PostComposer');
   const hasContent = content.trim().length > 0;
@@ -78,6 +79,7 @@ export function PostInputExpandableSection({
           lockSwitch={lockSwitch}
           leadingContent={leadingContent}
           fullscreen={fullscreen}
+          draftsMenu={draftsMenu}
         />
       </Container>
 

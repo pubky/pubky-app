@@ -1056,6 +1056,21 @@ describe('Sentry tracing hooks wired into init base', () => {
       ).toBe(true);
     },
   );
+
+  // PUBKY-APP-N9/NA: the browser has no WebAssembly and the app shows its unsupported-browser notice.
+  // The RangeError (PUBKY-APP-N1) is a browser that has it and refuses the SDK's synchronous compile,
+  // which the SDK can fix, so it stays reported.
+  it.each([
+    ["ReferenceError: Can't find variable: WebAssembly", true],
+    ['ReferenceError: WebAssembly is not defined', true],
+    ['RangeError: WebAssembly.Compile is disallowed on the main thread, if the buffer size is larger than 4KB.', false],
+    ['CompileError: WebAssembly.Module(): expected magic word', false],
+  ])('ignores only the missing-WebAssembly error in both error sinks: %s', (message, ignored) => {
+    const patterns = getSentryInitBase().ignoreErrors ?? [];
+    expect(
+      patterns.some((pattern) => (typeof pattern === 'string' ? message.includes(pattern) : pattern.test(message))),
+    ).toBe(ignored);
+  });
 });
 
 describe('Sentry transaction PII scrubbing', () => {

@@ -199,6 +199,26 @@ afterAll(async () => {
   }
 });
 
+// 2f. Drafts stay out of the captures. A composer autosaves into the browser's IndexedDB, which
+//     outlives a test, and restores that text when it mounts, so a filled composer would show up in a
+//     later capture; opening a composer also fetches drafts from the homeserver. Reads find no draft
+//     and writes do nothing; the checks that read no storage stay real.
+vi.mock('@/controllers/draft/draft', async (importOriginal) => {
+  const { DraftController } = await importOriginal<typeof import('@/controllers/draft/draft')>();
+  const stub: Partial<typeof DraftController> = {
+    getAll: async () => [],
+    getAutosaveToRestore: async () => null,
+    fetchDrafts: async () => {},
+    getOrFetchOverflow: async () => [],
+    commitUpdateAutosave: async () => {},
+    commitDeleteAutosave: async () => {},
+    commitCreate: async () => null,
+    commitUpdate: async () => false,
+    commitDelete: async () => {},
+  };
+  return { DraftController: Object.assign(Object.create(DraftController), stub) };
+});
+
 // 3. Load Inter Tight from `@fontsource-variable/inter-tight` (committed npm
 //    dep; same font as the real app's `next/font/google` Inter Tight, just
 //    sourced locally so VRT has no network dependency). Vite resolves the

@@ -129,6 +129,10 @@
     "tryAgain": "Tentar novamente",
     "reloadPage": "Recarregar página"
   },
+  "BrowserUnsupported": {
+    "thisBrowserCanTRunPubkyApp": "Este navegador não consegue abrir a Pubky App",
+    "pubkyAppNeedsWebAssemblyWhichThisBrowser": "A Pubky App precisa do WebAssembly, que este navegador tem desativado ou não suporta. Alguns navegadores integrados e modos de privacidade desativam-no. Abra esta página noutro navegador para continuar."
+  },
   "DialogConfirmDelete": {
     "signIn": "Iniciar sessão",
     "delete": "Eliminar",
@@ -196,6 +200,19 @@
     "connecting": "A estabelecer ligação a este criador. Mantenha o Bitkit aberto.",
     "notReady": "A sua ligação do Bitkit a este criador ainda não está pronta. Mantenha o Bitkit aberto.",
     "checkRequest": "Veja se há um pedido de pagamento no Bitkit. Quando aparecer, reveja-o e confirme-o na aplicação."
+  },
+  "DialogSaveDraft": {
+    "saveAsDraft": "Guardar a publicação como rascunho?",
+    "saveToSendLater": "Pode guardar a sua publicação para a enviar mais tarde a partir dos seus rascunhos.",
+    "discard": "Descartar",
+    "save": "Guardar"
+  },
+  "DraftsMenu": {
+    "drafts": "Rascunhos",
+    "noDrafts": "Ainda não há rascunhos",
+    "autosaved": "Guardado automaticamente neste dispositivo",
+    "noText": "Sem texto",
+    "delete": "Eliminar rascunho"
   },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Selecione um emoji",
@@ -1352,7 +1369,9 @@
     "dropFilesHere": "Arraste os ficheiros aqui",
     "writeAShortAnnouncementToTeaseYourContent": "Escreva um breve anúncio para promover o seu conteúdo.",
     "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "Foram removidos do artigo {length} anexos com referências inválidas.",
-    "lockFileLimits": "O conteúdo bloqueado permite até {count} ficheiros com um máximo de {size} cada."
+    "lockFileLimits": "O conteúdo bloqueado permite até {count} ficheiros com um máximo de {size} cada.",
+    "draftsFullTitle": "Eliminar os rascunhos mais antigos?",
+    "draftsFullDescription": "Pode manter até {max} rascunhos. Guardar este elimina {count, plural, one {o rascunho mais antigo} other {os # rascunhos mais antigos}}."
   },
   "PostInputActionBar": {
     "addEmoji": "Adicionar emoji",
@@ -2298,7 +2317,11 @@
     "rejectedMaxFiles": "O limite é de {maxFiles} ficheiros. Alguns não foram adicionados.",
     "rejectedType": "{count, plural, one {Tipo de ficheiro não suportado. Tipos aceites: {types}.} other {# ficheiros têm um tipo não suportado. Tipos aceites: {types}.}}",
     "rejectedImageSize": "{count, plural, one {A imagem excede o limite de {limit}.} other {# imagens excedem o limite de {limit}.}}",
-    "rejectedFileSize": "{count, plural, one {O ficheiro excede o limite de {limit}.} other {# ficheiros excedem o limite de {limit}.}}"
+    "rejectedFileSize": "{count, plural, one {O ficheiro excede o limite de {limit}.} other {# ficheiros excedem o limite de {limit}.}}",
+    "draftSaved": "Rascunho guardado",
+    "draftNotSaved": "Não foi possível guardar o rascunho",
+    "draftCannotBeLoaded": "Este rascunho não pode ser usado aqui",
+    "articleDraftsLoadInNewPost": "Os rascunhos de artigos só podem ser abertos numa nova publicação."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Ocorreu um erro. Tente novamente."

@@ -99,6 +99,35 @@ describe('GlobalErrorHandlerProvider', () => {
     expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Another bridge error' });
   });
 
+  // The SDK chunk fails to evaluate without WebAssembly; `ErrorFallback` shows the notice for it.
+  it.each(['WebAssembly is not defined', "Can't find variable: WebAssembly"])(
+    'does not toast or log the missing-WebAssembly rejection the notice already explains: %s',
+    (message) => {
+      render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+      act(() => {
+        const event = new Event('unhandledrejection', { cancelable: true });
+        Object.defineProperty(event, 'reason', { value: new ReferenceError(message) });
+        window.dispatchEvent(event);
+        window.dispatchEvent(new ErrorEvent('error', { error: new ReferenceError(message), message }));
+      });
+
+      expect(Logger.error).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still toasts a WebAssembly failure the browser could have avoided', () => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+    const message = 'WebAssembly.Compile is disallowed on the main thread, if the buffer size is larger than 4KB.';
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: new RangeError(message), message }));
+    });
+
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: message });
+  });
+
   it.each(injectedMessages)('does not toast or log known injected window errors: %s', (message) => {
     render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
 

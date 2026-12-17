@@ -31,4 +31,6 @@ export interface PostInputActionBarProps {
   leadingContent?: React.ReactNode;
   /** Browser fullscreen toggle. Rendered only when provided (articles, where the API is available). */
   fullscreen?: { isFullscreen: boolean; onToggle: () => void };
+  /** The drafts list trigger, after the article button. */
+  draftsMenu?: React.ReactNode;
 }

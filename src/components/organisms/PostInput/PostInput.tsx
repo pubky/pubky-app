@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
@@ -61,7 +61,9 @@ import { BODY_TEXT_CLASS_BY_TAGS_LAYOUT } from '@/organisms/PostMain/PostMainTyp
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { AvatarWithFallback } from '../AvatarWithFallback/AvatarWithFallback';
+import { DraftsMenu } from '../DraftsMenu/DraftsMenu';
 import { PostHeader } from '../PostHeader/PostHeader';
+import { PostInputDraftPrompts } from '../PostInputDraftPrompts/PostInputDraftPrompts';
 import { PostInputExpandableSection } from '../PostInputExpandableSection/PostInputExpandableSection';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
 import type { PostInputProps } from './PostInput.types';
@@ -102,6 +104,7 @@ export function PostInput({
   initialContent,
   initialAttachments,
   layoutOverride,
+  draftActionsRef,
 }: PostInputProps) {
   const ui = useTranslations('PostInput');
   const [lockDraft, setLockDraft] = useState<TLockDraft | null>(null);
@@ -125,6 +128,7 @@ export function PostInput({
     markdownEditorRef,
     containerRef,
     fileInputRef,
+    articleEditorKey,
     content,
     setContent,
     tags,
@@ -167,6 +171,16 @@ export function PostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    selectDraft,
+    draftToLoad,
+    resolveDraftLoad,
+    hasDraftContent,
+    saveDraft,
+    discardDraft,
+    clearPublishedDraft,
+    deleteDraft,
+    trimPromptCount,
+    answerTrimPrompt,
     // Mention autocomplete
     mentionUsers,
     mentionIsOpen,
@@ -315,12 +329,27 @@ export function PostInput({
     announcementAttachments: attachments,
     announcementTags: tags,
     clearTags: () => setTags([]),
-    onPublished: onSuccess,
+    onPublished: (postId) => {
+      clearPublishedDraft();
+      onSuccess?.(postId);
+    },
     onNormalSubmit: handleSubmitWithAuth,
   });
 
   const { price: editLockPrice } = useLockFile(editSeed.lock?.lockUrl);
   const isLockMode = isLockEnabled || editSeed.lock != null;
+
+  useImperativeHandle(draftActionsRef, () => ({ hasContent: hasDraftContent, save: saveDraft, discard: discardDraft }));
+  // A lock holds the body outside the composer, so a draft would keep only its teaser
+  const draftsMenu =
+    variant !== POST_INPUT_VARIANT.EDIT && !isLockMode ? (
+      <DraftsMenu
+        onSelect={selectDraft}
+        onDelete={deleteDraft}
+        disabled={isSubmitting || !isAuthenticated}
+        isArticle={isArticle}
+      />
+    ) : undefined;
   const activeLockTitle = editSeed.lock ? editLockTitle : lockTitle;
   const activeLockContentKind = editSeed.lock ? editSeed.lock.contentKind : lockContentKind;
 
@@ -468,16 +497,13 @@ export function PostInput({
   } = useFullscreen({ enabled: isArticle });
   const currentUserAvatarUrl = useAvatarUrl(currentUserDetails);
 
-  // The title the field shows. `articleTitle` commits through a debounce, so binding the field to
-  // it would lag the keystrokes; the draft follows every keystroke and takes `articleTitle` whenever
-  // that changes underneath it (an edit opening, a lock draft restored). A commit always carries the
-  // value the field already holds, so it never moves the draft. State over an uncontrolled field: the
-  // field moves between the tab row and the Title panel at the phone breakpoint, and a remount must
-  // not lose the keystrokes the debounce has not committed yet.
+  // Keep keystrokes ahead of the debounce even when the field moves to the phone's Title panel.
+  // Take the committed title when it changes or a draft loads. Two drafts can have the same title,
+  // in which case only the editor key tells us to drop a pending edit to the previous one.
   const [articleTitleDraft, setArticleTitleDraft] = useState(articleTitle);
-  const [syncedArticleTitle, setSyncedArticleTitle] = useState(articleTitle);
-  if (articleTitle !== syncedArticleTitle) {
-    setSyncedArticleTitle(articleTitle);
+  const [syncedTitle, setSyncedTitle] = useState({ articleTitle, articleEditorKey });
+  if (articleTitle !== syncedTitle.articleTitle || articleEditorKey !== syncedTitle.articleEditorKey) {
+    setSyncedTitle({ articleTitle, articleEditorKey });
     setArticleTitleDraft(articleTitle);
   }
 
@@ -714,6 +740,7 @@ export function PostInput({
                       data-testid="article-composer-panel-content"
                     >
                       <MarkdownEditor
+                        key={articleEditorKey}
                         ref={markdownEditorRef}
                         autoFocus
                         markdown={sanitizeCodeBlockLanguages(content)}
@@ -821,6 +848,7 @@ export function PostInput({
                             />
                           ) : undefined
                         }
+                        draftsMenu={draftsMenu}
                         // The article's byline moves into the action row (the body box has no header)
                         leadingContent={
                           isArticle && displayUserPubky ? (
@@ -853,6 +881,13 @@ export function PostInput({
             </div>
           </motion.div>
         </Container>
+
+        <PostInputDraftPrompts
+          draftToLoad={draftToLoad}
+          resolveDraftLoad={resolveDraftLoad}
+          trimPromptCount={trimPromptCount}
+          answerTrimPrompt={answerTrimPrompt}
+        />
 
         {isPostVariant && lockServerPubky && (
           <>

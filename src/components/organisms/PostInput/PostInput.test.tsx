@@ -541,6 +541,7 @@ function createUsePostInputReturn(options: UsePostInputOptions, overrides: Recor
     markdownEditorRef: mockMarkdownEditorRef,
     containerRef: mockContainerRef,
     fileInputRef: mockFileInputRef,
+    articleEditorKey: 0,
     content: mockUsePostReturn.content,
     setContent: mockUsePostReturn.setContent,
     tags: mockUsePostReturn.tags,
@@ -606,6 +607,17 @@ function createUsePostInputReturn(options: UsePostInputOptions, overrides: Recor
     serializeArticleForLock: vi.fn(() => null),
     getLatestArticle: vi.fn(() => ({ title: '', body: '' })),
     discardPendingArticle: vi.fn(),
+    loadDraft: vi.fn(),
+    selectDraft: vi.fn(),
+    draftToLoad: null,
+    resolveDraftLoad: vi.fn(),
+    hasDraftContent: vi.fn(),
+    saveDraft: vi.fn(),
+    discardDraft: vi.fn(),
+    clearPublishedDraft: vi.fn(),
+    deleteDraft: vi.fn(),
+    trimPromptCount: null,
+    answerTrimPrompt: vi.fn(),
     mentionUsers: [],
     mentionIsOpen: false,
     mentionSelectedIndex: 0,
@@ -835,6 +847,35 @@ describe('PostInput', () => {
     expect(screen.getByTestId('post-input-collapsed-avatar-placeholder')).toHaveClass('size-10');
     expect(screen.queryByTestId('post-input-expanded-header')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('container')[0]).toHaveAttribute('data-state', 'collapsed');
+  });
+
+  it('asks before a draft save deletes the oldest drafts, and passes on the answer', () => {
+    const answerTrimPrompt = vi.fn();
+    mockUsePostInput.mockImplementation((options: UsePostInputOptions) =>
+      createUsePostInputReturn(options, { trimPromptCount: 2, answerTrimPrompt }),
+    );
+
+    render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+
+    expect(screen.getByRole('dialog', { name: 'Delete your oldest drafts?' })).toBeInTheDocument();
+    expect(
+      screen.getByText('You can keep up to 10 drafts. Saving this one deletes your 2 oldest drafts.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(answerTrimPrompt).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps the oldest drafts when the user cancels', () => {
+    const answerTrimPrompt = vi.fn();
+    mockUsePostInput.mockImplementation((options: UsePostInputOptions) =>
+      createUsePostInputReturn(options, { trimPromptCount: 1, answerTrimPrompt }),
+    );
+
+    render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(answerTrimPrompt).toHaveBeenCalledWith(false);
+    expect(answerTrimPrompt).not.toHaveBeenCalledWith(true);
   });
 
   it('keeps the focused textarea mounted while expanding', () => {
@@ -1143,6 +1184,23 @@ describe('PostInput', () => {
       rerender(<PostInput variant={POST_INPUT_VARIANT.POST} />);
 
       expect(screen.getByPlaceholderText('Title')).toHaveValue('Restored title');
+    });
+
+    it('drops a pending title edit when loading another draft with the same saved title', () => {
+      const { rerender } = render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+      fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'Discard this edit' } });
+      expect(screen.getByPlaceholderText('Title')).toHaveValue('Discard this edit');
+
+      mockUsePostInput.mockImplementation((options) =>
+        createUsePostInputReturn(options, { articleEditorKey: 1, content: 'Second body' }),
+      );
+      rerender(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+
+      expect(screen.getByPlaceholderText('Title')).toHaveValue('Draft title');
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Preview' }));
+      const preview = screen.getByTestId('article-composer-preview');
+      expect(preview).toHaveAttribute('data-title', 'Draft title');
+      expect(preview).toHaveAttribute('data-body', 'Second body');
     });
 
     it('starts on Content with the editor and the cover panel both mounted', () => {
