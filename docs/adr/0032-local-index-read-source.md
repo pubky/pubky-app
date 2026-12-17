@@ -138,9 +138,10 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   first event. An author leaves the extension once complete, or once a step of theirs was skipped, failed or brought
   nothing; the page is served short,
   ending the feed, once no named author is left. `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` (20) caps the rounds as a safety
-  net. There is no wall-clock budget: the stream layer reads only the page length (`reachedEnd: rawPageIds.length <
-limit`) and has no way to say short but not ended, so a page cut short by time would end the feed with older posts
-  still to load. A step's time is bounded by its size (one newest-first slice of `crawler.sliceLimit` events and as many files)
+  net. The steps of a page also have a wall-clock budget, `INDEXER_PAGE_BACKFILL_BUDGET_MS` (10 s): no round starts
+  once it is spent, and a round that outlasts it is no longer waited for; the index is asked once more and the page
+  served with what landed by then. The stream layer reads only the page length (`reachedEnd: rawPageIds.length <
+limit`) and has no way to say short but not ended, so a page cut short by time ends the scroll at a Load older. A step's time is bounded by its size (one newest-first slice of `crawler.sliceLimit` events and as many files)
   and the transport's request deadlines. A full page is served as it came, so the first page
   of a feed waits on nothing it does not show. The wait shows as the feed's loading-more state. Only the author streams and Following name older history; the All, friends and web of trust
   feeds end at the loaded window. With `local,nexus`, an unavailable read

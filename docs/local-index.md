@@ -149,7 +149,6 @@ In CI:
 - **The default save budget is a guess at the quota.** `savedBudgetBytes` is 8 MB, sized for a 20 MB quota. A homeserver
   sets its quota per user or per signup token (unlimited by default), and a session scoped to the app's paths cannot
   read it. A write past the quota is refused (507) and saving stops for that run.
-- **VRT baselines are not updated** for the UI this branch changes.
 - **The index runs on the page's main thread; only its database is in a worker.** Measured on a local testnet at 4x
   CPU, this costs a new device about 0.5 s of decoding and checking the saved copy during sign-in (now in slices, no
   longer one task), and a warm reload about 1.1 to 1.5 s of view build before the first local read answers. Decoding in
