@@ -85,14 +85,14 @@ export class NexusHealth {
   }
 
   /**
-   * Takes the verdict another tab reached, as if this one had: unreachable waits out the minimum stay for its probe,
-   * reachable stops probing.
+   * Takes the verdict another tab reached at `at`, as if this one had: unreachable waits out what is left of the
+   * minimum stay from then for its probe, reachable stops probing.
    */
-  adopt(up: boolean): void {
+  adopt(up: boolean, at: number = Date.now()): void {
     if (up === this.up) return;
     if (up) this.clearProbe();
     this.turn(up);
-    if (!up) this.scheduleProbe(this.options.minStayMs ?? NEXUS_HEALTH_MIN_STAY_MS);
+    if (!up) this.scheduleProbe(Math.max(0, (this.options.minStayMs ?? NEXUS_HEALTH_MIN_STAY_MS) - (Date.now() - at)));
   }
 
   /** Reachable again with no count and no probe pending. */
@@ -212,8 +212,26 @@ export async function probeNexus(): Promise<boolean> {
 /** The one record of whether this device reaches Nexus. */
 export const nexusHealth = new NexusHealth({ probe: probeNexus });
 
-// Tabs share the app's cache, so they share the verdict: each turn stores a new value, which the other tabs hear.
+/** A verdict a tab stored (`up:<time>`, `down:<time>`), `null` for anything else. */
+function parseVerdict(text: string | null): { up: boolean; at: number } | null {
+  const match = text === null ? null : /^(up|down):(\d+)$/.exec(text);
+  return match === null ? null : { up: match[1] === 'up', at: Number(match[2]) };
+}
+
+function readVerdict(): { up: boolean; at: number } | null {
+  try {
+    return parseVerdict(localStorage.getItem(NEXUS_HEALTH_KEY));
+  } catch {
+    return null;
+  }
+}
+
+// Tabs share the app's cache, so they share the verdict: each turn stores a new value, which the other tabs hear. A
+// tab opens with the one stored, its minimum stay counted from when it was reached: one older than that is probed at
+// once, so a verdict left by tabs long closed costs one probe.
 if (typeof window !== 'undefined') {
+  const stored = readVerdict();
+  if (stored !== null && !stored.up) nexusHealth.adopt(false, stored.at);
   nexusHealth.subscribe(() => {
     try {
       localStorage.setItem(NEXUS_HEALTH_KEY, `${nexusHealth.reachable() ? 'up' : 'down'}:${Date.now()}`);
@@ -222,6 +240,8 @@ if (typeof window !== 'undefined') {
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === NEXUS_HEALTH_KEY && event.newValue !== null) nexusHealth.adopt(event.newValue.startsWith('up:'));
+    if (event.key !== NEXUS_HEALTH_KEY) return;
+    const verdict = parseVerdict(event.newValue);
+    if (verdict !== null) nexusHealth.adopt(verdict.up, verdict.at);
   });
 }
