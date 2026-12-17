@@ -580,7 +580,8 @@ describe('local index: the sync indicator and the Network page', () => {
       cy.viewport(PHONE.width, PHONE.height);
       cy.visit('/home');
       syncIn(/^(upToDate|partial)$/, FIRST_SYNC_TIMEOUT);
-      cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
+      // The newest post of the network heads Home; a phone renders only the first few cards
+      cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobRepost, FIRST_SYNC_TIMEOUT).should('exist');
       expectPhoneTarget();
       cy.screenshot('page-phone-home', { capture: 'viewport' });
       cy.viewport(WIDE.width, WIDE.height);
@@ -731,7 +732,8 @@ describe('local index: the sync indicator and the Network page', () => {
         expect(tops.size, 'the actions sit in one row').to.equal(1);
         if (name === 'phone') {
           $buttons.toArray().forEach((button) => {
-            expect(button.getBoundingClientRect().height, 'a whole touch target').to.be.at.least(44);
+            // Layout height: the popover's opening zoom scales the box while it runs
+            expect((button as HTMLElement).offsetHeight, 'a whole touch target').to.be.at.least(44);
           });
         }
       });
