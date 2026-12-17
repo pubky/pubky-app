@@ -548,12 +548,9 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const delta = await deltaOf(state, ms);
         const empty = delta.model.runs.length === 0;
         // Packed only as far as the fold threshold: after a first sync the delta is the whole index.
-        const due =
-          mayFold &&
-          (foldWanted ||
-            (state.since !== null && now() - state.since >= FOLD_AGE_MS) ||
-            (!empty && (await encodesPast(delta.model, limits.deltaFoldBytes))));
-        if (due) {
+        const past = !empty && (await encodesPast(delta.model, limits.deltaFoldBytes));
+        const due = foldWanted || past || (state.since !== null && now() - state.since >= FOLD_AGE_MS);
+        if (mayFold && due) {
           let folded: SavedState | null = null;
           try {
             // A load that found `hot`, or a fold that wrote it, says it is there.
