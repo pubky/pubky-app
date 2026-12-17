@@ -385,10 +385,7 @@ async function extendStreamPage(
     const left = deadline - Date.now();
     // A wave started past the budget would run on unawaited, on the homeservers' time.
     if (authors.length === 0 || left <= 0) return response;
-    const outcomes = await within(
-      Promise.all(authors.map((author) => stepBack(indexer, author, 'foreground'))),
-      left,
-    );
+    const outcomes = await within(Promise.all(authors.map((author) => stepBack(indexer, author, 'foreground'))), left);
     if (outcomes === null) return await indexer.request(request);
     outcomes.forEach((outcome, i) => {
       if (!hasMoreAfter(outcome)) done.add(authors[i]);

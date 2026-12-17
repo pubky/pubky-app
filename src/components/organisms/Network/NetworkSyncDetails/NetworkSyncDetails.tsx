@@ -190,9 +190,7 @@ function ReviewScreen({ data, onBack, onClose }: { data: SectionData; onBack: ()
     <div className="flex flex-col px-3" data-testid="network-sync-review-screen">
       <div ref={back} className="-mx-3 grid grid-cols-[44px_minmax(0,1fr)_44px] items-center py-1">
         <IconAction label={t('backToSync')} icon={ArrowLeft} onClick={onBack} testId="network-sync-back" />
-        <h4 className="text-center text-base leading-tight font-semibold text-balance">
-          {t('reviewConnection')}
-        </h4>
+        <h4 className="text-center text-base leading-tight font-semibold text-balance">{t('reviewConnection')}</h4>
         <IconAction label={t('close')} icon={X} onClick={onClose} testId="network-sync-close" />
       </div>
       <dl className="m-0">
