@@ -125,6 +125,7 @@ function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
     exportScopes: read(inner.exportScopes),
     listScopes: read(inner.listScopes),
     readUnfilled: read(inner.readUnfilled),
+    readUnfilledNewest: read(inner.readUnfilledNewest),
     readUserHomeserver: read(inner.readUserHomeserver),
     readUserHomeservers: read(inner.readUserHomeservers),
     readHomeserverState: read(inner.readHomeserverState),

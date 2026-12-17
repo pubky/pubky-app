@@ -987,7 +987,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await store.commit({ unfillable: [{ scope: META, path: 'b', cursor: c(5) }] });
       const newest = async (below: number | null, limit: number) => {
         const items = await store.readUnfilledNewest('hs1', below === null ? null : c(below), limit);
-        return items.map(({ scope, record, epoch }) => [scope.author, record.path, record.cursor, record.hash, epoch]);
+        return items.map(({ scope: s, record: r, epoch }) => [s.author, r.path, r.cursor, r.hash, epoch]);
       };
       const all = [
         ['alice', 'd', c(9), 'h9', 'c1.a'],
@@ -1010,20 +1010,21 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const store = fresh();
       const other: ScopeKey = { ...META, author: 'bob', homeserver: 'hs2' };
       const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
-      const many = Array.from({ length: 1500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, ((i * 7) % 1500) + 1));
+      const name = (i: number) => `p${String(i).padStart(5, '0')}`;
+      // Cursors out of the paths' order.
+      const many = Array.from({ length: 1500 }, (_, i) => bare(name(i), ((i * 7) % 1500) + 1));
       await store.commit({ applyRuns: [runWith(0, 1500, many), runWith(0, 3, [bare('x', 3)], other)] });
 
       const read: string[] = [];
-      for (let below: Cursor | null = null; ; ) {
-        const page = await store.readUnfilledNewest('hs1', below, 501);
+      let page = await store.readUnfilledNewest('hs1', null, 501);
+      read.push(...page.map(({ record }) => record.path));
+      while (page.length === 501) {
+        page = await store.readUnfilledNewest('hs1', page[page.length - 1].record.cursor, 501);
         read.push(...page.map(({ record }) => record.path));
-        if (page.length < 501) break;
-        below = page[page.length - 1].record.cursor;
       }
       const listed = (await store.readUnfilled()).items.filter(({ scope }) => scope.homeserver === 'hs1');
-      expect(read).toEqual(
-        listed.sort((a, b) => Number(b.record.cursor - a.record.cursor)).map(({ record }) => record.path),
-      );
+      const newestFirst = listed.sort((a, b) => Number(b.record.cursor - a.record.cursor));
+      expect(read).toEqual(newestFirst.map(({ record }) => record.path));
     });
 
     it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {
