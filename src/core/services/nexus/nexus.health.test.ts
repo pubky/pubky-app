@@ -3,7 +3,7 @@ import { NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
-import { NexusHealth } from './nexus.health';
+import { meansUnreachable, NexusHealth, nexusHealth, requestNexus } from './nexus.health';
 
 const OPTIONS = { failures: 3, minStayMs: 60_000, probeIntervalMs: 15_000 };
 
@@ -87,6 +87,11 @@ describe('NexusHealth', () => {
     expect(health.reachable()).toBe(true);
   });
 
+  it('takes a request its caller aborted for no answer either: the failures around it stay in a row', async () => {
+    await calls(health, [networkError(), networkError(), aborted(), networkError()]);
+    expect(health.reachable()).toBe(false);
+  });
+
   it('comes back only through a successful probe, and never before the minimum stay', async () => {
     await calls(health, [networkError(), networkError(), networkError()]);
     expect(health.reachable()).toBe(false);
@@ -160,5 +165,60 @@ describe('NexusHealth', () => {
 
     await vi.advanceTimersByTimeAsync(OPTIONS.minStayMs * 2);
     expect(probe).not.toHaveBeenCalled();
+  });
+});
+
+describe('requestNexus', () => {
+  const HOT_TAGS = 'https://nexus.test/v0/tags/hot';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    nexusHealth.reset();
+  });
+
+  it('ends with its caller’s signal as well as at its timeout', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+    const caller = new AbortController();
+    const outcome = requestNexus(HOT_TAGS, { signal: caller.signal }, 'test', (response) => response.text()).catch(
+      (error: unknown) => error,
+    );
+
+    caller.abort();
+
+    expect(await outcome).toMatchObject({ code: TimeoutErrorCode.REQUEST_ABORTED });
+  });
+
+  it('counts a body that stalls past the timeout as Nexus not answering', async () => {
+    const timeouts: AbortController[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController();
+      timeouts.push(controller);
+      return controller.signal;
+    });
+    // As a browser does, aborting the request errors a body still arriving.
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (_url, init) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(body) {
+              init?.signal?.addEventListener('abort', () => body.error(init.signal?.reason));
+            },
+          }),
+        ),
+    );
+    const outcome = requestNexus(HOT_TAGS, {}, 'test', (response) => response.text()).then(
+      () => 'answered',
+      (error: unknown) => error,
+    );
+
+    await vi.waitFor(() => expect(timeouts).toHaveLength(1));
+    timeouts[0].abort(new DOMException('The operation timed out.', 'TimeoutError'));
+
+    expect(meansUnreachable(await outcome)).toBe(true);
   });
 });
