@@ -196,7 +196,7 @@ export async function requestNexus<T>(
  * Asks Nexus for its hot tags, any answer `meansUnreachable` does not rule out counting. A non-reporting availability
  * probe: Nexus being down is what it is there to find, so a failure never reaches Sentry.
  */
-async function probeNexus(): Promise<boolean> {
+export async function probeNexus(): Promise<boolean> {
   const nexusUrl = getNexusUrl();
   if (nexusUrl === undefined) return false;
   try {

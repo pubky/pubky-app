@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NEXUS_REQUEST_TIMEOUT_MS } from '@/config/nexus';
 import { NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
-import { meansUnreachable, NexusHealth, nexusHealth, requestNexus } from './nexus.health';
+import { Logger } from '@/libs/logger/logger';
+import { meansUnreachable, NexusHealth, nexusHealth, probeNexus, requestNexus } from './nexus.health';
 
 const OPTIONS = { failures: 3, minStayMs: 60_000, probeIntervalMs: 15_000 };
 
@@ -220,5 +222,57 @@ describe('requestNexus', () => {
     timeouts[0].abort(new DOMException('The operation timed out.', 'TimeoutError'));
 
     expect(meansUnreachable(await outcome)).toBe(true);
+  });
+});
+
+describe('probeNexus', () => {
+  let logError: ReturnType<typeof vi.spyOn>;
+  let timeouts: AbortController[];
+
+  beforeEach(() => {
+    timeouts = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController();
+      timeouts.push(controller);
+      return controller.signal;
+    });
+    logError = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    // Every error the app builds is logged before it goes to Sentry and Pulse: no log, no report.
+    expect(logError).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['a network error', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 5xx', () => Promise.resolve(new Response('down', { status: 503 }))],
+  ])('takes %s for no answer and reports nothing', async (_name, answer) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(answer);
+
+    expect(await probeNexus()).toBe(false);
+  });
+
+  it('takes no answer within the request timeout for no answer and reports nothing', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+    const probed = probeNexus();
+
+    await vi.waitFor(() => expect(timeouts).toHaveLength(1));
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(NEXUS_REQUEST_TIMEOUT_MS);
+    timeouts[0].abort(new DOMException('The operation timed out.', 'TimeoutError'));
+
+    expect(await probed).toBe(false);
+  });
+
+  it('takes any status short of a 5xx for an answer', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('missing', { status: 404 }));
+
+    expect(await probeNexus()).toBe(true);
   });
 });
