@@ -75,7 +75,8 @@ describe('NetworkSections', () => {
   it('says how many people are in reach, and checks while the first sync finds them', () => {
     const { unmount } = renderSections();
     const reach = within(section('reach'));
-    expect(reach.getByText('486 people')).toBeInTheDocument();
+    // The title, and the current choice's figure under its radio
+    expect(reach.getAllByText('486 people').map((node) => node.tagName)).toContain('B');
     expect(reach.getByText('You follow 55 people. They follow 431 other people.')).toBeInTheDocument();
     expect(reach.getByText('Your network')).toBeInTheDocument();
     unmount();

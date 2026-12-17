@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useReadReason, useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import { IndexerController } from '@/controllers/indexer/indexer';
+import { useReadReason, useReadsLocalIndex } from '@/hooks/useReadSources/useReadSources';
 import type { MissingUser } from '@/libs/indexer';
 import type { Ties } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
@@ -104,7 +104,17 @@ const syncing: Partial<IndexerStatus> = {
 };
 const feedReady: Partial<IndexerStatus> = {
   state: 'syncing',
-  progress: { ...syncing.progress!, stage: 'files', share: 1, files: { done: 8055, total: 37085 } },
+  bodiesPending: true,
+  asOf: NOW,
+  progress: {
+    stage: 'files',
+    asked: false,
+    again: false,
+    steps: [],
+    reach: 3,
+    share: null,
+    files: { done: 8055, total: 37085 },
+  },
 };
 const synced: Partial<IndexerStatus> = { asOf: NOW - 2 * MINUTE };
 const delayed: Partial<IndexerStatus> = { asOf: NOW - MINUTE, missingUsers: 1 };

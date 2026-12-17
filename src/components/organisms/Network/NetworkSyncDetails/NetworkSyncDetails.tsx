@@ -11,6 +11,7 @@ import { networkPeopleOf } from '../network.controls';
 import { retriesSoon, serverId, syncOf } from '../network.sync';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkCta } from '../NetworkCta/NetworkCta';
+import { useSavedCopyOn } from '../NetworkSavedCopy/NetworkSavedCopy';
 import {
   NetworkSectionBody,
   reachChecking,
@@ -19,7 +20,6 @@ import {
   SECTIONS,
 } from '../NetworkSections/NetworkSections';
 import { useStorageFigure } from '../NetworkStorage/NetworkStorage';
-import { useSavedCopyOn } from '../NetworkSavedCopy/NetworkSavedCopy';
 import { NetworkSyncStatus, useRetryNow } from '../NetworkSyncStatus/NetworkSyncStatus';
 import { useIndexSettings } from '../useIndexSettings';
 import { useMissingPeople, usePageIndex } from '../useNetworkIndex';
