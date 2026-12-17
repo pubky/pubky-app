@@ -1,4 +1,4 @@
-# ADR 0031: The Local Index as a Read Source
+# ADR 0032: The Local Index as a Read Source
 
 ## Status
 

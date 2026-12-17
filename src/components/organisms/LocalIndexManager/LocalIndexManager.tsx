@@ -10,7 +10,7 @@ import { IndexerCoordinator } from '@/coordinators/indexer/indexer';
  * The local index is where Nexus reads are answered, so it has to run whenever the app reads, page or not: it is
  * mounted outside RouteGuardProvider, whose spinner unmounts CoordinatorsManager while an account is prepared, and
  * the sign-in bootstrap reads the index exactly then. The coordinator follows the auth store itself, the migration
- * gate included (ADR-0031).
+ * gate included (ADR-0032).
  */
 export function LocalIndexManager() {
   useEffect(() => {

@@ -1,4 +1,4 @@
-# ADR 0032: A Static Export of the App, Served From 127.0.0.1
+# ADR 0033: A Static Export of the App, Served From 127.0.0.1
 
 ## Status
 
@@ -6,7 +6,7 @@ Proposed - 2026-11-26
 
 ## Context
 
-With the local index (ADR-0031) the browser reads social data from homeservers, media goes through the service
+With the local index (ADR-0032) the browser reads social data from homeservers, media goes through the service
 worker (ADR-0016), and sign-in is a bearer grant with no tie to the page's origin (ADR-0024). What still needs a
 server is the Next.js layer: the root layout was `force-dynamic` so it could write the runtime config into each
 response (ADR-0017), eight route handlers under `src/app/api`, the OpenGraph image routes, the intercepted
@@ -106,7 +106,7 @@ Works, but the export would only be reproducible in CI. The `*.server` naming ke
 
 ## Related Decisions
 
-- Depends on: [ADR-0031: The Local Index as a Read Source](./0031-local-index-read-source.md)
+- Depends on: [ADR-0032: The Local Index as a Read Source](./0032-local-index-read-source.md)
 - Related: [ADR-0016: Service Worker Local File Cache](./0016-service-worker-local-file-cache.md),
   [ADR-0017: Runtime Config Injection](./0017-runtime-config-injection.md),
   [ADR-0024: Grant Authentication](./0024-grant-authentication.md)

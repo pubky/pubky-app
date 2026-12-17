@@ -3,7 +3,7 @@
 The offline bundle is the whole web client as static files plus a small local web server. Someone unzips it, runs
 one command, and uses the app at `http://127.0.0.1:8473/` with no Pubky App server anywhere: the page talks only
 to homeservers and relays. It is the static export of the app, built with `NEXT_PUBLIC_STATIC_EXPORT=true`, on the
-local index (`PUBKY_RUNTIME_INDEXER_SOURCES=local`, ADR-0031). The decisions are in ADR-0032.
+local index (`PUBKY_RUNTIME_INDEXER_SOURCES=local`, ADR-0032). The decisions are in ADR-0033.
 
 ## Building it
 
