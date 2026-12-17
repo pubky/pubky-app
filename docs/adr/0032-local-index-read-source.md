@@ -48,9 +48,10 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
 - **Nexus health.** `nexusHealth` is the one record of whether Nexus answers. Every request to Nexus goes through
   `requestNexus`, which ends it with its caller's signal or after 10 s, body included. A query counts once, after its
   retries: three in a row that fail with a network error or a 5xx, or time out, turn it unreachable. A 404 or any other
-  status is an answer, and a request its caller aborted says nothing. It turns back only through a probe (the hot tags, through the same request, which never
-  reaches Sentry), first a minute after it turned and then every 15 s, so the source does not flap. Tabs share the
-  verdict through local storage.
+  status is an answer, and a request its caller aborted says nothing. It turns back only through a probe (the hot tags, with raw `fetch` under the same timeout and
+  status rule, which never reaches Sentry or Pulse), first a minute after it turned and then every 15 s, so the source
+  does not flap. Tabs share the verdict through local storage, and a tab that opens takes the stored one, its minute
+  counted from when it was reached.
 - **The failover is asked once.** In a Nexus-first build with Nexus allowed, Nexus turning unreachable with no answer
   kept for the signed-in account opens a dialog (`DialogReadSourceFailover`): the Pubky indexer is not answering, read from your own network on
   this device instead, which takes a few minutes and uses data. Accepting or declining is kept for every later time,
@@ -60,8 +61,10 @@ the read boundary and the `*.fromNexus` mappers behind it can stay as they are.
   differ between the two (global against the network). So a switch empties every cached stream, ranking and
   notification and the freshness of every cached post and user, keeping the mutes, which are the account's own list,
   and the user connections, which only the account's own follows write; the first tab of the device to switch does
-  it, once. Each tab that switches forgets its notification poll and unread count, keeping when the user last read
-  them, and counts a generation, on which `GuardedAppShell` mounts
+  it, once, and marks the cache with the new sources only after, so a reload or another tab before then empties it
+  again. Each tab that switches tells its subscribers once the cache is emptied, so nothing they read lands among rows
+  being deleted; its `NotificationCoordinator` forgets the notification poll and unread count, keeping when the user
+  last read them, and the tab counts a generation, on which `GuardedAppShell` mounts
   the header and the page again, so everything on screen is read from the new source. Writes are untouched: they go
   to the homeserver whichever source reads. The coordinator starts the local index when it becomes a source and stops
   it when it no longer is, keeping its database for the next switch. When Nexus answers again the picker returns to
