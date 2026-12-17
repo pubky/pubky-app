@@ -11,7 +11,12 @@ import {
   getTestnet,
   isStagingHomeserverDeploy,
 } from '@/config/network';
-import { ACCOUNTS_REQUEST_KEY, readAccountsRequest } from '@/libs/auth/accounts';
+import {
+  ACCOUNTS_REQUEST_KEY,
+  getAccountLaunchUrl,
+  readAccountCallbackRequest,
+  readAccountsRequest,
+} from '@/libs/auth/accounts';
 import type { ActiveSessionFailure, SessionReference } from '@/libs/auth/session.types';
 import { createAuthApprovalMismatchError, createCanceledError } from '@/libs/error/auth-flow-canceled';
 import { AppError } from '@/libs/error/error';
@@ -30,7 +35,6 @@ import { toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION } from '@/libs/observability/sentry.constants';
-import { getAccountsAuthorizationUrl } from '@/libs/runtime-config/runtime-config';
 import { sleep } from '@/libs/utils/utils';
 import type {
   TGenerateAuthUrlResult,
@@ -515,20 +519,17 @@ export class HomeserverService {
   }
 
   static async startRedirectAuthFlow(generation: string, returnTo: string | null) {
-    const parentAppUrl = getAccountsAuthorizationUrl();
+    const parentAppUrl = getAccountLaunchUrl(location.search);
     if (!parentAppUrl || location.protocol !== 'https:' || !isAccountLaunch(location)) throw createCanceledError();
     try {
       const sdk = this.getPubkySdk();
       const callbackUrl = new URL(AUTH_ROUTES.ACCOUNTS_CALLBACK, location.origin).href;
-      // A transient exchange failure leaves a signed approval in the SDK. Only
-      // the tab and account that started it may resume, without another approval.
+      // Both signers share the callback. Only resume an approval or request a fresh login with the same signer.
       const previous = readAccountsRequest();
+      const sameSigner = previous?.generation === generation && previous.parentAppUrl === parentAppUrl;
       const pending = await sdk.redirectAuthFlow(callbackUrl);
       if (pending?.status === 'exchangePending') {
-        if (
-          previous?.generation === generation &&
-          previous.state === new URL(pending.authorizationUrl).searchParams.get('state')
-        ) {
+        if (sameSigner && previous.state === new URL(pending.authorizationUrl).searchParams.get('state')) {
           sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ ...previous, returnTo }));
           return callbackUrl;
         }
@@ -537,14 +538,14 @@ export class HomeserverService {
         await sdk.cancelRedirectAuthFlow(callbackUrl);
       }
       const parent = new URL(parentAppUrl);
-      if (previous?.promptLogin && previous.generation === generation) parent.searchParams.set('prompt', 'login');
+      if (sameSigner && previous.promptLogin) parent.searchParams.set('prompt', 'login');
       const { authorizationUrl } = await sdk.startRedirectAuthFlow(getHomeserverCapabilities(), {
         parentAppUrl: parent.href,
         callbackUrl,
         clientId: getAuthClientId(),
       });
       const state = new URL(authorizationUrl).searchParams.get('state');
-      sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ state, generation, returnTo }));
+      sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ state, generation, parentAppUrl, returnTo }));
       return authorizationUrl;
     } catch (error) {
       return handleError({ error, additionalContext: { operation: 'startRedirectAuthFlow' } });
@@ -552,17 +553,9 @@ export class HomeserverService {
   }
 
   static async completeRedirectAuthFlow(generation: string) {
-    const request = readAccountsRequest();
+    const request = readAccountCallbackRequest(location, generation);
     const context = { service: ErrorService.Homeserver, operation: 'completeRedirectAuthFlow' };
-    if (
-      !getAccountsAuthorizationUrl() ||
-      location.protocol !== 'https:' ||
-      location.pathname !== AUTH_ROUTES.ACCOUNTS_CALLBACK ||
-      location.search ||
-      !request ||
-      request.generation !== generation ||
-      (location.hash && new URLSearchParams(location.hash.slice(1)).get('state') !== request.state)
-    ) {
+    if (!request) {
       history.replaceState(history.state, '', location.pathname);
       throw Err.auth(AuthErrorCode.INVALID_TOKEN, 'Invalid Pubky Account callback.', context);
     }

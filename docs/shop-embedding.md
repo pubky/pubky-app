@@ -66,11 +66,13 @@ The PR preview sets `PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL=https://pubky-acco
 
 Register one client in Pubky Account with the exact callback and the SDK's canonical permissions from `validateCapabilities(getHomeserverCapabilities())`. Both launcher links use that client. Only the launcher links carry `launch=1`. The SDK returns to the same route without a query. The initiating tab keeps the destination across the redirect and migration gate. Only a validated `/shop` path can override the default feed destination. The App’s sign-in and sign-up screens keep their existing methods.
 
+To test a local Pubky Account against the same preview, register the same callback in its catalog and append `&account=local` to either launcher link. For example, `<origin>/auth/callback?launch=1&account=local&returnTo=%2Fshop` opens Shop through `https://localhost:5173/authorize`. This override requires staging with the authorization URL configured. Use a signed-out App session to test a new grant. An existing session opens the destination directly.
+
 The child covers homeserver access. [SDK 0.20.0](https://github.com/pubky/pubky-homeserver/blob/v0.20.0/docs/delegated-grants.md#sign-in-an-app) supports `createCustomPop()` only for direct grants. Keep Shop's separate marketplace approval available and test inbox access separately.
 
 1. With preview access, check `<origin>/shop-embed/api/marketplace/health` for HTTP 200 and `{"service":"pubky-shop-bff","status":"ready"}`. Confirm `/shop-embed/marketplace` and its assets stay on the same origin. The preview proxy is managed outside App.
 2. Use a disposable staging identity with a profile. Sign in to [Pubky Account](https://pubky-accounts.vercel.app) with Ring, launch Pubky, then launch Shop. In a fresh App session also try Shop first. Reload both destinations and check the same identity without another homeserver approval. Shop's separate marketplace approval still applies.
-3. Cancel a launcher request and try a stale callback. Neither should activate a session. An interrupted exchange should finish on retry. After a 401, the next Pubky Account sign-in requests a fresh Ring approval with `prompt=login`.
+3. Cancel a launcher request and try a stale callback. Neither should activate a session. Retry an interrupted exchange with the same signer to finish it. Switching signers starts a new request. After a 401, the next sign-in with the same signer requests a fresh Ring approval with `prompt=login`.
 
 ## Region check
 

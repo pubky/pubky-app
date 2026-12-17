@@ -45,7 +45,12 @@ describe('Pubky Account launcher', () => {
       history.replaceState(null, '', `/auth/callback${suffix}`);
       sessionStorage.setItem(
         ACCOUNTS_REQUEST_KEY,
-        JSON.stringify({ state: 'nonce', generation: '', returnTo: '/shop' }),
+        JSON.stringify({
+          state: 'nonce',
+          generation: '',
+          parentAppUrl: 'https://accounts.example/authorize',
+          returnTo: '/shop',
+        }),
       );
       vi.mocked(AuthController.completeRedirectAuthFlow).mockRejectedValue(createCanceledError());
       render(<AccountRedirect />);

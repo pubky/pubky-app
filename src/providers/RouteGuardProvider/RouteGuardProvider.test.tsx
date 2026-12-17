@@ -764,7 +764,15 @@ describe('RouteGuardProvider — social v1 migration gate (ADR-0026)', () => {
     if (path === '/sign-in') params.set('shopReauth', 'initial');
     const search = params.toString();
     if (path === '/auth/callback') {
-      sessionStorage.setItem(ACCOUNTS_REQUEST_KEY, JSON.stringify({ state: 'nonce', returnTo, generation: 'initial' }));
+      sessionStorage.setItem(
+        ACCOUNTS_REQUEST_KEY,
+        JSON.stringify({
+          state: 'nonce',
+          returnTo,
+          generation: 'initial',
+          parentAppUrl: 'https://accounts.example/authorize',
+        }),
+      );
     }
     window.history.replaceState(null, '', path === '/sign-in' ? `/sign-in?${search}` : path);
     mocks.pathname = path;
