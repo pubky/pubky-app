@@ -40,6 +40,9 @@ import {
   type Visit,
 } from './store.types';
 
+/** Unfilled records copied at once. */
+const COPY_SLICE = 256;
+
 interface CoverageRow {
   scope: ScopeKey;
   coverage: Coverage;
@@ -88,6 +91,10 @@ export function createMemoryStore<D>(
   const meta = new Map<string, string>();
   /** Per scope id, the records `unfillable` named, by path, at their cursor; any write of the path clears its own. */
   const unfillable = new Map<string, Map<string, Cursor>>();
+  /** Per scope id, its entries whose file is still to fetch, by path: what `readUnfilled` reads, and nothing more. */
+  const waiting = new Map<string, Map<string, Entry<D>>>();
+  const waitsForFile = (entry: Entry<D> | undefined): entry is Entry<D> =>
+    entry?.kind === 'record' && entry.data === undefined && needsFile(entry.path);
 
   async function commit(batch: StoreBatch<D>): Promise<Committed<D>> {
     const copy = structuredClone(batch);
@@ -131,6 +138,14 @@ export function createMemoryStore<D>(
       }
       writes.set(paths, path, entry);
       writes.set(stamps, path, entry === undefined ? undefined : stamp);
+      let files = waiting.get(id);
+      if (waitsForFile(entry)) {
+        if (files === undefined) {
+          files = new Map();
+          writes.set(waiting, id, files);
+        }
+        writes.set(files, path, entry);
+      } else if (files?.has(path)) writes.set(files, path, undefined);
       const marked = unfillable.get(id);
       if (marked?.has(path)) writes.set(marked, path, undefined);
     };
@@ -143,6 +158,7 @@ export function createMemoryStore<D>(
         writes.set(entries, id, undefined);
         writes.set(written, id, undefined);
         writes.set(unfillable, id, undefined);
+        writes.set(waiting, id, undefined);
       }
       stamped = true;
     };
@@ -256,18 +272,16 @@ export function createMemoryStore<D>(
       const out: UnfilledRecord<D>[] = [];
       const limit = from?.limit ?? Number.POSITIVE_INFINITY;
       const [afterId, afterPath] = (from?.after ?? ['', '']) as unknown as [string, string];
-      const ids = asked === undefined ? [...entries.keys()] : [...new Set(asked.map(scopeId))];
+      const ids = asked === undefined ? [...waiting.keys()] : [...new Set(asked.map(scopeId))];
       let next: UnfilledAfter | null = null;
       // In the order of scope id and path, as pages read on from where the last ended.
       for (const id of ids.filter((one) => one >= afterId).sort()) {
         const scope = coverage.get(id)?.scope;
-        const paths = entries.get(id);
+        const paths = waiting.get(id);
         if (scope === undefined || paths === undefined) continue;
         const { epoch } = homeserverStateOf(homeserverStates.get(scope.homeserver));
-        for (const path of [...paths.keys()].sort()) {
+        for (const [path, entry] of [...paths].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
           if (id === afterId && path <= afterPath) continue;
-          const entry = paths.get(path);
-          if (entry?.kind !== 'record' || entry.data !== undefined || !needsFile(entry.path)) continue;
           if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
           if (out.length === limit) {
             const last = out[out.length - 1];
@@ -279,10 +293,11 @@ export function createMemoryStore<D>(
         if (next !== null) break;
       }
       // Copied a slice at a time, as the IndexedDB store makes them: a first read leaves tens of thousands. A commit
-      // replaces entries, never changes them, so the copies still tell this read.
+      // replaces entries, never changes them, so the copies still tell this read. One copy per item cost more than
+      // the copying.
       const copies: UnfilledRecord<D>[] = [];
-      for (const item of out) {
-        copies.push(structuredClone(item));
+      for (let start = 0; start < out.length; start += COPY_SLICE) {
+        for (const item of structuredClone(out.slice(start, start + COPY_SLICE))) copies.push(item);
         await yieldIfSpent();
       }
       return { items: copies, next };
