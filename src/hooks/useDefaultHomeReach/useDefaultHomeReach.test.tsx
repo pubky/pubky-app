@@ -17,6 +17,7 @@ let mockSessionReference: SessionReference | null = null;
 let mockRestoreStatus: SessionRestoreStatus = 'ready';
 let mockFollowing = 0;
 let mockIsLoading = false;
+let mockLocalReadPending = false;
 
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: (selector: (state: AuthStore) => unknown) =>
@@ -44,6 +45,7 @@ vi.mock('@/hooks/useProfileStats/useProfileStats', () => ({
       uniqueTags: 0,
     },
     isLoading: mockIsLoading,
+    isLocalReadPending: mockLocalReadPending,
   })),
 }));
 
@@ -56,6 +58,7 @@ describe('useDefaultHomeReach', () => {
     mockRestoreStatus = 'ready';
     mockFollowing = 0;
     mockIsLoading = false;
+    mockLocalReadPending = false;
     useHomeStore.setState({ ...homeInitialState, hasHydrated: true });
     vi.mocked(useProfileStats).mockClear();
   });
@@ -69,14 +72,16 @@ describe('useDefaultHomeReach', () => {
     expect(useHomeStore.getState().hasUserSetReach).toBe(false);
   });
 
-  it('reports the reach pending while counts load, then settled once the default applies', () => {
-    mockFollowing = 3;
+  it('reports the reach pending while the counts are read locally, then settled once the default applies', () => {
     mockIsLoading = true;
+    mockLocalReadPending = true;
 
     const { result, rerender } = renderHook(() => useDefaultHomeReach());
     expect(result.current).toBe(true);
 
+    mockFollowing = 3;
     mockIsLoading = false;
+    mockLocalReadPending = false;
     rerender();
 
     expect(useHomeStore.getState().reach).toBe(REACH.NETWORK);
@@ -100,9 +105,33 @@ describe('useDefaultHomeReach', () => {
     expect(result.current).toBe(false);
   });
 
+  it('reports the reach settled while counts missing locally are fetched, so Home reads All at once', () => {
+    mockIsLoading = true;
+
+    const { result } = renderHook(() => useDefaultHomeReach());
+
+    expect(result.current).toBe(false);
+    expect(useHomeStore.getState().reach).toBe(REACH.ALL);
+  });
+
+  it('applies My network when counts missing locally arrive from the fetch later', () => {
+    mockIsLoading = true;
+
+    const { result, rerender } = renderHook(() => useDefaultHomeReach());
+    expect(result.current).toBe(false);
+
+    mockFollowing = 3;
+    mockIsLoading = false;
+    rerender();
+
+    expect(useHomeStore.getState().reach).toBe(REACH.NETWORK);
+    expect(result.current).toBe(false);
+  });
+
   it('reports the reach settled for a visitor', () => {
     mockCurrentUserPubky = null;
     mockIsLoading = true;
+    mockLocalReadPending = true;
 
     const { result } = renderHook(() => useDefaultHomeReach());
 
@@ -112,6 +141,7 @@ describe('useDefaultHomeReach', () => {
   it('reports a chosen reach settled while counts still load', () => {
     useHomeStore.setState({ reach: REACH.ALL, hasUserSetReach: true });
     mockIsLoading = true;
+    mockLocalReadPending = true;
 
     const { result } = renderHook(() => useDefaultHomeReach());
 
