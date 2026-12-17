@@ -290,6 +290,12 @@ export interface IndexStore<D> {
    * leaves tens of thousands, which nothing need hold at once.
    */
   readUnfilled(scopes?: readonly ScopeKey[], from?: UnfilledFrom): Promise<UnfilledPage<D>>;
+  /**
+   * Of what `readUnfilled` lists, the records of the scopes on `homeserver` with a cursor under `below` (every one for
+   * `null`), newest cursor first, `limit` at most: the next files a fill fetches there, read without listing the rest.
+   * A homeserver's cursors name one event each, so the last cursor of a read is where the next goes on.
+   */
+  readUnfilledNewest(homeserver: string, below: Cursor | null, limit: number): Promise<UnfilledRecord<D>[]>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
   /** Each of the users ever resolved, in one read; a user never resolved is left out. */

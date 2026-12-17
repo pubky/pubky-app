@@ -302,6 +302,22 @@ export function createMemoryStore<D>(
       }
       return { items: copies, next };
     },
+    readUnfilledNewest: async (homeserver, below, limit) => {
+      const { epoch } = homeserverStateOf(homeserverStates.get(homeserver));
+      const out: UnfilledRecord<D>[] = [];
+      for (const [id, paths] of waiting) {
+        const scope = coverage.get(id)?.scope;
+        if (scope === undefined || scope.homeserver !== homeserver) continue;
+        for (const entry of paths.values()) {
+          if (below !== null && entry.cursor >= below) continue;
+          if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
+          out.push({ scope: scopeOf(scope), record: entry, epoch });
+        }
+      }
+      out.sort((a, b) => (a.record.cursor < b.record.cursor ? 1 : a.record.cursor > b.record.cursor ? -1 : 0));
+      // Only the page is copied: the list can run to tens of thousands.
+      return structuredClone(out.slice(0, limit));
+    },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
     readUserHomeservers: async (users) =>
       structuredClone(
