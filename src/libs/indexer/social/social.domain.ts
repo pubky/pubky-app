@@ -221,15 +221,42 @@ function targetFrom(value: Fields): SocialTarget | null {
   return null;
 }
 
-/** A target as `targetOf` makes it: reading its canonical URI back gives the same target. */
+/** How many paths or targets a cache keeps before it starts afresh: about what a store holds at most. */
+const NAMED_MAX = 200_000;
+
+/**
+ * Targets checked, by what they name, with their canonical URI or `null` for one `targetOf` never makes: a saved file
+ * names the same posts in many tags and replies, and checking one spells and parses its keys. Started afresh past
+ * `NAMED_MAX`.
+ */
+const checkedTargets = new Map<string, string | null>();
+
+/** The target's canonical URI when it is one `targetOf` makes, reading that URI back giving the same target. */
+function canonicalOf(target: SocialTarget): string | null {
+  const id =
+    target.kind === 'post'
+      ? `post\u0000${target.author}\u0000${target.postId}`
+      : target.kind === 'user'
+        ? `user\u0000${target.author}`
+        : `other\u0000${target.uri}`;
+  const known = checkedTargets.get(id);
+  if (known !== undefined) return known;
+  if (checkedTargets.size >= NAMED_MAX) checkedTargets.clear();
+  let uri: string | null;
+  try {
+    const spelled = canonicalUri(target);
+    uri = sameTarget(targetOf(spelled), target) ? spelled : null;
+  } catch {
+    uri = null;
+  }
+  checkedTargets.set(id, uri);
+  return uri;
+}
+
+/** A target as `targetOf` makes it. */
 function isTarget(value: unknown): value is SocialTarget {
   const target = isFields(value) ? targetFrom(value) : null;
-  if (target === null) return false;
-  try {
-    return sameTarget(targetOf(canonicalUri(target)), target);
-  } catch {
-    return false;
-  }
+  return target !== null && canonicalOf(target) !== null;
 }
 
 const isOptionalTarget = (value: unknown): value is SocialTarget | null => value === null || isTarget(value);
@@ -302,7 +329,7 @@ function isTagData(value: Fields): value is Fields & TagData {
     value.type === 'tag' &&
     isText(value.label) &&
     isTarget(value.target) &&
-    value.uri === canonicalUri(value.target) &&
+    value.uri === canonicalOf(value.target) &&
     (value.createdAt === undefined || Number.isSafeInteger(value.createdAt))
   );
 }
@@ -339,7 +366,6 @@ const TAG_KEY: SocialRecordKey = Object.freeze({ kind: 'tag' });
  * than finding it. Started afresh past `NAMED_MAX`, as a store holds about that many paths at most.
  */
 const namedPaths = new Map<string, SocialRecordKey | null>();
-const NAMED_MAX = 200_000;
 
 /** What a v1 path names in the author's public tree. */
 function keyOf(author: string, path: string): SocialRecordKey | null {
