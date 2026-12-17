@@ -17,11 +17,11 @@ export function NetworkBlock({
 }: NetworkBlockProps) {
   return (
     <div
-      className={cn('mt-[9px] flex flex-col gap-1.5 rounded-[10px] bg-card px-[15px] py-3.5 first:mt-0', className)}
+      className={cn('mt-2.5 flex flex-col gap-1.5 rounded-lg bg-card px-4 py-3.5 first:mt-0', className)}
       data-testid={testId}
     >
       {title !== undefined && <b className="text-base leading-tight font-semibold text-foreground">{title}</b>}
-      {children !== undefined && <div className="text-sm leading-[1.4] text-secondary-foreground">{children}</div>}
+      {children !== undefined && <div className="text-sm leading-snug text-secondary-foreground">{children}</div>}
     </div>
   );
 }

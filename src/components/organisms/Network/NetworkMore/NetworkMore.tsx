@@ -13,7 +13,7 @@ export function NetworkMore({ title, line, children, 'data-testid': testId }: Ne
   return (
     <section className="mt-6 flex w-full flex-col gap-3" data-testid={testId}>
       <div className="flex flex-col gap-1">
-        <h4 className="text-xs leading-4 font-medium tracking-[1.2px] text-muted-foreground uppercase">{title}</h4>
+        <h4 className="text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase">{title}</h4>
         {line !== undefined && <p className="text-sm leading-5 text-secondary-foreground">{line}</p>}
       </div>
       {children}

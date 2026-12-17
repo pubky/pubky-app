@@ -57,7 +57,7 @@ function IconAction({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-foreground outline-none hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
+      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-foreground outline-none hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:opacity-80"
       data-testid={testId}
     >
       <Icon aria-hidden="true" className="size-5" />
@@ -85,13 +85,13 @@ function SubScreen({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
   return (
-    <div className="flex flex-col px-[13px] pt-[7px] pb-[15px]" data-testid="network-sync-sub" data-page={page}>
+    <div className="flex flex-col px-3.5 pt-2 pb-4" data-testid="network-sync-sub" data-page={page}>
       <div className="-mx-1.5 mb-3 flex min-h-11 items-center justify-between gap-2 border-b border-border pb-1.5">
         <IconAction label={backLabel} icon={ArrowLeft} onClick={onBack} testId="network-sync-back" />
         <h3
           ref={heading}
           tabIndex={-1}
-          className="min-w-0 flex-1 text-center text-[17px] leading-[1.2] font-[625] outline-none"
+          className="min-w-0 flex-1 text-center text-lg leading-tight font-semibold outline-none"
           data-testid="network-sync-sub-title"
         >
           {title}
@@ -190,18 +190,18 @@ function ReviewScreen({ data, onBack, onClose }: { data: SectionData; onBack: ()
     <div className="flex flex-col px-3" data-testid="network-sync-review-screen">
       <div ref={back} className="-mx-3 grid grid-cols-[44px_minmax(0,1fr)_44px] items-center py-1">
         <IconAction label={t('backToSync')} icon={ArrowLeft} onClick={onBack} testId="network-sync-back" />
-        <h4 className="text-center text-base leading-[1.2] font-[625] tracking-[-.01em] text-balance">
+        <h4 className="text-center text-base leading-tight font-semibold text-balance">
           {t('reviewConnection')}
         </h4>
         <IconAction label={t('close')} icon={X} onClick={onClose} testId="network-sync-close" />
       </div>
       <dl className="m-0">
         {rows.map(({ title, id, body }) => (
-          <div key={title} className="border-t border-border pt-3 pb-[13px]">
-            <dt className="text-sm leading-[1.3] font-[625] text-foreground">{title}</dt>
+          <div key={title} className="border-t border-border pt-3 pb-3.5">
+            <dt className="text-sm leading-tight font-semibold text-foreground">{title}</dt>
             {id !== undefined && (
               <dd
-                className="mt-0.5 text-xs leading-4 font-medium tracking-[1.2px] whitespace-nowrap text-muted-foreground uppercase"
+                className="mt-0.5 text-xs leading-4 font-medium tracking-widest whitespace-nowrap text-muted-foreground uppercase"
                 data-testid="network-sync-server-id"
               >
                 {id}
@@ -209,7 +209,7 @@ function ReviewScreen({ data, onBack, onClose }: { data: SectionData; onBack: ()
             )}
             <dd
               className={cn(
-                'text-sm leading-[1.42] font-[430] text-pretty [overflow-wrap:anywhere] text-secondary-foreground',
+                'text-sm leading-snug font-normal text-pretty [overflow-wrap:anywhere] text-secondary-foreground',
                 id === undefined ? 'mt-1' : 'mt-2',
               )}
             >
@@ -237,7 +237,7 @@ function Rows({ data, onOpen }: { data: SectionData; onOpen: (id: SectionId) => 
     'saved-copy': savedOn === null ? null : savedOn ? t('savedCopyOn') : t('savedCopyOff'),
   };
   return (
-    <div className="rounded-xl bg-card px-[9px]">
+    <div className="rounded-xl bg-card px-2.5">
       {SECTIONS.map(({ id, icon: Icon, label }) => {
         const value = values[id] ?? null;
         return (
@@ -245,16 +245,16 @@ function Rows({ data, onOpen }: { data: SectionData; onOpen: (id: SectionId) => 
             key={id}
             type="button"
             onClick={() => onOpen(id)}
-            className="flex min-h-[46px] w-full cursor-pointer items-center gap-[7px] text-left text-[15px] text-foreground outline-none not-first:border-t not-first:border-border hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
+            className="flex min-h-12 w-full cursor-pointer items-center gap-2 text-left text-base text-foreground outline-none not-first:border-t not-first:border-border hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:opacity-80"
             data-testid="network-sync-row"
             data-row={id}
             data-return={id}
           >
-            <Icon aria-hidden="true" className="size-[15px] shrink-0 text-secondary-foreground" />
-            <b className="leading-[1.25] font-[540]">{t(label)}</b>
+            <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary-foreground" />
+            <b className="leading-tight font-medium">{t(label)}</b>
             {value !== null && (
               <span
-                className="ml-auto text-[13px] whitespace-nowrap text-secondary-foreground"
+                className="ml-auto text-sm whitespace-nowrap text-secondary-foreground"
                 data-testid="network-sync-row-value"
               >
                 {value}
@@ -343,7 +343,7 @@ export function NetworkSyncDetails({ nav, onNav, onClose }: NetworkSyncDetailsPr
   }
 
   return (
-    <div ref={main} className="flex flex-col px-[13px] pt-[13px]" data-testid="network-sync-main">
+    <div ref={main} className="flex flex-col px-3.5 pt-3.5" data-testid="network-sync-main">
       <NetworkSyncStatus
         view={data.view}
         page={page}
@@ -355,7 +355,7 @@ export function NetworkSyncDetails({ nav, onNav, onClose }: NetworkSyncDetailsPr
         aria-expanded={nav.expanded}
         aria-controls={detailsId}
         onClick={() => onNav({ page: 'main', expanded: !nav.expanded, from: null })}
-        className="mt-px flex min-h-[50px] w-full cursor-pointer items-center justify-between text-[15px] leading-[1.3] font-[580] outline-none hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
+        className="mt-px flex min-h-12.5 w-full cursor-pointer items-center justify-between text-base leading-tight font-semibold outline-none hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:opacity-80"
         data-testid="network-sync-toggle"
         data-return="toggle"
       >
@@ -363,7 +363,7 @@ export function NetworkSyncDetails({ nav, onNav, onClose }: NetworkSyncDetailsPr
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            'size-[18px] text-secondary-foreground transition-transform duration-[180ms] ease-[ease] motion-reduce:transition-none',
+            'size-4.5 text-secondary-foreground transition-transform duration-200 ease-in-out motion-reduce:transition-none',
             nav.expanded && 'rotate-180',
           )}
         />

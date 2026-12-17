@@ -27,7 +27,7 @@ export function NetworkSyncRing({ kind, percent, className }: NetworkSyncRingPro
     return (
       <TriangleAlert
         aria-hidden="true"
-        className={cn('size-[18px] shrink-0 text-warning', className)}
+        className={cn('size-4.5 shrink-0 text-warning', className)}
         data-testid="network-sync-ring"
         data-kind={kind}
       />
@@ -40,7 +40,7 @@ export function NetworkSyncRing({ kind, percent, className }: NetworkSyncRingPro
       fill="none"
       strokeWidth={2}
       aria-hidden="true"
-      className={cn('size-[18px] shrink-0', COLOURS[kind], className)}
+      className={cn('size-4.5 shrink-0', COLOURS[kind], className)}
       data-testid="network-sync-ring"
       data-kind={kind}
       data-percent={progress ? (percent ?? 0) : undefined}

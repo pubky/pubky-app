@@ -82,8 +82,8 @@ export function NetworkDeveloper({ data }: { data: SectionData }) {
         >
           {rows.map(([label, value]) => (
             <div key={label} className="contents">
-              <dt className="text-[13px]">{label}</dt>
-              <dd className="text-right text-[13px] font-semibold break-words text-foreground tabular-nums">{value}</dd>
+              <dt className="text-sm">{label}</dt>
+              <dd className="text-right text-sm font-semibold break-words text-foreground tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>

@@ -98,7 +98,7 @@ export function NetworkGraph({ values, working, variant, stepKey, className, lab
       {variant === 'full' && (
         <div
           aria-hidden="true"
-          className="flex w-8 shrink-0 flex-col items-end justify-between text-[10px] leading-none font-medium text-muted-foreground tabular-nums"
+          className="flex w-8 shrink-0 flex-col items-end justify-between text-xs leading-none font-medium text-muted-foreground tabular-nums"
         >
           <span>{`${max}/s`}</span>
           <span>{'0'}</span>

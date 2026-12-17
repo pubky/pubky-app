@@ -142,7 +142,7 @@ export function NetworkPeople({ persons, onNavigate }: { persons: readonly Perso
           ))}
         </div>
       </div>
-      <div className="hidden grid-cols-[minmax(0,1fr)_4rem_4rem_5rem] gap-x-4 px-2 text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase md:grid">
+      <div className="hidden grid-cols-[minmax(0,1fr)_4rem_4rem_5rem] gap-x-4 px-2 text-xs font-medium tracking-widest text-muted-foreground uppercase md:grid">
         <span>{'Person'}</span>
         <span className="text-right">{'Posts'}</span>
         <span className="text-right">{'Tags'}</span>

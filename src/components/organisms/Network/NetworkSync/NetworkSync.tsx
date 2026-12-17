@@ -79,7 +79,7 @@ function SyncOn({ phone }: { phone: boolean }) {
           <button
             type="button"
             aria-label={label}
-            className="grid size-11 cursor-pointer place-items-center rounded-full outline-none hover:bg-glass focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand active:opacity-[.79]"
+            className="grid size-11 cursor-pointer place-items-center rounded-full outline-none hover:bg-glass focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand active:opacity-80"
             data-testid="network-sync"
             data-sync-state={view.kind}
             data-network-state={view.state}
@@ -102,7 +102,7 @@ function SyncOn({ phone }: { phone: boolean }) {
             event.preventDefault();
             setNav(next);
           }}
-          className="mx-0 max-h-[calc(100dvh-7rem)] w-[min(360px,calc(100vw-30px))] overflow-y-auto rounded-[14px] px-3 pt-[13px] pb-0 text-foreground"
+          className="mx-0 max-h-[calc(100dvh-7rem)] w-[min(360px,calc(100vw-30px))] overflow-y-auto rounded-xl px-3 pt-3.5 pb-0 text-foreground"
           data-testid="network-sync-details"
         >
           <PopoverArrow asChild width={13} height={7}>

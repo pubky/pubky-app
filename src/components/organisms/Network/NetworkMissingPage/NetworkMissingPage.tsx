@@ -181,7 +181,7 @@ export function NetworkMissingPage() {
                 <dd className="text-secondary-foreground">{copy.remedy}</dd>
               </dl>
               <div className="flex w-full flex-col">
-                <span className="text-[11px] leading-4 font-medium tracking-[1.2px] text-muted-foreground uppercase">
+                <span className="text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase">
                   {plural(members.length, 'person', 'people')}
                 </span>
                 <ul className="flex w-full flex-col divide-y divide-border">

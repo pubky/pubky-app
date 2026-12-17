@@ -16,7 +16,7 @@ interface NetworkActivityGraphProps {
 function Figure({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
     <div className="flex min-w-0 flex-col justify-end gap-0.5">
-      <span className="truncate text-[11px] leading-4 font-medium text-muted-foreground">{label}</span>
+      <span className="truncate text-xs leading-4 font-medium text-muted-foreground">{label}</span>
       <span className="truncate text-sm leading-5 font-semibold text-foreground tabular-nums" data-testid={testId}>
         {value}
       </span>
@@ -47,7 +47,7 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
       data-from={activity?.from ?? 'none'}
     >
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">{'Activity'}</span>
+        <span className="text-xs font-medium tracking-widest text-muted-foreground uppercase">{'Activity'}</span>
         <span className="text-sm font-semibold text-foreground tabular-nums" data-testid="network-activity-rate">
           {formatItemRate(recentRate(samples, itemsOf))}
         </span>

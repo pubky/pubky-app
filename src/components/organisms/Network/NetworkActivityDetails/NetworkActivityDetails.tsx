@@ -127,7 +127,7 @@ export function NetworkActivityDetails({
       </div>
       <NetworkActivityGraph seconds={300} working={isWorking(state)} />
       <div className="flex w-full flex-col gap-3">
-        <span className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">{'Now'}</span>
+        <span className="text-xs font-medium tracking-widest text-muted-foreground uppercase">{'Now'}</span>
         <p
           className={cn(
             'text-sm font-semibold tabular-nums',

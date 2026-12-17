@@ -111,14 +111,14 @@ function SyncProgress({ view }: { view: SyncView }) {
   return (
     <div className="mt-4 text-sm" data-testid="network-sync-progress-bar">
       <div className="flex items-baseline justify-between gap-3">
-        <b className="font-[545]">{label}</b>
+        <b className="font-medium">{label}</b>
         {view.percent !== null && (
-          <strong className="font-[565] text-brand tabular-nums" data-testid="network-sync-percent">
+          <strong className="font-semibold text-brand tabular-nums" data-testid="network-sync-percent">
             {t('percent', { percent: view.percent })}
           </strong>
         )}
       </div>
-      <Progress value={view.percent} aria-label={label} className="mt-[9px] h-[5px] rounded-[9px]" />
+      <Progress value={view.percent} aria-label={label} className="mt-2.5 h-1.5 rounded-full" />
     </div>
   );
 }
@@ -145,27 +145,27 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
   const Icon = ICONS[view.kind];
   return (
     <div
-      className="rounded-xl bg-card px-4 py-[15px]"
+      className="rounded-xl bg-card px-4 py-4"
       data-testid="network-sync-status"
       data-sync-state={view.kind}
       data-alert={alert ? 'yes' : 'no'}
     >
       <div aria-live="polite">
-        <div className="flex items-center gap-[9px] text-base leading-[1.28]">
+        <div className="flex items-center gap-2.5 text-base leading-tight">
           <Icon
             aria-hidden="true"
             className={cn(
-              'size-[18px] shrink-0',
+              'size-4.5 shrink-0',
               alert ? 'text-warning' : 'text-brand',
               view.kind === 'syncing' && 'motion-safe:animate-[spin_3s_linear_infinite]',
             )}
           />
-          <b className="font-[645]" data-testid="network-sync-title">
+          <b className="font-semibold" data-testid="network-sync-title">
             {title}
           </b>
         </div>
         <p
-          className="mt-1.5 text-[13px] leading-[1.4] font-[425] text-secondary-foreground"
+          className="mt-1.5 text-sm leading-snug font-normal text-secondary-foreground"
           data-testid="network-sync-detail"
         >
           {reason === null ? detail : `${detail} ${reason}`}
@@ -173,20 +173,20 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
       </div>
       {(view.kind === 'syncing' || view.kind === 'feedReady') && <SyncProgress view={view} />}
       {view.kind === 'delayed' && (
-        <div className="mt-[15px] flex flex-wrap items-center gap-[7px]">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <NetworkCta
             primary
             busy={retrying}
             disabled={!online}
             onClick={retry}
-            className="min-w-[84px] px-[5px] py-[7px] text-[13px]"
+            className="min-w-21 px-1.5 py-2 text-sm"
             data-testid="network-sync-retry"
           >
             {retrying ? t('checking') : t('retryNow')}
           </NetworkCta>
           <NetworkCta
             onClick={onViewDetails}
-            className="min-w-[84px] px-[5px] py-[7px] text-[13px]"
+            className="min-w-21 px-1.5 py-2 text-sm"
             data-testid="network-sync-view-details"
             data-return="person"
           >
@@ -210,7 +210,7 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
         <button
           type="button"
           onClick={onReview}
-          className="mt-[13px] -mb-3 flex min-h-12 w-full cursor-pointer items-center justify-between border-t border-border text-sm leading-[1.3] font-[560] outline-none hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+          className="mt-3.5 -mb-3 flex min-h-12 w-full cursor-pointer items-center justify-between border-t border-border text-sm leading-tight font-semibold outline-none hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           data-testid="network-sync-review"
           data-return="review"
         >

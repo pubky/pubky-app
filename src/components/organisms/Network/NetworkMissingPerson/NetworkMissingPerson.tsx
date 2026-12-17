@@ -44,7 +44,7 @@ const postRoute = (author: string, postId: string) => `${POST_ROUTES.POST}/${aut
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h3 className="text-[11px] leading-4 font-medium tracking-[1.2px] text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase">{title}</h3>
       <ul className="flex flex-col gap-1.5 text-sm leading-5 text-secondary-foreground">{children}</ul>
     </div>
   );

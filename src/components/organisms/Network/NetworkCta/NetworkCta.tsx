@@ -24,7 +24,7 @@ export function NetworkCta({
       aria-busy={busy || undefined}
       data-primary={primary}
       className={cn(
-        'flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[28px] border px-[13px] py-2.5 text-center text-sm leading-[1.24] font-[615] transition-[filter] outline-none hover:brightness-[1.09] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:opacity-[.79] disabled:cursor-default disabled:opacity-60 [&_svg]:size-4',
+        'flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border px-3.5 py-2.5 text-center text-sm leading-tight font-semibold transition-[filter] outline-none hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:opacity-80 disabled:cursor-default disabled:opacity-60 [&_svg]:size-4',
         primary ? 'border-brand bg-brand text-brand-foreground' : 'border-border bg-card text-foreground',
         className,
       )}

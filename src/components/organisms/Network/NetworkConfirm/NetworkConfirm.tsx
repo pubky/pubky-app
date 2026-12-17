@@ -47,7 +47,7 @@ export function NetworkConfirm({ ask, onClose }: { ask: ConfirmAsk | null; onClo
             {ask?.body}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="mt-[25px] flex-row gap-2.5 sm:gap-2.5 [&>*]:flex-1">
+        <DialogFooter className="mt-6 flex-row gap-2.5 sm:gap-2.5 [&>*]:flex-1">
           <Button variant="secondary" disabled={busy} onClick={onClose} data-testid="network-control-cancel">
             {t('cancel')}
           </Button>
