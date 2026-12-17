@@ -69,6 +69,55 @@ describe('useDefaultHomeReach', () => {
     expect(useHomeStore.getState().hasUserSetReach).toBe(false);
   });
 
+  it('reports the reach pending while counts load, then settled once the default applies', () => {
+    mockFollowing = 3;
+    mockIsLoading = true;
+
+    const { result, rerender } = renderHook(() => useDefaultHomeReach());
+    expect(result.current).toBe(true);
+
+    mockIsLoading = false;
+    rerender();
+
+    expect(useHomeStore.getState().reach).toBe(REACH.NETWORK);
+    expect(result.current).toBe(false);
+  });
+
+  it('reports the reach settled on All for a user who follows fewer than three accounts', () => {
+    mockFollowing = 2;
+
+    const { result } = renderHook(() => useDefaultHomeReach());
+
+    expect(result.current).toBe(false);
+  });
+
+  it('reports the reach settled once counts settle on nothing, as for an account with no profile or a failed read', () => {
+    mockFollowing = 0;
+    mockIsLoading = false;
+
+    const { result } = renderHook(() => useDefaultHomeReach());
+
+    expect(result.current).toBe(false);
+  });
+
+  it('reports the reach settled for a visitor', () => {
+    mockCurrentUserPubky = null;
+    mockIsLoading = true;
+
+    const { result } = renderHook(() => useDefaultHomeReach());
+
+    expect(result.current).toBe(false);
+  });
+
+  it('reports a chosen reach settled while counts still load', () => {
+    useHomeStore.setState({ reach: REACH.ALL, hasUserSetReach: true });
+    mockIsLoading = true;
+
+    const { result } = renderHook(() => useDefaultHomeReach());
+
+    expect(result.current).toBe(false);
+  });
+
   it('stays on All when the user follows fewer than three accounts', () => {
     mockFollowing = 2;
 
