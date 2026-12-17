@@ -94,8 +94,8 @@ and response validation. This is an availability boundary, like the existing boo
 probe; it does not permit raw `fetch` or silent failures in ordinary data reads or writes.
 
 The Nexus health probe (`src/core/services/nexus/nexus.health.ts`) is the same kind of boundary: while Nexus
-counts as unreachable it asks for the hot tags with raw `fetch` and reads any status short of a 5xx within the call
-deadline as an answer. Nexus being down is what it looks for, so its failures never log or report.
+counts as unreachable it asks for the hot tags with raw `fetch` and reads any status short of a 5xx within
+`NEXUS_REQUEST_TIMEOUT_MS`, the timeout of every request to Nexus, as an answer. Nexus being down is what it looks for, so its failures never log or report.
 
 #### Homeserver write retries
 

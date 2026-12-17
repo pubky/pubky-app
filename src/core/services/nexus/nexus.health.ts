@@ -12,7 +12,7 @@ import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
-import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
+import { HttpStatusCode } from '@/libs/http/http.types';
 
 export interface NexusHealthOptions {
   /** Whether Nexus answers now: any response short of a 5xx. Never rejects for a failure it can tell. */
@@ -144,8 +144,6 @@ export class NexusHealth {
   }
 }
 
-const PROBE_OPERATION = 'probeNexus';
-
 /**
  * Sends one request to Nexus and reads its body with `read`, the way every request to it goes: it ends with the
  * caller's signal or at `NEXUS_REQUEST_TIMEOUT_MS`, body included, so a body that stalls fails as a timeout. A status
@@ -193,18 +191,21 @@ export async function requestNexus<T>(
 }
 
 /**
- * Asks Nexus for its hot tags, any answer `meansUnreachable` does not rule out counting. A non-reporting availability
- * probe: Nexus being down is what it is there to find, so a failure never reaches Sentry.
+ * Asks Nexus for its hot tags with raw `fetch`, by the rule `meansUnreachable` applies to every request: no response
+ * within `NEXUS_REQUEST_TIMEOUT_MS` or a 5xx is no answer, any other status is one. A non-reporting availability probe:
+ * Nexus being down is what it is there to find, so a failure never reaches Sentry or Pulse, which `requestNexus`
+ * errors do.
  */
 export async function probeNexus(): Promise<boolean> {
   const nexusUrl = getNexusUrl();
   if (nexusUrl === undefined) return false;
   try {
-    const url = `${nexusUrl}/${NEXUS_API_VERSION}/tags/hot`;
-    await requestNexus(url, { method: HttpMethod.GET }, PROBE_OPERATION, () => Promise.resolve());
-    return true;
-  } catch (error) {
-    return !meansUnreachable(error);
+    const response = await fetch(`${nexusUrl}/${NEXUS_API_VERSION}/tags/hot`, {
+      signal: AbortSignal.timeout(NEXUS_REQUEST_TIMEOUT_MS),
+    });
+    return response.status < HttpStatusCode.INTERNAL_SERVER_ERROR;
+  } catch {
+    return false;
   }
 }
 
