@@ -93,7 +93,7 @@ describe('resolveSignedHomeserver', () => {
     await expect(resolveSignedHomeserver(bob.key, [A, B])).rejects.toBeInstanceOf(RateLimitedError);
   });
 
-  it('skips a relay that refused until its gap passes, taking the packets of the others meanwhile', async () => {
+  it('skips a relay that refused until its gap passes, taking the packets of the others meanwhile as partial', async () => {
     const bob = await user();
     let at = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => at);
@@ -111,8 +111,12 @@ describe('resolveSignedHomeserver', () => {
 
     const asked = relays({ [A]: await bob.naming(HS2, 9), [B]: await bob.naming(HS1, 7) });
     asked.mockClear();
-    // Skipping a paced relay is no failure of it: the answer of the others is whole.
-    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
+    // The paced relay may hold a packet signed later too: the answer of the others is partial, kept for minutes.
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({
+      homeserver: HS1,
+      signedAt: 7,
+      partial: true,
+    });
     expect(asked.mock.calls.map(([input]) => new URL(String(input)).origin)).toEqual([B]);
 
     at += 1000;
