@@ -35,6 +35,8 @@ const HOT_DATED_RECORDS = 100;
 const WHOLE_HOT: Extract<IndexFilePart, { kind: 'hot' }> = { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] };
 /** Lifetime asked for a lock. */
 const LOCK_SECONDS = 30;
+/** Scopes a fold reads at once to tell which authors hold more than the files: a bound on what one read copies. */
+const HOLDING_SCOPES = 256;
 
 /** A shared file this device cannot read, which a fold must not overwrite. */
 class FoldRefused extends IndexerError {}
@@ -248,6 +250,27 @@ export function createWriter<D>(params: WriterContext<D>) {
     const scopes = ms.scopes.filter(({ author }) => users.has(author));
     const read = await store.exportScopes(scopes, { runs: true });
     return { homeservers: read.homeservers, runs: allRuns(read), known: knownAll(read, scopes) };
+  }
+
+  /**
+   * The authors with entries the store holds that `shared` lacks, a pack's reason to be rewritten: a sync moves every
+   * head, and a range grown with no event in it waits for the next write of the pack. Each scope is judged by a read of
+   * its own, so `HOLDING_SCOPES` at a time: after a first sync every scope is unsure, and one read would copy the whole
+   * index while the fold reads it again for its files.
+   */
+  async function holdingMore(ms: MemberScopes, shared: KnownScopes): Promise<Set<string>> {
+    const glance = await store.exportScopes(ms.scopes, { runs: false });
+    const unsure = ms.scopes.filter((scope) => !knowsAll(shared[scopeId(scope)], glance, scope));
+    const authors = new Set<string>();
+    for (let at = 0; at < unsure.length; at += HOLDING_SCOPES) {
+      const scopes = unsure.slice(at, at + HOLDING_SCOPES).filter(({ author }) => !authors.has(author));
+      const stored = await store.exportScopes(scopes, { runs: true });
+      for (const scope of scopes) {
+        const { runs } = unknownRuns(shared[scopeId(scope)], stored, scope);
+        if (runs.some(({ entries }) => entries.length > 0)) authors.add(scope.author);
+      }
+    }
+    return authors;
   }
 
   /**
@@ -542,20 +565,14 @@ export function createWriter<D>(params: WriterContext<D>) {
         for (const { model } of unfolded) for (const { author } of model.runs) touched.add(author);
         // With packs, a leaf sits in its author's pack: one `hot` held moves there.
         for (const { author } of hotLeaves) touched.add(author);
-        // A pack is rewritten for what its authors hold that it lacks, entries: a sync moves every head, and a range
-        // grown with no event in it waits for the next write of the pack.
-        const glance = await store.exportScopes(ms.scopes, { runs: false });
-        const unsure = ms.scopes.filter((scope) => !knowsAll(shared[scopeId(scope)], glance, scope));
-        const stored = await store.exportScopes(unsure, { runs: true });
-        for (const scope of unsure) {
-          const { runs } = unknownRuns(shared[scopeId(scope)], stored, scope);
-          if (runs.some(({ entries }) => entries.length > 0)) touched.add(scope.author);
-        }
+        for (const author of await holdingMore(ms, shared)) touched.add(author);
 
         const hotBytes = hot === 'missing' ? 0 : hot.bytes;
-        const whole = shards === 0 ? await hotOf(ms, WHOLE_HOT, leavesOf(carried, ms)) : null;
+        let whole = shards === 0 ? await hotOf(ms, WHOLE_HOT, leavesOf(carried, ms)) : null;
         const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
         const next = shardsAfter(shards, wholeBytes, part?.packs ?? [], hotBytes);
+        // Spread over packs it is written a pack at a time: kept, it would be a second copy of the index meanwhile.
+        if (next > 0) whole = null;
         const reshard = next !== shards;
         /** The packs this fold wrote. */
         const wrote: string[] = [];

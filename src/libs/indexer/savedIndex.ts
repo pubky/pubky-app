@@ -545,12 +545,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       inLane<FlushOutcome>(store, async () => {
         const state = await readState();
         const ms = await memberScopes();
-        const delta = await deltaOf(state, ms);
-        const empty = delta.model.runs.length === 0;
+        let delta: Awaited<ReturnType<typeof deltaOf>> | null = await deltaOf(state, ms);
         // Packed only as far as the fold threshold: after a first sync the delta is the whole index.
-        const past = !empty && (await encodesPast(delta.model, limits.deltaFoldBytes));
+        const past = delta.model.runs.length > 0 && (await encodesPast(delta.model, limits.deltaFoldBytes));
         const due = foldWanted || past || (state.since !== null && now() - state.since >= FOLD_AGE_MS);
         if (mayFold && due) {
+          // The fold reads the store again: kept meanwhile, the delta would be a second copy of the index. Read again
+          // only when the fold does not land.
+          delta = null;
           let folded: SavedState | null = null;
           try {
             // A load that found `hot`, or a fold that wrote it, says it is there.
@@ -565,9 +567,10 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
             return 'folded';
           }
         }
+        delta ??= await deltaOf(state, ms);
         const base = delta.base ?? state.base;
         // The delta on the homeserver already carries all of it: a commit of something else changed nothing here.
-        if (empty || (state.gen > 0 && sameKnownScopes(delta.sent, state.sent))) {
+        if (delta.model.runs.length === 0 || (state.gen > 0 && sameKnownScopes(delta.sent, state.sent))) {
           if (delta.base !== null) await writeState({ ...state, base });
           return 'unchanged';
         }
