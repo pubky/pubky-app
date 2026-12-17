@@ -21,6 +21,7 @@ import {
 import { buildLockTeaserContent } from '@/libs/post/lockTeaser';
 import { getStorageQuotaToastMessage } from '@/libs/storage/storageQuota';
 import { toast } from '@/molecules/Toaster/toast';
+import type { DraftContent } from '@/pipes/draft/draft.types';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
@@ -601,6 +602,26 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     setArticleTitle(draft.articleTitle);
   };
 
+  /** The composer as a draft keeps it; an article passes what its inputs hold right now. */
+  const captureDraft = (article?: LatestArticle): DraftContent => {
+    const { title, body } = latestOf(article);
+    return {
+      content: body,
+      articleTitle: isArticle ? title : '',
+      isArticle,
+      tags,
+      attachments,
+      inlineMedia: isArticle ? inlineMediaSession.getReferencedFiles(body) : [],
+    };
+  };
+
+  /** Puts a draft back whole, its article images staged again under the URIs its body references. */
+  const restoreDraft = (draft: DraftContent) => {
+    if (draft.isArticle) inlineMediaSession.restoreStagedFiles(draft.inlineMedia);
+    setTags(draft.tags);
+    restoreComposerDraft(draft);
+  };
+
   // Clear attachments when switching to article mode.
   // `existingAttachments` is deliberately excluded: it is only populated in
   // edit mode, where `isArticle` flips true during prefill in the same commit
@@ -639,6 +660,8 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     lockTitle,
     setLockTitle,
     restoreComposerDraft,
+    captureDraft,
+    restoreDraft,
     reply,
     post,
     repost,

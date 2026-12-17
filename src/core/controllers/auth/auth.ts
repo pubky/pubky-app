@@ -11,6 +11,7 @@ import { APP_CAPABILITIES, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from
 import { getModerationId } from '@/config/moderation';
 import { getHomeserverCapabilities } from '@/config/network';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
+import { DraftController } from '@/controllers/draft/draft';
 import { LocksController } from '@/controllers/locks/locks';
 import { SocialMigrationController, type SocialMigrationEntry } from '@/controllers/social-migration/social-migration';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
@@ -447,6 +448,8 @@ export class AuthController {
         if (!isCurrent()) return false;
         if (useAuthStore.getState().hasProfile === null || useAuthStore.getState().needsAccountSync)
           await this.bootstrapProfile(result.session, generation, true);
+        // The bootstrap fetches drafts and a restore skips it: drafts other devices saved come in at each restore
+        else if (useAuthStore.getState().hasProfile) void DraftController.fetchDrafts();
         if (isCurrent()) useAuthStore.getState().setRestoreStatus('ready');
         return isCurrent();
       } catch (error) {

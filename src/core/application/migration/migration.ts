@@ -1,4 +1,5 @@
 import { BookmarkApplication } from '@/application/bookmark/bookmark';
+import { DraftApplication } from '@/application/draft/draft';
 import { FeedApplication } from '@/application/feed/feed';
 import type { TResyncOptions } from '@/application/migration/migration.types';
 import { MuteApplication } from '@/application/mute/mute';
@@ -19,7 +20,8 @@ export class MigrationApplication {
 
   /**
    * Fetches critical homeserver data that is not automatically re-fetched after DB recreation.
-   * Calls MuteApplication, FeedApplication, SettingsApplication and BookmarkApplication in parallel.
+   * Calls MuteApplication, FeedApplication, SettingsApplication and BookmarkApplication in parallel, and starts
+   * DraftApplication without waiting for it.
    *
    * @param isCurrent - Whether the account the resync started for is still the current one; every
    *   private fetch checks it before its local write.
@@ -32,8 +34,12 @@ export class MigrationApplication {
   ): Promise<SettingsState | null> {
     Logger.info('Starting post-DB-recreation re-sync', { pubky });
 
+    // Not awaited: reading every draft's media must not hold up the settings
+    DraftApplication.fetchDrafts(pubky, { isCurrent }).catch((error: unknown) =>
+      Logger.warn('[MigrationApplication] Could not fetch drafts', { error }),
+    );
     // ADR-0009: MigrationApplication → leaf Applications (depth 1)
-    // Mutes, feeds and bookmarks are private and account-scoped: the guard keeps a fetch that outlives
+    // Mutes, feeds, bookmarks and drafts are private and account-scoped: the guard keeps a fetch that outlives
     // a sign-out from writing another account's rows (a feed listing run under the next session would
     // otherwise reconcile that account's feeds away).
     const [, , remoteSettingsResult] = await Promise.allSettled([
