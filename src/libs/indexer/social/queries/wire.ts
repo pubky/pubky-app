@@ -26,9 +26,18 @@ export function parsePostKey(key: string): { author: string; postId: string } | 
 
 export const postUri = (author: string, postId: string): string => buildUri(author, 'post', postId);
 
+/** Per view, which never changes once built: spelling a URI checks its keys, and lists name the same posts again. */
+const postUris = new WeakMap<SocialView, Map<string, string>>();
+
 /** A post's URI in the tree its author is read through, as the central index answers it. */
-export const postUriIn = (view: SocialView, author: string, postId: string): string =>
-  (view.treeOf(author) ?? socialV1Tree).postUri(author, postId);
+export function postUriIn(view: SocialView, author: string, postId: string): string {
+  let known = postUris.get(view);
+  if (known === undefined) postUris.set(view, (known = new Map()));
+  const key = postKeyOf(author, postId);
+  let uri = known.get(key);
+  if (uri === undefined) known.set(key, (uri = (view.treeOf(author) ?? socialV1Tree).postUri(author, postId)));
+  return uri;
+}
 
 /** A reference as the central index answers it: a post spelled in its author's tree, anything else canonical. */
 const referenceIn = (view: SocialView, target: SocialTarget): string =>
