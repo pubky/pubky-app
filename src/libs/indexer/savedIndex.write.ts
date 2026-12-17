@@ -600,11 +600,13 @@ export function createWriter<D>(params: WriterContext<D>) {
         if (wholeHot !== null) holdLeaves(wholeHot.model.runs);
 
         // A delta is folded only once the files written here hold all of it: each run went in, and a file written holds
-        // its range. Its writer then counts it as shared; until then it sends it again.
+        // its range. Its writer then counts it as shared; until then it sends it again. A leaf of a member is held by
+        // rule: the fold drops it, as the member's own runs hold what it did.
         const held = (run: Run<D>) =>
           isLeaf(run)
-            ? keptLeaves.has(run) &&
-              (leafHolds.get(scopeId(run)) ?? []).some(({ tail, head }) => tail <= run.tail && run.head <= head)
+            ? ms.members.has(run.author) ||
+              (keptLeaves.has(run) &&
+                (leafHolds.get(scopeId(run)) ?? []).some(({ tail, head }) => tail <= run.tail && run.head <= head))
             : kept.runs.has(run) && holdsRange(holds[scopeId(run)], run);
         for (const { model } of unfolded) {
           if (model.part.kind !== 'delta') continue;
