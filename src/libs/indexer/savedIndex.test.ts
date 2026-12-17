@@ -2651,7 +2651,8 @@ describe('saved index in the runtime', () => {
     const b = device(w, 'wb');
     expect(await b.load()).toMatchObject({ applied: 2, pending: 1 });
     w.files.fault = null;
-    expect(await b.load()).toMatchObject({ applied: 3, pending: 0 });
+    // The files applied already are the same: only the one that failed is read in.
+    expect(await b.load()).toMatchObject({ applied: 1, pending: 0 });
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
