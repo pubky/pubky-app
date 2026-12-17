@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SETTINGS_ROUTES } from '@/app/routes';
+import * as pubchiFlags from '@/libs/pubchi/flags';
 import { SettingsMobileMenu } from './SettingsMobileMenu';
 
 // Mock next/navigation
@@ -22,6 +23,12 @@ describe('SettingsMobileMenu', () => {
     expect(screen.getByLabelText('Privacy & Safety')).toBeInTheDocument();
     expect(screen.getByLabelText('Muted Users')).toBeInTheDocument();
     expect(screen.getByLabelText('Help')).toBeInTheDocument();
+  });
+
+  it('labels the Pubchi tab when enabled', () => {
+    vi.spyOn(pubchiFlags, 'isPubchiEnabled').mockReturnValueOnce(true);
+    render(<SettingsMobileMenu />);
+    expect(screen.getByRole('button', { name: 'Pubchi' })).toBeInTheDocument();
   });
 
   it('includes lg:hidden class by default', () => {

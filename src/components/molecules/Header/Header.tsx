@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { usePathname } from 'next/navigation';
-import { Flame, Home, Library, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { Bot, Flame, Home, Library, Settings, Store, UserRoundPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
@@ -12,11 +12,15 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Link } from '@/atoms/Link/Link';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
+import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
+import { PubchiPanel } from '@/organisms/Pubchi/PubchiPanel/PubchiPanel';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
 import { GuestLanguageMenu } from './GuestLanguageMenu';
 
@@ -48,6 +52,7 @@ type HeaderNavigationButtonsProps = {
   avatarName?: string;
   avatarSeed?: string;
   className?: string;
+  includePubchi?: boolean;
 };
 const publicNavItems: NavigationItemConfig[] = [
   {
@@ -83,7 +88,8 @@ const accountNavItems: NavigationItemConfig[] = [
   },
 ];
 type NavigationButtonProps = {
-  href: string;
+  href?: string;
+  onClick?: () => void;
   icon: React.ComponentType<{
     className?: string;
   }>;
@@ -92,9 +98,19 @@ type NavigationButtonProps = {
   dataCy?: string;
   isFeedRoute?: boolean;
 };
-const NavigationButton = ({ href, icon: Icon, label, isActive, dataCy, isFeedRoute }: NavigationButtonProps) => {
+const NavigationButton = ({
+  href,
+  onClick,
+  icon: Icon,
+  label,
+  isActive,
+  dataCy,
+  isFeedRoute,
+}: NavigationButtonProps) => {
   const button = (
     <Button
+      data-cy={href ? undefined : dataCy}
+      onClick={onClick}
       className={cn('h-12 w-12 backdrop-blur-md', isActive ? '' : 'border border-border bg-glass light:shadow-none')}
       variant="secondary"
       size="icon"
@@ -103,6 +119,7 @@ const NavigationButton = ({ href, icon: Icon, label, isActive, dataCy, isFeedRou
       <Icon className="size-6" />
     </Button>
   );
+  if (!href) return button;
   return (
     <Link
       href={href}
@@ -121,10 +138,13 @@ export function HeaderNavigationButtons({
   avatarName = 'U',
   avatarSeed,
   className,
+  includePubchi = false,
 }: HeaderNavigationButtonsProps) {
   const ui = useTranslations('Header');
   const navigation = useTranslations('Navigation');
   const pathname = usePathname();
+  const pubchiOpen = usePubchiStore((state) => state.flyout.open);
+  const feedBuilderOpen = usePubchiStore((state) => state.feedBuilder.open);
   const counterString = counter > 21 ? '21+' : counter.toString();
   return (
     <Container className={cn('hidden w-auto flex-row items-center justify-start gap-3 lg:flex', className)}>
@@ -139,6 +159,23 @@ export function HeaderNavigationButtons({
           isFeedRoute={item.isFeedRoute}
         />
       ))}
+      {includePubchi && isPubchiPanelEnabled() ? (
+        <>
+          <NavigationButton
+            icon={Bot}
+            label="Pubchi"
+            isActive={pubchiOpen}
+            dataCy="header-pubchi-btn"
+            onClick={() => PubchiController.openFlyout()}
+          />
+          {pubchiOpen || feedBuilderOpen ? (
+            <PubchiPanel
+              open={pubchiOpen}
+              onOpenChange={(open) => (open ? PubchiController.openFlyout() : PubchiController.closeFlyout())}
+            />
+          ) : null}
+        </>
+      ) : null}
 
       <Link data-cy="header-nav-profile-btn" className="relative" href={APP_ROUTES.PROFILE}>
         <AvatarWithFallback

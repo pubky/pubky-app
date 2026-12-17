@@ -47,6 +47,7 @@ it.each(
     </NextIntlClientProvider>,
   );
   const { FilterReach: reach, FilterSort: sort, FilterLayout: layout, FilterContent: content } = messages;
+  expect(screen.getByTestId('save-feed-button')).toHaveAccessibleName(messages.CustomFeedDialog.saveFeed);
   const options = {
     reach: [reach.network, reach.taggedAs, reach.following, reach.friends, reach.me, reach.all],
     sort: [sort.recent, sort.popularity],
