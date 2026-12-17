@@ -42,7 +42,9 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 3. **Saved drafts follow the account.** `DRAFTS_MAX_SAVED` (10) is the most a new save keeps: saving a new draft at
    the limit first asks the user to delete the oldest drafts, as many as bring the list back under it, and a cancel
    saves nothing and leaves the composer open. A save of a draft already in the list takes no new place and asks
-   nothing. The save transaction checks the oldest drafts against the ids, edit times and remote versions
+   nothing. When the local list calls for deletion, the composer refreshes it from the homeserver before
+   asking and again after confirmation. An incomplete read stops the save and keeps the composer open.
+   The save transaction checks the oldest drafts against the ids, edit times and remote versions
    selected before confirmation. If the selection changed, the save stops without writing or deleting anything.
    The composer stays open and the next save asks about the current selection. Otherwise the transaction
    writes the draft and deletes only the agreed rows. Then, for a signed-in user and in the background, the draft is
@@ -53,7 +55,10 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 4. **Only the user deletes a draft.** Every private note or article is a draft, whichever client wrote it, so nothing
    deletes one by itself: the user deletes it from the list (its trash button, with no confirmation), agrees to at the limit
    (decision 3), or publishes it. A fetch deletes nothing, so drafts other devices saved can take the list past the
-   limit until the next new save asks to delete them. An agreed delete keeps a draft whose head another device wrote
+   limit until the next new save asks to delete them. Before trimming the homeserver copy, the app checks
+   a fresh listing for the replacement and the other drafts it plans to keep. If the upload failed or the
+   listing no longer supports the deletion, the old copies stay for the next fetch.
+   An agreed delete keeps a draft whose head another device wrote
    since this device's row: it was picked as the oldest by a stale time, and the next fetch lists it again. A private
    collection is never a draft. If it replaces a draft, a fetch removes the synced row, a delete leaves the
    collection alone and a save writes a separate post. A draft another device deleted leaves this device at its next

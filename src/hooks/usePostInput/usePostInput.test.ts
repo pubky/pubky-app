@@ -97,14 +97,14 @@ const mockDraftController = vi.hoisted(() => ({
   isEmpty: vi.fn(),
   canLoad: vi.fn(),
   isSameContent: vi.fn(),
-  getOverflow: vi.fn(),
+  getOrFetchOverflow: vi.fn(),
   fetchDrafts: vi.fn(),
   commitCreate: vi.fn(),
   commitUpdate: vi.fn(),
   commitDelete: vi.fn(),
   commitUpdateAutosave: vi.fn(),
   commitDeleteAutosave: vi.fn(),
-  captureSignedIn: vi.fn(() => () => true),
+  captureSignedIn: vi.fn(() => (): boolean => true),
 }));
 vi.mock('@/controllers/draft/draft', () => ({ DraftController: mockDraftController }));
 
@@ -233,7 +233,7 @@ describe('usePostInput', () => {
     );
     mockDraftController.canLoad.mockReturnValue(true);
     mockDraftController.isSameContent.mockReturnValue(false);
-    mockDraftController.getOverflow.mockResolvedValue([]);
+    mockDraftController.getOrFetchOverflow.mockResolvedValue([]);
     mockDraftController.fetchDrafts.mockResolvedValue(undefined);
     mockDraftController.commitCreate.mockResolvedValue('draft-1');
     mockDraftController.commitUpdate.mockResolvedValue(true);
@@ -4861,7 +4861,7 @@ describe('usePostInput', () => {
         { id: 'old-2', updated_at: 2, remote_head: null },
         { id: 'old-1', updated_at: 1, remote_head: null },
       ];
-      mockDraftController.getOverflow.mockResolvedValue(selection);
+      mockDraftController.getOrFetchOverflow.mockResolvedValue(selection);
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));
 
       let kept!: Promise<boolean>;
@@ -4884,11 +4884,29 @@ describe('usePostInput', () => {
       act(() => result.current.answerTrimPrompt(true));
 
       expect(await saved).toBe(true);
-      expect(mockDraftController.getOverflow).toHaveBeenCalledWith(null);
+      expect(mockDraftController.getOrFetchOverflow).toHaveBeenCalledWith(null);
       expect(mockDraftController.commitCreate).toHaveBeenCalledWith(
         expect.objectContaining({ content: 'typed' }),
         selection,
       );
+    });
+
+    it('does not commit a draft to a different account after confirming the limit prompt', async () => {
+      mockContent = 'typed';
+      mockDraftController.getOrFetchOverflow.mockResolvedValue([{ id: 'old', updated_at: 1, remote_head: null }]);
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      let signedIn = true;
+      mockDraftController.captureSignedIn.mockReturnValueOnce(() => signedIn);
+      let saved!: Promise<boolean>;
+      act(() => {
+        saved = result.current.saveDraft();
+      });
+      await waitFor(() => expect(result.current.trimPromptCount).toBe(1));
+      signedIn = false;
+      act(() => result.current.answerTrimPrompt(true));
+
+      expect(await saved).toBe(false);
+      expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
     });
 
     it('deletes a draft from the list, and saves the composer loaded from it as a new one', async () => {
@@ -4903,7 +4921,7 @@ describe('usePostInput', () => {
       await act(() => result.current.saveDraft());
 
       expect(mockDraftController.commitDelete).toHaveBeenCalledWith('saved-1');
-      expect(mockDraftController.getOverflow).toHaveBeenCalledWith(null);
+      expect(mockDraftController.getOrFetchOverflow).toHaveBeenCalledWith(null);
       expect(mockDraftController.commitUpdate).not.toHaveBeenCalled();
       expect(mockDraftController.commitCreate).toHaveBeenCalledWith(expect.objectContaining({ content: 'edited' }), []);
     });

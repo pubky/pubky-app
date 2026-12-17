@@ -797,8 +797,10 @@ export function usePostInput({
     if (DraftController.isEmpty(draft)) return true;
     let saved: boolean;
     try {
-      const trim = await DraftController.getOverflow(loadedDraftIdRef.current);
-      if (trim.length > 0 && !(await confirmTrim(trim.length))) return false;
+      const isCurrent = DraftController.captureSignedIn();
+      const trim = await DraftController.getOrFetchOverflow(loadedDraftIdRef.current);
+      if (!trim || !isCurrent?.()) return false;
+      if (trim.length > 0 && (!(await confirmTrim(trim.length)) || !isCurrent())) return false;
       if (loadedDraftIdRef.current) {
         saved = await DraftController.commitUpdate(loadedDraftIdRef.current, draft, trim);
       } else {

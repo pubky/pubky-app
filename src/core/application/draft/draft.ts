@@ -1,4 +1,5 @@
 import { type BuiltPost, hashMedia, listPrefix, type Post } from 'pubky-social-specs';
+import { DRAFTS_MAX_SAVED } from '@/config/drafts';
 import { Logger } from '@/libs/logger/logger';
 import { createStagedMediaUri } from '@/libs/post/articleInlineMedia';
 import {
@@ -106,11 +107,10 @@ export class DraftApplication {
     // Taken before the wait for the lock: a save that waited across a sign-out writes nothing
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
     await withSyncLock(draftsLock(pubky), 'exclusive', async () => {
-      try {
-        await this.syncUnderLock({ pubky, id, fence, isCurrent });
-      } finally {
-        await this.deleteUnreferencedMedia(pubky, await this.deleteTrimmed(pubky, trimmed, isCurrent));
-      }
+      await this.syncUnderLock({ pubky, id, fence, isCurrent });
+      if (!trimmed.some((row) => row.remote_head) || (isCurrent && !isCurrent())) return;
+      if (!(await this.canTrimAfterUpload(pubky, id, trimmed))) return;
+      await this.deleteUnreferencedMedia(pubky, await this.deleteTrimmed(pubky, trimmed, isCurrent));
     });
   }
 
@@ -137,9 +137,13 @@ export class DraftApplication {
    * does not hold yet, and in one transaction writes them and deletes the drafts another device deleted.
    * It deletes nothing on the homeserver, so drafts other devices saved can take the list past
    * `DRAFTS_MAX_SAVED` until a new save lets the oldest go. Drafts never written there stay. A draft that
-   * cannot be read is skipped with a warning. Tags stay with the device that wrote them.
+   * cannot be read is skipped with a warning, except when checking the limit: a partial list cannot
+   * justify a deletion. Tags stay with the device that wrote them.
    */
-  static async fetchDrafts(pubky: Pubky, { isCurrent }: { isCurrent?: () => boolean } = {}): Promise<void> {
+  static async fetchDrafts(
+    pubky: Pubky,
+    { isCurrent, requireComplete = false }: { isCurrent?: () => boolean; requireComplete?: boolean } = {},
+  ): Promise<void> {
     await withSyncLock(draftsLock(pubky), 'exclusive', async () => {
       const baseDirectory = postsDirectory(pubky);
       const urls = await awaitBounded(HomeserverService.listAll({ baseDirectory }), {
@@ -166,6 +170,7 @@ export class DraftApplication {
           if (row) put.push(row);
           else if (local) remove.push(local.id); // Another client turned the draft into a collection
         } catch (error) {
+          if (requireComplete) throw error;
           Logger.warn('Skipping a draft that could not be read', { url: head, error });
         }
       }
@@ -262,6 +267,32 @@ export class DraftApplication {
     await this.deleteUnreferencedMedia(pubky, await this.deleteVersions(pubky, row, isCurrent));
   }
 
+  /**
+   * A different device can free a slot even during the upload. Check the drafts we are keeping,
+   * including the replacement, against a fresh listing. A local-only draft still takes a slot.
+   * The per-post reads below separately protect the versions the user agreed to remove.
+   */
+  private static async canTrimAfterUpload(pubky: Pubky, id: string, trimmed: DraftModelSchema[]): Promise<boolean> {
+    const retained = (await LocalDraftService.readAll()).filter((row) => row.id !== DRAFT_AUTOSAVE_ID);
+    const replacement = retained.find((row) => row.id === id);
+    if (!replacement?.remote_head || replacement.unsent || retained.length < DRAFTS_MAX_SAVED) return false;
+    // A concurrent fetch can restore a trimmed post with a different local id. Never count it as retained.
+    const removing = new Set(
+      trimmed.flatMap(({ remote_head }) => (remote_head ? [DraftNormalizer.postIdOf(remote_head)] : [])),
+    );
+    if (retained.some(({ remote_head }) => remote_head && removing.has(DraftNormalizer.postIdOf(remote_head))))
+      return false;
+    const baseDirectory = postsDirectory(pubky);
+    const urls = await awaitBounded(HomeserverService.listAll({ baseDirectory }), {
+      operation: 'checkDraftLimit',
+      context: { baseDirectory },
+    });
+    const heads = this.headsOf(baseDirectory, urls);
+    return retained.every(
+      ({ remote_head }) => !remote_head || heads.get(DraftNormalizer.postIdOf(remote_head)) === remote_head,
+    );
+  }
+
   /** Returns the media of the drafts whose versions went, for one `deleteUnreferencedMedia` pass. */
   private static async deleteTrimmed(
     pubky: Pubky,
@@ -301,6 +332,7 @@ export class DraftApplication {
         if (unlessEdited) return [];
         if (head && !(await this.readDraftHead(head, 'deleteDraft'))) return [];
       }
+      if (isCurrent && !isCurrent()) return [];
       for (const url of DraftNormalizer.deletionUrls(pubky, postId, versions)) {
         await HomeserverService.deleteIdempotent(url);
       }

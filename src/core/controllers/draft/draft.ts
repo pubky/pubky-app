@@ -38,9 +38,16 @@ export class DraftController {
     );
   }
 
-  /** The drafts a save of `id` (null for a new draft) deletes, which the user agrees to first. */
-  static async getOverflow(id: string | null): Promise<DraftTrimCandidate[]> {
-    return DraftApplication.getOverflow(id);
+  /** Only a save that would discard work needs a fresh list before asking for consent. */
+  static async getOrFetchOverflow(id: string | null): Promise<DraftTrimCandidate[] | null> {
+    const pubky = useAuthStore.getState().currentUserPubky;
+    const isCurrent = this.captureSignedIn();
+    if (!pubky || !isCurrent) return null;
+    const local = await DraftApplication.getOverflow(id);
+    if (!isCurrent()) return null;
+    if (!local.length) return local;
+    await DraftApplication.fetchDrafts(pubky, { isCurrent, requireComplete: true });
+    return isCurrent() ? DraftApplication.getOverflow(id) : null;
   }
 
   /** `isCurrent` comes from `captureSignedIn` when the write is queued, not when its turn comes. */
@@ -85,6 +92,12 @@ export class DraftController {
     const pubky = useAuthStore.getState().currentUserPubky;
     const isCurrent = this.captureSignedIn();
     if (!pubky || !isCurrent) return false;
+    // The user may have left the prompt open while another device freed a slot or edited a draft.
+    // The save transaction rejects a selection that no longer matches the refreshed rows.
+    if (trim.length) {
+      await DraftApplication.fetchDrafts(pubky, { isCurrent, requireComplete: true });
+      if (!isCurrent()) return false;
+    }
     const trimmed = await DraftApplication.persist(id, content, isCurrent, trim);
     if (!trimmed || !isCurrent()) return false;
     DraftApplication.sync({ id, trimmed, pubky, isCurrent }).catch((error: unknown) =>

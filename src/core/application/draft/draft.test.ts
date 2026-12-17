@@ -551,6 +551,46 @@ describe('DraftApplication', () => {
       expect(await listed(postsDirectory)).toHaveLength(DRAFTS_MAX_SAVED + 1);
     });
 
+    it.each([false, true])(
+      'keeps the oldest copy when another device freed a slot during the save (refetched: %s)',
+      async (refetched) => {
+        await storeOthers(DRAFTS_MAX_SAVED);
+        await DraftApplication.fetchDrafts(owner);
+        const [oldest] = await DraftApplication.getOverflow(null);
+        const other = (await DraftModel.table.toArray()).find(({ id }) => id !== oldest.id)!;
+        const trimmed = await DraftApplication.persist('new', content(), undefined, [oldest]);
+        assert.isNotNull(trimmed);
+        await HomeserverService.deleteIdempotent(other.remote_head!);
+        // A fetch queued by another tab can read the old draft back under a new local id before sync.
+        if (refetched) await DraftApplication.fetchDrafts(owner);
+
+        await DraftApplication.sync({ id: 'new', trimmed, ...remote });
+
+        const urls = await listed(postsDirectory);
+        expect(urls).toHaveLength(DRAFTS_MAX_SAVED);
+        expect(urls).toContain(oldest.remote_head);
+        expect(urls).toContain(await headOf('new'));
+      },
+    );
+
+    it('keeps the old remote drafts if the replacement upload fails', async () => {
+      await storeOthers(DRAFTS_MAX_SAVED);
+      await DraftApplication.fetchDrafts(owner);
+      const before = await listed(postsDirectory);
+      vi.spyOn(HomeserverService, 'putBlob').mockRejectedValueOnce(new TypeError('offline'));
+
+      await expect(saveNew('mine')).rejects.toThrow();
+      expect(await listed(postsDirectory)).toEqual(before);
+      expect((await DraftModel.table.get('mine'))?.unsent).toBe(true);
+    });
+
+    it('stops a limit check on an unreadable head instead of using a partial list', async () => {
+      await storeOthers(1);
+      vi.spyOn(HomeserverService, 'getBytes').mockRejectedValueOnce(new TypeError('offline'));
+      await expect(DraftApplication.fetchDrafts(owner, { requireComplete: true })).rejects.toThrow('offline');
+      expect(await DraftModel.table.count()).toBe(0);
+    });
+
     it('stores a new draft when deleting the oldest draft fails', async () => {
       for (let index = 0; index < DRAFTS_MAX_SAVED; index += 1) await save(`d${index}`, content());
       vi.spyOn(HomeserverService, 'deleteIdempotent').mockRejectedValueOnce(new Error('offline'));
@@ -612,7 +652,8 @@ describe('DraftApplication', () => {
       await saveNew('mine');
 
       expect(await listed(filesDirectory)).toEqual([]);
-      expect(listAll.mock.calls.filter(([{ baseDirectory }]) => baseDirectory === postsDirectory)).toHaveLength(1);
+      // One listing checks the retained drafts before trimming, one checks shared media after all deletes.
+      expect(listAll.mock.calls.filter(([{ baseDirectory }]) => baseDirectory === postsDirectory)).toHaveLength(2);
     });
 
     it('keeps media another draft still uses', async () => {

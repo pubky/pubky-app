@@ -84,14 +84,40 @@ describe('DraftController', () => {
     expect(persist).toHaveBeenNthCalledWith(2, second, content, expect.any(Function), []);
   });
 
+  it('refreshes a full list before asking to delete a draft another device may have made room for', async () => {
+    signIn();
+    const fetchDrafts = vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
+    const overflow = vi.spyOn(DraftApplication, 'getOverflow').mockResolvedValue([]);
+    await expect(DraftController.getOrFetchOverflow(null)).resolves.toEqual([]);
+    expect(fetchDrafts).not.toHaveBeenCalled();
+
+    overflow.mockResolvedValueOnce([{ id: 'old', updated_at: 1, remote_head: null }]);
+    await expect(DraftController.getOrFetchOverflow(null)).resolves.toEqual([]);
+    expect(fetchDrafts).toHaveBeenCalledWith(owner, { isCurrent: expect.any(Function), requireComplete: true });
+    expect(overflow).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not apply a confirmed trim when the homeserver cannot be checked', async () => {
+    signIn();
+    const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
+    vi.spyOn(DraftApplication, 'fetchDrafts').mockRejectedValueOnce(new TypeError('offline'));
+    const selection = [{ id: 'old', updated_at: 1, remote_head: null }];
+
+    await expect(DraftController.commitCreate(content, selection)).rejects.toThrow('offline');
+    expect(persist).not.toHaveBeenCalled();
+  });
+
   it('updates a saved draft in place, deleting the drafts the user agreed to', async () => {
     signIn();
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
 
+    const fetchDrafts = vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
     await DraftController.commitUpdate('a', content);
+    expect(fetchDrafts).not.toHaveBeenCalled();
     const selection = [{ id: 'old', updated_at: 1, remote_head: null }];
     await DraftController.commitCreate(content, selection);
 
+    expect(fetchDrafts).toHaveBeenCalledWith(owner, { isCurrent: expect.any(Function), requireComplete: true });
     expect(persist).toHaveBeenNthCalledWith(1, 'a', content, expect.any(Function), []);
     expect(persist).toHaveBeenNthCalledWith(2, expect.any(String), content, expect.any(Function), selection);
   });
