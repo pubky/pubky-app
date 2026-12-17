@@ -104,10 +104,13 @@ export class IndexerCoordinator {
     this.applyVisibility();
   };
 
-  /** Whether another writer keeps the account's index changes what reading it costs, which the read source says. */
+  /**
+   * Whether another writer keeps the account's index changes what reading it costs, which the read source says. Only
+   * the account's own index tells: the last status of the one before stays current a moment after a switch.
+   */
   private tellKeeper = () => {
     const status = IndexerController.getLocalIndexStatus();
-    if (status === null || typeof this.owner !== 'string') return;
+    if (status === null || typeof this.owner !== 'string' || status.seed !== this.owner) return;
     ReadSourceController.setLocalIndexKeptElsewhere(this.owner, status.indexedElsewhere);
   };
 
