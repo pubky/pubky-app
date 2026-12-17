@@ -51,11 +51,13 @@ describe('DialogReadSourceFailover', () => {
     expect(screen.queryByText(/takes a few minutes and uses data/)).toBeNull();
   });
 
-  it('reads from this device once accepted, and asks no more', () => {
+  it('reads from this device once accepted, and asks no more', async () => {
     render(<DialogReadSourceFailover />);
     act(() => nexusHealth.adopt(false));
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to P2P' }));
+    // The switch is heard once the cache let go of what the Pubky indexer answered.
+    await act(() => ReadSourceService.settled());
 
     expect(ReadSourceService.choice().failover).toBe('accepted');
     expect(ReadSourceService.sources()).toEqual(['local']);

@@ -175,6 +175,9 @@ export class ReadSourceService {
 
   private static switching: Promise<void> = Promise.resolve();
 
+  /** Switches whose emptying of the cache has not finished: subscribers hear of nothing until it has. */
+  private static pendingSwitches = 0;
+
   /** The parsed choice per stored text, so readers get the same object until the text changes. */
   private static parsed: { text: string | null; choice: ReadSourceChoice } = {
     text: null,
@@ -267,6 +270,7 @@ export class ReadSourceService {
     this.generationCount = 0;
     this.kept = null;
     this.switching = Promise.resolve();
+    this.pendingSwitches = 0;
   }
 
   /** Keeps the account's choice; without an account there is nobody to keep it for. */
@@ -280,35 +284,49 @@ export class ReadSourceService {
     this.notify();
   }
 
-  /** Tells every subscriber an input of the pick may have changed, then keeps the cache to the pick. */
+  /**
+   * Keeps the cache to the pick, then tells every subscriber an input of it may have changed: at once, or, while a
+   * switch empties the cache, once it is done, so nothing they read in the meantime lands among rows being deleted.
+   */
   static notify(): void {
+    if (this.reconcile() || this.pendingSwitches > 0) return;
     for (const listener of this.listeners) listener();
-    this.reconcile();
   }
 
   /**
    * Keeps the cache to the sources picked now, once the session is known. The device's cache is emptied once per
-   * switch, by the first tab to make it (`READ_SOURCE_CACHE_KEY`); every tab that switches counts a generation. A tab's
-   * first look empties only a cache other sources filled; a cache from before the sources could change counts as
-   * filled by them.
+   * switch, by the first tab to make it, and marked with the new sources only once it is (`READ_SOURCE_CACHE_KEY`): a
+   * reload or another tab before then empties it again. Every tab that switches counts a generation. A tab's first
+   * look empties only a cache other sources filled; a cache from before the sources could change counts as filled by
+   * them.
+   *
+   * @returns Whether a switch began, whose subscribers are told once it is done
    */
-  private static reconcile(): void {
-    if (this.owner === undefined) return;
+  private static reconcile(): boolean {
+    if (this.owner === undefined) return false;
     const sources = this.sources().join(',');
-    if (sources === this.seen) return;
+    if (sources === this.seen) return false;
     const previous = this.seen;
     this.seen = sources;
     const filled = readStored(READ_SOURCE_CACHE_KEY) ?? previous;
     const stale = filled !== null && filled !== sources;
-    writeStored(READ_SOURCE_CACHE_KEY, sources);
-    if (previous === null && !stale) return;
+    if (previous === null && !stale) {
+      writeStored(READ_SOURCE_CACHE_KEY, sources);
+      return false;
+    }
+    this.pendingSwitches += 1;
     this.switching = this.switching
-      .then(() => (stale ? dropAnsweredRows() : undefined))
+      .then(async () => {
+        if (stale) await dropAnsweredRows();
+        writeStored(READ_SOURCE_CACHE_KEY, sources);
+      })
       .catch((error: unknown) => Logger.warn('Cached reads not emptied on a read source switch', { error }))
       .then(() => {
+        this.pendingSwitches -= 1;
         this.generationCount += 1;
         this.notify();
       });
+    return true;
   }
 }
 

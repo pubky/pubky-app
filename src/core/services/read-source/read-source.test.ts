@@ -250,7 +250,7 @@ describe('ReadSourceService', () => {
     expect(ReadSourceService.sources()).toEqual(['nexus']);
   });
 
-  it('tells subscribers of a new owner, a choice and another tab’s choice', () => {
+  it('tells subscribers of a new owner, a choice and another tab’s choice, a switch once it is done', async () => {
     useBuild('nexus,local');
     const listener = vi.fn();
     const stop = ReadSourceService.subscribe(listener);
@@ -260,15 +260,19 @@ describe('ReadSourceService', () => {
     expect(listener).toHaveBeenCalledOnce();
 
     ReadSourceService.setUseNexus(false);
+    expect(listener).toHaveBeenCalledOnce();
+    await ReadSourceService.settled();
     expect(listener).toHaveBeenCalledTimes(2);
 
     localStorage.setItem(`pubky-read-source:${ALICE}`, JSON.stringify({ useNexus: true, failover: 'unasked' }));
     window.dispatchEvent(new StorageEvent('storage', { key: `pubky-read-source:${ALICE}` }));
+    await ReadSourceService.settled();
     expect(listener).toHaveBeenCalledTimes(3);
     expect(ReadSourceService.sources()).toEqual(['nexus']);
 
     stop();
     ReadSourceService.setUseNexus(false);
+    await ReadSourceService.settled();
     expect(listener).toHaveBeenCalledTimes(3);
   });
 

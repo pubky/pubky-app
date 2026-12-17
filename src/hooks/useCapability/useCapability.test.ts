@@ -36,17 +36,25 @@ describe('useCapability', () => {
       }));
       expect(result.current).toEqual({ rankings: null, inbox: null });
 
-      act(() => {
+      // Each switch is heard once the cache let go of the earlier answers.
+      await act(async () => {
         nexusHealth.adopt(false);
         ReadSourceService.answerFailover(true);
+        await ReadSourceService.settled();
       });
       expect(result.current.rankings).toMatchObject({ class: 'network', tag: 'In your network' });
       expect(result.current.inbox).toMatchObject({ class: 'unavailable' });
 
-      act(() => nexusHealth.adopt(true));
+      await act(async () => {
+        nexusHealth.adopt(true);
+        await ReadSourceService.settled();
+      });
       expect(result.current).toEqual({ rankings: null, inbox: null });
 
-      act(() => ReadSourceService.setUseNexus(false));
+      await act(async () => {
+        ReadSourceService.setUseNexus(false);
+        await ReadSourceService.settled();
+      });
       expect(result.current.rankings).toMatchObject({ class: 'network' });
     } finally {
       await ReadSourceService.settled();

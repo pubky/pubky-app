@@ -15,6 +15,13 @@ import {
 
 const ALICE = 'alice-pubky' as Pubky;
 
+/** Makes a change and waits for a switch it starts, after which subscribers hear of it. */
+const change = (make: () => void) =>
+  act(async () => {
+    make();
+    await ReadSourceService.settled();
+  });
+
 describe('useReadSources', () => {
   beforeEach(async () => {
     localStorage.clear();
@@ -29,7 +36,7 @@ describe('useReadSources', () => {
     localStorage.clear();
   });
 
-  it('renders again when the read source turns, with the same array while it does not', () => {
+  it('renders again when the read source turns, with the same array while it does not', async () => {
     const { result, rerender } = renderHook(() => ({ sources: useReadSources(), local: useReadsLocalIndex() }));
     const first = result.current.sources;
     expect(first).toEqual(['nexus']);
@@ -38,14 +45,14 @@ describe('useReadSources', () => {
     rerender();
     expect(result.current.sources).toBe(first);
 
-    act(() => {
+    await change(() => {
       ReadSourceService.setOwner(ALICE);
       ReadSourceService.setUseNexus(false);
     });
     expect(result.current.sources).toEqual(['local']);
     expect(result.current.local).toBe(true);
 
-    act(() => ReadSourceService.setUseNexus(true));
+    await change(() => ReadSourceService.setUseNexus(true));
     expect(result.current.sources).toBe(first);
   });
 
@@ -62,7 +69,7 @@ describe('useReadSources', () => {
     expect(result.current).toBe(1);
   });
 
-  it('renders again with the offer, the choice and the reason as Nexus turns and the user answers', () => {
+  it('renders again with the offer, the choice and the reason as Nexus turns and the user answers', async () => {
     const { result } = renderHook(() => ({
       offered: useFailoverOffered(),
       choice: useReadSourceChoice(),
@@ -79,17 +86,17 @@ describe('useReadSources', () => {
     expect(result.current.offered).toBe(true);
     expect(result.current.reason).toBe('nexus');
 
-    act(() => ReadSourceService.answerFailover(true));
+    await change(() => ReadSourceService.answerFailover(true));
     expect(result.current).toEqual({
       offered: false,
       choice: { useNexus: true, failover: 'accepted' },
       reason: 'failover',
     });
 
-    act(() => nexusHealth.adopt(true));
+    await change(() => nexusHealth.adopt(true));
     expect(result.current.reason).toBe('nexus');
 
-    act(() => ReadSourceService.setUseNexus(false));
+    await change(() => ReadSourceService.setUseNexus(false));
     expect(result.current.reason).toBe('choice');
   });
 });
