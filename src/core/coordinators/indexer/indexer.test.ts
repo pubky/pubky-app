@@ -12,12 +12,12 @@ const config = vi.hoisted(() => ({
   respectVisibility: true,
   sources: ['local'] as Array<'nexus' | 'local'>,
   listeners: new Set<() => void>(),
-  status: null as { indexedElsewhere: boolean } | null,
+  status: null as { seed: string | null; indexedElsewhere: boolean } | null,
   statusListeners: new Set<() => void>(),
 }));
 
 /** The running index's status changing, as the indexer controller tells its subscribers. */
-function indexStatus(status: { indexedElsewhere: boolean } | null) {
+function indexStatus(status: { seed: string | null; indexedElsewhere: boolean } | null) {
   config.status = status;
   for (const listener of config.statusListeners) listener();
 }
@@ -127,9 +127,9 @@ describe('IndexerCoordinator', () => {
     useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
     coordinator.start();
 
-    indexStatus({ indexedElsewhere: true });
+    indexStatus({ seed: ALICE, indexedElsewhere: true });
     expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenLastCalledWith(ALICE, true);
-    indexStatus({ indexedElsewhere: false });
+    indexStatus({ seed: ALICE, indexedElsewhere: false });
     expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenLastCalledWith(ALICE, false);
 
     // A stopped index says nothing new: what it said last stands.
@@ -139,13 +139,25 @@ describe('IndexerCoordinator', () => {
     expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenCalledTimes(2);
 
     coordinator.stop();
-    indexStatus({ indexedElsewhere: true });
+    indexStatus({ seed: ALICE, indexedElsewhere: true });
     expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes who keeps the index only from a status of the account’s own', () => {
+    useAuthStore.setState({ session: mockSession(), currentUserPubky: ALICE });
+    coordinator.start();
+
+    // The last status of the account before, still current while the new one starts.
+    indexStatus({ seed: BOB, indexedElsewhere: true });
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).not.toHaveBeenCalled();
+
+    indexStatus({ seed: ALICE, indexedElsewhere: true });
+    expect(ReadSourceController.setLocalIndexKeptElsewhere).toHaveBeenLastCalledWith(ALICE, true);
   });
 
   it('says nothing of who keeps a visitor’s index', () => {
     coordinator.start();
-    indexStatus({ indexedElsewhere: false });
+    indexStatus({ seed: null, indexedElsewhere: false });
 
     expect(ReadSourceController.setLocalIndexKeptElsewhere).not.toHaveBeenCalled();
   });
