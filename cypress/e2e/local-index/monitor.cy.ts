@@ -317,7 +317,6 @@ const setHidden = (hidden: boolean) =>
     doc.dispatchEvent(new Event('visibilitychange'));
   });
 
-
 /** Follows the page's anchor to a section, as a link to it does. */
 const goToSection = (id: string) => {
   cy.window().then((win) => {
@@ -667,10 +666,7 @@ describe('local index: the sync indicator and the Network page', () => {
     /** Who reads, as the second tab's developer details say it. */
     const secondReader = () =>
       second()
-        .find(
-          '[data-testid="network-sync-sub"][data-page="developer"] [data-testid="local-index-stats"]',
-          FIRST_SYNC_TIMEOUT,
-        )
+        .find('[data-page="developer"] [data-testid="local-index-stats"]', FIRST_SYNC_TIMEOUT)
         .contains('dt', /^Who reads$/)
         .next('dd');
     second()
