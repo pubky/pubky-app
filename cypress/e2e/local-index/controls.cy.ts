@@ -94,7 +94,7 @@ describe('local index: controls', () => {
     waitForServiceWorker();
   });
 
-  it('changes reach, history, limit, saved copy and rebuild, each with its effect on the index', () => {
+  it('changes reach, history, limit, pause, saved copy and rebuild, each with its effect on the index', () => {
     signInToLocalIndex(network.viewer);
     goToSettingsPage();
     openSettingsSection('network');
@@ -141,6 +141,17 @@ describe('local index: controls', () => {
     cy.get('[role="dialog"]').should('not.exist');
     section('storage').find('[data-testid="network-block"] b').first().should('contain.text', 'of 10 MB used');
     choose('network-storage-50');
+
+    // Pause, under Sync activity: the indicator says so, in this tab and after a reload, and Resume reads again
+    cy.get('#activity').scrollIntoView();
+    cy.get('[data-testid="network-activity-pause"]').filter(':visible').should('contain.text', 'Pause').click();
+    state(/^paused$/);
+    cy.get('[data-testid="network-activity-now"]').filter(':visible').should('contain.text', 'Paused on this device');
+    cy.reload();
+    state(/^paused$/);
+    cy.get('[data-testid="network-activity-pause"]').filter(':visible').should('contain.text', 'Resume').click();
+    state(/^(upToDate|partial|reading)$/);
+    logPhase('paused and resumed');
 
     // Saved copy: off says so on the page; the delete asks first and leaves it off
     cy.get('#network-saved-copy-switch').filter(':visible').click();

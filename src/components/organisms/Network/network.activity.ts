@@ -1,4 +1,5 @@
 import type { Activity, ActivitySample } from '@/libs/indexer';
+import { formatBytes, formatCount } from './network.format';
 
 /** Items a person can picture: events read from streams and files fetched, per second. */
 export const itemsOf = ({ events, files }: Pick<ActivitySample, 'events' | 'files'>): number => events + files;
@@ -12,7 +13,7 @@ export function currentRate(samples: readonly ActivitySample[]): ActivitySample 
 }
 
 /** Seconds the rates on screen average over: one second alone jumps between bursts and zero. */
-const RATE_SECONDS = 5;
+export const RATE_SECONDS = 5;
 
 /** The mean per second of `pick` over the last `RATE_SECONDS`, every rate on screen over the same seconds. */
 export function recentRate(samples: readonly ActivitySample[], pick: (sample: ActivitySample) => number): number {
@@ -24,6 +25,24 @@ export function recentRate(samples: readonly ActivitySample[], pick: (sample: Ac
 /** Whether anything was counted in these seconds. */
 export const anyActivity = (samples: readonly ActivitySample[]): boolean =>
   samples.some(({ requests, events, files }) => requests + events + files > 0);
+
+/**
+ * "0.4/s", "34/s", "1.2k/s": a rate short enough for a pill, one decimal below 10, so two requests in five seconds
+ * read as 0.4 rather than as nothing beside the bytes they brought.
+ */
+export function formatRate(perSecond: number): string {
+  if (perSecond < 10) return `${formatCount(Math.round(perSecond * 10) / 10)}/s`;
+  if (perSecond < 1000) return `${formatCount(Math.round(perSecond))}/s`;
+  return `${(perSecond / 1000).toFixed(perSecond < 10_000 ? 1 : 0)}k/s`;
+}
+
+export const formatByteRate = (bytesPerSecond: number): string => `${formatBytes(Math.round(bytesPerSecond))}/s`;
+
+/** Items per second with their unit, as every surface writes the rate: "0.4 items/s", "1 item/s". */
+export function formatItemRate(perSecond: number): string {
+  const number = formatRate(perSecond).replace('/s', '');
+  return `${number} ${number === '1' ? 'item' : 'items'}/s`;
+}
 
 /** A scale's top at or above `peak` that reads well on an axis: 1, 2, 5, 10, 20, 50, ... */
 export function niceMax(peak: number): number {

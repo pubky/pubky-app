@@ -11,14 +11,9 @@ import { networkPeopleOf } from '../network.controls';
 import { retriesSoon, serverId, syncOf } from '../network.sync';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkCta } from '../NetworkCta/NetworkCta';
+import { reachChecking } from '../NetworkReach/NetworkReach';
 import { useSavedCopyOn } from '../NetworkSavedCopy/NetworkSavedCopy';
-import {
-  NetworkSectionBody,
-  reachChecking,
-  type SectionData,
-  type SectionId,
-  SECTIONS,
-} from '../NetworkSections/NetworkSections';
+import { NetworkSectionBody, type SectionData, type SectionId, SECTIONS } from '../NetworkSections/NetworkSections';
 import { useStorageFigure } from '../NetworkStorage/NetworkStorage';
 import { NetworkSyncStatus, useRetryNow } from '../NetworkSyncStatus/NetworkSyncStatus';
 import { useIndexSettings } from '../useIndexSettings';
@@ -292,7 +287,7 @@ export function NetworkSyncDetails({ nav, onNav, onClose }: NetworkSyncDetailsPr
   const online = useNetworkStatus();
   const nowMs = useNow(page.status?.asOf);
   const shown = nav.expanded || nav.page !== 'main';
-  const { stats, deviceBytes } = useNetworkStats(page.status !== null && shown);
+  const { stats, deviceBytes, countMs, counting, refresh } = useNetworkStats(page.status !== null && shown);
   const detailsId = useId();
   const main = useRef<HTMLDivElement>(null);
 
@@ -304,7 +299,16 @@ export function NetworkSyncDetails({ nav, onNav, onClose }: NetworkSyncDetailsPr
   }, [nav]);
 
   if (page.status === null) return null;
-  const data: SectionData = { status: page.status, page, stats, deviceBytes, view: syncOf(page.status, online, nowMs) };
+  const data: SectionData = {
+    status: page.status,
+    page,
+    stats,
+    deviceBytes,
+    view: syncOf(page.status, online, nowMs),
+    nowMs,
+    count: { countMs, counting, refresh },
+    onNavigate: onClose,
+  };
   const back = () => onNav({ page: 'main', expanded: nav.expanded, from: nav.page });
 
   if (nav.page === 'review') return <ReviewScreen data={data} onBack={back} onClose={onClose} />;

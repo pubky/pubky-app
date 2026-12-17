@@ -1,15 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronRight, Copy } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { SETTINGS_ROUTES } from '@/app/routes';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { Env } from '@/libs/env/env';
 import { INDEX_FILE_VERSION, STORE_GENERATION, TAB_PROTOCOL } from '@/libs/indexer';
 import { copyToClipboard } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
+import { plural } from '../network.format';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkCta } from '../NetworkCta/NetworkCta';
+import { NetworkHomeservers } from '../NetworkHomeservers/NetworkHomeservers';
+import { NetworkLog } from '../NetworkLog/NetworkLog';
+import { NetworkMore } from '../NetworkMore/NetworkMore';
+import { NetworkOnDemand } from '../NetworkOnDemand/NetworkOnDemand';
+import type { SectionData } from '../NetworkSections/NetworkSections';
+import { useNetworkLog } from '../useNetworkIndex';
 
 type Row = [label: string, value: string];
 
@@ -50,8 +59,12 @@ function useCounters(status: IndexerStatus): Row[] {
 }
 
 /** The diagnostics a bug report needs: the counters on screen, and everything else one copy away. */
-export function NetworkDeveloper({ status }: { status: IndexerStatus }) {
+export function NetworkDeveloper({ data }: { data: SectionData }) {
+  const { status, stats, page } = data;
   const t = useTranslations('NetworkSync');
+  const entries = useNetworkLog();
+  const facts = new Map(page.homeservers.map((fact) => [fact.homeserver, fact]));
+  const reached = stats?.homeservers.filter(({ people }) => people > 0).length ?? 0;
   const rows = useCounters(status);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -85,6 +98,43 @@ export function NetworkDeveloper({ status }: { status: IndexerStatus }) {
         <Copy aria-hidden="true" />
         {copied ? t('copied') : t('copyDiagnostics')}
       </NetworkCta>
+      {stats !== null && (
+        <>
+          <NetworkMore
+            title={'Homeservers'}
+            line={`${plural(reached, 'homeserver serves', 'homeservers serve')} your network. This device reads each one directly.`}
+            data-testid="network-developer-homeservers"
+          >
+            <NetworkHomeservers
+              homeservers={stats.homeservers}
+              facts={facts}
+              relays={status.relays}
+              nowMs={stats.atMs}
+            />
+          </NetworkMore>
+          <NetworkMore
+            title={'On demand'}
+            line={'People and posts outside your network, loaded because you opened them.'}
+            data-testid="network-developer-on-demand"
+          >
+            <NetworkOnDemand kinds={stats.visits.kinds} records={stats.visits.records} />
+          </NetworkMore>
+        </>
+      )}
+      <NetworkMore title={'Log'} line={'What this tab did, newest first.'} data-testid="network-developer-log">
+        <NetworkLog entries={entries} />
+      </NetworkMore>
+      {data.onNavigate !== undefined && (
+        <Link
+          href={SETTINGS_ROUTES.NETWORK}
+          onClick={data.onNavigate}
+          className="mt-6 flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:underline"
+          data-testid="network-developer-open-page"
+        >
+          {'Open the Network page'}
+          <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+      )}
     </div>
   );
 }

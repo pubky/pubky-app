@@ -5,9 +5,12 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { currentRate, itemsOf, recentRate } from '../network.activity';
 import { stageOf } from '../network.state';
 import type { SyncView } from '../network.sync';
+import { NetworkActivityDetails } from '../NetworkActivityDetails/NetworkActivityDetails';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkCta } from '../NetworkCta/NetworkCta';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
+import { NetworkMore } from '../NetworkMore/NetworkMore';
+import type { SectionData } from '../NetworkSections/NetworkSections';
 import { useCheckNow, useRetryNow, useSyncDetail, useSyncTitle } from '../NetworkSyncStatus/NetworkSyncStatus';
 import { useActivity } from '../useActivity';
 import type { PageIndex } from '../useNetworkIndex';
@@ -40,8 +43,12 @@ function TagsBlock({ view, page }: { view: SyncView; page: PageIndex }) {
   );
 }
 
-/** What the sync does now: the state as the status says it, then how far it got, or what to do about it. */
-export function NetworkActivity({ view, page }: { view: SyncView; page: PageIndex }) {
+/**
+ * What the sync does now: the state as the status says it, then how far it got, or what to do about it; below, the
+ * whole of it with Sync now and Pause.
+ */
+export function NetworkActivity({ data }: { data: SectionData }) {
+  const { view, page } = data;
   const t = useTranslations('NetworkSync');
   const locale = useLocale();
   const online = useNetworkStatus();
@@ -88,6 +95,9 @@ export function NetworkActivity({ view, page }: { view: SyncView; page: PageInde
           {retrying ? t('checking') : t('retryNow')}
         </NetworkCta>
       )}
+      <NetworkMore title={'Details'} data-testid="network-activity-more">
+        <NetworkActivityDetails page={page} nowMs={data.nowMs} onNavigate={data.onNavigate} />
+      </NetworkMore>
     </div>
   );
 }

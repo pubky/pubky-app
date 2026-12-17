@@ -1,9 +1,12 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
+import { NetworkCapabilityList } from '../NetworkCapabilityList/NetworkCapabilityList';
+import { NetworkMore } from '../NetworkMore/NetworkMore';
 
-/** What works while the app reads the local index, in three plain groups: ready, ranging over the network, limited. */
+/** What works while the app reads the local index, in three plain groups, then feature by feature. */
 export function NetworkCapabilities() {
   const t = useTranslations('NetworkSync');
   return (
@@ -11,6 +14,9 @@ export function NetworkCapabilities() {
       <NetworkBlock title={t('capabilitiesReadyTitle')}>{t('capabilitiesReadyBody')}</NetworkBlock>
       <NetworkBlock title={t('capabilitiesNetworkTitle')}>{t('capabilitiesNetworkBody')}</NetworkBlock>
       <NetworkBlock title={t('capabilitiesLimitedTitle')}>{t('capabilitiesLimitedBody')}</NetworkBlock>
+      <NetworkMore title={'Feature by feature'} line={WHAT_WORKS.description} data-testid="network-capabilities-more">
+        <NetworkCapabilityList />
+      </NetworkMore>
     </div>
   );
 }

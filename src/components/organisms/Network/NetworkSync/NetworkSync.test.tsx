@@ -30,6 +30,22 @@ vi.mock('@/hooks/useReadSources/useReadSources', () => ({
   useReadReason: vi.fn(() => 'build'),
   useLocalIndexKeptElsewhere: vi.fn(() => false),
   useReadSourceChoice: vi.fn(() => 'auto'),
+  useReadSources: vi.fn(() => ['local']),
+}));
+// A plain anchor: the details close on the click, the navigation is the router's.
+vi.mock('next/link', () => ({
+  default: ({ children, href, onClick, ...rest }: React.ComponentProps<'a'>) => (
+    <a
+      {...rest}
+      href={String(href)}
+      onClick={(event) => {
+        event.preventDefault();
+        onClick?.(event);
+      }}
+    >
+      {children}
+    </a>
+  ),
 }));
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
 vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
@@ -54,6 +70,10 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getLocalIndexName: vi.fn((user: string) => fake.names.get(user) ?? null),
     getLocalIndexTies: vi.fn(() => fake.ties),
     getLocalIndexActivity: vi.fn(() => null),
+    getLocalIndexHomeservers: vi.fn(() => []),
+    getLocalIndexLog: vi.fn(() => []),
+    subscribeLocalIndexLog: vi.fn(() => () => undefined),
+    getLocalIndexDiagnostics: vi.fn(async () => ({ state: 'idle' })),
     syncLocalIndexNow: vi.fn(async () => {}),
     retryLocalIndexUsers: vi.fn(async () => {}),
     updateLocalIndexSettings: vi.fn(),
@@ -281,6 +301,29 @@ describe('NetworkSync', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     fireEvent.click(screen.getAllByTestId('network-sync-row')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Close sync details' }));
+    expect(screen.queryByRole('region', { name: 'Sync details' })).toBeNull();
+  });
+
+  it('syncs now and pauses one level down, in Sync activity', () => {
+    renderSync(synced);
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.click(screen.getAllByTestId('network-sync-row')[4]);
+    expect(screen.getByRole('heading', { name: 'Sync activity' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    expect(IndexerController.syncLocalIndexNow).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('network-activity-pause'));
+    expect(IndexerController.updateLocalIndexSettings).toHaveBeenCalledWith({ paused: true });
+  });
+
+  it('opens the whole Network page from Developer details, closing the details', () => {
+    renderSync(synced);
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.click(screen.getAllByTestId('network-sync-row')[6]);
+    const link = screen.getByRole('link', { name: 'Open the Network page' });
+    expect(link).toHaveAttribute('href', '/settings/network');
+    fireEvent.click(link);
     expect(screen.queryByRole('region', { name: 'Sync details' })).toBeNull();
   });
 

@@ -223,7 +223,16 @@ describe('local index: every screen without Nexus', () => {
     cy.get('#what-works [data-testid="network-capabilities"] [data-testid="network-block"] > b')
       .then(($titles) => [...$titles].map((title) => title.textContent))
       .should('deep.equal', ['Ready to use', 'In your network', 'Still limited']);
+    // Feature by feature below: what a person cannot do first, each feature once
+    cy.get('#what-works [data-testid="network-capability-group"]')
+      .then(($groups) => [...$groups].map((group) => group.getAttribute('data-class')))
+      .should('deep.equal', ['unavailable', 'network', 'slower', 'works']);
+    cy.get('#what-works').should('contain.text', 'until homeservers offer an inbox');
+    cy.get('#what-works [data-testid="network-capability-name"]')
+      .then(($names) => [...$names].map((name) => name.textContent))
+      .then((names) => expect(new Set(names).size, 'each feature once').to.equal(names.length));
     cy.get('#what-works').invoke('text').should('not.match', NOTE_MACHINERY_TEXT);
+    cy.get('[data-testid="network-section-nav"] a').first().should('have.attr', 'href', '#reach');
     shootAll('what-works', () => cy.get('#what-works').scrollIntoView({ offset: { top: -140, left: 0 } }));
 
     // The sync details lead there too, on a desktop and on a phone: the same section on a screen of its own
@@ -298,24 +307,28 @@ describe('local index: every screen without Nexus', () => {
     cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
   });
 
-  it('shows nothing as loading while the device is offline', () => {
+  it('shows nothing as loading while reading is paused or the device offline', () => {
     signInToLocalIndex(network.viewer);
     const { alice } = network;
-    ['/home', `/profile/${alice.id}`].forEach((path) => {
+    walkTo('/settings/network');
+    cy.get('[data-testid="network-activity-pause"]', FIRST_SYNC_TIMEOUT).filter(':visible').click();
+    cy.get('[data-testid="network-sync"]').filter(':visible').should('have.attr', 'data-network-state', 'paused');
+    const noSkeleton = (path: string) => {
       cy.visit(path);
-      cy.get('[data-testid="network-sync"]', FIRST_SYNC_TIMEOUT)
-        .filter(':visible')
-        .should('have.attr', 'data-network-state')
-        .and('match', /^(upToDate|partial)$/);
-      cy.window().then((win) => {
-        Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
-        win.dispatchEvent(new Event('offline'));
-      });
-      cy.get('[data-testid="network-sync"]').filter(':visible').should('have.attr', 'data-network-state', 'offline');
       cy.wait(2000);
       cy.get('body').should(($body) => {
-        expect($body.find('[data-slot="skeleton"]:visible').length, `skeletons offline on ${path}`).to.equal(0);
+        expect($body.find('[data-slot="skeleton"]:visible').length, `skeletons on ${path}`).to.equal(0);
       });
+    };
+    ['/home', `/profile/${alice.id}`].forEach(noSkeleton);
+    cy.window().then((win) => {
+      Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
+      win.dispatchEvent(new Event('offline'));
+    });
+    cy.get('[data-testid="network-sync"]').filter(':visible').should('have.attr', 'data-network-state', 'offline');
+    cy.wait(2000);
+    cy.get('body').should(($body) => {
+      expect($body.find('[data-slot="skeleton"]:visible').length, 'skeletons offline').to.equal(0);
     });
   });
 

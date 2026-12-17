@@ -1,5 +1,7 @@
 import type { SocialStats } from '@/libs/indexer/social';
+import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
+import { formatBytes, formatCount, plural } from './network.format';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MB = 1024 * 1024;
@@ -80,3 +82,39 @@ export function removedByLimit(used: number | null, mb: number | null): number |
 /** Megabytes in the locale, one decimal below 10 so a small index still reads as more than nothing. */
 export const formatMegabytes = (bytes: number, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 }).format(bytes / MB);
+
+/** A change made from this tab, and what the index does about it until the next sync after it ends. */
+export interface ControlChange {
+  /** The last sync the status knew of when the change was made: the line stays until a later one ends. */
+  syncedAt: number | null;
+  from: LocalIndexSettings;
+  to: LocalIndexSettings;
+}
+
+/** The line for what the index does about a change, `null` once a sync after it ended or for none worth a line. */
+export function changeLine(change: ControlChange | null, status: IndexerStatus): string | null {
+  if (change === null || (status.lastSyncAt !== null && status.lastSyncAt !== change.syncedAt)) return null;
+  const { from, to } = change;
+  if (to.hops > from.hops) return 'Reading one step further';
+  if (to.hops < from.hops) return `Removing people more than ${plural(to.hops, 'hop', 'hops')} away`;
+  if (to.windowDays > from.windowDays) return `Reading ${formatCount(to.windowDays - from.windowDays)} more days`;
+  if (to.windowDays < from.windowDays) return `Keeping the last ${formatCount(to.windowDays)} days ready`;
+  if (to.storageLimitMb !== from.storageLimitMb) {
+    const smaller =
+      to.storageLimitMb !== null && (from.storageLimitMb === null || to.storageLimitMb < from.storageLimitMb);
+    return smaller ? 'Removing what is over the limit' : 'Reading back as far as the new limit allows';
+  }
+  if (to.savedCopy !== from.savedCopy) return to.savedCopy ? 'Writing a saved copy' : null;
+  return null;
+}
+
+/** The storage limit's state in one line, `null` when it changes nothing. */
+export function limitLine(status: IndexerStatus, nowMs: number): string | null {
+  const storage = status.storage;
+  if (storage === null) return null;
+  if (storage.overBytes > 0) {
+    return `Over the limit by ${formatBytes(storage.overBytes)}: who follows whom and what you opened are never removed`;
+  }
+  if (storage.keptFromMs === null) return null;
+  return `The limit keeps ${plural(Math.floor(keptDays(status, nowMs)), 'day', 'days')} of the ${formatCount(status.windowDays)} ready`;
+}

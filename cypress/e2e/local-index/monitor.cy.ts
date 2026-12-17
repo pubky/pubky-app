@@ -640,7 +640,7 @@ describe('local index: the sync indicator and the Network page', () => {
     },
   );
 
-  it('shows another tab’s reading in a second tab, and takes over when it goes', () => {
+  it('shows another tab’s reading in a second tab, asks it to sync, and takes over when it goes', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.signInWithPubkyRing(network.viewer.name, '/home');
     cy.visit('/settings/network');
@@ -683,6 +683,19 @@ describe('local index: the sync indicator and the Network page', () => {
     second().find('[data-testid="network-sync-row"][data-row="developer"]').click();
     secondReader().should('have.text', 'Another tab');
     cy.screenshot('tabs-second-details', { capture: 'viewport' });
+
+    // Sync now in the second tab, from Sync activity: the first tab runs it, as the homeserver reads it sends show
+    const streamReads: string[] = [];
+    cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
+      streamReads.push(req.url);
+    });
+    second().find('[data-testid="network-sync-back"]').click();
+    second().find('[data-testid="network-sync-row"][data-row="activity"]').click();
+    second().find('#local-index-sync-btn').filter(':visible').should('not.be.disabled').click();
+    cy.wrap(streamReads, { timeout: 30_000 }).should('have.length.greaterThan', 0);
+    second().find('#local-index-sync-btn', FIRST_SYNC_TIMEOUT).filter(':visible').should('contain.text', 'Sync now');
+    second().find('[data-testid="network-sync-back"]').click();
+    second().find('[data-testid="network-sync-row"][data-row="developer"]').click();
 
     // The first tab goes to the background while the second waits: the second takes the reading over at once
     setHidden(true);
@@ -781,6 +794,19 @@ describe('local index: the sync indicator and the Network page', () => {
     cy.get('[data-testid="network-activity-retry"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
       .should('have.text', 'Retry now');
+    expectNothingBusy();
+
+    // Below it, who could not be read and why, on a page of their own with a way to try each again
+    cy.get('[data-testid="network-missing-open"]').filter(':visible').should('have.text', 'See who and why').click();
+    cy.location('pathname').should('eq', '/settings/network/missing');
+    cy.get('[data-testid="network-missing-group"]', FIRST_SYNC_TIMEOUT)
+      .filter(':visible')
+      .should('have.length', 1)
+      .and('have.attr', 'data-cause', 'noRecord')
+      .and('contain.text', 'No record of where their data lives');
+    cy.get('[data-testid="network-missing-person"]').filter(':visible').should('have.length', 1);
+    cy.get('[data-testid="network-missing-retry"]').filter(':visible').click();
+    cy.get('[data-testid="network-missing-tries"]').filter(':visible').should('contain.text', 'Last looked up');
     expectNothingBusy();
   });
 });

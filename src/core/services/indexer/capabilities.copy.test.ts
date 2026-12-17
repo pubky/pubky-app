@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MissingReason } from '@/libs/indexer';
 import { CAPABILITY_IDS } from '@/libs/indexer/social';
-import { CAPABILITY_COPY, CAPABILITY_TAG, ownDataLine, suggestionsEmptyLine, WHAT_WORKS } from './capabilities.copy';
+import {
+  CAPABILITY_CLASS_COPY,
+  CAPABILITY_COPY,
+  CAPABILITY_TAG,
+  ownDataLine,
+  suggestionsEmptyLine,
+  WHAT_WORKS,
+} from './capabilities.copy';
 
 const OWN_REASONS: MissingReason[] = [
   'noPacket',
@@ -17,12 +24,15 @@ const BANNED = /\b(indexer|index|nexus|global|hops?|crawl\w*|scope|sync\w*)\b/i;
 const DASHES = new RegExp('[\\u2012-\\u2015]');
 
 const everyText = (): string[] => [
-  ...Object.values(CAPABILITY_COPY).flatMap(({ line, action }) => [
+  ...Object.values(CAPABILITY_COPY).flatMap(({ name, line, action }) => [
+    ...(name === null ? [] : [name]),
     line,
     ...(action === undefined ? [] : [action.label]),
   ]),
+  ...Object.values(CAPABILITY_CLASS_COPY).flatMap(({ title, line }) => (line === null ? [title] : [title, line])),
   CAPABILITY_TAG,
   WHAT_WORKS.link,
+  WHAT_WORKS.description,
   ...[0, 2].flatMap((following) => [true, false].map((firstRead) => suggestionsEmptyLine({ following, firstRead }))),
   ...OWN_REASONS.map(ownDataLine),
   ...OWN_REASONS.map((ownMissing) => suggestionsEmptyLine({ following: 0, firstRead: false, ownMissing })),
@@ -39,6 +49,12 @@ describe('capability copy', () => {
 
   it('uses no dash characters', () => {
     expect(everyText().filter((text) => DASHES.test(text))).toEqual([]);
+  });
+
+  it('lists each feature under one name, so no feature reads as in two classes', () => {
+    const names = Object.values(CAPABILITY_COPY).flatMap(({ name }) => (name === null ? [] : [name]));
+    const outside = names.filter((name) => /outside your network/.test(name));
+    expect(new Set(outside).size).toBe(outside.length);
   });
 
   it('says why Who to follow is empty in the words of the state', () => {

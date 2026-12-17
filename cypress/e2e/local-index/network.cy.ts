@@ -137,7 +137,7 @@ describe('local index: reading the network without Nexus', () => {
     expectTimelineOmits(NETWORK_TEXTS.bobNote);
   });
 
-  it('shows the network status, and syncs again when a tab opens', () => {
+  it('shows the network status with a working sync button', () => {
     signInToLocalIndex(network.viewer);
 
     openLocalIndexStatus();
@@ -148,18 +148,20 @@ describe('local index: reading the network without Nexus', () => {
       expect(Number($value.text()), 'users two hops out').to.be.at.least(1);
     });
 
+    cy.get('#local-index-sync-btn').filter(':visible').should('not.be.disabled');
     // The card counts the requests of the last sync alone, the same for two syncs of an unchanged network, so the
-    // sync a fresh tab runs at its start shows in the homeserver reads it sends
+    // button's sync shows in the homeserver reads it sends
     const streamReads: string[] = [];
     cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
       streamReads.push(req.url);
     });
-    cy.reload();
+    cy.get('#local-index-sync-btn').filter(':visible').click();
     cy.wrap(streamReads, FIRST_SYNC_TIMEOUT).should('have.length.greaterThan', 0);
-    localIndexStat('Stream requests', FIRST_SYNC_TIMEOUT).should(($value) => {
+    localIndexStat('Stream requests').should(($value) => {
       expect(Number($value.text()), 'stream requests of the last sync').to.be.greaterThan(0);
     });
-    localIndexStat('State', FIRST_SYNC_TIMEOUT).should('have.text', 'Idle');
+    localIndexStat('State').should('have.text', 'Idle');
+    cy.get('#local-index-sync-btn').filter(':visible').should('not.be.disabled').and('contain.text', 'Sync now');
   });
 
   it('loads an attachment through the service worker', function () {

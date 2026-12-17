@@ -305,9 +305,15 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   the homeserver changed. Show details lists seven rows, each opening a screen in place: Reach, History, Storage (with
   Rebuild local index), Saved copy, Sync activity, What works in P2P and Developer details. Escape steps back one
   screen at a time. The Network page (`/settings/network`) continues below its read source card with the same seven
-  sections, each under its own anchor and drawn by the same component as its screen in the details. Developer details
-  hold the raw counters with build, store generation and saved format version, and copy the tab's diagnostics
-  (`diagnostics`, JSON). Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
+  sections, each under its own anchor and drawn by the same component as its screen in the details, with a row of
+  anchors above them. Each screen opens on its summary blocks and keeps the whole of its subject below them: Reach the
+  people by depth and one by one; History the feeds; Storage the limit's state, what is stored and the counted figures
+  with Refresh; Saved copy this device's copy; Sync activity why the state is what it is, who reads, the activity graph,
+  what runs now and ran last, the facts, who could not be read (with a page of each person, why and what to do,
+  `/settings/network/missing`), Sync now and Pause or Resume; What works in P2P every feature by class. Developer
+  details hold the raw counters with build, store generation and saved format version, copy the tab's diagnostics
+  (`diagnostics`, JSON), list each homeserver and what was opened on demand, show the tab's log, and in the details
+  link to the Network page. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number
   (`HintTooltip`) and the hint appended to the accessible name (`withLocalScopeHint`). They are a post's tag, reply
@@ -320,8 +326,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 
 - **Controls.** The Reach, History, Storage and Saved copy sections, in the sync details and on the Network page, hold
   this device's settings: reach (1, 2 or 3 hops), history (7, 30, 90 or 365 days), a storage limit (10, 25, 50 or
-  100 MB, or none; 50 by default), the saved copy on or off with a delete, and a rebuild of the local index. A pause set
-  earlier still holds, and Check now resumes it. They are this device's settings for the account, in local storage (`indexer.settings.ts`), and every tab of
+  100 MB, or none; 50 by default), the saved copy on or off with a delete, and a rebuild of the local index. Each says
+  under it what the index does about a change until the next sync after it ends. Pause and Resume live in Sync
+  activity, and Check now on a stale feed resumes a pause too. They are this device's settings for the account, in local storage (`indexer.settings.ts`), and every tab of
   the device applies a change: a pause holds the running index (`hold`: only what a page waits for is read), anything
   else starts a new runtime on the same store under the new options. Nothing travels with the saved copy, which holds
   only what was read and stays true under any settings; a device with other settings takes from it what its own

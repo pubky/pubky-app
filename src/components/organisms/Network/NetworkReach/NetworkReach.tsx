@@ -4,26 +4,34 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
 import { INDEXER_REACH_CHOICES } from '@/config/indexer';
-import { IndexerController } from '@/controllers/indexer/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
 import { followingOf, networkPeopleOf, type ReachFigure, reachFigure } from '../network.controls';
-import { formatBytes } from '../network.format';
+import { formatBytes, plural } from '../network.format';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
+import { NetworkChange } from '../NetworkChange/NetworkChange';
 import { type ConfirmAsk, NetworkConfirm } from '../NetworkConfirm/NetworkConfirm';
+import { NetworkDepth } from '../NetworkDepth/NetworkDepth';
+import { NetworkMore } from '../NetworkMore/NetworkMore';
+import { NetworkPeople } from '../NetworkPeople/NetworkPeople';
+import type { SectionData } from '../NetworkSections/NetworkSections';
+import { useControlChange } from '../useControlChange';
 import { useIndexSettings } from '../useIndexSettings';
 
-interface NetworkReachProps {
-  stats: SocialStats | null;
-  /** The first sync still finds the people in reach: no count holds yet. */
-  checking: boolean;
-}
+/** Whether the people in reach are still found: the first sync runs, or nothing was counted yet. */
+export const reachChecking = ({ status, stats, view }: SectionData): boolean =>
+  stats === null || (view.kind === 'syncing' && status.firstSyncPending);
 
-/** Whose posts this device reads: how many people that is, what a wider network costs, and the choice of it. */
-export function NetworkReach({ stats, checking }: NetworkReachProps) {
+/**
+ * Whose posts this device reads: how many people that is, what a wider network costs, and the choice of it; below,
+ * the people by depth and one by one.
+ */
+export function NetworkReach({ data }: { data: SectionData }) {
+  const { status, stats } = data;
+  const checking = reachChecking(data);
   const t = useTranslations('NetworkSync');
   const controls = useTranslations('NetworkControls');
   const locale = useLocale();
   const settings = useIndexSettings();
+  const [changing, update] = useControlChange(status, settings);
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
   if (settings === null) return null;
 
@@ -47,7 +55,7 @@ export function NetworkReach({ stats, checking }: NetworkReachProps) {
   const choose = (hops: number) => {
     const figure = reachFigure(stats, hops);
     if (hops <= settings.hops || hops < 3) {
-      IndexerController.updateLocalIndexSettings({ hops });
+      update({ hops });
       return;
     }
     const known =
@@ -62,7 +70,7 @@ export function NetworkReach({ stats, checking }: NetworkReachProps) {
       title: controls('reachConfirmTitle'),
       body: [...known, ...(many ? [controls('reachConfirmMany')] : []), controls('reachConfirmBackground')].join(' '),
       action: controls('reachConfirmAction'),
-      run: () => IndexerController.updateLocalIndexSettings({ hops }),
+      run: () => update({ hops }),
     });
   };
 
@@ -98,6 +106,25 @@ export function NetworkReach({ stats, checking }: NetworkReachProps) {
           />
         ))}
       </RadioGroup>
+      {changing !== null && <NetworkChange line={changing} />}
+      {stats !== null && (
+        <>
+          <NetworkMore
+            title={'Depth'}
+            line={`You, the people you follow, and the people they follow, with their share of what is stored. They live on ${plural(stats.homeservers.filter(({ people }) => people > 0).length, 'homeserver', 'homeservers')}.`}
+            data-testid="network-reach-depth"
+          >
+            <NetworkDepth hops={stats.hops} />
+          </NetworkMore>
+          <NetworkMore
+            title={'People'}
+            line={'Tap a person to open their profile. Sizes are estimates of their stored records.'}
+            data-testid="network-reach-people"
+          >
+            <NetworkPeople persons={stats.persons} onNavigate={data.onNavigate} />
+          </NetworkMore>
+        </>
+      )}
       <NetworkConfirm ask={ask} onClose={() => setAsk(null)} />
     </div>
   );

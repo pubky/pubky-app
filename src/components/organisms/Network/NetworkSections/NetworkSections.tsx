@@ -17,9 +17,10 @@ import { NetworkDeveloper } from '../NetworkDeveloper/NetworkDeveloper';
 import { NetworkHistory } from '../NetworkHistory/NetworkHistory';
 import { NetworkReach } from '../NetworkReach/NetworkReach';
 import { NetworkSavedCopy } from '../NetworkSavedCopy/NetworkSavedCopy';
+import { NetworkSectionNav, SECTION_SCROLL_MARGIN } from '../NetworkSectionNav/NetworkSectionNav';
 import { NetworkStorage } from '../NetworkStorage/NetworkStorage';
 import { type PageIndex, usePageIndex } from '../useNetworkIndex';
-import { useNetworkStats } from '../useNetworkStats';
+import { type NetworkStatsState, useNetworkStats } from '../useNetworkStats';
 import { useNow } from '../useNow';
 
 export type SectionId = 'reach' | 'history' | 'storage' | 'saved-copy' | 'activity' | 'what-works' | 'developer';
@@ -42,35 +43,32 @@ export interface SectionData {
   stats: SocialStats | null;
   deviceBytes: number | null;
   view: SyncView;
+  nowMs: number;
+  /** When the count was taken and how long it took, with the way to count again. */
+  count: Pick<NetworkStatsState, 'countMs' | 'counting' | 'refresh'>;
+  /** In the sync details: closes them as a link leaves for another page. Absent on the Network page itself. */
+  onNavigate?: () => void;
 }
-
-/** Whether the people in reach are still found: the first sync runs, or nothing was counted yet. */
-export const reachChecking = ({ status, stats, view }: SectionData): boolean =>
-  stats === null || (view.kind === 'syncing' && status.firstSyncPending);
 
 /** One section's body, the same in the sync details and on the Network page. */
 export function NetworkSectionBody({ id, data }: { id: SectionId; data: SectionData }) {
   switch (id) {
     case 'reach':
-      return <NetworkReach stats={data.stats} checking={reachChecking(data)} />;
+      return <NetworkReach data={data} />;
     case 'history':
-      return <NetworkHistory status={data.status} stats={data.stats} />;
+      return <NetworkHistory data={data} />;
     case 'storage':
-      return <NetworkStorage status={data.status} stats={data.stats} deviceBytes={data.deviceBytes} />;
+      return <NetworkStorage data={data} />;
     case 'saved-copy':
-      return <NetworkSavedCopy />;
+      return <NetworkSavedCopy data={data} />;
     case 'activity':
-      return <NetworkActivity view={data.view} page={data.page} />;
+      return <NetworkActivity data={data} />;
     case 'what-works':
       return <NetworkCapabilities />;
     case 'developer':
-      return <NetworkDeveloper status={data.status} />;
+      return <NetworkDeveloper data={data} />;
   }
 }
-
-/** The page's anchors sit clear of the header that covers the top of the page. */
-const SCROLL_MARGIN =
-  'scroll-mt-[calc(var(--settings-mobile-chrome-height)+1rem)] lg:scroll-mt-[calc(var(--header-offset-main)+1rem)]';
 
 /**
  * The Network page's sections while the local index reads: the seven details the sync details list, each under its
@@ -81,7 +79,7 @@ export function NetworkSections() {
   const page = usePageIndex();
   const online = useNetworkStatus();
   const nowMs = useNow(page.status?.asOf);
-  const { stats, deviceBytes } = useNetworkStats(page.status !== null);
+  const { stats, deviceBytes, countMs, counting, refresh } = useNetworkStats(page.status !== null);
   const counted = stats !== null;
 
   // A link to a section lands before the count that fills it: scroll to it once it is there.
@@ -97,11 +95,14 @@ export function NetworkSections() {
     stats,
     deviceBytes,
     view: syncOf(page.status, online, nowMs),
+    nowMs,
+    count: { countMs, counting, refresh },
   };
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-sections">
+      <NetworkSectionNav sections={SECTIONS.map(({ id, label }) => ({ id, label: t(label) }))} />
       {SECTIONS.map(({ id, icon, label }) => (
-        <section key={id} id={id} className={cn('w-full', SCROLL_MARGIN)} data-testid={`network-section-${id}`}>
+        <section key={id} id={id} className={cn('w-full', SECTION_SCROLL_MARGIN)} data-testid={`network-section-${id}`}>
           <SettingsSectionCard icon={icon} title={t(label)} wrapChildren={false}>
             <NetworkSectionBody id={id} data={data} />
           </SettingsSectionCard>

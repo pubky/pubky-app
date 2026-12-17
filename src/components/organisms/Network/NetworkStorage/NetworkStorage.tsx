@@ -8,11 +8,17 @@ import { INDEXER_STORAGE_CHOICES_MB } from '@/config/indexer';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { formatMegabytes, removedByLimit, usedBytes } from '../network.controls';
+import { formatMegabytes, limitLine, removedByLimit, usedBytes } from '../network.controls';
 import { formatBytes } from '../network.format';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
+import { NetworkChange } from '../NetworkChange/NetworkChange';
 import { type ConfirmAsk, NetworkConfirm } from '../NetworkConfirm/NetworkConfirm';
 import { NetworkCta } from '../NetworkCta/NetworkCta';
+import { NetworkCount } from '../NetworkFigures/NetworkFigures';
+import { NetworkMore } from '../NetworkMore/NetworkMore';
+import type { SectionData } from '../NetworkSections/NetworkSections';
+import { NetworkStored } from '../NetworkStored/NetworkStored';
+import { useControlChange } from '../useControlChange';
 import { useIndexSettings } from '../useIndexSettings';
 
 /** The index's size on this device as the Storage row and title read it: used of the limit, in MB. */
@@ -28,36 +34,32 @@ export function useStorageFigure(status: IndexerStatus, stats: SocialStats | nul
     : t('storageValue', { used: mb, limit: settings.storageLimitMb });
 }
 
-interface NetworkStorageProps {
-  status: IndexerStatus;
-  stats: SocialStats | null;
-  /** All of this site's data on the device, `null` where the browser does not say. */
-  deviceBytes: number | null;
-}
-
 /** What the index takes on this device, the most it may take, and the way to build it again from the start. */
-export function NetworkStorage({ status, stats, deviceBytes }: NetworkStorageProps) {
+export function NetworkStorage({ data }: { data: SectionData }) {
+  const { status, stats, deviceBytes, nowMs } = data;
   const t = useTranslations('NetworkSync');
   const controls = useTranslations('NetworkControls');
   const locale = useLocale();
   const settings = useIndexSettings();
+  const [changing, update] = useControlChange(status, settings);
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
   if (settings === null) return null;
 
+  const limited = limitLine(status, nowMs);
   const used = usedBytes(status, stats);
   const limitLabel = (mb: number | null) => (mb === null ? controls('limitNone') : controls('limitMb', { mb }));
   const choose = (value: string) => {
     const mb = value === 'none' ? null : Number(value);
     const removed = removedByLimit(used, mb);
     if (removed === null) {
-      IndexerController.updateLocalIndexSettings({ storageLimitMb: mb });
+      update({ storageLimitMb: mb });
       return;
     }
     setAsk({
       title: controls('limitConfirmTitle', { limit: limitLabel(mb) }),
       body: controls('limitConfirmBody', { size: formatBytes(removed, locale) }),
       action: controls('limitConfirmAction'),
-      run: () => IndexerController.updateLocalIndexSettings({ storageLimitMb: mb }),
+      run: () => update({ storageLimitMb: mb }),
     });
   };
   const rebuild = () =>
@@ -96,6 +98,7 @@ export function NetworkStorage({ status, stats, deviceBytes }: NetworkStoragePro
           />
         ))}
       </RadioGroup>
+      {(changing ?? limited) !== null && <NetworkChange line={changing ?? limited ?? ''} />}
       {deviceBytes !== null && (
         <p className="mt-3 text-xs leading-4 font-medium text-muted-foreground" data-testid="network-storage-site-data">
           {controls('siteData', { size: formatBytes(deviceBytes, locale) })}
@@ -104,6 +107,14 @@ export function NetworkStorage({ status, stats, deviceBytes }: NetworkStoragePro
       <NetworkCta onClick={rebuild} className="mt-3 w-full" data-testid="network-storage-rebuild">
         {t('rebuildOpen')}
       </NetworkCta>
+      {stats !== null && (
+        <NetworkMore title={'What is stored'} data-testid="network-storage-stored">
+          <NetworkStored totals={stats.totals} leftover={stats.leftover} />
+        </NetworkMore>
+      )}
+      <NetworkMore title={'Counted on this device'} data-testid="network-storage-count">
+        <NetworkCount data={data} limitMb={settings.storageLimitMb} />
+      </NetworkMore>
       <NetworkConfirm ask={ask} onClose={() => setAsk(null)} />
     </div>
   );

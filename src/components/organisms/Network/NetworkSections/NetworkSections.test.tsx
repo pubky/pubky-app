@@ -13,7 +13,10 @@ const fake = vi.hoisted(() => ({
   settings: { hops: 2, windowDays: 30, storageLimitMb: 50, savedCopy: true, paused: false },
 }));
 
-vi.mock('@/hooks/useReadSources/useReadSources', () => ({ useLocalIndexKeptElsewhere: vi.fn(() => false) }));
+vi.mock('@/hooks/useReadSources/useReadSources', () => ({
+  useLocalIndexKeptElsewhere: vi.fn(() => false),
+  useReadSources: vi.fn(() => ['local']),
+}));
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => true }));
 vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
 vi.mock('../useNetworkStats', () => ({
@@ -32,6 +35,9 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getLocalIndexName: vi.fn(() => null),
     getLocalIndexTies: vi.fn(() => new Map()),
     getLocalIndexActivity: vi.fn(() => null),
+    getLocalIndexHomeservers: vi.fn(() => []),
+    getLocalIndexLog: vi.fn(() => []),
+    subscribeLocalIndexLog: vi.fn(() => () => undefined),
     getLocalIndexDiagnostics: vi.fn(async () => ({ state: 'idle' })),
     syncLocalIndexNow: vi.fn(async () => {}),
     retryLocalIndexUsers: vi.fn(async () => {}),
@@ -53,6 +59,8 @@ describe('NetworkSections', () => {
     fake.stats = socialStatsOf();
     fake.settings = { hops: 2, windowDays: 30, storageLimitMb: 50, savedCopy: true, paused: false };
     vi.mocked(useLocalIndexKeptElsewhere).mockReturnValue(false);
+    vi.mocked(IndexerController.getLocalIndexMissing).mockReturnValue([]);
+    vi.mocked(IndexerController.updateLocalIndexSettings).mockClear();
   });
 
   it('shows the seven details of the sync details, each under its own anchor', () => {
@@ -140,11 +148,13 @@ describe('NetworkSections', () => {
     expect(within(section('saved-copy')).getByText('Kept by your always-on indexer')).toBeInTheDocument();
   });
 
-  it('says what works in P2P in three groups', () => {
+  it('says what works in P2P in three groups, then feature by feature', () => {
     renderSections();
     const works = within(section('what-works'));
     expect(works.getByText('Ready to use')).toBeInTheDocument();
-    expect(works.getByText('In your network')).toBeInTheDocument();
+    expect(works.getAllByText('In your network').length).toBeGreaterThan(0);
+    expect(works.getByTestId('network-capability-list')).toBeInTheDocument();
+    expect(works.getAllByTestId('network-capability-name').length).toBeGreaterThan(0);
     expect(works.getByText('Still limited')).toBeInTheDocument();
     expect(works.queryByText(/prototype/)).toBeNull();
   });
@@ -157,5 +167,73 @@ describe('NetworkSections', () => {
       fireEvent.click(developer.getByRole('button', { name: 'Copy diagnostics' }));
     });
     expect(developer.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('links each section from the row of anchors at the top of the page', () => {
+    renderSections();
+    const nav = within(screen.getByTestId('network-section-nav'));
+    expect(nav.getByRole('link', { name: 'Reach' })).toHaveAttribute('href', '#reach');
+    expect(nav.getByRole('link', { name: 'Developer details' })).toHaveAttribute('href', '#developer');
+  });
+
+  it('syncs now and pauses from Sync activity, with why and what runs', () => {
+    renderSections();
+    const activity = within(section('activity'));
+    expect(activity.getByTestId('network-activity-reason')).toBeInTheDocument();
+    expect(activity.getByTestId('network-activity-now')).toBeInTheDocument();
+    expect(activity.getByTestId('network-activity-graph')).toBeInTheDocument();
+    fireEvent.click(activity.getByRole('button', { name: 'Sync now' }));
+    expect(IndexerController.syncLocalIndexNow).toHaveBeenCalled();
+    fireEvent.click(activity.getByTestId('network-activity-pause'));
+    expect(IndexerController.updateLocalIndexSettings).toHaveBeenCalledWith({ paused: true });
+  });
+
+  it('resumes from Sync activity while paused', () => {
+    renderSections({ held: true, paused: true });
+    const pause = within(section('activity')).getByTestId('network-activity-pause');
+    expect(pause).toHaveTextContent('Resume');
+    fireEvent.click(pause);
+    expect(IndexerController.updateLocalIndexSettings).toHaveBeenCalledWith({ paused: false });
+  });
+
+  it('leads from Sync activity to who could not be read and why', () => {
+    vi.mocked(IndexerController.getLocalIndexMissing).mockReturnValue([
+      { user: 'p1', reason: 'noPacket', homeserver: null, error: null, triedAt: NOW, retryAt: null },
+    ] as never);
+    renderSections({ missingUsers: 1, asOf: NOW - 59_000 });
+    const link = within(section('activity')).getByRole('link', { name: 'See who and why' });
+    expect(link).toHaveAttribute('href', '/settings/network/missing');
+  });
+
+  it('says what a change does under the control that made it', () => {
+    renderSections();
+    fireEvent.click(within(section('history')).getByRole('radio', { name: /90 days/ }));
+    expect(IndexerController.updateLocalIndexSettings).toHaveBeenCalledWith({ windowDays: 90 });
+    expect(within(section('history')).getByTestId('network-control-change')).toHaveTextContent('Reading 60 more days');
+  });
+
+  it('shows depth and people under Reach, feeds under History, what is stored under Storage', () => {
+    renderSections();
+    expect(within(section('reach')).getByTestId('network-reach-depth')).toBeInTheDocument();
+    expect(within(section('reach')).getByTestId('network-reach-people')).toBeInTheDocument();
+    expect(within(section('history')).getByTestId('network-history-feeds')).toBeInTheDocument();
+    expect(within(section('storage')).getByTestId('network-storage-stored')).toBeInTheDocument();
+    expect(within(section('saved-copy')).getByTestId('network-saved-copy-facts')).toBeInTheDocument();
+  });
+
+  it('counts again from Storage, saying when it last counted', () => {
+    renderSections();
+    const storage = within(section('storage'));
+    expect(storage.getByTestId('network-as-of')).toHaveTextContent(/^As of /);
+    expect(storage.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
+
+  it('keeps homeservers, on demand and the log under Developer details, with no link to the page it is on', () => {
+    renderSections();
+    const developer = within(section('developer'));
+    expect(developer.getByTestId('network-developer-homeservers')).toBeInTheDocument();
+    expect(developer.getByTestId('network-developer-on-demand')).toBeInTheDocument();
+    expect(developer.getByTestId('network-log')).toBeInTheDocument();
+    expect(developer.queryByTestId('network-developer-open-page')).toBeNull();
   });
 });
