@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
 import { INDEXER_REACH_CHOICES } from '@/config/indexer';
 import { followingOf, networkPeopleOf, type ReachFigure, reachFigure } from '../network.controls';
-import { formatBytes, plural } from '../network.format';
+import { formatBytes } from '../network.format';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkChange } from '../NetworkChange/NetworkChange';
 import { type ConfirmAsk, NetworkConfirm } from '../NetworkConfirm/NetworkConfirm';
@@ -110,17 +110,13 @@ export function NetworkReach({ data }: { data: SectionData }) {
       {stats !== null && (
         <>
           <NetworkMore
-            title={'Depth'}
-            line={`You, the people you follow, and the people they follow, with their share of what is stored. They live on ${plural(stats.homeservers.filter(({ people }) => people > 0).length, 'homeserver', 'homeservers')}.`}
+            title={t('depth')}
+            line={t('depthLine', { count: stats.homeservers.filter(({ people }) => people > 0).length })}
             data-testid="network-reach-depth"
           >
             <NetworkDepth hops={stats.hops} />
           </NetworkMore>
-          <NetworkMore
-            title={'People'}
-            line={'Tap a person to open their profile. Sizes are estimates of their stored records.'}
-            data-testid="network-reach-people"
-          >
+          <NetworkMore title={t('people')} line={t('peopleLine')} data-testid="network-reach-people">
             <NetworkPeople persons={stats.persons} onNavigate={data.onNavigate} />
           </NetworkMore>
         </>

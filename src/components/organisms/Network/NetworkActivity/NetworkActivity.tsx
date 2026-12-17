@@ -95,7 +95,7 @@ export function NetworkActivity({ data }: { data: SectionData }) {
           {retrying ? t('checking') : t('retryNow')}
         </NetworkCta>
       )}
-      <NetworkMore title={'Details'} data-testid="network-activity-more">
+      <NetworkMore title={t('moreDetails')} data-testid="network-activity-more">
         <NetworkActivityDetails page={page} nowMs={data.nowMs} onNavigate={data.onNavigate} />
       </NetworkMore>
     </div>

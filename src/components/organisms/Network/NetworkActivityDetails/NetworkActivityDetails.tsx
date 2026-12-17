@@ -1,6 +1,7 @@
 'use client';
 
 import { Pause, Play, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
@@ -98,6 +99,7 @@ export function NetworkActivityDetails({
   nowMs: number;
   onNavigate?: () => void;
 }) {
+  const t = useTranslations('NetworkSync');
   const [syncing, sync] = usePending();
   const online = useNetworkStatus();
   const open = useActivity(300)?.open ?? 0;
@@ -174,10 +176,10 @@ export function NetworkActivityDetails({
           busy={busy}
           disabled={status.held || !online}
           icon={<RefreshCw />}
-          label="Sync now"
-          busyLabel="Syncing"
+          label={t('syncNow')}
+          busyLabel={t('syncingNow')}
+          title={t('syncNowHint')}
           id="local-index-sync-btn"
-          title="Read everyone in your network again now"
           onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
         />
         <Button
@@ -185,14 +187,12 @@ export function NetworkActivityDetails({
           variant="outline"
           className="border-border text-foreground max-lg:h-11"
           onClick={() => IndexerController.updateLocalIndexSettings({ paused: !status.held })}
-          title={
-            status.held ? undefined : 'Stop reading in the background on this device. Pages still load what you open'
-          }
+          title={status.held ? undefined : t('pauseHint')}
           data-testid="network-activity-pause"
           data-action={status.held ? 'resume' : 'pause'}
         >
           {status.held ? <Play /> : <Pause />}
-          {status.held ? 'Resume' : 'Pause'}
+          {status.held ? t('resume') : t('pause')}
         </Button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
@@ -72,6 +73,7 @@ function figuresOf(stats: SocialStats, status: IndexerStatus, limitMb: number | 
 
 /** What this device holds in four figures, when they were counted, and the way to count again. */
 export function NetworkCount({ data, limitMb }: { data: SectionData; limitMb: number | null }) {
+  const t = useTranslations('NetworkSync');
   const { stats, status, count } = data;
   return (
     <div className="flex w-full flex-col gap-4" data-testid="network-count">
@@ -91,7 +93,7 @@ export function NetworkCount({ data, limitMb }: { data: SectionData; limitMb: nu
           className="max-lg:h-11"
         >
           <RefreshCw className={cn(count.counting && 'motion-safe:animate-spin')} />
-          {'Refresh'}
+          {t('refresh')}
         </Button>
       </div>
     </div>

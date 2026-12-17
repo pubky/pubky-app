@@ -10,7 +10,6 @@ import { Env } from '@/libs/env/env';
 import { INDEX_FILE_VERSION, STORE_GENERATION, TAB_PROTOCOL } from '@/libs/indexer';
 import { copyToClipboard } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { plural } from '../network.format';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkCta } from '../NetworkCta/NetworkCta';
 import { NetworkHomeservers } from '../NetworkHomeservers/NetworkHomeservers';
@@ -101,8 +100,8 @@ export function NetworkDeveloper({ data }: { data: SectionData }) {
       {stats !== null && (
         <>
           <NetworkMore
-            title={'Homeservers'}
-            line={`${plural(reached, 'homeserver serves', 'homeservers serve')} your network. This device reads each one directly.`}
+            title={t('homeservers')}
+            line={t('homeserversLine', { count: reached })}
             data-testid="network-developer-homeservers"
           >
             <NetworkHomeservers
@@ -112,16 +111,12 @@ export function NetworkDeveloper({ data }: { data: SectionData }) {
               nowMs={stats.atMs}
             />
           </NetworkMore>
-          <NetworkMore
-            title={'On demand'}
-            line={'People and posts outside your network, loaded because you opened them.'}
-            data-testid="network-developer-on-demand"
-          >
+          <NetworkMore title={t('onDemand')} line={t('onDemandLine')} data-testid="network-developer-on-demand">
             <NetworkOnDemand kinds={stats.visits.kinds} records={stats.visits.records} />
           </NetworkMore>
         </>
       )}
-      <NetworkMore title={'Log'} line={'What this tab did, newest first.'} data-testid="network-developer-log">
+      <NetworkMore title={t('log')} line={t('logLine')} data-testid="network-developer-log">
         <NetworkLog entries={entries} />
       </NetworkMore>
       {data.onNavigate !== undefined && (
@@ -131,7 +126,7 @@ export function NetworkDeveloper({ data }: { data: SectionData }) {
           className="mt-6 flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:underline"
           data-testid="network-developer-open-page"
         >
-          {'Open the Network page'}
+          {t('openNetworkPage')}
           <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </Link>
       )}

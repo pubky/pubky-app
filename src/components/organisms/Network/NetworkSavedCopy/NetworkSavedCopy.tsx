@@ -63,7 +63,7 @@ export function NetworkSavedCopy({ data }: { data: SectionData }) {
       <NetworkCta onClick={remove} className="mt-3 w-full" data-testid="network-saved-copy-delete">
         {controls('deleteSaved')}
       </NetworkCta>
-      <NetworkMore title={'This device’s copy'} data-testid="network-saved-copy-more">
+      <NetworkMore title={t('thisDeviceCopy')} data-testid="network-saved-copy-more">
         <NetworkSavedCopyFacts saved={data.status.savedIndex} nowMs={data.nowMs} />
       </NetworkMore>
       <NetworkConfirm ask={ask} onClose={() => setAsk(null)} />

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import type { MissingUser } from '@/libs/indexer';
 import { plural } from '../network.format';
@@ -21,6 +22,7 @@ export function NetworkMissing({
   /** The sync details close as the person leaves for the page. */
   onNavigate?: () => void;
 }) {
+  const t = useTranslations('NetworkSync');
   if (missing.length === 0) {
     return (
       <p className="text-sm font-medium text-muted-foreground" data-testid="network-missing">
@@ -39,7 +41,7 @@ export function NetworkMissing({
         className="flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:underline"
         data-testid="network-missing-open"
       >
-        {'See who and why'}
+        {t('seeWhoAndWhy')}
         <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
       </Link>
     </div>

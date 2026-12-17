@@ -108,11 +108,11 @@ export function NetworkStorage({ data }: { data: SectionData }) {
         {t('rebuildOpen')}
       </NetworkCta>
       {stats !== null && (
-        <NetworkMore title={'What is stored'} data-testid="network-storage-stored">
+        <NetworkMore title={t('whatIsStored')} data-testid="network-storage-stored">
           <NetworkStored totals={stats.totals} leftover={stats.leftover} />
         </NetworkMore>
       )}
-      <NetworkMore title={'Counted on this device'} data-testid="network-storage-count">
+      <NetworkMore title={t('countedHere')} data-testid="network-storage-count">
         <NetworkCount data={data} limitMb={settings.storageLimitMb} />
       </NetworkMore>
       <NetworkConfirm ask={ask} onClose={() => setAsk(null)} />

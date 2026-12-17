@@ -48,11 +48,7 @@ export function NetworkHistory({ data }: { data: SectionData }) {
       </RadioGroup>
       {changing !== null && <NetworkChange line={changing} />}
       {stats !== null && (
-        <NetworkMore
-          title={'Feeds'}
-          line={'Posts each feed can show right now, before filters.'}
-          data-testid="network-history-feeds"
-        >
+        <NetworkMore title={t('feeds')} line={t('feedsLine')} data-testid="network-history-feeds">
           <NetworkFeeds feeds={stats.feeds} />
         </NetworkMore>
       )}

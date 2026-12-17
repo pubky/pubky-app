@@ -14,7 +14,7 @@ export function NetworkCapabilities() {
       <NetworkBlock title={t('capabilitiesReadyTitle')}>{t('capabilitiesReadyBody')}</NetworkBlock>
       <NetworkBlock title={t('capabilitiesNetworkTitle')}>{t('capabilitiesNetworkBody')}</NetworkBlock>
       <NetworkBlock title={t('capabilitiesLimitedTitle')}>{t('capabilitiesLimitedBody')}</NetworkBlock>
-      <NetworkMore title={'Feature by feature'} line={WHAT_WORKS.description} data-testid="network-capabilities-more">
+      <NetworkMore title={t('featureByFeature')} line={WHAT_WORKS.description} data-testid="network-capabilities-more">
         <NetworkCapabilityList />
       </NetworkMore>
     </div>
