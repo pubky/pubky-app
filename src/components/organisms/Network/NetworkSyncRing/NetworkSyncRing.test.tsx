@@ -14,9 +14,9 @@ describe('NetworkSyncRing', () => {
   });
 
   it.each<[SyncKind, string, string]>([
-    ['synced', '48 0', 'text-[#919198]'],
-    ['delayed', '31 48', 'text-[#ffb54d]'],
-    ['stale', '3.97 3.97', 'text-[#ffb54d]'],
+    ['synced', '48 0', 'text-muted-foreground'],
+    ['delayed', '31 48', 'text-warning'],
+    ['stale', '3.97 3.97', 'text-warning'],
   ])('draws the %s ring as a fixed pattern, never a progress', (kind, dashes, colour) => {
     render(<NetworkSyncRing kind={kind} percent={null} />);
     expect(screen.getByTestId('network-sync-ring')).toHaveClass(colour);
@@ -32,7 +32,7 @@ describe('NetworkSyncRing', () => {
   it('shows a warning sign once the account’s homeserver changed', () => {
     render(<NetworkSyncRing kind="changed" percent={null} />);
     expect(screen.getByTestId('network-sync-ring').tagName.toLowerCase()).toBe('svg');
-    expect(screen.getByTestId('network-sync-ring')).toHaveClass('text-[#ffb242]');
+    expect(screen.getByTestId('network-sync-ring')).toHaveClass('text-warning');
     expect(screen.getByTestId('network-sync-ring').querySelector('circle')).toBeNull();
   });
 });

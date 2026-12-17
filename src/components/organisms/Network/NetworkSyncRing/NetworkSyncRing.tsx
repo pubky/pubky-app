@@ -6,9 +6,9 @@ import type { SyncKind } from '../network.sync';
 const COLOURS: Record<Exclude<SyncKind, 'changed'>, string> = {
   syncing: 'text-brand',
   feedReady: 'text-brand',
-  synced: 'text-[#919198]',
-  delayed: 'text-[#ffb54d]',
-  stale: 'text-[#ffb54d]',
+  synced: 'text-muted-foreground',
+  delayed: 'text-warning',
+  stale: 'text-warning',
 };
 
 interface NetworkSyncRingProps {
@@ -27,7 +27,7 @@ export function NetworkSyncRing({ kind, percent, className }: NetworkSyncRingPro
     return (
       <TriangleAlert
         aria-hidden="true"
-        className={cn('size-[18px] shrink-0 text-[#ffb242]', className)}
+        className={cn('size-[18px] shrink-0 text-warning', className)}
         data-testid="network-sync-ring"
         data-kind={kind}
       />
@@ -45,7 +45,7 @@ export function NetworkSyncRing({ kind, percent, className }: NetworkSyncRingPro
       data-kind={kind}
       data-percent={progress ? (percent ?? 0) : undefined}
     >
-      <circle cx="10" cy="10" r="7.6" stroke="#48494e" />
+      <circle cx="10" cy="10" r="7.6" className="stroke-accent" />
       <circle
         cx="10"
         cy="10"

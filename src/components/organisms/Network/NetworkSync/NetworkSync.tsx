@@ -102,12 +102,12 @@ function SyncOn({ phone }: { phone: boolean }) {
             event.preventDefault();
             setNav(next);
           }}
-          className="mx-0 max-h-[calc(100dvh-7rem)] w-[min(360px,calc(100vw-30px))] overflow-y-auto rounded-[14px] border-[#39393f] bg-[#101015] px-3 pt-[13px] pb-0 text-[#fafafa] shadow-[0_8px_26px_#0007]"
+          className="mx-0 max-h-[calc(100dvh-7rem)] w-[min(360px,calc(100vw-30px))] overflow-y-auto rounded-[14px] px-3 pt-[13px] pb-0 text-foreground"
           data-testid="network-sync-details"
         >
           <PopoverArrow asChild width={13} height={7}>
             <svg viewBox="0 0 13 7" aria-hidden="true">
-              <path d="M0 0 L6.5 6.5 L13 0" fill="#101015" stroke="#39393f" />
+              <path d="M0 0 L6.5 6.5 L13 0" className="fill-popover stroke-border" />
             </svg>
           </PopoverArrow>
           <NetworkSyncDetails nav={nav} onNav={setNav} onClose={() => change(false)} />
@@ -127,11 +127,7 @@ function SyncOn({ phone }: { phone: boolean }) {
       )}
       {/* The page under the header dims while the details are open on a phone; the header stays above it. */}
       {phone && open && (
-        <span
-          aria-hidden="true"
-          className="fixed inset-0 -z-10 bg-[linear-gradient(#07060b8c,#07060bc9)]"
-          data-testid="network-sync-shade"
-        />
+        <span aria-hidden="true" className="fixed inset-0 -z-10 bg-black/50" data-testid="network-sync-shade" />
       )}
     </span>
   );

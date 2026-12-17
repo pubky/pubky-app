@@ -118,7 +118,7 @@ function SyncProgress({ view }: { view: SyncView }) {
           </strong>
         )}
       </div>
-      <Progress value={view.percent} aria-label={label} className="mt-[9px] h-[5px] rounded-[9px] bg-[#36363c]" />
+      <Progress value={view.percent} aria-label={label} className="mt-[9px] h-[5px] rounded-[9px]" />
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
   const Icon = ICONS[view.kind];
   return (
     <div
-      className="rounded-xl bg-[#1c1c21] px-4 py-[15px]"
+      className="rounded-xl bg-card px-4 py-[15px]"
       data-testid="network-sync-status"
       data-sync-state={view.kind}
       data-alert={alert ? 'yes' : 'no'}
@@ -156,7 +156,7 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
             aria-hidden="true"
             className={cn(
               'size-[18px] shrink-0',
-              alert ? 'text-[#feb750]' : 'text-brand',
+              alert ? 'text-warning' : 'text-brand',
               view.kind === 'syncing' && 'motion-safe:animate-[spin_3s_linear_infinite]',
             )}
           />
@@ -164,7 +164,10 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
             {title}
           </b>
         </div>
-        <p className="mt-1.5 text-[13px] leading-[1.4] font-[425] text-[#c7c7cf]" data-testid="network-sync-detail">
+        <p
+          className="mt-1.5 text-[13px] leading-[1.4] font-[425] text-secondary-foreground"
+          data-testid="network-sync-detail"
+        >
           {reason === null ? detail : `${detail} ${reason}`}
         </p>
       </div>
@@ -207,12 +210,12 @@ export function NetworkSyncStatus({ view, page, onViewDetails, onReview }: Netwo
         <button
           type="button"
           onClick={onReview}
-          className="mt-[13px] -mb-3 flex min-h-12 w-full cursor-pointer items-center justify-between border-t border-[#37373e] text-sm leading-[1.3] font-[560] outline-none hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+          className="mt-[13px] -mb-3 flex min-h-12 w-full cursor-pointer items-center justify-between border-t border-border text-sm leading-[1.3] font-[560] outline-none hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           data-testid="network-sync-review"
           data-return="review"
         >
           {t('reviewConnection')}
-          <ChevronRight aria-hidden="true" className="size-4 text-[#aaaab3]" />
+          <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </button>
       )}
     </div>

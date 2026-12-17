@@ -2,7 +2,7 @@
 export function NetworkChange({ line }: { line: string }) {
   return (
     <p
-      className="mt-3 text-sm leading-5 font-semibold text-[#fafafa]"
+      className="mt-3 text-sm leading-5 font-semibold text-foreground"
       role="status"
       data-testid="network-control-change"
     >

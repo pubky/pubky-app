@@ -57,7 +57,7 @@ function IconAction({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-[#ededef] outline-none hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
+      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-foreground outline-none hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
       data-testid={testId}
     >
       <Icon aria-hidden="true" className="size-5" />
@@ -86,7 +86,7 @@ function SubScreen({
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
   return (
     <div className="flex flex-col px-[13px] pt-[7px] pb-[15px]" data-testid="network-sync-sub" data-page={page}>
-      <div className="-mx-1.5 mb-3 flex min-h-11 items-center justify-between gap-2 border-b border-[#343438] pb-1.5">
+      <div className="-mx-1.5 mb-3 flex min-h-11 items-center justify-between gap-2 border-b border-border pb-1.5">
         <IconAction label={backLabel} icon={ArrowLeft} onClick={onBack} testId="network-sync-back" />
         <h3
           ref={heading}
@@ -197,8 +197,8 @@ function ReviewScreen({ data, onBack, onClose }: { data: SectionData; onBack: ()
       </div>
       <dl className="m-0">
         {rows.map(({ title, id, body }) => (
-          <div key={title} className="border-t border-[#37373e] pt-3 pb-[13px]">
-            <dt className="text-sm leading-[1.3] font-[625] text-[#fafafa]">{title}</dt>
+          <div key={title} className="border-t border-border pt-3 pb-[13px]">
+            <dt className="text-sm leading-[1.3] font-[625] text-foreground">{title}</dt>
             {id !== undefined && (
               <dd
                 className="mt-0.5 text-xs leading-4 font-medium tracking-[1.2px] whitespace-nowrap text-muted-foreground uppercase"
@@ -209,7 +209,7 @@ function ReviewScreen({ data, onBack, onClose }: { data: SectionData; onBack: ()
             )}
             <dd
               className={cn(
-                'text-sm leading-[1.42] font-[430] text-pretty [overflow-wrap:anywhere] text-[#c5c6ce]',
+                'text-sm leading-[1.42] font-[430] text-pretty [overflow-wrap:anywhere] text-secondary-foreground',
                 id === undefined ? 'mt-1' : 'mt-2',
               )}
             >
@@ -237,7 +237,7 @@ function Rows({ data, onOpen }: { data: SectionData; onOpen: (id: SectionId) => 
     'saved-copy': savedOn === null ? null : savedOn ? t('savedCopyOn') : t('savedCopyOff'),
   };
   return (
-    <div className="rounded-xl bg-[#1c1c21] px-[9px]">
+    <div className="rounded-xl bg-card px-[9px]">
       {SECTIONS.map(({ id, icon: Icon, label }) => {
         const value = values[id] ?? null;
         return (
@@ -245,16 +245,16 @@ function Rows({ data, onOpen }: { data: SectionData; onOpen: (id: SectionId) => 
             key={id}
             type="button"
             onClick={() => onOpen(id)}
-            className="flex min-h-[46px] w-full cursor-pointer items-center gap-[7px] text-left text-[15px] text-[#f6f6f8] outline-none not-first:border-t not-first:border-[#323238] hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
+            className="flex min-h-[46px] w-full cursor-pointer items-center gap-[7px] text-left text-[15px] text-foreground outline-none not-first:border-t not-first:border-border hover:text-brand focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:opacity-[.79]"
             data-testid="network-sync-row"
             data-row={id}
             data-return={id}
           >
-            <Icon aria-hidden="true" className="size-[15px] shrink-0 text-[#ceced5]" />
+            <Icon aria-hidden="true" className="size-[15px] shrink-0 text-secondary-foreground" />
             <b className="leading-[1.25] font-[540]">{t(label)}</b>
             {value !== null && (
               <span
-                className="ml-auto text-[13px] whitespace-nowrap text-[#b6b6be]"
+                className="ml-auto text-[13px] whitespace-nowrap text-secondary-foreground"
                 data-testid="network-sync-row-value"
               >
                 {value}
@@ -262,7 +262,7 @@ function Rows({ data, onOpen }: { data: SectionData; onOpen: (id: SectionId) => 
             )}
             <ChevronRight
               aria-hidden="true"
-              className={cn('size-4 shrink-0 text-[#a6a6af]', value === null && 'ml-auto')}
+              className={cn('size-4 shrink-0 text-muted-foreground', value === null && 'ml-auto')}
             />
           </button>
         );
@@ -363,7 +363,7 @@ export function NetworkSyncDetails({ nav, onNav, onClose }: NetworkSyncDetailsPr
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            'size-[18px] text-[#ceced5] transition-transform duration-[180ms] ease-[ease] motion-reduce:transition-none',
+            'size-[18px] text-secondary-foreground transition-transform duration-[180ms] ease-[ease] motion-reduce:transition-none',
             nav.expanded && 'rotate-180',
           )}
         />
