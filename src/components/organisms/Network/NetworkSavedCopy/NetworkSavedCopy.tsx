@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Switch } from '@/atoms/Switch/Switch';
+import { INDEXER_KEY_CAPABILITY } from '@/config/auth';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useLocalIndexKeptElsewhere } from '@/hooks/useReadSources/useReadSources';
+import { SessionUpgradePanel } from '@/organisms/SessionUpgradePanel/SessionUpgradePanel';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';
 import { NetworkChange } from '../NetworkChange/NetworkChange';
 import { type ConfirmAsk, NetworkConfirm } from '../NetworkConfirm/NetworkConfirm';
@@ -30,7 +32,10 @@ export function NetworkSavedCopy({ data }: { data: SectionData }) {
   const kept = useLocalIndexKeptElsewhere();
   const [changing, update] = useControlChange(data.status, settings);
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
+  const [allowing, setAllowing] = useState(false);
   if (settings === null) return null;
+  // The copy is sealed under the user's key, which this sign-in did not grant: none is kept or loaded until it does.
+  const waitsForKey = settings.savedCopy && data.status.indexKeyMissing;
   const remove = () =>
     setAsk({
       title: controls('deleteConfirmTitle'),
@@ -41,7 +46,9 @@ export function NetworkSavedCopy({ data }: { data: SectionData }) {
     });
   return (
     <div className="flex w-full flex-col" data-testid="network-saved-copy">
-      {kept ? (
+      {waitsForKey ? (
+        <NetworkBlock title={t('savedCopyNoKeyTitle')}>{t('savedCopyNoKeyBody')}</NetworkBlock>
+      ) : kept ? (
         <NetworkBlock title={t('savedCopyKeptTitle')}>{t('savedCopyKeptBody')}</NetworkBlock>
       ) : settings.savedCopy ? (
         <NetworkBlock title={t('savedCopyOn')}>{t('savedCopyBody')}</NetworkBlock>
@@ -60,6 +67,19 @@ export function NetworkSavedCopy({ data }: { data: SectionData }) {
         />
       </div>
       {changing !== null && <NetworkChange line={changing} />}
+      {waitsForKey &&
+        (allowing ? (
+          <SessionUpgradePanel requiredCapabilities={[INDEXER_KEY_CAPABILITY]} />
+        ) : (
+          <NetworkCta
+            primary
+            onClick={() => setAllowing(true)}
+            className="mt-3 w-full"
+            data-testid="network-saved-copy-allow-key"
+          >
+            {t('savedCopyAllowKey')}
+          </NetworkCta>
+        ))}
       <NetworkCta onClick={remove} className="mt-3 w-full" data-testid="network-saved-copy-delete">
         {controls('deleteSaved')}
       </NetworkCta>

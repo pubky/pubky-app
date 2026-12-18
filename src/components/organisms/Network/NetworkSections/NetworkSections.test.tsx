@@ -18,6 +18,11 @@ vi.mock('@/hooks/useReadSources/useReadSources', () => ({
   useReadSources: vi.fn(() => ['local']),
 }));
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => true }));
+vi.mock('@/organisms/SessionUpgradePanel/SessionUpgradePanel', () => ({
+  SessionUpgradePanel: ({ requiredCapabilities }: { requiredCapabilities?: readonly string[] }) => (
+    <div data-testid="session-upgrade-panel">{requiredCapabilities?.join(',')}</div>
+  ),
+}));
 vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
 vi.mock('../useNetworkStats', () => ({
   useNetworkStats: () => ({ stats: fake.stats, deviceBytes: null, countMs: 1, counting: false, refresh: () => {} }),
@@ -146,6 +151,29 @@ describe('NetworkSections', () => {
     vi.mocked(useLocalIndexKeptElsewhere).mockReturnValue(true);
     renderSections();
     expect(within(section('saved-copy')).getByText('Kept by your always-on indexer')).toBeInTheDocument();
+  });
+
+  it('says the saved copy waits for the encryption key the sign-in did not grant, and asks the signer for it', () => {
+    renderSections({ indexKeyMissing: true });
+    const saved = within(section('saved-copy'));
+    expect(saved.getByText('Kept on this device only')).toBeInTheDocument();
+    expect(
+      saved.getByText(
+        'The saved copy is encrypted with a key from your signer, and this sign-in did not share it. Allow it to keep an encrypted copy your other devices can open.',
+      ),
+    ).toBeInTheDocument();
+    expect(saved.queryByTestId('session-upgrade-panel')).toBeNull();
+
+    fireEvent.click(saved.getByTestId('network-saved-copy-allow-key'));
+    expect(saved.getByTestId('session-upgrade-panel')).toHaveTextContent('/priv/app.pubky/v1/index/:e');
+  });
+
+  it('asks for no key while this device keeps no saved copy', () => {
+    fake.settings = { ...fake.settings, savedCopy: false };
+    renderSections({ indexKeyMissing: true });
+    const saved = within(section('saved-copy'));
+    expect(saved.getByText('Not kept from this device. Your other devices may still keep one.')).toBeInTheDocument();
+    expect(saved.queryByTestId('network-saved-copy-allow-key')).toBeNull();
   });
 
   it('says what works in P2P in three groups, then feature by feature', () => {

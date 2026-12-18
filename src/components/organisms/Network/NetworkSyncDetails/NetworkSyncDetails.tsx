@@ -232,7 +232,14 @@ function Rows({ data, onOpen }: { data: SectionData; onOpen: (id: SectionId) => 
       : t('reachValue', { count: data.stats === null ? 0 : networkPeopleOf(data.stats) }),
     history: settings === null ? null : t('historyValue', { days: settings.windowDays }),
     storage,
-    'saved-copy': savedOn === null ? null : savedOn ? t('savedCopyOn') : t('savedCopyOff'),
+    'saved-copy':
+      savedOn === null
+        ? null
+        : settings?.savedCopy && data.status.indexKeyMissing
+          ? t('savedCopyDeviceOnly')
+          : savedOn
+            ? t('savedCopyOn')
+            : t('savedCopyOff'),
   };
   return (
     <div className="rounded-xl bg-card px-2.5">
