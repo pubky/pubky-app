@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import type { ComposerDraft, ExistingAttachment, UsePostReturn } from '@/hooks/usePost/usePost.types';
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { EditLock, PostInputVariant } from '@/organisms/PostInput/PostInput.types';
+import type { Draft } from '@/pipes/draft/draft.types';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 
 export interface UsePostInputOptions {
@@ -61,6 +62,9 @@ export interface UsePostInputReturn {
   containerRef: RefObject<HTMLDivElement | null>;
   fileInputRef: RefObject<HTMLInputElement | null>;
 
+  /** The article editor's React key: it changes when a draft is loaded, so the editor shows that draft. */
+  articleEditorKey: number;
+
   // State
   content: string;
   setContent: React.Dispatch<React.SetStateAction<string>>;
@@ -108,6 +112,27 @@ export interface UsePostInputReturn {
    * afterwards (#3021).
    */
   discardPendingArticle: () => void;
+  /** Puts a draft in the composer; false, after a toast, when this composer cannot hold it. */
+  loadDraft: (draft: Draft) => boolean;
+  /** `loadDraft` for a pick from the list: over unsaved work it waits in `draftToLoad` for `resolveDraftLoad`. */
+  selectDraft: (draft: Draft) => boolean;
+  draftToLoad: Draft | null;
+  /** Saves or discards the composer's work, then loads `draftToLoad`; a failed save loads nothing. */
+  resolveDraftLoad: (choice: 'save' | 'discard' | 'cancel') => Promise<void>;
+  /** Whether the composer holds a draft, the article title and body read as typed. */
+  hasDraftContent: () => boolean;
+  /** False when nothing was saved: the save failed, or the user kept the oldest drafts it had to delete. */
+  saveDraft: () => Promise<boolean>;
+  /** Drops the autosave of a composer being thrown away. */
+  discardDraft: () => Promise<void>;
+  /** Deletes a saved draft here and on the homeserver; the composer keeps its text. */
+  deleteDraft: (id: string) => void;
+  /** How many of the oldest drafts a waiting save asks to delete, or null when none waits. */
+  trimPromptCount: number | null;
+  /** Answers the waiting save: true deletes the oldest drafts and saves, false saves nothing. */
+  answerTrimPrompt: (confirmed: boolean) => void;
+  /** Deletes the saved draft the composer was loaded from and the autosave, for a publish outside `handleSubmit` (a lock). */
+  clearPublishedDraft: () => void;
 
   // Mention autocomplete state
   mentionUsers: AutocompleteUserData[];

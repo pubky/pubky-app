@@ -2,6 +2,7 @@
 
 import { ChangeEvent, Dispatch, forwardRef, SetStateAction, useEffect, useMemo } from 'react';
 import { FileText, Image as ImageIcon, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Audio } from '@/atoms/Audio/Audio';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -58,6 +59,7 @@ export const PostInputAttachments = forwardRef<HTMLInputElement, PostInputAttach
     },
     ref,
   ) => {
+    const t = useTranslations('InterfaceText');
     // Deliberate useMemo despite the React Compiler: createObjectURL allocates
     // a browser resource whose IDENTITY drives the revoke cleanup below, and
     // compiler memoization is an optimization, not a semantic guarantee —
@@ -128,7 +130,7 @@ export const PostInputAttachments = forwardRef<HTMLInputElement, PostInputAttach
             className="flex h-32 w-full cursor-auto items-center justify-center rounded-md bg-card md:h-64"
           >
             <Button variant="secondary" size="sm" onClick={handleFileClick} disabled={isSubmitting}>
-              <ImageIcon className="size-4" /> Add image
+              <ImageIcon className="size-4" /> {t('addImage')}
             </Button>
           </Container>
         ) : null}
@@ -159,7 +161,7 @@ export const PostInputAttachments = forwardRef<HTMLInputElement, PostInputAttach
                       <>
                         <Image
                           src={a.previewUrl!}
-                          alt="Image preview"
+                          alt={t('imagePreview')}
                           className="size-full object-cover object-center"
                         />
                         <Button
@@ -170,7 +172,7 @@ export const PostInputAttachments = forwardRef<HTMLInputElement, PostInputAttach
                           data-cy="post-input-attachment-remove"
                           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 disabled:pointer-events-auto disabled:cursor-not-allowed"
                         >
-                          <Trash2 className="size-4" /> Remove image
+                          <Trash2 className="size-4" /> {t('removeImage')}
                         </Button>
                       </>
                     )}
@@ -187,7 +189,7 @@ export const PostInputAttachments = forwardRef<HTMLInputElement, PostInputAttach
                       onClick={a.onRemove}
                       disabled={isSubmitting}
                       data-cy="post-input-attachment-remove"
-                      aria-label="Remove attachment"
+                      aria-label={t('removeAttachment')}
                       className={cn(
                         'absolute right-4 z-10 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100',
                         displayKind === 'image' || displayKind === 'video'
@@ -206,7 +208,7 @@ export const PostInputAttachments = forwardRef<HTMLInputElement, PostInputAttach
                   {displayKind === 'image' && (
                     <Image
                       src={a.previewUrl!}
-                      alt="Image preview"
+                      alt={t('imagePreview')}
                       className="h-48 w-full cursor-auto rounded-md bg-black object-contain"
                     />
                   )}

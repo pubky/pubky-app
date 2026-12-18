@@ -77,6 +77,24 @@ export class LocalPostService {
   }
 
   /**
+   * Every post by `authorId` this browser holds details for, whatever loaded it.
+   *
+   * @throws {DatabaseError} When database operations fail
+   */
+  static async readDetailsByAuthor(authorId: string): Promise<PostDetailsModelSchema[]> {
+    try {
+      return await PostDetailsModel.findByAuthor(authorId);
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.QUERY_FAILED, 'Failed to read post details by author', {
+        service: ErrorService.Local,
+        operation: 'readDetailsByAuthor',
+        context: { authorId },
+        cause: error,
+      });
+    }
+  }
+
+  /**
    * Filter out deleted posts from a list of post IDs.
    * Posts without details in cache are kept (fail-open semantics).
    *

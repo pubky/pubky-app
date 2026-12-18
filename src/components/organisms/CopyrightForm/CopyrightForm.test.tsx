@@ -1,8 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatUSDate } from '@/libs/utils/utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@/molecules/Toaster/toast';
 import { CopyrightForm } from './CopyrightForm';
 
@@ -13,6 +12,7 @@ vi.mock('@/molecules/Toaster/toast');
 global.fetch = vi.fn();
 
 describe('CopyrightForm', () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(global.fetch).mockResolvedValue({
@@ -28,16 +28,18 @@ describe('CopyrightForm', () => {
   });
 
   it("shows today's date once mounted", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, 9, 12));
     render(<CopyrightForm />);
 
-    expect(screen.getByText(`Date: ${formatUSDate()}`)).toBeInTheDocument();
+    expect(screen.getByText('Date: 01/09/2026')).toBeInTheDocument();
   });
 
   it("leaves the date out of the server's HTML, whose time zone is not the visitor's", () => {
     const html = renderToString(<CopyrightForm />);
 
     expect(html).toContain('Copyright Removal Request');
-    expect(html).not.toContain(formatUSDate());
+    expect(html).not.toMatch(/Date: \d{2}\/\d{2}\/\d{4}/);
   });
 
   it("server-renders a POST form whose submit stays disabled until hydration, so it can't submit natively", () => {
@@ -251,11 +253,12 @@ describe('CopyrightForm', () => {
     });
   });
 
-  it('shows error toast on failed submission', async () => {
+  it('shows the translated failure message when submission returns an unfamiliar error', async () => {
     const user = userEvent.setup();
     vi.mocked(global.fetch).mockResolvedValue({
       ok: false,
-      json: async () => ({ error: 'Validation failed' }),
+      status: 503,
+      json: async () => ({ error: 'Submission service unavailable' }),
     } as Response);
 
     render(<CopyrightForm />);
@@ -282,7 +285,7 @@ describe('CopyrightForm', () => {
     await waitFor(() => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith({
         variant: 'error',
-        description: 'Validation failed',
+        description: 'Could not send request',
       });
     });
   });

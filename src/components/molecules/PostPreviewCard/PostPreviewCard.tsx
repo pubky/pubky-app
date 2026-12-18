@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
@@ -80,6 +81,8 @@ export function PostPreviewCard({
   flush = false,
   navigable = true,
 }: PostPreviewCardProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
+  const ui = useTranslations('PostPreviewCard');
   const { navigateToPost } = usePostNavigation();
   const { postDetails, isLoading } = usePostDetails(postId);
   const { ref: ttlRef } = useTtlSubscription({
@@ -133,7 +136,8 @@ export function PostPreviewCard({
         ref={ttlRef}
         data-cy="post-preview-card"
         className={cn(
-          'w-full max-w-full min-w-0 rounded-md py-0',
+          // Embedded previews sit on `bg-embed` (`--muted`), so default `bg-muted` skeletons blend in.
+          'w-full max-w-full min-w-0 rounded-md py-0 [&_[data-slot=skeleton]]:bg-accent',
           navigable && 'cursor-pointer transition-colors hover:bg-accent/50',
           className,
         )}
@@ -141,12 +145,12 @@ export function PostPreviewCard({
         onKeyDown={navigable ? handleKeyDown : undefined}
         role={navigable ? 'link' : undefined}
         tabIndex={navigable ? 0 : undefined}
-        aria-label={navigable ? 'View original post' : undefined}
+        aria-label={navigable ? ui('viewOriginalPost') : undefined}
       >
         {isMissing ? (
-          <PostUnavailable message={'Post not found.'} />
+          <PostUnavailable message={postUnavailableText('notFound')} />
         ) : isDeleted ? (
-          <PostUnavailable message={'This post has been deleted by its author.'} />
+          <PostUnavailable message={postUnavailableText('deleted')} />
         ) : (
           <CardContent className="flex w-full max-w-full min-w-0 flex-col gap-4 p-6">
             <PostHeader postId={postId} showPopover={false} timeAgoPlacement="bottom-left" navigable={navigable} />

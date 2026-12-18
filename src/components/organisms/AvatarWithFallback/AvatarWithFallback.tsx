@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { EyeOff, UserRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Avatar, AvatarFallback, AvatarImage } from '@/atoms/Avatar/Avatar';
 import { Container } from '@/atoms/Container/Container';
 import { ModerationController } from '@/controllers/moderation/moderation';
@@ -30,6 +31,7 @@ export function AvatarWithFallback({
   alt,
   'data-testid': dataTestId,
 }: AvatarWithFallbackProps) {
+  const ui = useTranslations('AvatarWithFallback');
   const [imageError, setImageError] = useState(false);
 
   // A tombstone has no name, so it gets the generic user glyph instead of a facehash built
@@ -100,7 +102,7 @@ export function AvatarWithFallback({
               overrideDefaults
               role="button"
               tabIndex={0}
-              aria-label="Show blurred content"
+              aria-label={ui('showBlurredContent')}
               onClick={(e) => {
                 e.stopPropagation();
                 handleUnblur();
@@ -123,7 +125,7 @@ export function AvatarWithFallback({
       <AvatarFallback className={cn('overflow-hidden border-none', fallbackClassName)}>
         {isDeletedUser ? (
           <UserRound
-            aria-label="Deleted user"
+            aria-label={ui('deletedUser')}
             data-testid="avatar-deleted-placeholder"
             className="size-1/2 text-muted-foreground"
           />

@@ -18,9 +18,10 @@ const interTight = Inter_Tight({
 
 interface RootContainerProps {
   children: React.ReactNode;
+  locale?: string;
 }
 
-export function RootContainer({ children }: RootContainerProps) {
+export function RootContainer({ children, locale = 'en-US' }: RootContainerProps) {
   const plausibleDomain = getPlausibleDomain();
   const plausibleScriptUrl = getPlausibleScriptUrl();
   // Images and data both come from Nexus, and the first image of a cold visit is a
@@ -32,7 +33,7 @@ export function RootContainer({ children }: RootContainerProps) {
   const nexusOrigin = new URL(getNexusUrl()).origin;
 
   return (
-    <Container as="html" lang="en-US" dir="ltr" suppressHydrationWarning>
+    <Container as="html" lang={locale} dir="ltr" suppressHydrationWarning>
       <Container as="body" className={`${interTight.variable} antialiased`}>
         {/*
           Publish runtime config before any Next.js bundle executes. This must stay a RAW
@@ -58,9 +59,8 @@ export function RootContainer({ children }: RootContainerProps) {
             src={plausibleScriptUrl}
             strategy="afterInteractive"
             // Plausible's pageview-props script extension reads `event-*` attributes off the
-            // script tag and attaches them as custom properties to every pageview. The app is
-            // US-English only; the constant keeps dashboard continuity for the locale prop.
-            {...{ 'event-locale': 'en-US' }}
+            // script tag and attaches them as custom properties to every pageview.
+            {...{ 'event-locale': locale }}
           />
         )}
         <ThemeProvider>

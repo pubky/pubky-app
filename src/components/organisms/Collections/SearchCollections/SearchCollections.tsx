@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -42,6 +43,7 @@ export function SearchCollections() {
  * `useStreamPagination` always receives a real `PostStreamId`.
  */
 function SearchCollectionsStream({ streamId }: { streamId: PostStreamId }) {
+  const ui = useTranslations('SearchCollections');
   const [isExpanded, setIsExpanded] = useState(false);
 
   const { postIds, hasMore, loadMore, loading, loadingMore } = useStreamPagination({
@@ -50,7 +52,7 @@ function SearchCollectionsStream({ streamId }: { streamId: PostStreamId }) {
     onError: () => {
       toast({
         variant: 'error',
-        description: 'Failed to load collections. Please try again.',
+        description: ui('failedToLoadCollectionsPleaseTryAgain'),
       });
     },
   });
@@ -74,7 +76,7 @@ function SearchCollectionsStream({ streamId }: { streamId: PostStreamId }) {
     <Container overrideDefaults data-cy="search-collections-section" className="flex w-full flex-col gap-4">
       <Container overrideDefaults className="flex items-center justify-between gap-3">
         <Heading level={2} size="lg" className="font-light text-muted-foreground">
-          {'Collections'}
+          {ui('collections')}
         </Heading>
         {showSeeAll && (
           <Button
@@ -83,7 +85,7 @@ function SearchCollectionsStream({ streamId }: { streamId: PostStreamId }) {
             data-cy="search-collections-see-all"
             onClick={() => setIsExpanded(true)}
           >
-            {'See all'}
+            {ui('seeAll')}
           </Button>
         )}
       </Container>
@@ -109,7 +111,7 @@ function SearchCollectionsStream({ streamId }: { streamId: PostStreamId }) {
             disabled={loadingMore}
           >
             {loadingMore && <Loader2 className="size-4 animate-spin" />}
-            {'Show more'}
+            {ui('showMore')}
           </Button>
         </Container>
       )}

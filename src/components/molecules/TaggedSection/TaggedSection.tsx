@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { TagKind } from '@/application/tag/tag.types';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -16,10 +17,11 @@ export function TaggedSection({
   isLoadingMore,
   loadMore,
 }: TaggedSectionProps) {
+  const ui = useTranslations('TaggedSection');
   return (
     <Container className="gap-2 rounded-md bg-card p-6">
       <Typography as="p" className="text-base font-medium text-secondary-foreground">
-        {userName ? `${userName} was tagged as:` : 'Tagged as:'}
+        {userName ? ui('usernameWasTaggedAs', { userName: String(userName) }) : ui('taggedAs')}
       </Typography>
 
       <TagInput

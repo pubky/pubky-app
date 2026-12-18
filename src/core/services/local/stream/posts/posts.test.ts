@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTIONS_COUNT_PROTECTION_MS } from '@/config/collections';
+import { getModeratedTags, getModerationId } from '@/config/moderation';
 import { FORCE_FETCH_NEW_POSTS, SKIP_FETCH_NEW_POSTS } from '@/controllers/stream/posts/post.constants';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { BookmarkModel } from '@/models/bookmark/bookmark';
 import { buildCompositeId } from '@/models/models.utils';
+import { ModerationModel } from '@/models/moderation/moderation';
+import { ModerationType } from '@/models/moderation/moderation.schema';
 import { PostCountsModel } from '@/models/post/counts/postCounts';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
 import { DELETED } from '@/models/post/details/postDetails.constants';
@@ -17,6 +20,7 @@ import { buildWotDomainStreamId, type PostStreamId, PostStreamTypes } from '@/mo
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
 import { UnreadPostStreamModel } from '@/models/stream/post/tables/postStream.unread';
 import { PostNormalizer } from '@/pipes/post/post.normalizer';
+import { LocalModerationService } from '@/services/local/moderation/moderation';
 import { LocalPostService } from '@/services/local/post/post';
 import { recentCollectionCounts, recentCollectionEnvelopes } from '@/services/local/post/recentCollectionCounts';
 import { LocalStreamPostsService } from '@/services/local/stream/posts/posts';
@@ -137,6 +141,7 @@ describe('LocalStreamPostsService', () => {
     await PostTagsModel.table.clear();
     await PostTtlModel.table.clear();
     await BookmarkModel.table.clear();
+    await ModerationModel.table.clear();
   });
 
   describe('upsert', () => {
@@ -557,6 +562,99 @@ describe('LocalStreamPostsService', () => {
         await LocalStreamPostsService.persistPosts({ posts: [createMockNexusPost('p1', 'a1', BASE_TIMESTAMP)] });
 
         expect(await BookmarkModel.table.get(postId)).toEqual({ id: postId, created_at: 1_000 });
+      });
+    });
+
+    describe('moderation persistence', () => {
+      const createModeratedPost = (id: string, author = 'author-mod', timestamp = BASE_TIMESTAMP) => {
+        const moderationId = getModerationId();
+        expect(moderationId).toBeDefined();
+        return createMockNexusPost(id, author, timestamp, {
+          tags: [
+            {
+              label: getModeratedTags()[0],
+              taggers: [moderationId!],
+              taggers_count: 1,
+              relationship: false,
+            },
+          ],
+        });
+      };
+
+      it('preserves revealed moderation state and created_at when re-persisting without refreshGuard', async () => {
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+        const moderatedPost = createModeratedPost('post-mod-1');
+        const compositeId = buildCompositeId({ pubky: moderatedPost.details.author, id: moderatedPost.details.id });
+
+        await LocalStreamPostsService.persistPosts({ posts: [moderatedPost] });
+
+        const initialRecord = await ModerationModel.findById(compositeId);
+        expect(initialRecord).toBeTruthy();
+        expect(initialRecord!.type).toBe(ModerationType.POST);
+        expect(initialRecord!.is_blurred).toBe(true);
+        const originalCreatedAt = initialRecord!.created_at;
+
+        await LocalModerationService.setUnBlur(compositeId);
+
+        nowSpy.mockReturnValue(5_000);
+        await LocalStreamPostsService.persistPosts({ posts: [moderatedPost] });
+
+        const afterRepersist = await ModerationModel.findById(compositeId);
+        expect(afterRepersist).toBeTruthy();
+        expect(afterRepersist!.is_blurred).toBe(false);
+        expect(afterRepersist!.created_at).toBe(originalCreatedAt);
+      });
+
+      it('preserves revealed moderation state and created_at when re-persisting with refreshGuard', async () => {
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+        const moderatedPost = createModeratedPost('post-mod-2');
+        const compositeId = buildCompositeId({ pubky: moderatedPost.details.author, id: moderatedPost.details.id });
+
+        await LocalStreamPostsService.persistPosts({ posts: [moderatedPost] });
+
+        const initialRecord = await ModerationModel.findById(compositeId);
+        expect(initialRecord).toBeTruthy();
+        expect(initialRecord!.is_blurred).toBe(true);
+        const originalCreatedAt = initialRecord!.created_at;
+
+        await LocalModerationService.setUnBlur(compositeId);
+
+        nowSpy.mockReturnValue(5_000);
+        await LocalStreamPostsService.persistPosts({
+          posts: [moderatedPost],
+          refreshGuard: { fetchStartedAt: 4_000 },
+        });
+
+        const afterRefresh = await ModerationModel.findById(compositeId);
+        expect(afterRefresh).toBeTruthy();
+        expect(afterRefresh!.is_blurred).toBe(false);
+        expect(afterRefresh!.created_at).toBe(originalCreatedAt);
+      });
+
+      it('inserts newly moderated posts while keeping already revealed ones unblurred in the same batch', async () => {
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+        const revealedPost = createModeratedPost('post-revealed');
+        const newPost = createModeratedPost('post-new');
+        const revealedId = buildCompositeId({ pubky: revealedPost.details.author, id: revealedPost.details.id });
+        const newId = buildCompositeId({ pubky: newPost.details.author, id: newPost.details.id });
+
+        await LocalStreamPostsService.persistPosts({ posts: [revealedPost] });
+        const originalCreatedAt = (await ModerationModel.findById(revealedId))!.created_at;
+        await LocalModerationService.setUnBlur(revealedId);
+
+        nowSpy.mockReturnValue(6_000);
+        await LocalStreamPostsService.persistPosts({ posts: [revealedPost, newPost] });
+
+        const revealedRecord = await ModerationModel.findById(revealedId);
+        expect(revealedRecord).toBeTruthy();
+        expect(revealedRecord!.is_blurred).toBe(false);
+        expect(revealedRecord!.created_at).toBe(originalCreatedAt);
+
+        const newRecord = await ModerationModel.findById(newId);
+        expect(newRecord).toBeTruthy();
+        expect(newRecord!.type).toBe(ModerationType.POST);
+        expect(newRecord!.is_blurred).toBe(true);
+        expect(newRecord!.created_at).toBe(6_000);
       });
     });
   });

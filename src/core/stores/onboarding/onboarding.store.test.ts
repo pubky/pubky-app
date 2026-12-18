@@ -544,6 +544,64 @@ describe('OnboardingStore', () => {
       expect(state.secretKey).toBe(mockSecrets.secretKey);
       expect(state.mnemonic).toBe(mockSecrets.mnemonic);
     });
+
+    it('does not write legacy browser keys back after a newer tab purges storage to version 1 and closes', () => {
+      const mockSecrets = createMockSecrets();
+      const persisted = new Map<string, string>();
+      localStorageMock.getItem.mockImplementation((key: string) => persisted.get(key) ?? null);
+      localStorageMock.setItem.mockImplementation((key: string, value: string) => {
+        persisted.set(key, value);
+      });
+
+      // Warning-release tab holds v0 keys and welcome flag in memory.
+      useOnboardingStore.getState().setSecrets(mockSecrets);
+      useOnboardingStore.getState().setSignupAttempt({
+        pubky: 'legacy-pubky',
+        homeserver: 'homeserver',
+        environment: 'staging',
+        phase: 'created',
+      });
+      useOnboardingStore.getState().setShowWelcomeDialog(true);
+
+      // A newer (v1) tab hydrates, purges onboarding-storage to version 1, and closes.
+      persisted.set(
+        'onboarding-storage',
+        JSON.stringify({
+          state: {
+            showWelcomeDialog: true,
+            inviteCode: '',
+            interestTags: [],
+            experienceCompletedByPubky: {},
+            hasHydrated: false,
+          },
+          version: 1,
+        }),
+      );
+
+      // Warning-release tab later performs a persisted state change (e.g. dismissing the welcome dialog).
+      useOnboardingStore.getState().setShowWelcomeDialog(false);
+
+      const stored = persisted.get('onboarding-storage') ?? '';
+      expect(stored).not.toContain(mockSecrets.secretKey);
+      expect(stored).not.toContain('mnemonic');
+      expect(stored).not.toContain('signupAttempt');
+      expect(JSON.parse(stored)).toEqual({
+        version: 1,
+        state: {
+          showWelcomeDialog: false,
+          inviteCode: '',
+          interestTags: [],
+          experienceCompletedByPubky: {},
+          hasHydrated: false,
+        },
+      });
+      expect(useOnboardingStore.getState()).toMatchObject({
+        secretKey: null,
+        mnemonic: null,
+        signupAttempt: null,
+        showWelcomeDialog: false,
+      });
+    });
   });
 
   describe('Welcome Dialog State Management', () => {

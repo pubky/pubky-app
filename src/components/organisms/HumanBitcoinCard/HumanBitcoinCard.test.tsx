@@ -11,32 +11,24 @@ vi.mock('next/image', () => ({
 
 const mockUseBtcRate = vi.fn();
 const mockUseLnVerificationInfo = vi.fn();
+const mockRetry = vi.fn();
 
 vi.mock('@/hooks/useSatUsdRate/useSatUsdRate', () => ({
   useBtcRate: () => mockUseBtcRate(),
 }));
 
 vi.mock('@/hooks/useLnVerificationInfo/useLnVerificationInfo', () => ({
-  useLnVerificationInfo: () => mockUseLnVerificationInfo(),
+  useLnVerificationInfo: () => ({ info: mockUseLnVerificationInfo(), retry: mockRetry }),
 }));
-
-// Mock toLocaleString to ensure consistent formatting across locales
-const originalToLocaleString = Number.prototype.toLocaleString;
 
 describe('BitcoinPaymentCard', () => {
   beforeEach(() => {
     mockUseBtcRate.mockReturnValue({ rate: { satUsd: 0.0005 }, status: 'ready' });
     mockUseLnVerificationInfo.mockReturnValue({ available: true, amountSat: 1000 });
-    // Force US locale for consistent snapshots
-    Number.prototype.toLocaleString = function () {
-      return originalToLocaleString.call(this, 'en-US');
-    };
   });
 
   afterEach(() => {
     vi.clearAllMocks();
-    // Restore original toLocaleString
-    Number.prototype.toLocaleString = originalToLocaleString;
   });
 
   it('renders bitcoin payment details and action', () => {
@@ -67,6 +59,7 @@ describe('BitcoinPaymentCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Bitcoin payment' }));
     expect(onClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Retry payment check' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Pay ₿/)).not.toBeInTheDocument();
   });
 
@@ -140,24 +133,16 @@ describe('BitcoinPaymentCard', () => {
     // Button should be disabled
     expect(screen.getByRole('button', { name: /^Bitcoin payment/i })).toBeDisabled();
   });
-  it('renders generic error overlay when service fails (not geo-blocked)', () => {
-    // Issue #919: Generic errors should NOT show "Country not available" message
+  it('lets the user retry a failed availability check without starting payment', () => {
     mockUseLnVerificationInfo.mockReturnValue({ available: false, error: true });
-    render(<HumanBitcoinCard />);
+    const onClick = vi.fn();
+    render(<HumanBitcoinCard onClick={onClick} />);
 
-    // Should show generic error alert, NOT geo-blocking alert
-    expect(screen.getByTestId('service-error-alert')).toBeInTheDocument();
-    expect(screen.getByText(/Service temporarily unavailable/i)).toBeInTheDocument();
-
-    // Should NOT show geo-blocking message
-    expect(screen.queryByTestId('geo-block-alert')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Not available in your country/i)).not.toBeInTheDocument();
-
-    // Card should still have blur class (service unavailable)
-    const card = screen.getByTestId('bitcoin-payment-card');
-    expect(card).toHaveClass('lg:blur-xs');
-
-    // Button should be disabled
-    expect(screen.getByRole('button', { name: /^Bitcoin payment/i })).toBeDisabled();
+    expect(screen.getByTestId('service-error-alert')).toHaveTextContent('Service temporarily unavailable');
+    const retry = screen.getByRole('button', { name: 'Retry payment check' });
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    expect(mockRetry).toHaveBeenCalledOnce();
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { validateCapabilities } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
 import { BootstrapApplication } from '@/application/bootstrap/bootstrap';
+import { DraftApplication } from '@/application/draft/draft';
 import { LocksApplication } from '@/application/locks/locks';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
@@ -160,6 +161,7 @@ beforeEach(() => {
     lastPolledTimestamp: undefined,
   });
   vi.spyOn(UserApplication, 'ensureModerationFollow').mockResolvedValue(undefined);
+  vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
   vi.mocked(clearDatabase).mockClear();
   useLocksAuthStore.getState().reset();
 });
@@ -366,12 +368,21 @@ describe('grant-only session lifecycle', () => {
         expect.objectContaining({ purpose: 'signin', expectedPubky: PUBKY, expectedSigner: PUBKY }),
       );
     });
+    it('names the expected pubky when the Shop asks to reauthorize through a passkey', async () => {
+      startFlow();
+      await AuthController.getPasskeyAuthUrl(PUBKY);
+      expect(AuthApplication.startGrantFlow).toHaveBeenCalledWith(
+        expect.objectContaining({ purpose: 'signin', passkey: true, expectedPubky: PUBKY, expectedSigner: PUBKY }),
+      );
+    });
     it('leaves first sign-in and signup to the signer picker', async () => {
       startFlow();
       await AuthController.getAuthUrl();
       await AuthController.getSignupAuthUrl('invite');
+      await AuthController.getPasskeyAuthUrl();
       expect(AuthApplication.startGrantFlow).toHaveBeenNthCalledWith(1, noHint);
       expect(AuthApplication.startGrantFlow).toHaveBeenNthCalledWith(2, noHint);
+      expect(AuthApplication.startGrantFlow).toHaveBeenNthCalledWith(3, noHint);
     });
     it('never sends the hint to Pubky Passport, which rejects unknown link parameters', async () => {
       startFlow();
@@ -451,6 +462,43 @@ describe('grant-only session lifecycle', () => {
     expect(useAuthStore.getState().sessionReference?.kind).toBe('grant');
     expect(flow.complete).toHaveBeenCalledOnce();
     await expect(AuthController.initializeAuthenticatedSession({ session })).rejects.toMatchObject({
+      name: 'AuthFlowCanceled',
+    });
+  });
+  it('defers passkey adoption and retains an unadopted session when refused by the hook', async () => {
+    const flow = startFlow();
+    const result = await AuthController.getPasskeyAuthUrl();
+    expect(AuthApplication.startGrantFlow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        purpose: 'signin',
+        capabilities: getHomeserverCapabilities(),
+        fresh: true,
+        passkey: true,
+      }),
+    );
+    const session = grantSession();
+    flow.approval.resolve(session);
+    await expect(result.awaitApproval).resolves.toBe(session);
+    expect(AuthApplication.saveSession).not.toHaveBeenCalled();
+
+    await AuthController.retainUnusedSession({ session });
+
+    expect(AuthApplication.retainUnusedSession).toHaveBeenCalledExactlyOnceWith(session);
+    await expect(AuthController.initializeAuthenticatedSession({ session })).rejects.toMatchObject({
+      name: 'AuthFlowCanceled',
+    });
+  });
+  it('never adopts a passkey grant that arrives after the flow is canceled', async () => {
+    const flow = startFlow();
+    const result = await AuthController.getPasskeyAuthUrl();
+    result.cancelAuthFlow();
+    const lateSession = grantSession(undefined, OTHER_PUBKY);
+    flow.approval.resolve(lateSession);
+    await expect(result.awaitApproval).rejects.toMatchObject({ name: 'AuthFlowCanceled' });
+    expect(AuthApplication.saveSession).not.toHaveBeenCalled();
+    expect(AuthApplication.retainUnusedSession).toHaveBeenCalledExactlyOnceWith(lateSession);
+    expect(useAuthStore.getState().session).toBe(narrowGrant);
+    await expect(AuthController.initializeAuthenticatedSession({ session: lateSession })).rejects.toMatchObject({
       name: 'AuthFlowCanceled',
     });
   });
@@ -800,6 +848,22 @@ describe('grant-only session lifecycle', () => {
     expect(clearDatabase).toHaveBeenCalledOnce();
     remote.resolve();
     await vi.advanceTimersByTimeAsync(1);
+  });
+  it('clears the logout flag when logout fails before its first step', async () => {
+    vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => {
+      throw new TypeError('crypto.randomUUID is unavailable');
+    });
+    await expect(AuthController.logout()).rejects.toThrow(TypeError);
+    expect(useAuthStore.getState().isLoggingOut).toBe(false);
+  });
+  it('clears the logout flag when a second logout fails before its first step', async () => {
+    const first = AuthController.logout();
+    vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => {
+      throw new TypeError('crypto.randomUUID is unavailable');
+    });
+    await expect(AuthController.logout()).rejects.toThrow(TypeError);
+    await first.catch(() => {});
+    expect(useAuthStore.getState().isLoggingOut).toBe(false);
   });
   it('uses the saved grant for logout after a reload', async () => {
     seed(null, grantReference());
@@ -2150,7 +2214,7 @@ describe('final review session ownership regressions', () => {
 });
 
 describe('identity-bound Shop reauthorization', () => {
-  it.each(['ring', 'passport'] as const)(
+  it.each(['ring', 'passport', 'passkey'] as const)(
     'rejects a different identity from %s without losing the current recovery backup',
     async (method) => {
       useOnboardingStore.getState().setSecrets({ secretKey: 'pending-secret', mnemonic: 'pending phrase' });
@@ -2160,9 +2224,11 @@ describe('identity-bound Shop reauthorization', () => {
       const request =
         method === 'ring'
           ? await AuthController.getAuthUrl(false, PUBKY)
-          : await AuthController.getPassportAuthUrl({ xCallback: { xSource: 'Pubky' }, expectedPubky: PUBKY });
+          : method === 'passport'
+            ? await AuthController.getPassportAuthUrl({ xCallback: { xSource: 'Pubky' }, expectedPubky: PUBKY })
+            : await AuthController.getPasskeyAuthUrl(PUBKY);
       const adoption = request.awaitApproval.then((session) =>
-        method === 'passport' ? AuthController.initializeAuthenticatedSession({ session }) : undefined,
+        method === 'ring' ? undefined : AuthController.initializeAuthenticatedSession({ session }),
       );
       flow.approval.resolve(replacement);
       await expect(adoption).rejects.toMatchObject({ name: 'AuthApprovalMismatch', reason: 'identity' });

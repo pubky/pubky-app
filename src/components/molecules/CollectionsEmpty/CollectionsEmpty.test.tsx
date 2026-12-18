@@ -72,7 +72,7 @@ describe('CollectionsEmpty', () => {
     expect(screen.getByTestId('library-icon')).toBeInTheDocument();
     const image = screen.getByTestId('image');
     expect(image).toHaveAttribute('data-src', '/images/notifications-empty-state.webp');
-    expect(image).toHaveAttribute('data-alt', 'Collections - Empty state');
+    expect(image).toHaveAttribute('data-alt', '');
   });
 
   it('hides the CTA and dialog and uses visitor copy on another user profile', () => {

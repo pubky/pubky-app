@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { STATUS_LABELS } from '@/libs/status/status.constants';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { mockSession } from '@/test-utils/pubky';
+import english from '../../../../../messages/en-US.json';
 import { StatusPickerWrapper } from './StatusPickerWrapper';
 
 beforeEach(() => {
@@ -52,7 +52,7 @@ describe('StatusPickerWrapper', () => {
       render(<StatusPickerWrapper emoji="🌴" status="vacationing" />);
 
       expect(screen.getByText('🌴')).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.vacationing)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.vacationing)).toBeInTheDocument();
     });
 
     it('renders emoji and status correctly for custom status', () => {
@@ -87,7 +87,7 @@ describe('StatusPickerWrapper', () => {
       useAuthStore.setState({ session: null, restoreStatus: 'reauth-required' });
       fireEvent.click(choice);
       expect(mockOnStatusChange).not.toHaveBeenCalled();
-      expect(screen.getByText(STATUS_LABELS.vacationing)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.vacationing)).toBeInTheDocument();
       expect(useAuthStore.getState().showSignInDialog).toBe(true);
     });
     it('calls onStatusChange when status is selected', async () => {

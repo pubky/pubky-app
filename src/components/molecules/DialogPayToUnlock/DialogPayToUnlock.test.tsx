@@ -343,9 +343,8 @@ describe('DialogPayToUnlock', () => {
 
       await vi.waitFor(() =>
         expect(mocks.toast).toHaveBeenCalledWith({
-          variant: 'info',
           title: 'Pubky copied to clipboard',
-          dismissButton: true,
+          description: 'pubkylockcreator',
         }),
       );
       expect(mocks.copyToClipboard).toHaveBeenCalledWith({ text: 'pubkylockcreator' });

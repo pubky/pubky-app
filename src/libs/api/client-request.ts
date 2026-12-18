@@ -1,5 +1,14 @@
 import { HttpMethod, JSON_HEADERS } from '../http/http.types';
 
+export class ApiResponseError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 async function getErrorMessage(response: Response): Promise<string> {
   try {
     const payload = (await response.json()) as { error?: string };
@@ -19,7 +28,7 @@ export async function postJson<TResponse = void>(url: string, body: unknown): Pr
   });
 
   if (!response.ok) {
-    throw new Error(await getErrorMessage(response));
+    throw new ApiResponseError(response.status, await getErrorMessage(response));
   }
 
   if (response.status === 204) {

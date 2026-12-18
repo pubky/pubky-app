@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { localizedMetadata } from '@/i18n/metadata';
 import { fetchProfileForMetadata } from '@/libs/og/ogData';
 import { normalizeProfileId } from '@/libs/og/routeIds';
 import { resolveMentionsForMetadata } from '@/libs/post/postMetadata';
 import { truncateByGraphemes } from '@/libs/utils/truncate';
 import { resolveDisplayName } from '@/libs/utils/utils';
-import { Metadata as buildMetadata } from '@/molecules/Metadata/Metadata';
 import { ProfilePostsPage } from '@/templates/Profile/Posts/ProfilePostsPage';
 
 /** Grapheme cap for the `<meta>` description. */
@@ -19,9 +20,8 @@ interface DynamicProfilePageProps {
  *
  * Fetches the profile server-side (deduped by the Data Cache with the
  * `opengraph-image` route) to emit a rich title/description plus OpenGraph /
- * Twitter text. The preview image itself is supplied by the dynamic
- * `opengraph-image` / `twitter-image` file convention, so the static images are
- * omitted here (`omitImages`).
+ * Twitter text. The shared preview helper links to the dynamic image routes
+ * with the localized description and the release version.
  *
  * `alternates.canonical` points at `/profile/[pubky]` so search engines and link
  * previewers consolidate the legacy `/profile/[pubky]/posts` URL (which
@@ -29,6 +29,7 @@ interface DynamicProfilePageProps {
  * canonical-only metadata when the profile fetch fails.
  */
 export async function generateMetadata({ params }: DynamicProfilePageProps): Promise<Metadata> {
+  const ui = await getTranslations('RouteProfilePubkyPage');
   const { pubky } = await params;
 
   // Crawl-mangled ids (trailing dots, bad percent-encoding) are rejected at the
@@ -45,7 +46,7 @@ export async function generateMetadata({ params }: DynamicProfilePageProps): Pro
     if (!result) return { alternates: { canonical } };
 
     const { user } = result;
-    const title = `${resolveDisplayName(user)} on Pubky`;
+    const title = ui('value1OnPubky', { value1: String(resolveDisplayName(user)) });
     // Raw `pk:` / `pubky` mentions in the bio become display names, as the app
     // renders them (`ProfilePageHeader` → `PostText`).
     const description = truncateByGraphemes(
@@ -53,7 +54,7 @@ export async function generateMetadata({ params }: DynamicProfilePageProps): Pro
       DESCRIPTION_MAX_GRAPHEMES,
     );
 
-    const { openGraph, twitter } = buildMetadata({ title, description, url: canonical, omitImages: true });
+    const { openGraph, twitter } = await localizedMetadata({ title, description, url: canonical, preview: 'profile' });
 
     return {
       title,

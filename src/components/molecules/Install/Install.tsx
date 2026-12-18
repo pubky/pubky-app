@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { getOnboardingScanRoute, type OnboardingKeychain } from '@/app/routes';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -22,33 +23,36 @@ const noopSubscribe = () => () => {};
 const getServerIsIos = () => false;
 
 export const InstallHeader = () => {
+  const ui = useTranslations('Install');
   return (
     <PageHeader>
       <PageTitle size="large">
-        {'Pick your '}
-        <span className="block text-brand md:inline">{'keychain.'}</span>
+        {ui.rich('title', { accent: (text) => <span className="block text-brand md:inline">{text}</span> })}
       </PageTitle>
-      <PageSubtitle>{'Install a keychain for your identity keys.'}</PageSubtitle>
+      <PageSubtitle>{ui('installAKeychainForYourIdentityKeys')}</PageSubtitle>
     </PageHeader>
   );
 };
 
-const BitkitStoreButtons = () => (
-  <>
-    <Link href={BITKIT_APP_STORE_URL} target="_blank">
-      <Image src="/images/badge-apple.webp" alt="Download Bitkit on the App Store" width={120} height={40} />
-    </Link>
-    <Link href={BITKIT_PLAY_STORE_URL} target="_blank">
-      <Image src="/images/badge-android.webp" alt="Get Bitkit on Google Play" width={135} height={40} />
-    </Link>
-  </>
-);
+const BitkitStoreButtons = () => {
+  const t = useTranslations('InterfaceText');
+  return (
+    <>
+      <Link href={BITKIT_APP_STORE_URL} target="_blank">
+        <Image src="/images/badge-apple.webp" alt={t('appStore')} width={120} height={40} />
+      </Link>
+      <Link href={BITKIT_PLAY_STORE_URL} target="_blank">
+        <Image src="/images/badge-android.webp" alt={t('googlePlay')} width={135} height={40} />
+      </Link>
+    </>
+  );
+};
 
 const KEYCHAINS = {
   ring: {
     buttonId: 'continue-with-pubky-ring-btn',
-    label: 'Continue with Pubky Ring',
-    description: 'Pubky Ring is a mobile keychain that enables you to securely authorize web services and apps.',
+    label: 'ringButton',
+    description: 'ringDescription',
     logo: (
       <Image
         src="/images/logo-pubky-ring.svg"
@@ -68,9 +72,8 @@ const KEYCHAINS = {
   },
   bitkit: {
     buttonId: 'continue-with-bitkit-btn',
-    label: 'Continue with Bitkit',
-    description:
-      'Bitkit is a simple, yet powerful self‑custodial wallet, that also functions as keychain for the Pubky ecosystem.',
+    label: 'bitkitButton',
+    description: 'bitkitDescription',
     logo: (
       <Image src="/images/bitkit-logo.svg" alt="Bitkit" width={138} height={40} className="h-10 w-auto self-start" />
     ),
@@ -94,12 +97,13 @@ interface KeychainCardProps {
 }
 
 const KeychainCard = ({ keychain, pendingKeychain, onContinue }: KeychainCardProps) => {
+  const t = useTranslations('InterfaceText');
   const { buttonId, label, description, logo, icon, storeButtons } = KEYCHAINS[keychain];
   return (
     <Container className="flex-1 gap-6 rounded-md bg-card p-6 lg:p-12" data-testid={`install-keychain-${keychain}`}>
       {logo}
       <Typography as="p" className="text-base leading-6 font-medium text-secondary-foreground opacity-80">
-        {description}
+        {t(description)}
       </Typography>
       {showsStoreButtons(keychain) && (
         <Container className="flex-row flex-wrap items-center gap-4">{storeButtons}</Container>
@@ -114,7 +118,7 @@ const KeychainCard = ({ keychain, pendingKeychain, onContinue }: KeychainCardPro
         disabled={pendingKeychain !== null}
       >
         {pendingKeychain === keychain ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : icon}
-        {label}
+        {t(label)}
       </Button>
     </Container>
   );
@@ -125,6 +129,7 @@ const KeychainCard = ({ keychain, pendingKeychain, onContinue }: KeychainCardPro
  * sign-in and setup links, so the phone's tap-to-authorize could not hand it the sign-up request.
  */
 export const InstallKeychains = () => {
+  const ui = useTranslations('Install');
   const router = useRouter();
   const isIos = useSyncExternalStore(noopSubscribe, isIosDevice, getServerIsIos);
   const [pendingKeychain, setPendingKeychain] = useState<OnboardingKeychain | null>(null);
@@ -148,7 +153,7 @@ export const InstallKeychains = () => {
       <Container className="hidden flex-1 items-center justify-center rounded-md bg-card p-12 lg:flex">
         <Image
           src="/images/keyring.webp"
-          alt="Lime Pubky keyring representing keys you control"
+          alt={ui('limePubkyKeyringRepresentingKeysYouControl')}
           width={192}
           height={192}
           className="size-48"

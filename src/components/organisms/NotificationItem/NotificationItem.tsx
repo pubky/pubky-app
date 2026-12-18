@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useNotificationPostContent } from '@/hooks/useNotificationPostContent/useNotificationPostContent';
@@ -27,6 +28,8 @@ import {
 } from './NotificationItem.utils';
 
 export function NotificationItem({ notification, isUnread, isMobile = false }: NotificationItemProps) {
+  const ui = useTranslations('NotificationItem');
+  const action = useTranslations('NotificationActions');
   const router = useRouter();
 
   // Extract the user ID from the notification (the actor who triggered it)
@@ -44,11 +47,11 @@ export function NotificationItem({ notification, isUnread, isMobile = false }: N
   const { content: postContent } = useNotificationPostContent({ compositeId: postCompositeId });
 
   // Get user name and avatar from profile hook
-  const userName = profile?.name || 'User';
+  const userName = profile?.name || action('user');
   const avatarUrl = profile?.avatarUrl;
 
   // Get notification action text (without username, for separate rendering)
-  const actionText = getNotificationActionText(notification);
+  const actionText = getNotificationActionText(notification, action);
 
   // Get post preview text
   const previewText = showsPostPreview ? formatPreviewText(postContent) : null;
@@ -128,7 +131,7 @@ export function NotificationItem({ notification, isUnread, isMobile = false }: N
           {/* Friend notification extra text */}
           {notification.type === NotificationType.NewFriend && (
             <Typography as="p" className="hidden shrink-0 text-base font-medium text-muted-foreground xl:inline">
-              {'(you follow each other)'}
+              {ui('youFollowEachOther')}
             </Typography>
           )}
         </Container>

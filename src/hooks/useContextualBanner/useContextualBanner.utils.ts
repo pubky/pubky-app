@@ -1,3 +1,4 @@
+import type { useTranslations } from 'next-intl';
 import { matchPostRoute, matchProfileRoute, matchSingleCollectionRoute } from '@/app/routes';
 import { parseArticleContent } from '@/libs/post/articleContent';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
@@ -16,10 +17,11 @@ const MAX_NAME_GRAPHEMES = 32;
 const MAX_TITLE_GRAPHEMES = 64;
 
 /** Shown while the page's data is not in the local database, and for content the copy must not describe. */
-export const GENERIC_CONTEXTUAL_BANNER_COPY: ContextualBannerCopy = {
-  headline: 'Join the conversation',
-  body: 'Join Pubky to discover conversations and follow people and topics you care about.',
-};
+type BannerTranslator = ReturnType<typeof useTranslations<'ContextualBanner'>>;
+
+export function genericBannerCopy(ui: BannerTranslator): ContextualBannerCopy {
+  return { headline: ui('genericHeadline'), body: ui('genericBody') };
+}
 
 /**
  * The shared content behind a pathname: a single post (articles, videos and replies included), a single
@@ -61,55 +63,58 @@ function displayName(user: ContextualBannerCopyInput['user']): string {
  * titles are bounded here; the banner renders them as plain text. Deleted, moderated or missing
  * content gets the generic copy, never a half-filled template. Pure.
  */
-export function buildContextualBannerCopy({ target, post, user }: ContextualBannerCopyInput): ContextualBannerCopy {
+export function buildContextualBannerCopy(
+  { target, post, user }: ContextualBannerCopyInput,
+  ui: BannerTranslator,
+): ContextualBannerCopy {
   if (target === 'profile') {
     const name = displayName(user);
-    if (!name) return GENERIC_CONTEXTUAL_BANNER_COPY;
+    if (!name) return genericBannerCopy(ui);
     return {
-      headline: `Get to know ${name}`,
-      body: `Join Pubky to follow ${name} and take part in the conversation.`,
+      headline: ui('profileHeadline', { name }),
+      body: ui('profileBody', { name }),
     };
   }
 
-  if (!post || isPostDeleted(post) || post.is_blurred) return GENERIC_CONTEXTUAL_BANNER_COPY;
+  if (!post || isPostDeleted(post) || post.is_blurred) return genericBannerCopy(ui);
 
   if (post.kind === 'collection') {
     const collectionName = boundText(parseCollectionContent(post.content)?.name, MAX_TITLE_GRAPHEMES);
-    if (!collectionName) return GENERIC_CONTEXTUAL_BANNER_COPY;
+    if (!collectionName) return genericBannerCopy(ui);
     return {
-      headline: `Interested in ${collectionName}?`,
-      body: 'Join Pubky to follow this collection and discover more about this topic.',
+      headline: ui('collectionHeadline', { collectionName }),
+      body: ui('collectionBody'),
     };
   }
-  if (target === 'collection') return GENERIC_CONTEXTUAL_BANNER_COPY;
+  if (target === 'collection') return genericBannerCopy(ui);
 
   const name = displayName(user);
-  if (!name) return GENERIC_CONTEXTUAL_BANNER_COPY;
+  if (!name) return genericBannerCopy(ui);
 
   // A lock announcement's `kind` is its teaser's type, so the lock check comes before the kind checks.
   if (post.lock) {
     return {
-      headline: "Want to see what's inside?",
-      body: `Join Pubky to unlock posts from ${name} and stay up to date.`,
+      headline: ui('lockHeadline'),
+      body: ui('lockBody', { name }),
     };
   }
   if (post.kind === 'long') {
     const title = boundText(parseArticleContent(post.content)?.title, MAX_TITLE_GRAPHEMES);
     if (title) {
       return {
-        headline: `Enjoying “${title}”?`,
-        body: `Join Pubky to reply to ${name}, tag this article, and discover more great writing.`,
+        headline: ui('articleHeadline', { title }),
+        body: ui('articleBody', { name }),
       };
     }
   }
   if (post.kind === 'video') {
     return {
-      headline: 'Enjoying this video?',
-      body: `Join Pubky to reply to ${name}, tag this video, and discover more posts.`,
+      headline: ui('videoHeadline'),
+      body: ui('videoBody', { name }),
     };
   }
   return {
-    headline: 'Join the conversation',
-    body: `Join Pubky to reply to ${name}, tag this post, and share your perspective.`,
+    headline: ui('genericHeadline'),
+    body: ui('postBody', { name }),
   };
 }

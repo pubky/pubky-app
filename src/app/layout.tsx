@@ -1,10 +1,14 @@
 import './globals.css';
 import type { Viewport } from 'next';
+import { NextIntlClientProvider } from 'next-intl';
+import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { COLORS } from '@/config/theme';
 import { TOOLTIP_DELAY_MS } from '@/config/ui';
+import { clientMessages } from '@/i18n/clientMessages';
+import { LanguageSync } from '@/i18n/LanguageSync';
+import { localizedMetadata } from '@/i18n/metadata';
 import { RootContainer } from '@/molecules/ContainerRoot/ContainerRoot';
-import { Metadata } from '@/molecules/Metadata/Metadata';
 import { StructuredData } from '@/molecules/StructuredData/StructuredData';
 import { Toaster } from '@/molecules/Toaster/Toaster';
 import { AppShell } from '@/organisms/AppShell/AppShell';
@@ -22,11 +26,11 @@ export const viewport: Viewport = {
   themeColor: COLORS.background,
 };
 
-export function generateMetadata() {
-  return Metadata({
-    title: 'Pubky App - Unlock the web',
-    description:
-      'Pubky App is a social-media-like experience built over the Pubky protocol. It serves as a working example on how to build over the Pubky protocol to create simple or complex applications.',
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteLayout');
+  return localizedMetadata({
+    title: ui('pubkyAppUnlockTheWeb'),
+    description: ui('pubkyAppIsASocialMediaLikeExperience'),
   });
 }
 
@@ -34,21 +38,24 @@ export function generateMetadata() {
 // (PUBKY_RUNTIME_* env vars must be read at request time, not baked in at build time)
 export const dynamic = 'force-dynamic';
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
-    <RootContainer>
-      {/*
+    <RootContainer locale={locale}>
+      <NextIntlClientProvider messages={clientMessages(messages)}>
+        <LanguageSync />
+        {/*
         Rendered as a sibling of AppShell below (not a descendant): AppShell gates {children}
         behind IndexedDB/auth readiness on app routes, so anything
         inside it is missing from the initial server-rendered HTML.
       */}
-      <StructuredData />
-      <PulseConsentBanner />
-      <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
-        {/* ServiceWorkerRegistrationProvider owns registration; PwaManager only listens to the browser's registration. */}
-        <ServiceWorkerRegistrationProvider>
-          <GlobalErrorHandlerProvider>
-            {/*
+        <StructuredData />
+        <PulseConsentBanner />
+        <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
+          {/* ServiceWorkerRegistrationProvider owns registration; PwaManager only listens to the browser's registration. */}
+          <ServiceWorkerRegistrationProvider>
+            <GlobalErrorHandlerProvider>
+              {/*
               Above the error boundary and AppShell's DB/auth gates: the service worker update flow,
               offline/online toasts and the app badge must keep running on every route, while the
               providers below show their spinners and after a page render error swaps the tree for
@@ -57,14 +64,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               viewport to render into. Both render no throwing UI of their own; a render error in
               either would reach app/global-error.tsx.
             */}
-            <PwaManager />
-            <Toaster />
-            <ErrorBoundaryProvider>
-              <AppShell>{children}</AppShell>
-            </ErrorBoundaryProvider>
-          </GlobalErrorHandlerProvider>
-        </ServiceWorkerRegistrationProvider>
-      </TooltipProvider>
+              <PwaManager />
+              <Toaster />
+              <ErrorBoundaryProvider>
+                <AppShell>{children}</AppShell>
+              </ErrorBoundaryProvider>
+            </GlobalErrorHandlerProvider>
+          </ServiceWorkerRegistrationProvider>
+        </TooltipProvider>
+      </NextIntlClientProvider>
     </RootContainer>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { Library, Plus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
 import { DialogNewCollection } from '@/organisms/Collections/DialogNewCollection/DialogNewCollection';
@@ -14,18 +15,17 @@ import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmpty
  * `DialogNewCollection` requires a ready session before opening or saving.
  */
 export function CollectionsEmpty() {
+  const ui = useTranslations('CollectionsEmpty');
   const { isOwnProfile } = useProfileContext();
 
   return (
     <IllustratedEmptyState
       imageSrc="/images/notifications-empty-state.webp"
-      imageAlt={'Collections - Empty state'}
+      imageAlt=""
       icon={Library}
-      title={'No collections yet'}
+      title={ui('noCollectionsYet')}
       subtitle={
-        isOwnProfile
-          ? 'Curate ideas, filter signal from noise, and share what matters.'
-          : "This user hasn't created any collections yet."
+        isOwnProfile ? ui('curateIdeasFilterSignalFromNoiseAndShare') : ui('thisUserHasnTCreatedAnyCollectionsYet')
       }
     >
       {isOwnProfile && (
@@ -39,7 +39,7 @@ export function CollectionsEmpty() {
           >
             <Plus className="size-4" />
             <Typography as="span" overrideDefaults={true}>
-              {'Create Collection'}
+              {ui('createCollection')}
             </Typography>
           </Button>
         </DialogNewCollection>

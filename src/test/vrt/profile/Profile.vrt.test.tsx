@@ -22,6 +22,11 @@ import { ProfileTaggedPage } from '@/templates/Profile/Tagged/ProfileTaggedPage'
 import { ProfileCollectionsPage } from '@/templates/Profile/Collections/ProfileCollectionsPage';
 import { ProfileOverviewPage } from '@/templates/Profile/Profile/ProfileOverviewPage';
 
+import { page } from 'vitest/browser';
+import { NextIntlClientProvider } from 'next-intl';
+import { StatusPickerWrapper } from '@/molecules/StatusPicker/StatusPickerWrapper/StatusPickerWrapper';
+import indonesian from '../../../../messages/id.json';
+
 const routeState = vi.hoisted(() => ({
   pathname: '/profile',
   params: {} as Record<string, string>,
@@ -908,6 +913,28 @@ function resetVrtRootScroll() {
   }
   window.scrollTo(0, 0);
 }
+
+it.each([
+  ['desktop', VRT_VIEWPORT_DESKTOP],
+  ['mobile', VRT_VIEWPORT_MOBILE],
+] as const)('shows Indonesian profile statuses on %s and saves the preset key', async (_, viewport) => {
+  const onChange = vi.fn();
+  const screen = await renderForVRT(
+    <NextIntlClientProvider locale="id" messages={indonesian} timeZone="UTC">
+      <StatusPickerWrapper emoji="🌴" status="vacationing" onStatusChange={onChange} />
+    </NextIntlClientProvider>,
+    { viewport },
+  );
+  await screen.getByRole('button', { name: /Sedang berlibur/ }).click();
+  const picker = page.getByRole('dialog');
+  for (const [key, label] of Object.entries(indonesian.ProfileStatus)) {
+    if (key !== 'loading') await expect.element(picker.getByText(label, { exact: true })).toBeVisible();
+  }
+  await picker.getByRole('button', { name: /Sedang bekerja/ }).click();
+  await expect.element(picker).not.toBeInTheDocument();
+  expect(onChange).toHaveBeenCalledWith('working');
+  await expect.element(screen.getByRole('button', { name: /Sedang bekerja/ })).toBeVisible();
+});
 
 describe('Own profile — notifications — visual regression', () => {
   it('renders notifications at desktop viewport', async () => {

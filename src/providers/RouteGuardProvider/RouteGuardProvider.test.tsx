@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthCoordinator } from '@/coordinators/auth/auth';
 import { AuthErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -11,6 +12,7 @@ import {
 } from '@/libs/social-migration/signed-out-notice';
 import { toast } from '@/molecules/Toaster/toast';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { RouteGuardProvider } from './RouteGuardProvider';
 
 // Hoisted mocks
@@ -234,6 +236,32 @@ describe('RouteGuardProvider — migration resync', () => {
       expect(screen.queryByText('Settings')).not.toBeInTheDocument();
     },
   );
+
+  it('keeps the current auth coordinator alive across a language switch', () => {
+    const coordinator = AuthCoordinator.getInstance();
+    const start = vi.spyOn(coordinator, 'start');
+    const stop = vi.spyOn(coordinator, 'stop');
+    try {
+      const view = render(
+        <RouteGuardProvider>
+          <span>App</span>
+        </RouteGuardProvider>,
+      );
+      switchTestTranslationsToSpanish();
+      view.rerender(
+        <RouteGuardProvider>
+          <span>App</span>
+        </RouteGuardProvider>,
+      );
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(stop).not.toHaveBeenCalled();
+      view.unmount();
+      expect(stop).toHaveBeenCalledTimes(1);
+    } finally {
+      start.mockRestore();
+      stop.mockRestore();
+    }
+  });
 
   it('waits for account preparation and restore before starting database resync', async () => {
     mocks.wasDbReset = true;

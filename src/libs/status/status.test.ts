@@ -1,31 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { extractEmojiFromStatus, parseStatus } from './status';
-import { DEFAULT_STATUS, EMOJI_REGEX, STATUS_EMOJIS, STATUS_LABELS } from './status.constants';
+import english from '../../../messages/en-US.json';
+import { extractEmojiFromStatus, getStatusLabel, parseStatus } from './status';
+import { DEFAULT_STATUS, EMOJI_REGEX, STATUS_EMOJIS } from './status.constants';
 
 describe('status', () => {
+  it('translates presets and empty labels while preserving custom text', () => {
+    const label = (value: string) => getStatusLabel(parseStatus(value), (key) => 'translated.' + key);
+    expect(label('away')).toBe('translated.away');
+    expect(label('')).toBe('translated.noStatus');
+    expect(label('🎉')).toBe('translated.noStatus');
+    expect(label('🎉Working')).toBe('Working');
+    expect(label('constructor')).toBe('constructor');
+  });
+
   describe('constants', () => {
-    describe('STATUS_LABELS', () => {
+    describe('english.ProfileStatus', () => {
       it('should export all predefined status labels', () => {
-        expect(STATUS_LABELS.available).toBe('Available');
-        expect(STATUS_LABELS.away).toBe('Away');
-        expect(STATUS_LABELS.vacationing).toBe('Vacationing');
-        expect(STATUS_LABELS.working).toBe('Working');
-        expect(STATUS_LABELS.traveling).toBe('Traveling');
-        expect(STATUS_LABELS.celebrating).toBe('Celebrating');
-        expect(STATUS_LABELS.sick).toBe('Sick');
-        expect(STATUS_LABELS.noStatus).toBe('No Status');
-        expect(STATUS_LABELS.loading).toBe('Loading');
+        expect(english.ProfileStatus.available).toBe('Available');
+        expect(english.ProfileStatus.away).toBe('Away');
+        expect(english.ProfileStatus.vacationing).toBe('Vacationing');
+        expect(english.ProfileStatus.working).toBe('Working');
+        expect(english.ProfileStatus.traveling).toBe('Traveling');
+        expect(english.ProfileStatus.celebrating).toBe('Celebrating');
+        expect(english.ProfileStatus.sick).toBe('Sick');
+        expect(english.ProfileStatus.noStatus).toBe('No Status');
+        expect(english.ProfileStatus.loading).toBe('Loading');
       });
 
       it('should have all labels as non-empty strings', () => {
-        Object.values(STATUS_LABELS).forEach((label) => {
+        Object.values(english.ProfileStatus).forEach((label) => {
           expect(typeof label).toBe('string');
           expect(label.length).toBeGreaterThan(0);
         });
       });
 
       it('should have consistent keys between labels and emojis', () => {
-        const labelKeys = Object.keys(STATUS_LABELS).sort();
+        const labelKeys = Object.keys(english.ProfileStatus).sort();
         const emojiKeys = Object.keys(STATUS_EMOJIS).sort();
         expect(labelKeys).toEqual(emojiKeys);
       });
@@ -61,7 +71,7 @@ describe('status', () => {
     describe('DEFAULT_STATUS', () => {
       it('should be a valid status key', () => {
         expect(DEFAULT_STATUS).toBe('noStatus');
-        expect(STATUS_LABELS[DEFAULT_STATUS]).toBeDefined();
+        expect(english.ProfileStatus[DEFAULT_STATUS]).toBeDefined();
         expect(STATUS_EMOJIS[DEFAULT_STATUS]).toBeDefined();
       });
     });
@@ -91,7 +101,7 @@ describe('status', () => {
         const result = parseStatus('');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.noStatus,
-          text: STATUS_LABELS.noStatus,
+          text: '',
           isCustom: false,
           key: 'noStatus',
         });
@@ -101,7 +111,7 @@ describe('status', () => {
         const result = parseStatus('', '🎉');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.noStatus,
-          text: STATUS_LABELS.noStatus,
+          text: '',
           isCustom: false,
           key: 'noStatus',
         });
@@ -113,7 +123,7 @@ describe('status', () => {
         const result = parseStatus('available');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.available,
-          text: STATUS_LABELS.available,
+          text: '',
           isCustom: false,
           key: 'available',
         });
@@ -123,7 +133,7 @@ describe('status', () => {
         const result = parseStatus('away');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.away,
-          text: STATUS_LABELS.away,
+          text: '',
           isCustom: false,
           key: 'away',
         });
@@ -133,7 +143,7 @@ describe('status', () => {
         const result = parseStatus('vacationing');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.vacationing,
-          text: STATUS_LABELS.vacationing,
+          text: '',
           isCustom: false,
           key: 'vacationing',
         });
@@ -143,7 +153,7 @@ describe('status', () => {
         const result = parseStatus('working');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.working,
-          text: STATUS_LABELS.working,
+          text: '',
           isCustom: false,
           key: 'working',
         });
@@ -153,7 +163,7 @@ describe('status', () => {
         const result = parseStatus('traveling');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.traveling,
-          text: STATUS_LABELS.traveling,
+          text: '',
           isCustom: false,
           key: 'traveling',
         });
@@ -163,7 +173,7 @@ describe('status', () => {
         const result = parseStatus('celebrating');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.celebrating,
-          text: STATUS_LABELS.celebrating,
+          text: '',
           isCustom: false,
           key: 'celebrating',
         });
@@ -173,7 +183,7 @@ describe('status', () => {
         const result = parseStatus('sick');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.sick,
-          text: STATUS_LABELS.sick,
+          text: '',
           isCustom: false,
           key: 'sick',
         });
@@ -183,7 +193,7 @@ describe('status', () => {
         const result = parseStatus('noStatus');
         expect(result).toEqual({
           emoji: STATUS_EMOJIS.noStatus,
-          text: STATUS_LABELS.noStatus,
+          text: '',
           isCustom: false,
           key: 'noStatus',
         });
@@ -212,7 +222,7 @@ describe('status', () => {
       it('should use default emoji when predefined key has no emoji mapping', () => {
         const result = parseStatus('loading', '🎯');
         expect(result.emoji).toBeDefined();
-        expect(result.text).toBe(STATUS_LABELS.loading);
+        expect(result.text).toBe('');
         expect(result.isCustom).toBe(false);
       });
     });
@@ -232,7 +242,7 @@ describe('status', () => {
         const result = parseStatus('🎉');
         expect(result).toEqual({
           emoji: '🎉',
-          text: STATUS_LABELS.noStatus,
+          text: '',
           isCustom: true,
           key: null,
         });
@@ -302,7 +312,7 @@ describe('status', () => {
       it('should handle status with only whitespace after emoji removal', () => {
         const result = parseStatus('😊   ');
         expect(result.emoji).toBe('😊');
-        expect(result.text).toBe(STATUS_LABELS.noStatus);
+        expect(result.text).toBe('');
         expect(result.isCustom).toBe(true);
       });
 

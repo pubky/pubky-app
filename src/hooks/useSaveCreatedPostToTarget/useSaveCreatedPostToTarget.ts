@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PostController } from '@/controllers/post/post';
 import { Logger } from '@/libs/logger/logger';
@@ -13,6 +14,7 @@ type SaveCreatedPostToTargetParams = {
 };
 
 export function useSaveCreatedPostToTarget() {
+  const ui = useTranslations('useSaveCreatedPostToTarget');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   return async ({ target, createdPostId, onSaved }: SaveCreatedPostToTargetParams): Promise<void> => {
     try {
@@ -23,14 +25,14 @@ export function useSaveCreatedPostToTarget() {
           shouldAdd: true,
         });
         await onSaved?.(createdPostId, target);
-        toast({ title: 'Success', description: 'Post added to collection.' });
+        toast({ title: ui('success'), description: ui('postAddedToCollection') });
         return;
       }
 
       // The post is already created by the time this runs, so a missing pubky
       // (e.g. sign-out racing the create) must surface feedback.
       if (!currentUserPubky) {
-        toast({ variant: 'error', description: 'Sign in to bookmark posts' });
+        toast({ variant: 'error', description: ui('signInToBookmarkPosts') });
         return;
       }
 
@@ -38,12 +40,12 @@ export function useSaveCreatedPostToTarget() {
       // false: the account changed while the write waited for the sync lock or ran; nothing to announce.
       if (!saved) return;
       await onSaved?.(createdPostId, target);
-      toast({ title: 'Post saved to bookmarks' });
+      toast({ title: ui('postSavedToBookmarks') });
     } catch (error) {
       Logger.error('[useSaveCreatedPostToTarget] Failed to save created post', { error, target, createdPostId });
       toast({
         variant: 'error',
-        description: target.type === 'collection' ? 'Failed to update collection.' : 'Could not add bookmark',
+        description: target.type === 'collection' ? ui('failedToUpdateCollection') : ui('couldNotAddBookmark'),
       });
     }
   };

@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, Loader2, UserMinus, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import type { FollowButtonProps } from './FollowButton.types';
@@ -20,6 +21,7 @@ export function FollowButton({
   disabled = false,
   onClick,
 }: FollowButtonProps) {
+  const ui = useTranslations('FollowButton');
   // Show loading if action is in progress OR if status is still being loaded
   const showLoading = isLoading || isStatusLoading;
   const isDisabled = disabled || showLoading;
@@ -32,7 +34,7 @@ export function FollowButton({
         onClick={onClick}
         disabled={isDisabled}
         className="group size-8 shrink-0 rounded-full p-1"
-        aria-label={isFollowing ? `${'Unfollow'} ${displayName}` : `${'Follow'} ${displayName}`}
+        aria-label={isFollowing ? ui('unfollowName', { name: displayName }) : ui('followName', { name: displayName })}
       >
         {showLoading ? (
           <Loader2 className="size-5 animate-spin" />
@@ -57,7 +59,7 @@ export function FollowButton({
       className="group w-[110px] justify-center"
       onClick={onClick}
       disabled={isDisabled}
-      aria-label={isFollowing ? 'Unfollow' : 'Follow'}
+      aria-label={isFollowing ? ui('unfollow') : ui('follow')}
     >
       {showLoading ? (
         <Loader2 className="size-4 animate-spin" />
@@ -65,22 +67,22 @@ export function FollowButton({
         <>
           <Container overrideDefaults className="flex items-center gap-1.5 group-hover:hidden">
             <Check className="size-4" />
-            <span>{'Following'}</span>
+            <span>{ui('following')}</span>
           </Container>
           <Container overrideDefaults className="hidden items-center gap-1.5 group-hover:flex">
             <UserMinus className="size-4" />
-            <span>{'Unfollow'}</span>
+            <span>{ui('unfollow')}</span>
           </Container>
         </>
       ) : (
         <>
           <Container overrideDefaults className="flex items-center gap-1.5 group-hover:hidden">
             <UserRoundPlus className="size-4" />
-            <span>{'Follow'}</span>
+            <span>{ui('follow')}</span>
           </Container>
           <Container overrideDefaults className="hidden items-center gap-1.5 group-hover:flex">
             <Check className="size-4" />
-            <span>{'Follow'}</span>
+            <span>{ui('follow')}</span>
           </Container>
         </>
       )}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { usePostArticle } from '@/hooks/usePostArticle/usePostArticle';
@@ -15,6 +16,7 @@ import { FileVariant } from '@/services/nexus/file/file.types';
 
 /** One unlocked post, rendered from the reader's own replica. */
 export function ProfileUnlockedCard({ post }: Pick<TUnlockedListItem, 'post'>) {
+  const ui = useTranslations('ProfileUnlockedCard');
   // No post page to open here (announcement gone or never recorded), so the full read lives in the
   // card; opt-in keeps the list a list (#2663).
   const [isReadingArticle, setIsReadingArticle] = useState(false);
@@ -47,7 +49,7 @@ export function ProfileUnlockedCard({ post }: Pick<TUnlockedListItem, 'post'>) {
               className="self-start"
               onClick={() => setIsReadingArticle(true)}
             >
-              Read full article
+              {ui('readFullArticle')}
             </Button>
           )}
         </>

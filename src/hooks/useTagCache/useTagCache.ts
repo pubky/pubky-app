@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslations } from 'next-intl';
 import { TagCacheController } from '@/controllers/tag/tag-cache';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
@@ -28,6 +29,7 @@ async function readTagCache(kind: 'post' | 'user', id: string | null | undefined
 
 /** Observe local data; mount only fills a missing record. TTL owns freshness. */
 export function useTagCache(kind: 'post' | 'user', id: string | null | undefined, viewerId: string | null) {
+  const ui = useTranslations('useTagCache');
   const key = `${kind}:${id ?? ''}:${viewerId ?? ''}`;
   const currentKey = useRef<string | null>(key);
   const pendingPage = useRef<string | null>(null);
@@ -78,7 +80,7 @@ export function useTagCache(kind: 'post' | 'user', id: string | null | undefined
     setLoadingPage(key);
     return TagCacheController.getOrFetchNext({ kind, id, viewerId: viewerId ?? undefined })
       .catch(() => {
-        if (currentKey.current === key) toast({ variant: 'error', description: 'Could not load more tags' });
+        if (currentKey.current === key) toast({ variant: 'error', description: ui('couldNotLoadMoreTags') });
       })
       .finally(() => {
         if (pendingPage.current === key) pendingPage.current = null;

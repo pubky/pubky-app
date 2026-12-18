@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/libs/utils/utils';
 import { Container } from '../Container/Container';
 
@@ -16,6 +17,7 @@ const sizeClasses = {
 
 export const Spinner = React.forwardRef<HTMLDivElement, SpinnerProps>(
   ({ className, size = 'md', overrideDefaults = true, ...props }, ref) => {
+    const commonText = useTranslations('InterfaceText');
     return (
       <Container
         ref={ref}
@@ -23,7 +25,7 @@ export const Spinner = React.forwardRef<HTMLDivElement, SpinnerProps>(
         className={cn('animate-spin rounded-full border-b-2 border-brand', sizeClasses[size], className)}
         data-testid="spinner"
         role="status"
-        aria-label="Loading"
+        aria-label={commonText('loading')}
         {...props}
       />
     );

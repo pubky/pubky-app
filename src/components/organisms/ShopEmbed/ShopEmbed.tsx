@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
@@ -13,6 +14,7 @@ import { ShopUnavailable } from '@/organisms/ShopUnavailable/ShopUnavailable';
 
 /** The layout owns this frame so catch-all navigation does not unmount its account lifecycle. */
 export function ShopEmbed() {
+  const ui = useTranslations('ShopEmbed');
   const { iframe, initialSrc, unavailable, upgradeOpen, closeUpgrade, requestLogin, handleFrameLoad } = useShopEmbed();
   if (unavailable) return <ShopUnavailable />;
   return (
@@ -31,7 +33,7 @@ export function ShopEmbed() {
           <iframe
             ref={iframe}
             src={initialSrc}
-            title="Pubky Shop"
+            title={ui('pubkyShop')}
             onLoad={handleFrameLoad}
             className="min-h-0 w-full flex-1 border-0"
             // Trusted first-party code shares this origin. Payments may navigate the top window
@@ -51,19 +53,15 @@ export function ShopEmbed() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{'Enable Shop'}</DialogTitle>
-            <DialogDescription>
-              {
-                'Use Pubky Ring or Bitkit to approve access to your Shop and Paykit data with the Pubky account you are signed in with.'
-              }
-            </DialogDescription>
+            <DialogTitle>{ui('enableShop')}</DialogTitle>
+            <DialogDescription>{ui('usePubkyRingOrBitkitToApproveAccess')}</DialogDescription>
           </DialogHeader>
           {upgradeOpen && <SessionUpgradePanel requiredCapabilities={SHOP_CAPABILITIES} />}
           <Button variant="outline" onClick={requestLogin}>
-            {'Use Passport'}
+            {ui('usePassport')}
           </Button>
           <Button variant="outline" onClick={closeUpgrade}>
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogContent>
       </Dialog>

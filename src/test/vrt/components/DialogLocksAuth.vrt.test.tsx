@@ -9,6 +9,15 @@ import { asOpaque } from '@/test-utils/type-assertions';
 import { useLocksAuthStore } from '@/stores/locksAuth/locksAuth.store';
 import { locksAuthInitialState } from '@/stores/locksAuth/locksAuth.types';
 import { DialogLocksAuth } from '@/organisms/DialogLocksAuth/DialogLocksAuth';
+import messages from '../../../../messages/en-US.json';
+
+// Rich messages render the signer names as links. The locator sees the joined sentence.
+function plainRichText(message: string) {
+  return message.replace(/<\/?[^>]+>/g, '');
+}
+
+const authorizeByApp = plainRichText(messages.DialogLocksAuth.authorizeByApp);
+const authorizeByQr = plainRichText(messages.DialogLocksAuth.authorizeByQr);
 
 // Mutable so a case can put the Enable Payments step into the state it measures.
 const paykit = vi.hoisted(() => ({
@@ -66,7 +75,9 @@ describe('DialogLocksAuth', () => {
           viewport: VRT_VIEWPORT_MOBILE,
         });
         await expect.element(page.getByRole('dialog')).toBeVisible();
-        await expect.element(page.getByText('Use', { exact: true })).toBeVisible();
+        // The touch sentence is one span, so an exact "Use" text node no longer exists.
+        await expect.element(page.getByText(authorizeByApp, { exact: true })).toBeVisible();
+        await expect.element(page.getByText(authorizeByQr, { exact: true })).not.toBeVisible();
         await expect.element(page.getByRole('img', { name: 'Bitkit', includeHidden: true })).not.toBeVisible();
         await matchVrtFrameScreenshot('locks-auth-enable-mobile');
       } finally {

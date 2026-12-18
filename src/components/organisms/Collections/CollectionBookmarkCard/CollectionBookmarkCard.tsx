@@ -1,6 +1,7 @@
 'use client';
 
 import { Bookmark } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { COLLECTION_ROUTES } from '@/app/routes';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -32,10 +33,11 @@ interface CollectionBookmarkCardProps {
  * a product decision outside the port.
  */
 export function CollectionBookmarkCard({ className }: CollectionBookmarkCardProps) {
+  const ui = useTranslations('CollectionBookmarkCard');
   const { avatarName, avatarSeed, avatarUrl, bookmarkCount } = useBookmarksCollectionSummary();
 
-  const title = 'Bookmarks';
-  const description = 'Everything you saved for later.';
+  const title = ui('bookmarks');
+  const description = ui('everythingYouSavedForLater');
 
   return (
     <Link

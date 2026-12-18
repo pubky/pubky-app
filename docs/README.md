@@ -31,6 +31,7 @@ Single source of truth for all project standards, conventions, and architectural
 | `data-patterns.md`                  | Composite IDs, streams, TTL, pipes normalization, Dexie tables and schema changes                                  |
 | `error-handling.md`                 | Error conventions using AppError and Err.\* factories                                                              |
 | `components.md`                     | Component patterns, Shadcn, atomic design, Figma, icon imports, toasts, forms                                      |
+| `localization.md`                   | Language selection, message catalogs, translated UI copy and locale-aware formatting                               |
 | `component-testing.md`              | Unit test rules for UI components                                                                                  |
 | `contract-testing.md`               | Contract tests: the real pinned SDK against faked HTTP, coverage, fixtures, staying aligned with upstream          |
 | `visual-regression-testing.md`      | VRT tests, determinism, CI-owned baselines                                                                         |
@@ -52,7 +53,6 @@ Single source of truth for all project standards, conventions, and architectural
 
 | File                                      | Description                                                                                                                                                                                                    |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `migrations/2305-i18n-conflict-guide.md`  | Resolving branch conflicts against the i18n removal (delete after the open-PR wave clears)                                                                                                                     |
 | `migrations/2600-grant-auth-and-locks.md` | Grant-only authentication and the Locks integration: behaviour, SDK contract, release checks                                                                                                                   |
 | `migrations/social-v1.md`                 | The `pubky-social-specs` 1.x port: behaviour, decisions, the migration gate, Nexus `/v1`, compliance gate and dev-sync, rollout order and release checklist, QA matrix, local stack, reductions and follow-ups |
 

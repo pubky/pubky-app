@@ -4,6 +4,7 @@ import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONBOARDING_ROUTES, PROFILE_ROUTES } from '@/app/routes';
 import { USER_LINK_URL_MAX_LENGTH } from '@/config/user';
+import { AuthController } from '@/controllers/auth/auth';
 import { FileController } from '@/controllers/file/file';
 import { ProfileController } from '@/controllers/profile/profile';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
@@ -12,6 +13,8 @@ import { ErrorService } from '@/libs/error/error.types';
 import { readSocialMigrationRecord, writeSocialMigrationRecord } from '@/libs/social-migration/record';
 import { toast } from '@/molecules/Toaster/toast';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useProfileForm } from './useProfileForm';
 import { PROFILE_SUBMIT_TEXT } from './useProfileForm.types';
 
@@ -341,6 +344,30 @@ describe('useProfileForm post-save navigation', () => {
     const media = buildFile(fakeOwner(1), { bytes: new Uint8Array([1]), type: 'image/jpeg' });
     const avatarUri = media.url;
     const avatarAttachment = { media, bytes: new Uint8Array([1]), name: 'avatar.jpg', contentType: 'image/jpeg' };
+
+    it('uses the current language when signup bootstrap fails after a switch', async () => {
+      const bootstrap = Promise.withResolvers<never>();
+      vi.mocked(AuthController.bootstrapWithDelay).mockReturnValueOnce(bootstrap.promise);
+      const { result, rerender } = renderHook(() =>
+        useProfileForm({ mode: 'create', pubky, setShowWelcomeDialog: vi.fn() }),
+      );
+      act(() => result.current.handlers.setName('Valid User'));
+      let submit: Promise<void>;
+      act(() => {
+        submit = result.current.handlers.handleSubmit();
+      });
+      await waitFor(() => expect(AuthController.bootstrapWithDelay).toHaveBeenCalled());
+      switchTestTranslationsToSpanish();
+      rerender();
+      await act(async () => {
+        bootstrap.reject(new Error('offline'));
+        await submit;
+      });
+      expect(toast).toHaveBeenCalledWith({
+        variant: 'error',
+        description: spanish.useProfileForm.couldNotRefreshProfile,
+      });
+    });
 
     const submitSignup = async (withAvatar = true) => {
       const { result } = renderHook(() => useProfileForm({ mode: 'create', pubky, setShowWelcomeDialog: vi.fn() }));

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { TagKind } from '@/application/tag/tag.types';
 import { TagController } from '@/controllers/tag/tag';
 import { useProfileStats } from '@/hooks/useProfileStats/useProfileStats';
@@ -21,6 +22,8 @@ import type { UseTaggedOptions, UseTaggedResult } from './useTagged.types';
  * writes are reverted back out of IndexedDB.
  */
 export function useTagged(userId: string | null | undefined, options: UseTaggedOptions = {}): UseTaggedResult {
+  const ui = useTranslations('TagActions');
+  const product = useTranslations('ProductCopy');
   const { enablePagination = true, enableStats = true, viewerId: customViewerId } = options;
 
   // selectCurrentUserPubky() throws an error when user is not authenticated;
@@ -116,14 +119,14 @@ export function useTagged(userId: string | null | undefined, options: UseTaggedO
       if (!(await waitForAuth(label.toLowerCase()))) return { success: false };
       if (viewRevision.current !== revision) return { success: false };
 
-      if (!label) return { success: false, error: 'Tag label cannot be empty' };
-      if (!userId) return { success: false, error: 'User ID is required' };
-      if (!viewerId) return { success: false, error: 'You must be logged in to add tags' };
+      if (!label) return { success: false, error: ui('empty') };
+      if (!userId) return { success: false, error: ui('userRequired') };
+      if (!viewerId) return { success: false, error: ui('signIn') };
 
       // Check if user already tagged
       const existingTag = allTags.find((t) => t.label.toLowerCase() === label.toLowerCase());
       if (existingTag?.relationship) {
-        return { success: false, error: 'You have already added this tag' };
+        return { success: false, error: ui('duplicate') };
       }
 
       try {
@@ -150,12 +153,15 @@ export function useTagged(userId: string | null | undefined, options: UseTaggedO
       } catch (error) {
         // Only the prompt for a session the homeserver ended outlives the view (issue #2957, see the helper).
         const viewClosed = viewRevision.current !== revision;
-        showTagWriteErrorToast(error, 'Could not add tag', { viewClosed });
+        showTagWriteErrorToast(error, ui('addFailed'), {
+          viewClosed,
+          sessionExpiredMessage: product('sessionExpiredPleaseSignIn'),
+        });
         if (viewClosed) return { success: false };
-        return { success: false, error: 'Failed to add tag' };
+        return { success: false, error: ui('failed') };
       }
     },
-    [userId, viewerId, allTags, waitForAuth],
+    [userId, viewerId, allTags, waitForAuth, ui, product],
   );
 
   const handleTagToggle = useCallback(
@@ -222,10 +228,13 @@ export function useTagged(userId: string | null | undefined, options: UseTaggedO
             return next;
           });
         }
-        showTagWriteErrorToast(error, userIsTagger ? 'Could not remove tag' : 'Could not add tag', { viewClosed });
+        showTagWriteErrorToast(error, userIsTagger ? ui('removeFailed') : ui('addFailed'), {
+          viewClosed,
+          sessionExpiredMessage: product('sessionExpiredPleaseSignIn'),
+        });
       }
     },
-    [userId, viewerId, allTags, tagOrder, waitForAuth],
+    [userId, viewerId, allTags, tagOrder, waitForAuth, ui, product],
   );
 
   const hasMore =

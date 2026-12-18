@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Users } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -18,6 +19,7 @@ interface UsersListProps {
   maxUsers?: number;
 }
 export function UsersList({ users, onFollow, onSeeAll, className, title, maxUsers = 3, ...props }: UsersListProps) {
+  const ui = useTranslations('UsersList');
   const displayUsers = users.slice(0, maxUsers);
   const handleFollow = (userId: string) => {
     onFollow?.(userId);
@@ -56,7 +58,7 @@ export function UsersList({ users, onFollow, onSeeAll, className, title, maxUser
         >
           <Users className="h-4 w-4" />
           <Typography size="sm" className="font-bold">
-            See all
+            {ui('seeAll')}
           </Typography>
         </Button>
       )}

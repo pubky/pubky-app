@@ -1,16 +1,17 @@
 'use client';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
 
 export const ProfileNavigation = ({
   continueButtonDisabled,
-  continueText = 'Finish',
+  continueText,
   onContinue,
   className,
   onHandleBackButton,
-  backText = 'Back',
+  backText,
   backButtonDisabled,
   hiddenBackButton,
   hiddenContinueButton,
@@ -30,6 +31,7 @@ export const ProfileNavigation = ({
   const onHandleContinueButton = () => {
     onContinue();
   };
+  const ui = useTranslations('InterfaceText');
   return (
     <Container className={cn('flex-row justify-between gap-3 py-6 lg:gap-6', className)}>
       {!hiddenBackButton && (
@@ -41,7 +43,7 @@ export const ProfileNavigation = ({
           disabled={backButtonDisabled}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          {backText}
+          {backText ?? ui('back')}
         </Button>
       )}
       {!hiddenContinueButton && (
@@ -55,12 +57,12 @@ export const ProfileNavigation = ({
           {continueButtonLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {continueText}
+              {continueText ?? ui('finish')}
             </>
           ) : (
             <>
               <ArrowRight className="mr-2 h-4 w-4" />
-              {continueText}
+              {continueText ?? ui('finish')}
             </>
           )}
         </Button>

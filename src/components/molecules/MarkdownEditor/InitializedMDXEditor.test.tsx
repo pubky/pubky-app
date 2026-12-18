@@ -1,5 +1,5 @@
 import React, { createRef } from 'react';
-import { imagePlugin, type MDXEditorMethods } from '@mdxeditor/editor';
+import { imagePlugin, type MDXEditorMethods, type Translation } from '@mdxeditor/editor';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
@@ -16,6 +16,7 @@ vi.mock('@/config/attachmentMimeTypes', () => {
   const nonImages = ['video/mp4', 'video/mpeg', 'audio/mpeg', 'audio/wav', 'application/pdf'];
   return {
     ARTICLE_ATTACHMENT_ACCEPT_STRING: images.join(','),
+    ARTICLE_INLINE_SUPPORTED_FILE_TYPES: [...images, ...nonImages].map((mime) => mime.split('/')[1]).join(', '),
     ARTICLE_SUPPORTED_ATTACHMENT_MIME_TYPES: images,
     ARTICLE_INLINE_SUPPORTED_MIME_TYPES: [...images, ...nonImages],
     ARTICLE_INLINE_ACCEPT_STRING_BY_KIND: {
@@ -69,6 +70,8 @@ let capturedOnChange: ((markdown: string, initialMarkdownNormalize?: boolean) =>
 // Store overlayContainer prop to assert popups are hosted in-tree (inside dialog focus traps)
 let capturedOverlayContainer: HTMLElement | null | undefined;
 
+let editorTranslate: Translation | undefined;
+
 // Mock @mdxeditor/editor
 vi.mock('@mdxeditor/editor', () => {
   const MockMDXEditor = vi.fn(
@@ -80,9 +83,11 @@ vi.mock('@mdxeditor/editor', () => {
       onChange,
       readOnly,
       overlayContainer,
+      translation,
       ref: _ref,
       ...props
     }: Record<string, unknown>) => {
+      editorTranslate = asOpaque<Translation>(translation);
       // Capture onChange handler for testing
       capturedOnChange = onChange as typeof capturedOnChange;
       // Capture overlayContainer (an HTMLElement — must not be spread onto the DOM)
@@ -309,6 +314,13 @@ describe('InitializedMDXEditor', () => {
     capturedOnChange = null;
     capturedOverlayContainer = undefined;
     mockHandleMarkdownEmojiSelect.mockClear();
+  });
+
+  it('interpolates fallback editor messages when a plugin adds an unknown translation key', () => {
+    render(<InitializedMDXEditor editorRef={null} markdown="" />);
+    expect(editorTranslate?.('plugin.newControl', '{{file}} ({{count}}): {{file}}', { file: '$&.md', count: 2 })).toBe(
+      '$&.md (2): $&.md',
+    );
   });
 
   describe('Rich Text Mode (default)', () => {
@@ -1033,7 +1045,13 @@ describe('Inline images', () => {
       />,
     );
 
-    expect(inlineMediaPlugin).toHaveBeenCalledWith({ getMediaType, getMediaName, getPreviewUrl: expect.any(Function) });
+    expect(inlineMediaPlugin).toHaveBeenCalledWith({
+      getMediaType,
+      getMediaName,
+      getPreviewUrl: expect.any(Function),
+      unsupportedFile: expect.stringMatching(/^Unsupported file type\. Supported: .*pdf\.$/i),
+      insertFailed: 'Could not insert the file. Try again.',
+    });
     const { getPreviewUrl: resolvePreview } = vi.mocked(inlineMediaPlugin).mock.calls[0][0]!;
     // Session object URL first, then the CDN for any other file URI, then an external URL as is
     expect(resolvePreview(FILE_URI)).toBe('blob:session');

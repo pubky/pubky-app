@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { HotController } from '@/controllers/hot/hot';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
@@ -38,14 +39,15 @@ export function useHotTags({
   reach,
   timeframe = UserStreamTimeframe.THIS_MONTH,
 }: UseHotTagsParams = {}): UseHotTagsResult {
+  const ui = useTranslations('useHotTags');
   const [tags, setTags] = useState<HotTag[]>([]);
   const [rawTags, setRawTags] = useState<NexusHotTag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message?: string } | null>(null);
 
   const fetchTags = useCallback(async () => {
     setIsLoading(true);
-    setError(null);
+    setFailure(null);
 
     try {
       const hotTags = await HotController.getOrFetch({
@@ -66,8 +68,7 @@ export function useHotTags({
       setTags(transformedTags);
       Logger.debug('[useHotTags] Fetched hot tags', { count: transformedTags.length, reach, timeframe });
     } catch (err) {
-      const errorMessage = isAppError(err) ? err.message : 'Failed to fetch hot tags';
-      setError(errorMessage);
+      setFailure(isAppError(err) ? { message: err.message } : {});
       setRawTags([]);
       Logger.error('[useHotTags] Failed to fetch hot tags:', err);
     } finally {
@@ -83,7 +84,7 @@ export function useHotTags({
     tags,
     rawTags,
     isLoading,
-    error,
+    error: failure ? (failure.message ?? ui('failedToFetchHotTags')) : null,
     refetch: fetchTags,
   };
 }

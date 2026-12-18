@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCK_TEASER_MAX_CHARACTER_LENGTH } from '@/config/posts';
-import { MAX_CHARACTERS_TOAST_TITLE } from '@/hooks/useCharacterLimitWarning/useCharacterLimitWarning';
 import { parseLockTeaserContent } from '@/libs/post/lockTeaser';
+import { englishTranslations } from '@/test-utils/english-messages';
 import { PostInput } from './PostInput';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
 
@@ -411,14 +411,18 @@ describe('PostInput - editing while the post row changes under the dialog (integ
       expect(teaser.length).toBeLessThan(LOCK_TEASER_MAX_CHARACTER_LENGTH);
       render(editLockPost(JSON.stringify({ lock_title: 'Holiday', teaser_description: teaser })));
 
-      expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: MAX_CHARACTERS_TOAST_TITLE }));
+      expect(mocks.toast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ title: englishTranslations('ProductCopy')('maxCharacters') }),
+      );
       expect(screen.getByTestId('post-button')).toBeEnabled();
 
       await save(1);
 
       const [{ content }] = mocks.commitEdit.mock.calls[0];
       expect(content).toBe(JSON.stringify({ lock_title: 'Holiday', teaser_description: teaser }));
-      expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: MAX_CHARACTERS_TOAST_TITLE }));
+      expect(mocks.toast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ title: englishTranslations('ProductCopy')('maxCharacters') }),
+      );
     });
   });
 });

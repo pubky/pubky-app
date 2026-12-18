@@ -3,7 +3,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { gfm } from 'micromark-extension-gfm';
-import { parseUri } from 'pubky-social-specs';
+import { buildFile, parseUri } from 'pubky-social-specs';
 import { visit } from 'unist-util-visit';
 import { parsePubkyUri } from '@/models/models.utils';
 import { parseArticleContent } from './articleContent';
@@ -16,10 +16,11 @@ import { parseArticleContent } from './articleContent';
  * their canonical homeserver media URI (`pubky://{author}/pub/social/v1/files/{hash}.{ext}`).
  * Published bodies reference slots of `post.attachments` instead
  * (`![alt](attachment:{n})`), so the body never persists a host-specific CDN
- * URL, and readers resolve each slot's type from its file metadata. The cover
- * is no slot: it lives in the envelope's `cover_image` (ADR-0023 as amended by
- * ADR-0027), and `resolveArticleCover` says what each slot names for every
- * stored shape. `serializeArticleBody` converts composer → published form on
+ * URL, and readers resolve each slot's type from its file metadata. A slot
+ * names the attachment at that index, as stored. The cover lives in the
+ * envelope's `cover_image` (ADR-0023 as amended by ADR-0027) or, where the
+ * envelope has none, at slot 0 under the slot-0 rule; `resolveArticleCover`
+ * says which. `serializeArticleBody` converts composer → published form on
  * create/save; `deserializeArticleBody` converts published → composer form
  * when opening an article for edit.
  *
@@ -78,6 +79,19 @@ function parseBody(body: string): Root {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown()],
   });
+}
+
+/**
+ * A staged file is referenced by the author's media URI for the hash of 32
+ * random bytes, named for the file's type: a canonical name, so the body
+ * reads it as the author's media, and as long as the published name, so the
+ * markdown-mode character count is the one the published article gives. A
+ * homeserver file has that name only if its bytes hash to it, and the body is
+ * rewritten to `attachment:{n}` at publish, so the placeholder never reaches
+ * storage.
+ */
+export function createStagedMediaUri(authorPubky: string, type: string): string {
+  return buildFile(authorPubky, { bytes: crypto.getRandomValues(new Uint8Array(32)), type }).url;
 }
 
 /**

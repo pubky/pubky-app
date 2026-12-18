@@ -9,6 +9,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import type { NexusFileDetails } from '@/services/nexus/nexus.types';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { usePostArticle } from './usePostArticle';
 
 // Mock toast
@@ -381,8 +382,8 @@ describe('usePostArticle', () => {
     });
 
     it('drops an envelope cover whose row says it is not an image', async () => {
-      // rc.1 promoted any slot 0 into `cover_image`, a PDF included; the envelope is trusted until
-      // the row says otherwise, as before.
+      // Another writer can name any file in `cover_image`, a PDF included; the envelope is trusted
+      // until the row says otherwise.
       const content = JSON.stringify({
         title: 'Test',
         body: 'Content',
@@ -482,7 +483,7 @@ describe('usePostArticle', () => {
     it('shows toast and returns empty values when content is malformed JSON', () => {
       const malformedContent = 'this is not valid JSON';
 
-      const { result } = renderHook(() =>
+      const { result, rerender } = renderHook(() =>
         usePostArticle({
           content: malformedContent,
           attachments: null,
@@ -494,6 +495,9 @@ describe('usePostArticle', () => {
         variant: 'error',
         description: 'Could not parse article content',
       });
+      switchTestTranslationsToSpanish();
+      rerender();
+      expect(toast).toHaveBeenCalledTimes(1);
       expect(result.current.title).toBe('');
       expect(result.current.body).toBe('');
     });
@@ -1075,7 +1079,6 @@ describe('Envelope cover and the slot-0 rule', () => {
   });
 
   it('paints the envelope cover over a slot 0 the body leaves alone, which is still no cover', () => {
-    // An rc.1-migrated article (A'): refs exist but never name slot 0; slot 0 is still no cover
     const { result } = renderHook(() =>
       usePostArticle({
         content: envelope('Intro\n\n![shot](attachment:1)', COVER_URI),

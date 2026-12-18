@@ -1,12 +1,14 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { SKELETON_TAGGER_ROWS } from './WhoTaggedExpandedList.constants';
 
 export function WhoTaggedExpandedListSkeleton() {
+  const ui = useTranslations('WhoTaggedExpandedList');
   return (
     <Container
-      aria-label="Who tagged expanded list"
+      aria-label={ui('whoTaggedExpandedList')}
       role="list"
       overrideDefaults
       className="flex max-h-(--who-tagged-expanded-list-max-height) w-full max-w-(--who-tagged-expanded-list-width) flex-col gap-2 overflow-y-auto rounded-md border border-border bg-popover p-4 shadow-2xl"

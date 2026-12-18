@@ -200,4 +200,14 @@ describe('DialogBackup', () => {
     expect(screen.getByTestId('dialog-backup-encrypted')).toBeInTheDocument();
     expect(screen.getByTestId('dialog-export')).toBeInTheDocument();
   });
+
+  it('puts the Pubky Ring export first and names the day the browser seed is deleted', () => {
+    render(<DialogBackup />);
+
+    const cards = screen.getAllByTestId('card');
+    expect(cards[0]).toHaveTextContent('Export to Pubky Ring');
+    expect(cards[1]).toHaveTextContent('Recovery phrase');
+    expect(cards[2]).toHaveTextContent('Download encrypted file');
+    expect(screen.getByText(/deletes the secret seed stored in this browser on January 11, 2027/)).toBeInTheDocument();
+  });
 });

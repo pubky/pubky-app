@@ -4,7 +4,8 @@ import {
   CONTENT_SEARCH_QUERY_MIN_LENGTH,
 } from '@/config/search';
 
-type ContentSearchValidationResult = { isValid: true; query: string } | { isValid: false; message: string };
+export type ContentSearchIssue = { reason: 'min' | 'max' | 'terms'; limit: number };
+type ContentSearchValidationResult = { isValid: true; query: string } | ({ isValid: false } & ContentSearchIssue);
 
 /**
  * Case-insensitive identity of a validated query, like Nexus `by_content`: the
@@ -29,13 +30,13 @@ export function validateContentSearchQuery(query: string): ContentSearchValidati
   const keyLength = [...toContentSearchKey(normalizedQuery)].length;
 
   if (inputLength < CONTENT_SEARCH_QUERY_MIN_LENGTH) {
-    return { isValid: false, message: `Search must be at least ${CONTENT_SEARCH_QUERY_MIN_LENGTH} characters` };
+    return { isValid: false, reason: 'min', limit: CONTENT_SEARCH_QUERY_MIN_LENGTH };
   }
   if (keyLength > CONTENT_SEARCH_QUERY_MAX_LENGTH) {
-    return { isValid: false, message: `Search can be max ${CONTENT_SEARCH_QUERY_MAX_LENGTH} characters` };
+    return { isValid: false, reason: 'max', limit: CONTENT_SEARCH_QUERY_MAX_LENGTH };
   }
   if (normalizedQuery.split(' ').length > CONTENT_SEARCH_QUERY_MAX_TERMS) {
-    return { isValid: false, message: `Search can contain up to ${CONTENT_SEARCH_QUERY_MAX_TERMS} terms` };
+    return { isValid: false, reason: 'terms', limit: CONTENT_SEARCH_QUERY_MAX_TERMS };
   }
 
   return { isValid: true, query: normalizedQuery };

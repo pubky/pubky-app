@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useAvatarUrl } from '@/hooks/useAvatarUrl/useAvatarUrl';
@@ -15,6 +16,7 @@ import type { SearchRecentUserItemProps } from './SearchRecentUserItem.types';
  * Shows user avatar, name, and pubky.
  */
 export function SearchRecentUserItem({ user, onClick }: SearchRecentUserItemProps) {
+  const ui = useTranslations('SearchRecentUserItem');
   const { userDetails } = useUserDetails(user.id);
   const avatarUrl = useAvatarUrl(userDetails);
 
@@ -30,7 +32,7 @@ export function SearchRecentUserItem({ user, onClick }: SearchRecentUserItemProp
       onClick={handleClick}
       data-testid={`recent-user-${user.id}`}
       role="button"
-      aria-label={`View profile for ${resolveUserDisplayName(userDetails) || user.id}`}
+      aria-label={ui('viewProfileForValue1', { value1: String(resolveUserDisplayName(userDetails) || user.id) })}
     >
       <AvatarWithFallback
         avatarUrl={avatarUrl}
@@ -45,7 +47,7 @@ export function SearchRecentUserItem({ user, onClick }: SearchRecentUserItemProp
           overrideDefaults
           data-testid="user-name"
         >
-          {resolveUserDisplayName(userDetails) || 'Unknown User'}
+          {resolveUserDisplayName(userDetails) || ui('unknownUser')}
         </Typography>
         <Typography
           as="span"

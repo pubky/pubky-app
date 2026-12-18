@@ -1,6 +1,6 @@
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseRetryAfterHeader } from '@/libs/http/response.utils';
-import { extractStatusCode } from './error.utils';
+import { extractStatusCode, isUnansweredHomeserverRequest } from './error.utils';
 
 const HOMESERVER_WRITE_MAX_RETRIES = 2;
 export const HOMESERVER_WRITE_MAX_ATTEMPTS = HOMESERVER_WRITE_MAX_RETRIES + 1;
@@ -153,8 +153,8 @@ async function responseMetadata(value: unknown, nowMs: number): Promise<RetryMet
   };
 }
 
-function delayMs(metadata: RetryMetadata, retry: number, random: () => number): number {
-  if (metadata.status === HttpStatusCode.TOO_MANY_REQUESTS && metadata.retryAfterSeconds !== undefined) {
+function delayMs(metadata: RetryMetadata | undefined, retry: number, random: () => number): number {
+  if (metadata?.status === HttpStatusCode.TOO_MANY_REQUESTS && metadata.retryAfterSeconds !== undefined) {
     return Math.min(Math.max(0, metadata.retryAfterSeconds * 1_000), MAX_RETRY_AFTER_MS);
   }
   const exponential = Math.min(BASE_DELAY_MS * 2 ** retry, MAX_BACKOFF_MS);
@@ -230,9 +230,9 @@ export type THomeserverWriteFence = {
 };
 
 /**
- * Runs `readAndWrite` again from its read when the write it ends with is
- * refused with a status {@link retryHomeserverWrite} retries (429, 500, 503
- * or the publish conflict), with the same backoff and attempt cap. For a write
+ * Runs `readAndWrite` again from its read after an unanswered homeserver request
+ * or a status {@link retryHomeserverWrite} retries (429, 500, 503 or the publish
+ * conflict). Both loops use the same backoff and attempt cap. For a write
  * whose body was built from a read of the same data: by the time a retry runs,
  * another client may have changed that data, so the read, the checks and the
  * write all run again rather than replaying a body built from a stale read.
@@ -252,7 +252,8 @@ export async function retryHomeserverWriteAfterReread<T>(
       return await readAndWrite(pass);
     } catch (error) {
       const metadata = errorMetadata(error, now());
-      if (!metadata || !retryable(metadata) || pass >= maxRetries) throw error;
+      const canRetry = metadata ? retryable(metadata) : isUnansweredHomeserverRequest(error);
+      if (!canRetry || pass >= maxRetries) throw error;
       await sleep(delayMs(metadata, pass, random));
     }
   }

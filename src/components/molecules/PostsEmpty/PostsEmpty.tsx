@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { File, Plus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -10,6 +11,7 @@ import { useProfileContext } from '@/providers/ProfileProvider/ProfileProvider';
 import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmptyState';
 
 export function PostsEmpty() {
+  const ui = useTranslations('PostsEmpty');
   const [newPostOpen, setNewPostOpen] = useState(false);
   const { isOwnProfile } = useProfileContext();
   const { requireAuth } = useRequireAuth();
@@ -22,10 +24,10 @@ export function PostsEmpty() {
     <>
       <IllustratedEmptyState
         imageSrc="/images/posts-replies-empty-state.webp"
-        imageAlt={'Posts - Empty state'}
+        imageAlt=""
         icon={File}
-        title={'No posts yet'}
-        subtitle={isOwnProfile ? "What's on your mind?" : "This user hasn't posted yet."}
+        title={ui('noPostsYet')}
+        subtitle={isOwnProfile ? ui('whatSOnYourMind') : ui('thisUserHasnTPostedYet')}
       >
         {isOwnProfile && (
           <Button
@@ -38,7 +40,7 @@ export function PostsEmpty() {
           >
             <Plus className="size-4" />
             <Typography as="span" overrideDefaults={true}>
-              {'Create a Post'}
+              {ui('createAPost')}
             </Typography>
           </Button>
         )}

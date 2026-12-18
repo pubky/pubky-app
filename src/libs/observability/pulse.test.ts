@@ -46,6 +46,15 @@ function event(overrides: Partial<LogEvent> = {}): LogEvent {
   };
 }
 
+it('drops the Facebook bridge throw but keeps an app error called by the injected logger', () => {
+  const error = new Error('Error invoking postMessage: Java bridge method invocation error');
+  const loggerFrame = '    at sendDataToNative (app://navigation_performance_logger_android:1:11722)';
+  error.stack = [error.toString(), loggerFrame].join('\n');
+  expect(beforeSendPulse(event(), { originalException: error })).toBeNull();
+  error.stack = [error.toString(), '    at sendMessage (https://pubky.app/app.js:1:2)', loggerFrame].join('\n');
+  expect(beforeSendPulse(event(), { originalException: error })).not.toBeNull();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetRuntimeConfigForTests();

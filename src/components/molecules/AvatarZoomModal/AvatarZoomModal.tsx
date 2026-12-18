@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock/useBodyScrollLock';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
@@ -23,6 +24,7 @@ export interface AvatarZoomModalProps {
  * @param name - User's name for fallback initials and alt text
  */
 export function AvatarZoomModal({ open, onClose, avatarUrl, name, fallbackSeed }: AvatarZoomModalProps) {
+  const ui = useTranslations('AvatarZoomModal');
   const modalRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
 
@@ -65,7 +67,7 @@ export function AvatarZoomModal({ open, onClose, avatarUrl, name, fallbackSeed }
       overrideDefaults={true}
       role="dialog"
       aria-modal={true}
-      aria-label={`${name}'s avatar enlarged`}
+      aria-label={ui('nameSAvatarEnlarged', { name: String(name) })}
       tabIndex={-1}
       className="fixed inset-0 z-50 flex animate-in items-center justify-center bg-black/60 duration-300 outline-none fade-in"
       onClick={onClose}
@@ -83,7 +85,7 @@ export function AvatarZoomModal({ open, onClose, avatarUrl, name, fallbackSeed }
           fallbackSeed={fallbackSeed}
           className="size-(--avatar-zoom-size) transition-transform hover:scale-105"
           fallbackClassName="text-6xl"
-          alt={`${name}'s avatar`}
+          alt={ui('nameSAvatar', { name: String(name) })}
         />
       </Container>
     </Container>

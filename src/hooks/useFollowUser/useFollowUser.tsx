@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { UserController } from '@/controllers/user/user';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { HttpMethod } from '@/libs/http/http.types';
@@ -34,6 +35,7 @@ const EMPTY_PENDING_ACTIONS: ReadonlyMap<Pubky, FollowAction> = new Map();
  * ```
  */
 export function useFollowUser(active = true): UseFollowUserResult {
+  const ui = useTranslations('useFollowUser');
   const { waitForAuth } = useRequireAuth(active);
   const inFlight = useRef(new Set<Pubky>());
   const { currentUserPubky } = useAuthStore();
@@ -71,7 +73,7 @@ export function useFollowUser(active = true): UseFollowUserResult {
         });
 
         toast({
-          title: isCurrentlyFollowing ? 'User unfollowed' : 'User followed',
+          title: isCurrentlyFollowing ? ui('userUnfollowed') : ui('userFollowed'),
         });
 
         Logger.debug(`[useFollowUser] Successfully ${isCurrentlyFollowing ? 'unfollowed' : 'followed'} user`, {
@@ -81,9 +83,7 @@ export function useFollowUser(active = true): UseFollowUserResult {
         return true;
       } catch (err) {
         // Always a friendly, static message — raw transport/server text never reaches the user.
-        const message = isCurrentlyFollowing
-          ? 'Could not unfollow user. Try again.'
-          : 'Could not follow user. Try again.';
+        const message = isCurrentlyFollowing ? ui('unfollowFailed') : ui('followFailed');
         setError(message);
         toast({
           variant: 'error',
@@ -101,7 +101,7 @@ export function useFollowUser(active = true): UseFollowUserResult {
         });
       }
     },
-    [currentUserPubky, waitForAuth],
+    [currentUserPubky, waitForAuth, ui],
   );
 
   const isUserLoading = useCallback((userId: Pubky) => pendingActions.has(userId), [pendingActions]);

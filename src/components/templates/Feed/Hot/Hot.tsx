@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -32,6 +33,7 @@ import { TimelineFeed } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFee
  * On desktop, all sections are always visible.
  */
 export function Hot() {
+  const ui = useTranslations('Hot');
   const isMobile = useIsMobile();
   const [activeSection, setActiveSection] = useState<HotSection>(HotSection.TAGS);
 
@@ -57,7 +59,7 @@ export function Hot() {
       <Container overrideDefaults className={cn('flex flex-col gap-2', hidePosts && 'hidden')}>
         {/* Visually hidden on mobile (kept for assistive tech): the tab menu already names the section */}
         <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {'Trending posts'}
+          {ui('trendingPosts')}
         </Heading>
         <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOT} />
       </Container>

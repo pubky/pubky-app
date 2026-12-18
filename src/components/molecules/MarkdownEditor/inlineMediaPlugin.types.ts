@@ -13,6 +13,8 @@ export type InlineMediaDialogState =
 
 /** Uploads go through `imagePlugin`'s `imageUploadHandler`, the one handler every kind shares. */
 export interface InlineMediaPluginParams {
+  unsupportedFile: string;
+  insertFailed: string;
   /** MIME type of a file URI known to the composer session or the edited post; null for anything else. */
   getMediaType: (uri: string) => string | null;
   /** File name of such a URI, shown on the node; null for anything else. */

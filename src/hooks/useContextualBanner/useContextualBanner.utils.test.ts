@@ -1,12 +1,21 @@
+import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import { buildCompositeId } from '@/models/models.utils';
 import { POST_ID_STAGING_FIXTURE, PUBKY_52_STAGING_FIXTURE, PUBKY_INVALID_BAD_CHAR } from '@/test-utils/pubky';
+import messages from '../../../messages/en-US.json';
 import type { ContextualBannerCopyInput } from './useContextualBanner.types';
 import {
-  buildContextualBannerCopy,
-  GENERIC_CONTEXTUAL_BANNER_COPY,
+  buildContextualBannerCopy as localizedCopy,
+  genericBannerCopy,
   getContextualBannerTarget,
 } from './useContextualBanner.utils';
+
+const t = createTranslator({
+  locale: 'en-US',
+  messages: messages as Record<string, unknown>,
+  namespace: 'ContextualBanner',
+});
+const buildContextualBannerCopy = (input: ContextualBannerCopyInput) => localizedCopy(input, t);
 
 type CopyPost = NonNullable<ContextualBannerCopyInput['post']>;
 type CopyUser = NonNullable<ContextualBannerCopyInput['user']>;
@@ -118,7 +127,7 @@ describe('getContextualBannerTarget', () => {
 
 describe('buildContextualBannerCopy', () => {
   it('exports the generic copy', () => {
-    expect(GENERIC_CONTEXTUAL_BANNER_COPY).toEqual(GENERIC);
+    expect(genericBannerCopy(t)).toEqual(GENERIC);
   });
 
   describe('profile', () => {

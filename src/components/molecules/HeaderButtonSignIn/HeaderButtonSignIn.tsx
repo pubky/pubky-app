@@ -3,12 +3,14 @@
 import * as React from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogIn, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { useShopNavigation } from '@/hooks/useShopNavigation/useShopNavigation';
 
 export function HeaderButtonSignIn({ ...props }: React.HTMLAttributes<HTMLButtonElement>) {
+  const ui = useTranslations('HeaderButtonSignIn');
   const router = useRouter();
   const navigate = useShopNavigation();
   const pathname = usePathname();
@@ -33,12 +35,12 @@ export function HeaderButtonSignIn({ ...props }: React.HTMLAttributes<HTMLButton
       {isSignInPage ? (
         <>
           <UserRoundPlus className="size-4" />
-          {'New here?'}
+          {ui('newHere')}
         </>
       ) : (
         <>
           <LogIn className="size-4" />
-          {'Sign in'}
+          {ui('signIn')}
         </>
       )}
     </Button>

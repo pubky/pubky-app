@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { ONBOARDING_ROUTES, ROOT_ROUTES } from '@/app/routes';
 import { AuthController } from '@/controllers/auth/auth';
 import { usePassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility';
@@ -26,6 +27,7 @@ enum States {
 }
 
 export function Human() {
+  const ui = useTranslations('Human');
   const [state, setState] = useState<States>(States.Selection);
   const [phoneNumber, setPhoneNumber] = useState<string>('');
   const verificationToastRef = useRef<ToastHandle | null>(null);
@@ -70,14 +72,14 @@ export function Human() {
 
       if (status === 'used') {
         verificationToastRef.current = toast({
-          title: 'Invite code already used',
+          title: ui('inviteCodeAlreadyUsed'),
           variant: 'error',
         });
         return 'used';
       }
 
       verificationToastRef.current = toast({
-        title: 'Invalid invite code',
+        title: ui('invalidInviteCode'),
         variant: 'error',
       });
       return 'invalid';
@@ -85,7 +87,7 @@ export function Human() {
       if (requestId === verificationRequestRef.current) {
         verificationToastRef.current = toast({
           variant: 'error',
-          title: "Couldn't verify invite code",
+          title: ui('couldnTVerifyInviteCode'),
         });
       }
       return 'error';

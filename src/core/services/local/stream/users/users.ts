@@ -184,17 +184,23 @@ export class LocalStreamUsersService {
 
     // Bulk save to normalized tables
     await Promise.all([
-      this.persistDetailsRelationshipsAndTtl(userIds, userDetails, userRelationships, userTtl, tagGuard),
+      this.persistDetailsRelationshipsAndTtl(
+        userIds,
+        userDetails,
+        userRelationships,
+        userTtl,
+        userModerations,
+        tagGuard,
+      ),
       LocalTagCacheService.savePreviews('user', userTags, tagGuard, userCounts),
-      // Persist moderation records for flagged profiles
-      userModerations.length > 0 ? ModerationModel.bulkSave(userModerations) : Promise.resolve(),
     ]);
 
     return userIds;
   }
 
   /**
-   * Writes details, relationships and TTL in one transaction, reading before writing.
+   * Writes details, relationships, TTL and missing moderation records in one transaction,
+   * reading before writing.
    *
    * A rejected details row is kept. Pending edits retry after the retry delay without
    * shortening a fresher TTL. Older revisions without a pending edit renew the normal TTL:
@@ -208,54 +214,62 @@ export class LocalStreamUsersService {
     userDetails: UserDetailsModelSchema[],
     userRelationships: NexusModelTuple<NexusUserRelationship>[],
     userTtl: NexusModelTuple<{ lastUpdatedAt: number }>[],
+    userModerations: ModerationModelSchema[],
     tagGuard: PersistUsersGuard,
   ): Promise<void> {
-    await db.transaction('rw', [UserDetailsModel.table, UserRelationshipsModel.table, UserTtlModel.table], async () => {
-      const fetchStartedAt = tagGuard.viewerId ? tagGuard.fetchStartedAt : undefined;
-      const [existingDetails, existingTtl] = await Promise.all([
-        UserDetailsModel.findByIdsPreserveOrder(userIds),
-        UserTtlModel.findByIds(userIds),
-      ]);
+    await db.transaction(
+      'rw',
+      [UserDetailsModel.table, UserRelationshipsModel.table, UserTtlModel.table, ModerationModel.table],
+      async () => {
+        const fetchStartedAt = tagGuard.viewerId ? tagGuard.fetchStartedAt : undefined;
+        const [existingDetails, existingTtl] = await Promise.all([
+          UserDetailsModel.findByIdsPreserveOrder(userIds),
+          UserTtlModel.findByIds(userIds),
+        ]);
 
-      const now = Date.now();
-      const pendingEditMs = getProfileLocalEditTtlMs();
-      const pendingIds = new Set<Pubky>();
-      const detailsToSave = userDetails.filter((details, index) => {
-        const rejection = getUserDetailsRejectionReason({
-          existing: existingDetails[index],
-          incoming: details,
-          responseStartedAt: tagGuard.validatedAt,
-          now,
-          pendingEditMs,
-        });
-        if (rejection === 'pending-local-edit') pendingIds.add(details.id);
-        return rejection === null;
-      });
-
-      let relationshipsToSave = tagGuard.viewerId ? userRelationships : [];
-      if (fetchStartedAt !== undefined) {
-        const skipIds = new Set(existingTtl.filter((row) => row.lastUpdatedAt >= fetchStartedAt).map((row) => row.id));
-        if (skipIds.size > 0) {
-          Logger.debug('LocalStreamUsersService: Skipped relationship rows written since the fetch started', {
-            ids: Array.from(skipIds).slice(0, 5),
-            count: skipIds.size,
+        const now = Date.now();
+        const pendingEditMs = getProfileLocalEditTtlMs();
+        const pendingIds = new Set<Pubky>();
+        const detailsToSave = userDetails.filter((details, index) => {
+          const rejection = getUserDetailsRejectionReason({
+            existing: existingDetails[index],
+            incoming: details,
+            responseStartedAt: tagGuard.validatedAt,
+            now,
+            pendingEditMs,
           });
-          relationshipsToSave = relationshipsToSave.filter(([id]) => !skipIds.has(id));
+          if (rejection === 'pending-local-edit') pendingIds.add(details.id);
+          return rejection === null;
+        });
+
+        let relationshipsToSave = tagGuard.viewerId ? userRelationships : [];
+        if (fetchStartedAt !== undefined) {
+          const skipIds = new Set(
+            existingTtl.filter((row) => row.lastUpdatedAt >= fetchStartedAt).map((row) => row.id),
+          );
+          if (skipIds.size > 0) {
+            Logger.debug('LocalStreamUsersService: Skipped relationship rows written since the fetch started', {
+              ids: Array.from(skipIds).slice(0, 5),
+              count: skipIds.size,
+            });
+            relationshipsToSave = relationshipsToSave.filter(([id]) => !skipIds.has(id));
+          }
         }
-      }
 
-      const retryAt = now - (getTtlUserMs() - getTtlRetryDelayMs());
-      const ttlById = new Map(existingTtl.map((row) => [row.id, row.lastUpdatedAt]));
-      const ttlToSave = userTtl.flatMap(([id, ttl]): NexusModelTuple<{ lastUpdatedAt: number }>[] => {
-        if (!pendingIds.has(id)) return [[id, ttl]];
-        return (ttlById.get(id) ?? -Infinity) < retryAt ? [[id, { lastUpdatedAt: retryAt }]] : [];
-      });
+        const retryAt = now - (getTtlUserMs() - getTtlRetryDelayMs());
+        const ttlById = new Map(existingTtl.map((row) => [row.id, row.lastUpdatedAt]));
+        const ttlToSave = userTtl.flatMap(([id, ttl]): NexusModelTuple<{ lastUpdatedAt: number }>[] => {
+          if (!pendingIds.has(id)) return [[id, ttl]];
+          return (ttlById.get(id) ?? -Infinity) < retryAt ? [[id, { lastUpdatedAt: retryAt }]] : [];
+        });
 
-      await Promise.all([
-        detailsToSave.length > 0 ? UserDetailsModel.bulkSave(detailsToSave) : Promise.resolve(),
-        relationshipsToSave.length > 0 ? UserRelationshipsModel.bulkSave(relationshipsToSave) : Promise.resolve(),
-        UserTtlModel.bulkSave(ttlToSave),
-      ]);
-    });
+        await Promise.all([
+          detailsToSave.length > 0 ? UserDetailsModel.bulkSave(detailsToSave) : Promise.resolve(),
+          relationshipsToSave.length > 0 ? UserRelationshipsModel.bulkSave(relationshipsToSave) : Promise.resolve(),
+          UserTtlModel.bulkSave(ttlToSave),
+          userModerations.length > 0 ? ModerationModel.bulkInsertMissing(userModerations) : Promise.resolve(),
+        ]);
+      },
+    );
   }
 }

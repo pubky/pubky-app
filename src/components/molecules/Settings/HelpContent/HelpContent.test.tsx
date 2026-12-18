@@ -79,4 +79,13 @@ describe('HelpContent', () => {
     expect(privacy).toHaveAttribute('id', 'privacy-btn');
     expect(privacy).toHaveAttribute('data-variant', 'secondary');
   });
+
+  it('points unbacked users to the backup banner and names the browser-key deletion date', () => {
+    render(<HelpContent />);
+    fireEvent.click(screen.getByRole('button', { name: 'How can I restore my account?' }));
+
+    const answer = screen.getByText(/deletes keys stored in the browser on January 11, 2027/);
+    expect(answer).toHaveTextContent('use Backup in the backup banner');
+    expect(answer.textContent).not.toMatch(/home feed/i);
+  });
 });

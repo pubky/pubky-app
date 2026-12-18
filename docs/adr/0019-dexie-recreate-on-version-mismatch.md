@@ -6,7 +6,8 @@ Accepted — 2026-09-15
 Updated — 2026-10-30 (`DB_VERSION` 3 → 4 for the social v1 port; mixed-build tabs and the recreate loop-breaker)  
 Updated — 2026-11-10 (the loop-breaker never fired: the unexpected-close path probes without `Dexie.exists()`; see _Amendment_)  
 Updated — 2026-11-11 (QA-4 A.5's verification of the reworked probe on production builds, run 2026-11-10, recorded; see _Amendment_)  
-Updated — 2026-11-18 (residual recorded: the connection recovery from #3129 reopens without the version check; see _Amendment_)
+Updated — 2026-11-18 (residual recorded: the connection recovery from #3129 reopens without the version check; see _Amendment_)  
+Updated — 2026-12-09 (`DB_VERSION` 4 → 5 for the `drafts` table, ADR-0031)
 
 ## Context
 
@@ -46,7 +47,8 @@ Local schema evolution is destructive and explicit.
   another feature.
 - A transient `indexedDB` failure while probing the version is re-thrown rather than treated as an
   unknown version, so the initialization retry loop can recover the connection. Only a genuinely
-  unreadable version self-heals by recreating.
+  unreadable version self-heals by recreating. A confirmed `QuotaExceededError` from either probe preserves the database and
+  stops automatic retries. The recovery screen asks the user to free space before retrying.
 - Callers that care that the database was emptied read `wasDbReset`. `RouteGuardProvider` uses it to
   re-run `MigrationController.resync` and to hold routing until that resync finishes.
 - `AppDatabase.initialize({ allowRecreate })` guards the recreate against a tab running another build.
@@ -252,7 +254,8 @@ with snapshot tests.
   `src/components/molecules/DatabaseErrorScreen/DatabaseErrorScreen.tsx`.
 - Version history: 3 → 4 on 2026-10-30 for the social v1 port (feed enums become strings, file ids
   become `owner:hash`, post `uri` spellings change, bookmarks become locally owned). The index map did
-  not change, so the recreate is the only way to guarantee that every client starts clean.
+  not change, so the recreate is the only way to guarantee that every client starts clean. 4 → 5 on
+  2026-12-09 for the `drafts` table (ADR-0031).
 
 ## Related Decisions
 

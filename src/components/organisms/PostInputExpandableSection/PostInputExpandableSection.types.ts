@@ -19,6 +19,7 @@ export interface PostInputExpandableSectionProps {
   submitMode: PostInputActionSubmitMode;
   /** Overrides the submit button label derived from `submitMode`. */
   submitLabel?: string;
+  isCollectionShare?: boolean;
   /** Overrides the submit button icon derived from `submitMode`. */
   submitIcon?: ComponentType<{ className?: string; strokeWidth?: number }>;
   setTags: React.Dispatch<React.SetStateAction<string[]>>;
@@ -39,4 +40,5 @@ export interface PostInputExpandableSectionProps {
   leadingContent?: PostInputActionBarProps['leadingContent'];
   /** Passed through to the action bar: the browser fullscreen toggle. */
   fullscreen?: PostInputActionBarProps['fullscreen'];
+  draftsMenu?: PostInputActionBarProps['draftsMenu'];
 }

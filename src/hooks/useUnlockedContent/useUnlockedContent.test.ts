@@ -2,7 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocksController } from '@/controllers/locks/locks';
 import type { LockFile, ReplicatedPost, TUnlockedAttachment, TUnlockedContent } from '@/services/locks/locks.types';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asOpaque } from '@/test-utils/type-assertions';
+import spanish from '../../../messages/es.json';
 import { useUnlockedContent } from './useUnlockedContent';
 
 const { toastMock, rasterizeSvgMock } = vi.hoisted(() => ({ toastMock: vi.fn(), rasterizeSvgMock: vi.fn() }));
@@ -442,6 +444,21 @@ describe('useUnlockedContent (fresh unlock)', () => {
 
   // A dropped attachment is a permanent data error already reported to Sentry; the reader still has
   // to hear about it, while the rest of the post renders.
+  it('translates a dropped attachment when a pending download finishes after a language change', async () => {
+    const lockFile = asOpaque<LockFile>({ creator: 'pubkyother' });
+    const { result, rerender } = renderHook(() =>
+      useUnlockedContent({ lock: LOCK_URL, lockFile, postId: 'author:POST1' }),
+    );
+    const onDownload = result.current.applyUnlockedContent;
+    switchTestTranslationsToSpanish();
+    rerender();
+    await act(async () => onDownload({ post: { content: 'x', kind: 'image', attachments: ['a'] }, attachments: [] }));
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.useUnlockedContent.couldNotLoadAttachments,
+    });
+  });
+
   it('warns about attachments dropped from a fresh unlock', async () => {
     const lockFile = asOpaque<LockFile>({ creator: 'pubkyother' });
     const { result } = renderHook(() => useUnlockedContent({ lock: LOCK_URL, lockFile, postId: 'author:POST1' }));

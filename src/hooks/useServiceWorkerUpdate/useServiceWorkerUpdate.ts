@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import type {} from '@serwist/next/typings';
+import { useTranslations } from 'next-intl';
 import { APP_VERSION } from '@/config/app';
 import { SW_CLIENT_ANNOUNCE, SW_TAKEOVER_SKIPPED, SW_UPDATE_CHECK_MIN_INTERVAL_MS } from '@/config/pwa';
 import { toast, type ToastHandle, type ToastOptions } from '@/molecules/Toaster/toast';
@@ -36,6 +37,8 @@ import { toast, type ToastHandle, type ToastOptions } from '@/molecules/Toaster/
  * worker support: `window.serwist` is undefined in both cases.
  */
 export function useServiceWorkerUpdate() {
+  const ui = useTranslations('useServiceWorkerUpdate');
+  const updateText = useEffectEvent((key: string) => ui(key));
   useEffect(() => {
     if (!window.serwist || !('serviceWorker' in navigator)) return;
     const container = navigator.serviceWorker;
@@ -98,11 +101,11 @@ export function useServiceWorkerUpdate() {
       promptedWorker = waiting;
       showPrompt({
         variant: 'info',
-        title: 'Update available',
-        description: 'Reload to get the latest version.',
+        title: updateText('updateAvailable'),
+        description: updateText('reloadToGetTheLatestVersion'),
         persistent: true,
         dismissButton: true,
-        action: { label: 'Reload', altText: 'Reload to update', onClick: acceptUpdate },
+        action: { label: updateText('reload'), altText: updateText('reloadToUpdate'), onClick: acceptUpdate },
       });
     };
 
@@ -144,11 +147,15 @@ export function useServiceWorkerUpdate() {
       if (!isUpdate) return;
       showPrompt({
         variant: 'info',
-        title: 'Update installed',
-        description: 'Reload to finish updating.',
+        title: updateText('updateInstalled'),
+        description: updateText('reloadToFinishUpdating'),
         persistent: true,
         dismissButton: true,
-        action: { label: 'Reload', altText: 'Reload to finish updating', onClick: () => window.location.reload() },
+        action: {
+          label: updateText('reload'),
+          altText: updateText('reloadToFinishUpdating2'),
+          onClick: () => window.location.reload(),
+        },
       });
     };
 

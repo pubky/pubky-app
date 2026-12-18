@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { getGithubLink, getNexusScoutLink, getTelegramLink, getTwitterLink } from '@/config/externalLinks';
 import { getAuthor, getDefaultUrl, getSiteName } from '@/config/metadata';
 import { escapeForInlineScript } from '@/libs/runtime-config/runtime-config';
@@ -10,6 +11,7 @@ import { escapeForInlineScript } from '@/libs/runtime-config/runtime-config';
  * over web technologies, described via its `documentation` link.
  */
 export function StructuredData() {
+  const ui = useTranslations('StructuredData');
   const siteUrl = getDefaultUrl();
   const nexusScoutUrl = getNexusScoutLink();
 
@@ -21,8 +23,7 @@ export function StructuredData() {
         '@id': `${siteUrl}/#website`,
         name: getSiteName(),
         url: siteUrl,
-        description:
-          'Pubky App is a social-media-like experience built over Pubky, a decentralised, censorship-resistant protocol.',
+        description: ui('pubkyAppIsASocialMediaLikeExperience'),
         publisher: { '@id': `${siteUrl}/#organisation` },
       },
       {

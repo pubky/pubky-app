@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Loader2, Plus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -38,6 +39,7 @@ import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
  * No empty state — the pinned card is always present.
  */
 export function MyCollections() {
+  const ui = useTranslations('MyCollections');
   const { userDetails, currentUserPubky } = useCurrentUserProfile();
   const localAvatarUrl = useLocalFilesStore((state) => state.profile);
 
@@ -55,7 +57,7 @@ export function MyCollections() {
       <Container overrideDefaults className="flex flex-wrap items-center justify-between gap-3">
         <Container overrideDefaults className="flex flex-wrap items-center gap-3">
           <Heading level={2} size="lg" className="font-light text-muted-foreground">
-            {'My Collections'}
+            {ui('myCollections')}
           </Heading>
           {currentUserPubky ? (
             <AvatarWithFallback
@@ -72,10 +74,10 @@ export function MyCollections() {
             <Button variant="secondary" size="sm">
               <Plus />
               <Typography as="span" overrideDefaults className="text-sm font-bold lg:hidden">
-                {'New'}
+                {ui('new')}
               </Typography>
               <Typography as="span" overrideDefaults className="hidden text-sm font-bold lg:inline">
-                {'New'}
+                {ui('new')}
               </Typography>
             </Button>
           </DialogNewCollection>
@@ -105,6 +107,7 @@ interface MyCollectionsStreamProps {
  * so `useStreamPagination` always receives a real stream id.
  */
 function MyCollectionsStream({ currentUserPubky }: MyCollectionsStreamProps) {
+  const ui = useTranslations('MyCollections');
   const streamId = buildAuthorCollectionsStreamId(currentUserPubky);
 
   const { postIds, hasMore, loadMore, loading, loadingMore } = useStreamPagination({
@@ -117,7 +120,7 @@ function MyCollectionsStream({ currentUserPubky }: MyCollectionsStreamProps) {
     onError: () => {
       toast({
         variant: 'error',
-        description: 'Failed to load collections. Please try again.',
+        description: ui('failedToLoadCollectionsPleaseTryAgain'),
       });
     },
   });
@@ -172,7 +175,7 @@ function MyCollectionsStream({ currentUserPubky }: MyCollectionsStreamProps) {
             data-cy="my-collections-show-more"
           >
             {loadingMore && <Loader2 className="size-4 animate-spin" />}
-            {'Show more'}
+            {ui('showMore')}
           </Button>
         </Container>
       )}

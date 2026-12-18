@@ -91,6 +91,12 @@ describe('HeaderHome', () => {
     window.IntersectionObserver = MockIntersectionObserver;
   });
 
+  it('lets a visitor reach Language directly from the landing page', () => {
+    vi.mocked(usePathname).mockReturnValue('/');
+    render(<HeaderHome />);
+    expect(screen.getByRole('button', { name: 'Language' })).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
   it('renders Learn, Explore and Sign in on the landing page (social links live in the hero footer)', () => {
     render(<HeaderHome />);
 

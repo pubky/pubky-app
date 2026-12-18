@@ -24,14 +24,14 @@ import type { TagWithAvatars } from './TaggedItem.types';
 export function showTagWriteErrorToast(
   error: unknown,
   fallbackDescription: string,
-  { viewClosed = false }: { viewClosed?: boolean } = {},
+  { viewClosed = false, sessionExpiredMessage }: { viewClosed?: boolean; sessionExpiredMessage: string },
 ): void {
   const sessionExpired = isAppError(error) && requiresLogin(error);
   const endedByHomeserver = sessionExpired && useAuthStore.getState().restoreStatus === 'reauth-required';
   if (viewClosed && !endedByHomeserver) return;
   toast({
     variant: 'error',
-    description: sessionExpired ? 'Session expired. Please sign in.' : fallbackDescription,
+    description: sessionExpired ? sessionExpiredMessage : fallbackDescription,
   });
 }
 

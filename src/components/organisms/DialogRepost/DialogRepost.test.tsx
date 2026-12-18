@@ -118,40 +118,54 @@ vi.mock('@/atoms/Container/Container', () => {
   };
 });
 
-vi.mock('../PostInput/PostInput', () => ({
-  PostInput: vi.fn(({ onSuccess, onContentChange, variant, originalPostId, showThreadConnector, layoutOverride }) => (
-    <div
-      data-testid="post-input"
-      data-variant={variant}
-      data-original-post-id={originalPostId}
-      data-show-thread={String(showThreadConnector)}
-      data-has-content-change={String(Boolean(onContentChange))}
-      data-layout-override={layoutOverride}
-    >
-      <button data-testid="mock-success-btn" onClick={() => onSuccess?.('repost-id')}>
-        Success
-      </button>
-    </div>
-  )),
-}));
+const mockDraftActions = vi.hoisted(() => ({ hasContent: vi.fn(), save: vi.fn(), discard: vi.fn() }));
 
-// Mock molecules
-vi.mock('@/molecules/DialogConfirmDiscard/DialogConfirmDiscard', () => {
+vi.mock('../PostInput/PostInput', async () => {
+  const { useImperativeHandle } = await import('react');
   return {
-    DialogConfirmDiscard: vi.fn(
-      ({ open, onOpenChange, onConfirm }: { open: boolean; onOpenChange: () => void; onConfirm: () => void }) => (
-        <div data-testid="dialog-confirm-discard" data-open={open}>
-          <button data-testid="confirm-discard-cancel" onClick={onOpenChange}>
-            Cancel
-          </button>
-          <button data-testid="confirm-discard-confirm" onClick={onConfirm}>
-            Discard
-          </button>
-        </div>
-      ),
+    PostInput: vi.fn(
+      ({
+        onSuccess,
+        onContentChange,
+        variant,
+        originalPostId,
+        showThreadConnector,
+        layoutOverride,
+        draftActionsRef,
+      }) => {
+        useImperativeHandle(draftActionsRef, () => mockDraftActions);
+        return (
+          <div
+            data-testid="post-input"
+            data-variant={variant}
+            data-original-post-id={originalPostId}
+            data-show-thread={String(showThreadConnector)}
+            data-has-content-change={String(Boolean(onContentChange))}
+            data-layout-override={layoutOverride}
+          >
+            <button data-testid="mock-success-btn" onClick={() => onSuccess?.('repost-id')}>
+              Success
+            </button>
+          </div>
+        );
+      },
     ),
   };
 });
+
+// Mock molecules
+vi.mock('@/molecules/DialogSaveDraft/DialogSaveDraft', () => ({
+  DialogSaveDraft: ({ open, onSave, onDiscard }: { open: boolean; onSave: () => void; onDiscard: () => void }) => (
+    <div data-testid="dialog-save-draft" data-open={open}>
+      <button data-testid="save-draft-save" onClick={onSave}>
+        Save
+      </button>
+      <button data-testid="save-draft-discard" onClick={onDiscard}>
+        Discard
+      </button>
+    </div>
+  ),
+}));
 
 // Use real libs - use actual implementations
 
@@ -207,6 +221,7 @@ describe('DialogRepost', () => {
         showThreadConnector: false,
         expanded: true,
         onContentChange: mockHandleContentChange,
+        draftActionsRef: expect.objectContaining({ current: mockDraftActions }),
         layoutOverride: 'inline',
       },
       undefined,
@@ -275,5 +290,51 @@ describe('DialogRepost', () => {
     rerender(<DialogRepost postId="test-post-123" open={true} onOpenChangeAction={onOpenChangeAction} />);
     dialog = screen.getByTestId('dialog');
     expect(dialog).toHaveAttribute('data-open', 'true');
+  });
+
+  describe('when closed with text', () => {
+    beforeEach(() => {
+      mockUseConfirmableDialog.mockReturnValue({
+        showConfirmDialog: true,
+        setShowConfirmDialog: mockSetShowConfirmDialog,
+        resetKey: 0,
+        handleContentChange: mockHandleContentChange,
+        handleOpenChange: mockHandleOpenChange,
+        handleDiscard: mockHandleDiscard,
+      });
+    });
+
+    it('closes once the text is saved as a draft', async () => {
+      mockDraftActions.save.mockResolvedValue(true);
+      render(<DialogRepost postId="test-post-123" open={true} onOpenChangeAction={vi.fn()} />);
+
+      fireEvent.click(screen.getByTestId('save-draft-save'));
+
+      await waitFor(() => expect(mockHandleDiscard).toHaveBeenCalledTimes(1));
+    });
+
+    it('stays open when the save fails', async () => {
+      mockDraftActions.save.mockResolvedValue(false);
+      render(<DialogRepost postId="test-post-123" open={true} onOpenChangeAction={vi.fn()} />);
+
+      fireEvent.click(screen.getByTestId('save-draft-save'));
+
+      await waitFor(() => expect(mockDraftActions.save).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      expect(mockHandleDiscard).not.toHaveBeenCalled();
+    });
+
+    it('closes once the discarded text has dropped its autosave', async () => {
+      let finishDiscard = () => {};
+      mockDraftActions.discard.mockReturnValue(new Promise<void>((resolve) => (finishDiscard = resolve)));
+      render(<DialogRepost postId="test-post-123" open={true} onOpenChangeAction={vi.fn()} />);
+
+      fireEvent.click(screen.getByTestId('save-draft-discard'));
+      await Promise.resolve();
+      expect(mockHandleDiscard).not.toHaveBeenCalled();
+
+      finishDiscard();
+      await waitFor(() => expect(mockHandleDiscard).toHaveBeenCalledTimes(1));
+    });
   });
 });

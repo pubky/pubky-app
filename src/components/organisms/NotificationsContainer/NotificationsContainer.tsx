@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -23,6 +24,7 @@ const MAX_UNPRODUCTIVE_AUTO_LOADS = 3;
  * - Loading/error/empty states
  */
 export function NotificationsContainer() {
+  const ui = useTranslations('NotificationsContainer');
   const {
     notifications,
     unreadNotifications,
@@ -71,7 +73,7 @@ export function NotificationsContainer() {
       <Container overrideDefaults={true} className="flex flex-col items-center justify-center gap-4 py-12">
         <p className="text-muted-foreground">{error}</p>
         <Button variant={ButtonVariant.SECONDARY} type="button" onClick={refresh} data-cy="notifications-retry">
-          {'Try again'}
+          {ui('tryAgain')}
         </Button>
       </Container>
     );
@@ -85,7 +87,7 @@ export function NotificationsContainer() {
   return (
     <>
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        Notifications {unreadNotifications.length > 0 && `(${unreadNotifications.length})`}
+        {ui('notifications')} {unreadNotifications.length > 0 && `(${unreadNotifications.length})`}
       </Heading>
       <NotificationsList entries={entries} unreadNotifications={unreadNotifications} />
 
@@ -98,7 +100,7 @@ export function NotificationsContainer() {
         <Container overrideDefaults={true} className="flex flex-col items-center gap-2 py-4">
           <p className="text-muted-foreground">{error}</p>
           <Button variant={ButtonVariant.SECONDARY} type="button" onClick={refresh} data-cy="notifications-retry">
-            {'Try again'}
+            {ui('tryAgain')}
           </Button>
         </Container>
       )}
@@ -113,7 +115,7 @@ export function NotificationsContainer() {
             onClick={resumeAutoLoad}
             data-cy="notifications-load-more"
           >
-            {'Load more'}
+            {ui('loadMore')}
           </Button>
         </Container>
       )}

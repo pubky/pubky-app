@@ -1,4 +1,5 @@
 import { CircleHelp } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -15,13 +16,15 @@ import { SOCIAL_GRAPH_STATUS_META, SOCIAL_GRAPH_STATUS_ORDER } from '../SocialGr
  * icon-only button unreachable by keyboard.
  */
 export function PopoverSocialGraph({ className }: { className?: string }) {
+  const statusText = useTranslations('SocialGraphBadge');
+  const ui = useTranslations('PopoverSocialGraph');
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="About social graph status"
+          aria-label={ui('aboutSocialGraphStatus')}
           data-cy="social-graph-help-btn"
           className={cn('size-8 hover:bg-foreground/10', className)}
         >
@@ -31,25 +34,28 @@ export function PopoverSocialGraph({ className }: { className?: string }) {
       <PopoverContent className="w-[327px] p-6">
         <Container className="gap-4">
           <Heading level={4} size="sm" className="text-popover-foreground">
-            {'Social Graph Status'}
+            {ui('socialGraphStatus')}
           </Heading>
           <Typography size="sm" className="text-muted-foreground">
-            {
-              "Shows how established an account is in Pubky's follow graph. It is based on network relationships and updated daily."
-            }
+            {ui('showsHowEstablishedAnAccountIsInPubky')}
           </Typography>
           <ul className="list-inside list-disc text-sm font-medium text-muted-foreground">
             {SOCIAL_GRAPH_STATUS_ORDER.map((status) => (
               <li key={status}>
-                <Typography as="strong" size="sm" className="font-semibold text-secondary-foreground">
-                  {SOCIAL_GRAPH_STATUS_META[status].label}
-                </Typography>
-                {`: ${SOCIAL_GRAPH_STATUS_META[status].description}`}
+                {ui.rich('statusDetail', {
+                  label: statusText(SOCIAL_GRAPH_STATUS_META[status].label),
+                  description: statusText(SOCIAL_GRAPH_STATUS_META[status].description),
+                  strong: (chunks) => (
+                    <Typography as="strong" size="sm" className="font-semibold text-secondary-foreground">
+                      {chunks}
+                    </Typography>
+                  ),
+                })}
               </li>
             ))}
           </ul>
           <Typography as="em" size="sm" className="text-muted-foreground italic">
-            {'This is not an endorsement or guarantee that an account is trustworthy.'}
+            {ui('thisIsNotAnEndorsementOrGuaranteeThat')}
           </Typography>
         </Container>
       </PopoverContent>

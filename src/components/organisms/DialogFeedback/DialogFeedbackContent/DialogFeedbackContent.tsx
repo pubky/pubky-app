@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2, Send } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
@@ -19,6 +20,7 @@ export function DialogFeedbackContent({
   hasContent,
   currentUserPubky,
 }: DialogFeedbackContentProps) {
+  const ui = useTranslations('DialogFeedbackContent');
   const characterLimit =
     feedback.length > 0
       ? {
@@ -29,8 +31,8 @@ export function DialogFeedbackContent({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Provide Feedback'}</DialogTitle>
-        <DialogDescription className="sr-only">{'Feedback dialog'}</DialogDescription>
+        <DialogTitle>{ui('provideFeedback')}</DialogTitle>
+        <DialogDescription className="sr-only">{ui('feedbackDialog')}</DialogDescription>
       </DialogHeader>
       <Container className="gap-3">
         <Container overrideDefaults className="rounded-md border border-dashed border-input bg-background/20 p-6">
@@ -43,7 +45,7 @@ export function DialogFeedbackContent({
             />
 
             <Textarea
-              placeholder={'What do you think about Pubky? Any suggestions?'}
+              placeholder={ui('whatDoYouThinkAboutPubkyAnySuggestions')}
               variant="inline"
               className="px-0 py-2 text-base"
               value={feedback}
@@ -70,7 +72,7 @@ export function DialogFeedbackContent({
                   <Container className="flex items-center gap-2" overrideDefaults>
                     <Send className="size-4 text-secondary-foreground" strokeWidth={2} />
                     <Typography as="span" size="sm" className="text-xs leading-4 font-bold text-secondary-foreground">
-                      {'Send'}
+                      {ui('send')}
                     </Typography>
                   </Container>
                 )}

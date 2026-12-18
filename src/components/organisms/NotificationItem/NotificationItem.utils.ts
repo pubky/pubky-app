@@ -4,42 +4,14 @@ import { truncateByGraphemes } from '@/libs/utils/truncate';
 import { CompositeIdDomain } from '@/models/models.types';
 import { buildCompositeIdFromPubkyUri, parseCompositeId } from '@/models/models.utils';
 import { type FlatNotification, NotificationType } from '@/models/notification/notification.types';
+import type { NotificationActions } from '../../../../messages/en-US.json';
 import { USER_CENTRIC_NOTIFICATION_TYPES } from './NotificationItem.constants';
 
 // ============================================================================
 // NOTIFICATION TEXT UTILITIES
 // ============================================================================
 
-/**
- * Action text for each notification type (rendered after the actor's username)
- */
-const NOTIFICATION_ACTION_TEXT: Record<NotificationType, string> = {
-  [NotificationType.Follow]: 'followed you',
-  [NotificationType.NewFriend]: 'is now your friend',
-  [NotificationType.TagPost]: 'tagged your post',
-  [NotificationType.TagProfile]: 'tagged your profile',
-  [NotificationType.Reply]: 'replied to your post',
-  [NotificationType.Repost]: 'reposted your post',
-  [NotificationType.Mention]: 'mentioned you in post',
-  [NotificationType.PostDeleted]: 'deleted a post',
-  [NotificationType.PostEdited]: 'edited a post you have interacted with',
-};
-
-type SpecificPostKind = 'collection' | 'long';
-
-/** The three post-kind variants the notification copy distinguishes. */
-export type NotificationKindBucket = SpecificPostKind | 'post';
-
-type KindSpecificNotificationAction = Partial<Record<NotificationType, Record<SpecificPostKind, string>>>;
-
-const KIND_SPECIFIC_NOTIFICATION_ACTION_TEXT: KindSpecificNotificationAction = {
-  [NotificationType.TagPost]: { collection: 'tagged your collection', long: 'tagged your article' },
-  [NotificationType.Reply]: { collection: 'replied to your collection', long: 'replied to your article' },
-  [NotificationType.Repost]: { collection: 'reposted your collection', long: 'reposted your article' },
-  [NotificationType.Mention]: { collection: 'mentioned you in a collection', long: 'mentioned you in an article' },
-  [NotificationType.PostDeleted]: { collection: 'deleted a collection', long: 'deleted an article' },
-  [NotificationType.PostEdited]: { collection: 'updated collection', long: 'updated an article' },
-};
+export type NotificationKindBucket = 'collection' | 'long' | 'post';
 
 /**
  * Buckets a notification's post kind into the three variants the copy distinguishes.
@@ -54,14 +26,22 @@ export function getNotificationKindBucket(notification: FlatNotification): Notif
 /**
  * Get notification action text (without the username) based on type
  */
-export function getNotificationActionText(notification: FlatNotification): string {
-  const kindBucket = getNotificationKindBucket(notification);
-  if (kindBucket !== 'post') {
-    const actionText = KIND_SPECIFIC_NOTIFICATION_ACTION_TEXT[notification.type]?.[kindBucket];
-    if (actionText) return actionText;
+export function getNotificationActionText(
+  notification: FlatNotification,
+  translate: (key: keyof typeof NotificationActions) => string,
+): string {
+  const type = notification.type;
+  if (!Object.values(NotificationType).includes(type)) return translate('unknown');
+  const kind = getNotificationKindBucket(notification);
+  if (
+    kind === 'post' ||
+    type === NotificationType.Follow ||
+    type === NotificationType.NewFriend ||
+    type === NotificationType.TagProfile
+  ) {
+    return translate(type);
   }
-
-  return NOTIFICATION_ACTION_TEXT[notification.type] ?? 'New notification';
+  return translate(`${type}_${kind}`);
 }
 
 /**

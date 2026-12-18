@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -31,6 +32,7 @@ import type { PostPageHeaderProps } from './PostPageHeader.types';
  * ```
  */
 export function PostPageHeader({ postId }: PostPageHeaderProps) {
+  const ui = useTranslations('PostPageHeader');
   const { ancestors, isLoading: ancestorsLoading } = usePostAncestors(postId);
   const { navigateToPost } = usePostNavigation();
 
@@ -65,8 +67,6 @@ export function PostPageHeader({ postId }: PostPageHeaderProps) {
     return <PostPageHeaderSkeleton />;
   }
 
-  const titlePrefix = hasParents ? 'Reply by' : 'Post by';
-
   return (
     <PageHeader data-testid="post-page-header" className="pt-0 pb-3">
       <Container
@@ -77,16 +77,23 @@ export function PostPageHeader({ postId }: PostPageHeaderProps) {
         <Typography
           as="h1"
           overrideDefaults
-          className="flex w-full min-w-0 items-baseline md:w-0 md:flex-1"
+          className="flex w-full min-w-0 items-baseline gap-x-1.5 md:w-0 md:flex-1"
           data-testid="post-page-title"
           data-cy="post-page-title"
         >
-          <Typography as="span" className="shrink-0 pr-1.5 text-2xl leading-8 font-light text-muted-foreground">
-            {titlePrefix}{' '}
-          </Typography>
-          <Typography as="span" className="min-w-0 flex-1 truncate text-2xl leading-8 font-light text-muted-foreground">
-            {authorName}
-          </Typography>
+          {ui.rich(hasParents ? 'replyBy' : 'postBy', {
+            name: authorName,
+            label: (text) => (
+              <Typography as="span" className="shrink-0 text-2xl leading-8 font-light text-muted-foreground">
+                {text}
+              </Typography>
+            ),
+            author: (text) => (
+              <Typography as="span" className="min-w-0 truncate text-2xl leading-8 font-light text-muted-foreground">
+                {text}
+              </Typography>
+            ),
+          })}
         </Typography>
 
         {/* Breadcrumb (only for replies) */}

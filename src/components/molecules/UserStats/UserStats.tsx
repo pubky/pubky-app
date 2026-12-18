@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import type { UserStatsProps } from './UserStats.types';
@@ -8,11 +9,12 @@ import type { UserStatsProps } from './UserStats.types';
  * Labelled TAGS / POSTS counts shared by user list items and suggestion cards.
  */
 export function UserStats({ tags, posts }: UserStatsProps) {
+  const ui = useTranslations('UserStats');
   return (
     <Container overrideDefaults className="flex shrink-0 items-center gap-3">
       <Container className="items-start">
         <Typography className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">
-          {'TAGS'}
+          {ui('tags')}
         </Typography>
         <Typography data-cy="profile-follower-item-tags-count" size="sm" className="font-bold">
           {tags}
@@ -20,7 +22,7 @@ export function UserStats({ tags, posts }: UserStatsProps) {
       </Container>
       <Container className="items-start">
         <Typography className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">
-          {'POSTS'}
+          {ui('posts')}
         </Typography>
         <Typography data-cy="profile-follower-item-posts-count" size="sm" className="font-bold">
           {posts}

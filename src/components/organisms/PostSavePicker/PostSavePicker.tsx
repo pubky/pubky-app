@@ -3,6 +3,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bookmark, Check, Library, Loader2, Plus, SquareLibrary } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { getCollectionRoute } from '@/app/routes';
 import { Button, buttonVariants } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -123,11 +124,12 @@ function SavePickerLabel({ children }: { children: ReactNode }) {
 }
 
 function SavePickerLoadingRow() {
+  const ui = useTranslations('PostSavePicker');
   return (
     <Container overrideDefaults className="flex items-center gap-2 text-muted-foreground">
       <Loader2 className="size-4 animate-spin" />
       <Typography overrideDefaults className="text-base font-medium">
-        {'Loading collections...'}
+        {ui('loadingCollections')}
       </Typography>
     </Container>
   );
@@ -290,13 +292,14 @@ function SavePickerContent({
   toggleCollection,
   createCollectionWithPost,
 }: SavePickerContentProps) {
+  const ui = useTranslations('PostSavePicker');
   const [newCollectionName, setNewCollectionName] = useState('');
   const canCreate = newCollectionName.trim().length > 0 && !isCreatingCollection;
   // "Also in collections" is an informational sample: it shows while its page is on its way
   // or when it holds other users' collections, and stays hidden otherwise.
   const showOtherCollections = isOtherCollectionsLoading || otherCollectionIds.length > 0;
   const separator =
-    layout === 'dropdown' ? <DropdownMenuSeparator /> : <Container overrideDefaults className="h-px bg-muted" />;
+    layout === 'dropdown' ? <DropdownMenuSeparator /> : <Container overrideDefaults className="h-px bg-border" />;
 
   // The collection rows are their own scroll region, so the sentinel lives inside
   // it: scrolling the list to its end loads the next page of the author's
@@ -330,7 +333,7 @@ function SavePickerContent({
 
   return (
     <Container overrideDefaults className={cn('flex w-full flex-col', layout === 'sheet' ? 'gap-4' : 'gap-3')}>
-      <SavePickerLabel>{'Add to collection'}</SavePickerLabel>
+      <SavePickerLabel>{ui('addToCollection')}</SavePickerLabel>
       {/* Bookmark + collections scroll as one region so a long collection list
           can't push the "New collection" creator off-screen and out of reach.
           `max-h-[50dvh]` keeps the picker within the viewport on both the
@@ -351,7 +354,7 @@ function SavePickerContent({
             overrideDefaults
             className={cn('min-w-0 flex-1 truncate', layout === 'sheet' && 'text-left')}
           >
-            {'Bookmarks'}
+            {ui('bookmarks')}
           </Typography>
           <SaveTargetIcon isSaved={isBookmarked} isBusy={isBookmarkBusy} />
         </SavePickerRow>
@@ -378,7 +381,7 @@ function SavePickerContent({
           >
             {isCollectionsLoadingMore && <Loader2 className="size-4 animate-spin" />}
             <Typography as="span" overrideDefaults className={cn('min-w-0 flex-1', layout === 'sheet' && 'text-left')}>
-              {'Load more'}
+              {ui('loadMore')}
             </Typography>
           </SavePickerRow>
         )}
@@ -397,7 +400,7 @@ function SavePickerContent({
       {separator}
 
       <Container overrideDefaults className={cn('flex flex-col gap-2', layout === 'dropdown' && 'pt-1')}>
-        <SavePickerLabel>{'New Collection'}</SavePickerLabel>
+        <SavePickerLabel>{ui('newCollection')}</SavePickerLabel>
         <Container
           overrideDefaults
           className="flex items-center gap-2 rounded-md border border-dashed border-input px-4 py-3"
@@ -407,7 +410,7 @@ function SavePickerContent({
             onChange={(event) => setNewCollectionName(event.target.value)}
             onKeyDown={handleInputKeyDown}
             maxLength={COLLECTION_NAME_MAX_CHARACTER_LENGTH}
-            placeholder={'Collection name'}
+            placeholder={ui('collectionName')}
             className="h-auto border-none p-0 shadow-none"
             disabled={isCreatingCollection}
             data-cy="post-save-new-collection-input"
@@ -419,7 +422,7 @@ function SavePickerContent({
             className="size-6"
             disabled={!canCreate}
             onClick={() => void handleCreate()}
-            aria-label={'Create collection'}
+            aria-label={ui('createCollection')}
             data-cy="post-save-new-collection-create-btn"
           >
             {isCreatingCollection ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -435,7 +438,7 @@ function SavePickerContent({
             className={cn('flex flex-col gap-2', layout === 'dropdown' && 'pt-1')}
             data-cy="post-save-other-collections"
           >
-            <SavePickerLabel>{'Also in collections:'}</SavePickerLabel>
+            <SavePickerLabel>{ui('alsoInCollections')}</SavePickerLabel>
             {/* Its own scroll region (about five rows): the top list already spends half the viewport. */}
             <Container overrideDefaults className="flex max-h-48 flex-col gap-2 overflow-y-auto">
               {isOtherCollectionsLoading ? (
@@ -458,6 +461,7 @@ export function PostSavePicker({
   buttonClassName,
   countClassName = postActionsCountVariants({ variant: 'default' }),
 }: PostSavePickerProps) {
+  const ui = useTranslations('PostSavePicker');
   const isMobile = useIsMobile();
   const { requireAuth } = useRequireAuth();
   const feed = useTimelineFeedContext();
@@ -515,7 +519,9 @@ export function PostSavePicker({
       // With a count the trigger grows like its siblings in `PostActionsBar`; without one
       // `w-10` keeps the icon-only trigger the same width as those icon + count buttons.
       className={cn(buttonClassName, !hasCollections && 'w-10')}
-      aria-label={hasCollections ? `Save post (${collectionsCount})` : 'Save post'}
+      aria-label={
+        hasCollections ? ui('savePostCollectionscount', { collectionsCount: String(collectionsCount) }) : ui('savePost')
+      }
       data-cy="post-bookmark-btn"
     >
       <SaveTriggerIcon state={triggerIconState} />
@@ -551,7 +557,7 @@ export function PostSavePicker({
           className="flex max-h-dvh flex-col gap-0 rounded-t-xl border-border bg-popover"
         >
           <SheetHeader>
-            <SheetTitle>{'Save post'}</SheetTitle>
+            <SheetTitle>{ui('savePost')}</SheetTitle>
           </SheetHeader>
           <Container overrideDefaults className="min-h-0 flex-1 overflow-y-auto">
             <SavePickerContent layout="sheet" {...contentProps} />

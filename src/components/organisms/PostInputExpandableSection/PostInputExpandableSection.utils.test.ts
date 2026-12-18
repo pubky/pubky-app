@@ -1,31 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { POST_INPUT_VARIANT } from '../PostInput/PostInput.constants';
-import { getButtonLabel } from './PostInputExpandableSection.utils';
+import { getButtonLabelKey } from './PostInputExpandableSection.utils';
 
-describe('getButtonLabel', () => {
+describe('getButtonLabelKey', () => {
   it('returns "Post" for POST variant', () => {
-    expect(getButtonLabel(POST_INPUT_VARIANT.POST)).toBe('Post');
+    expect(getButtonLabelKey(POST_INPUT_VARIANT.POST)).toBe('submitPost');
   });
 
   it('returns "Reply" for REPLY variant', () => {
-    expect(getButtonLabel(POST_INPUT_VARIANT.REPLY)).toBe('Reply');
+    expect(getButtonLabelKey(POST_INPUT_VARIANT.REPLY)).toBe('submitReply');
   });
 
   it('returns "Repost" for REPOST variant', () => {
-    expect(getButtonLabel(POST_INPUT_VARIANT.REPOST)).toBe('Repost');
+    expect(getButtonLabelKey(POST_INPUT_VARIANT.REPOST)).toBe('submitRepost');
   });
 
   it('returns "Edit" for EDIT variant', () => {
-    expect(getButtonLabel(POST_INPUT_VARIANT.EDIT)).toBe('Edit');
+    expect(getButtonLabelKey(POST_INPUT_VARIANT.EDIT)).toBe('submitEdit');
   });
 
   it('returns "Post" for undefined variant', () => {
-    expect(getButtonLabel(undefined)).toBe('Post');
+    expect(getButtonLabelKey(undefined)).toBe('submitPost');
   });
 
   it('returns "Post" for unknown variant', () => {
     // @ts-expect-error - testing invalid input
-    expect(getButtonLabel('unknown')).toBe('Post');
+    expect(getButtonLabelKey('unknown')).toBe('submitPost');
   });
 
   // Note: In practice, isArticle is true for the article sub-mode of POST (create)
@@ -33,28 +33,28 @@ describe('getButtonLabel', () => {
   // article sub-mode never reads as "Edit".
   describe('isArticle parameter', () => {
     it('returns "Publish Article" when isArticle is true', () => {
-      expect(getButtonLabel(POST_INPUT_VARIANT.POST, true)).toBe('Publish Article');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.POST, true)).toBe('submitArticle');
     });
 
     it('returns "Publish Article" when isArticle is true for other variants', () => {
-      expect(getButtonLabel(POST_INPUT_VARIANT.REPLY, true)).toBe('Publish Article');
-      expect(getButtonLabel(POST_INPUT_VARIANT.REPOST, true)).toBe('Publish Article');
-      expect(getButtonLabel(undefined, true)).toBe('Publish Article');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.REPLY, true)).toBe('submitArticle');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.REPOST, true)).toBe('submitArticle');
+      expect(getButtonLabelKey(undefined, true)).toBe('submitArticle');
     });
 
     it('returns "Publish Article" when isArticle is true and variant is EDIT (editing an article)', () => {
-      expect(getButtonLabel(POST_INPUT_VARIANT.EDIT, true)).toBe('Publish Article');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.EDIT, true)).toBe('submitArticle');
     });
 
     it('returns variant label when isArticle is false', () => {
-      expect(getButtonLabel(POST_INPUT_VARIANT.POST, false)).toBe('Post');
-      expect(getButtonLabel(POST_INPUT_VARIANT.REPLY, false)).toBe('Reply');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.POST, false)).toBe('submitPost');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.REPLY, false)).toBe('submitReply');
     });
 
     it('returns variant label when isArticle is undefined', () => {
-      expect(getButtonLabel(POST_INPUT_VARIANT.POST, undefined)).toBe('Post');
-      expect(getButtonLabel(POST_INPUT_VARIANT.REPLY, undefined)).toBe('Reply');
-      expect(getButtonLabel(POST_INPUT_VARIANT.EDIT, undefined)).toBe('Edit');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.POST, undefined)).toBe('submitPost');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.REPLY, undefined)).toBe('submitReply');
+      expect(getButtonLabelKey(POST_INPUT_VARIANT.EDIT, undefined)).toBe('submitEdit');
     });
   });
 });

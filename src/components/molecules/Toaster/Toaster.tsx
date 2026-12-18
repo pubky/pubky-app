@@ -1,9 +1,11 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Toast, ToastAction, ToastDescription, ToastProvider, ToastTitle, ToastViewport } from '@/atoms/Toast/Toast';
 import { TOAST_ICONS, toastIconVariants } from '@/atoms/Toast/Toast.variants';
 import { useToastState } from './useToastState';
 
 export function Toaster() {
+  const ui = useTranslations('Toaster');
   const { toasts, dismiss } = useToastState();
   return (
     // The store owns auto-dismiss (see toast.store.ts); duration={Infinity} disarms
@@ -12,7 +14,7 @@ export function Toaster() {
       {toasts.map(({ id, title, description, action, dismissButton, variant, open }) => {
         const Icon = TOAST_ICONS[variant];
         // `||`, not `??`: an empty title (e.g. an Error with no message) still gets the fallback
-        const effectiveTitle = title || (variant === 'error' ? 'Error' : undefined);
+        const effectiveTitle = title || (variant === 'error' ? ui('error') : undefined);
 
         return (
           <Toast
@@ -44,11 +46,11 @@ export function Toaster() {
               )}
               {dismissButton && (
                 <ToastAction
-                  altText={'OK'}
+                  altText={ui('ok')}
                   variant={variant === 'default' ? 'brand' : 'muted'}
                   onClick={() => dismiss(id)}
                 >
-                  {'OK'}
+                  {ui('ok')}
                 </ToastAction>
               )}
             </div>

@@ -1,12 +1,14 @@
+import { getTranslations } from 'next-intl/server';
 import { LEGAL_ROUTES } from '@/app/routes';
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { localizedMetadata } from '@/i18n/metadata';
 import { TermsOfService } from '@/organisms/TermsOfService/TermsOfService';
 import { LegalPage } from '@/templates/Public/LegalPage/LegalPage';
 
-export function generateMetadata() {
-  return Metadata({
-    title: 'Terms of Service - Pubky App',
-    description: 'The terms and conditions that govern your access to and use of the Pubky platform and the Pubky App.',
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteTermsOfUsePage');
+  return localizedMetadata({
+    title: ui('termsOfServicePubkyApp'),
+    description: ui('theTermsAndConditionsThatGovernYourAccess'),
     url: LEGAL_ROUTES.TERMS_OF_USE,
   });
 }

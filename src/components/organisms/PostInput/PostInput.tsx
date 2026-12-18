@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
 import { PostThreadConnector } from '@/atoms/PostThreadConnector/PostThreadConnector';
@@ -60,14 +61,15 @@ import { BODY_TEXT_CLASS_BY_TAGS_LAYOUT } from '@/organisms/PostMain/PostMainTyp
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { AvatarWithFallback } from '../AvatarWithFallback/AvatarWithFallback';
+import { DraftsMenu } from '../DraftsMenu/DraftsMenu';
 import { PostHeader } from '../PostHeader/PostHeader';
+import { PostInputDraftPrompts } from '../PostInputDraftPrompts/PostInputDraftPrompts';
 import { PostInputExpandableSection } from '../PostInputExpandableSection/PostInputExpandableSection';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
 import type { PostInputProps } from './PostInput.types';
 
 // In MiB like the app's other size labels, rounded down so a file under the label is never refused.
 const LOCK_ATTACHMENT_MAX_SIZE_LABEL = `${Math.floor((LOCK_ATTACHMENT_MAX_SIZE / (1024 * 1024)) * 10) / 10}MB`;
-const LOCK_LIMITS_MESSAGE = `Locked content supports up to ${LOCK_ATTACHMENT_MAX_FILES} files of ${LOCK_ATTACHMENT_MAX_SIZE_LABEL} each.`;
 
 // An article panel that stays mounted while another tab shows: the rich editor imports its markdown
 // once and the cover strip owns the file input, so unmounting either would lose state.
@@ -91,7 +93,9 @@ export function PostInput({
   expanded = false,
   onContentChange,
   onArticleModeChange,
+  hideFullscreenToggle = false,
   onLockModeChange,
+  onSubmittingChange,
   editContent,
   editIsArticle,
   editAttachments,
@@ -100,7 +104,9 @@ export function PostInput({
   initialContent,
   initialAttachments,
   layoutOverride,
+  draftActionsRef,
 }: PostInputProps) {
+  const ui = useTranslations('PostInput');
   const [lockDraft, setLockDraft] = useState<TLockDraft | null>(null);
   // The edit dialog reads its post through a live query (`usePostDetails`): a failed save writes the
   // row with the new content and attachments and reverts it, and another device or a background
@@ -122,6 +128,7 @@ export function PostInput({
     markdownEditorRef,
     containerRef,
     fileInputRef,
+    articleEditorKey,
     content,
     setContent,
     tags,
@@ -164,6 +171,16 @@ export function PostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    selectDraft,
+    draftToLoad,
+    resolveDraftLoad,
+    hasDraftContent,
+    saveDraft,
+    discardDraft,
+    clearPublishedDraft,
+    deleteDraft,
+    trimPromptCount,
+    answerTrimPrompt,
     // Mention autocomplete
     mentionUsers,
     mentionIsOpen,
@@ -247,7 +264,10 @@ export function PostInput({
   const refuseFilesForLock = (files: File[]) => {
     // The Lock Server refuses an oversized lock only after its files were uploaded, which orphans them.
     if (!areLockAttachmentsWithinLimit(files)) {
-      toast({ variant: 'error', description: LOCK_LIMITS_MESSAGE });
+      toast({
+        variant: 'error',
+        description: ui('lockFileLimits', { count: LOCK_ATTACHMENT_MAX_FILES, size: LOCK_ATTACHMENT_MAX_SIZE_LABEL }),
+      });
       return true;
     }
     return false;
@@ -291,7 +311,7 @@ export function PostInput({
       // leave out an image inserted since, and its upload is deleted after publishing.
       const { title, body } = getLatestArticle();
       if (!title.trim() || !body.trim()) {
-        toast({ variant: 'error', description: 'Add a title and a body to lock this article.' });
+        toast({ variant: 'error', description: ui('addATitleAndABodyToLock') });
         return null;
       }
       const serializedArticle = serializeArticleForLock(body);
@@ -309,12 +329,27 @@ export function PostInput({
     announcementAttachments: attachments,
     announcementTags: tags,
     clearTags: () => setTags([]),
-    onPublished: onSuccess,
+    onPublished: (postId) => {
+      clearPublishedDraft();
+      onSuccess?.(postId);
+    },
     onNormalSubmit: handleSubmitWithAuth,
   });
 
   const { price: editLockPrice } = useLockFile(editSeed.lock?.lockUrl);
   const isLockMode = isLockEnabled || editSeed.lock != null;
+
+  useImperativeHandle(draftActionsRef, () => ({ hasContent: hasDraftContent, save: saveDraft, discard: discardDraft }));
+  // A lock holds the body outside the composer, so a draft would keep only its teaser
+  const draftsMenu =
+    variant !== POST_INPUT_VARIANT.EDIT && !isLockMode ? (
+      <DraftsMenu
+        onSelect={selectDraft}
+        onDelete={deleteDraft}
+        disabled={isSubmitting || !isAuthenticated}
+        isArticle={isArticle}
+      />
+    ) : undefined;
   const activeLockTitle = editSeed.lock ? editLockTitle : lockTitle;
   const activeLockContentKind = editSeed.lock ? editSeed.lock.contentKind : lockContentKind;
 
@@ -387,7 +422,7 @@ export function PostInput({
         } catch {
           // Malformed composite id — no reference can resolve to an author-owned file
         }
-        // What each `attachment:{n}` names depends on the stored shape (ADR-0023, ADR-0027)
+        // Each `attachment:{n}` names the attachment at that slot, as stored (ADR-0023, ADR-0027)
         const { slots } = resolveArticleCover({ content: editSeed.content ?? '', attachments: editSeed.attachments });
         const deserialized = deserializeArticleBody({
           body: parsed.body,
@@ -400,14 +435,16 @@ export function PostInput({
             variant: 'warning',
             description:
               deserialized.warnings.length === 1
-                ? 'An attachment with a broken reference was removed from the article.'
-                : `${deserialized.warnings.length} attachments with broken references were removed from the article.`,
+                ? ui('anAttachmentWithABrokenReferenceWasRemoved')
+                : ui('lengthAttachmentsWithBrokenReferencesWereRemovedFrom', {
+                    length: String(deserialized.warnings.length),
+                  }),
           });
         }
       } else {
         toast({
           variant: 'error',
-          description: 'Could not parse article content',
+          description: ui('couldNotParseArticleContent'),
         });
       }
     } else {
@@ -446,6 +483,10 @@ export function PostInput({
     onLockModeChange?.(isLockEnabled);
   }, [isLockEnabled, onLockModeChange]);
 
+  useEffect(() => {
+    onSubmittingChange?.(isSubmitting || isPublishingLock);
+  }, [isSubmitting, isPublishingLock, onSubmittingChange]);
+
   // Phones have a Title tab of their own; wider viewports keep the title with the body.
   const articleTab = useArticleComposerTab({ isArticle, isMobile, coverCount: attachments.length });
   // Leaving article mode takes the toggle away, so fullscreen entered from it ends with it.
@@ -456,16 +497,13 @@ export function PostInput({
   } = useFullscreen({ enabled: isArticle });
   const currentUserAvatarUrl = useAvatarUrl(currentUserDetails);
 
-  // The title the field shows. `articleTitle` commits through a debounce, so binding the field to
-  // it would lag the keystrokes; the draft follows every keystroke and takes `articleTitle` whenever
-  // that changes underneath it (an edit opening, a lock draft restored). A commit always carries the
-  // value the field already holds, so it never moves the draft. State over an uncontrolled field: the
-  // field moves between the tab row and the Title panel at the phone breakpoint, and a remount must
-  // not lose the keystrokes the debounce has not committed yet.
+  // Keep keystrokes ahead of the debounce even when the field moves to the phone's Title panel.
+  // Take the committed title when it changes or a draft loads. Two drafts can have the same title,
+  // in which case only the editor key tells us to drop a pending edit to the previous one.
   const [articleTitleDraft, setArticleTitleDraft] = useState(articleTitle);
-  const [syncedArticleTitle, setSyncedArticleTitle] = useState(articleTitle);
-  if (articleTitle !== syncedArticleTitle) {
-    setSyncedArticleTitle(articleTitle);
+  const [syncedTitle, setSyncedTitle] = useState({ articleTitle, articleEditorKey });
+  if (articleTitle !== syncedTitle.articleTitle || articleEditorKey !== syncedTitle.articleEditorKey) {
+    setSyncedTitle({ articleTitle, articleEditorKey });
     setArticleTitleDraft(articleTitle);
   }
 
@@ -486,7 +524,7 @@ export function PostInput({
   // its own, styled as the heading it becomes.
   const articleTitleInput = (
     <Input
-      placeholder={'Title'}
+      placeholder={ui('title')}
       value={articleTitleDraft}
       onChange={(event) => {
         // The same cap the composer applies: a value it refuses must not show in the field either
@@ -550,7 +588,7 @@ export function PostInput({
             className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-brand/10"
             overrideDefaults
           >
-            <Typography className="text-brand">{'Drop files here'}</Typography>
+            <Typography className="text-brand">{ui('dropFilesHere')}</Typography>
           </Container>
         )}
 
@@ -654,7 +692,7 @@ export function PostInput({
                           data-cy="post-input-textarea"
                           ref={textareaRef}
                           placeholder={
-                            isLockMode ? 'Write a short announcement to tease your content.' : displayPlaceholder
+                            isLockMode ? ui('writeAShortAnnouncementToTeaseYourContent') : displayPlaceholder
                           }
                           variant="inline"
                           className={cn(
@@ -702,6 +740,7 @@ export function PostInput({
                       data-testid="article-composer-panel-content"
                     >
                       <MarkdownEditor
+                        key={articleEditorKey}
                         ref={markdownEditorRef}
                         autoFocus
                         markdown={sanitizeCodeBlockLanguages(content)}
@@ -790,6 +829,7 @@ export function PostInput({
                         isPostDisabled={isAuthenticated ? !isValid() : false}
                         submitMode={variant}
                         submitLabel={submitLabel}
+                        isCollectionShare={isCollectionShare}
                         submitIcon={submitIcon}
                         lockSwitch={lockSwitch}
                         lockCard={
@@ -808,6 +848,7 @@ export function PostInput({
                             />
                           ) : undefined
                         }
+                        draftsMenu={draftsMenu}
                         // The article's byline moves into the action row (the body box has no header)
                         leadingContent={
                           isArticle && displayUserPubky ? (
@@ -828,7 +869,7 @@ export function PostInput({
                           ) : undefined
                         }
                         fullscreen={
-                          isArticle && isFullscreenSupported
+                          isArticle && isFullscreenSupported && !hideFullscreenToggle
                             ? { isFullscreen, onToggle: () => void toggleFullscreen() }
                             : undefined
                         }
@@ -840,6 +881,13 @@ export function PostInput({
             </div>
           </motion.div>
         </Container>
+
+        <PostInputDraftPrompts
+          draftToLoad={draftToLoad}
+          resolveDraftLoad={resolveDraftLoad}
+          trimPromptCount={trimPromptCount}
+          answerTrimPrompt={answerTrimPrompt}
+        />
 
         {isPostVariant && lockServerPubky && (
           <>

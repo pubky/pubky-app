@@ -29,6 +29,33 @@ import { parseRegionModes } from '@/libs/region/regionModes';
 // ---------------------------------------------------------------------------
 
 const urlValue = z.url();
+const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function isHttpsUrl(val: string): boolean {
+  try {
+    return new URL(val).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isLocalhostHttpUrl(val: string): boolean {
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'http:' && LOCALHOST_HOSTNAMES.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+const defaultHttpRelayValue = urlValue.superRefine((val, ctx) => {
+  if (!isHttpsUrl(val) && !isLocalhostHttpUrl(val)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https:// (http:// is allowed only for localhost)',
+    });
+  }
+});
 const homeserverValue = z.string().min(1);
 /**
  * Declared deploy identity. Drives environment-gated behavior (e.g. the staging
@@ -246,7 +273,7 @@ export const networkConfigValueSchema = z.object({
   /** Homeserver HTTP base URL: the homeserver pubkey has no resolvable HTTPS endpoint (pubky-homeserver#410) */
   homeserverUrl: urlValue,
   homegateUrl: urlValue,
-  defaultHttpRelay: urlValue,
+  defaultHttpRelay: defaultHttpRelayValue,
   pkarrRelays: pkarrRelaysValue,
   testnet: testnetValue,
   deployEnv: deployEnvValue,
@@ -422,6 +449,13 @@ export const runtimeEnvInputSchema = z
         code: 'custom',
         path: ['e2eLocksStubUrl'],
         message: 'E2E Locks stub URL must not be set in production',
+      });
+    }
+    if (config.deployEnv === 'production' && !isHttpsUrl(config.defaultHttpRelay)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['defaultHttpRelay'],
+        message: 'PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https:// in production',
       });
     }
   });

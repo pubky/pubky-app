@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/atoms/DropdownMenu/DropdownMenu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/atoms/Sheet/Sheet';
@@ -11,6 +12,7 @@ import type { ProfileMenuActionsProps } from './ProfileMenuActions.types';
 import { ProfileMenuActionsContent } from './ProfileMenuActionsContent/ProfileMenuActionsContent';
 
 export function ProfileMenuActions({ userId, trigger }: ProfileMenuActionsProps) {
+  const ui = useTranslations('ProfileMenuActions');
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const { requireAuth } = useRequireAuth();
@@ -32,7 +34,7 @@ export function ProfileMenuActions({ userId, trigger }: ProfileMenuActionsProps)
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
             <SheetHeader>
-              <SheetTitle className="sr-only">Profile Actions</SheetTitle>
+              <SheetTitle className="sr-only">{ui('profileActions')}</SheetTitle>
             </SheetHeader>
             <Container overrideDefaults className="flex flex-col gap-2">
               <ProfileMenuActionsContent

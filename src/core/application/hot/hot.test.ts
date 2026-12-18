@@ -10,6 +10,7 @@ import { LocalHotService } from '@/services/local/hot/hot';
 import { NexusHotService } from '@/services/nexus/hot/hot';
 import { type NexusHotTag, UserStreamReach, UserStreamTimeframe } from '@/services/nexus/nexus.types';
 import type { TTagHotParams } from '@/services/nexus/tag/tag.types';
+import { PUBKY_52_STAGING_FIXTURE } from '@/test-utils/pubky';
 import { HotApplication } from './hot';
 
 describe('HotApplication', () => {
@@ -20,6 +21,45 @@ describe('HotApplication', () => {
   });
 
   describe('getOrFetch', () => {
+    const tags: NexusHotTag[] = [
+      { label: 'music', taggers_id: [PUBKY_52_STAGING_FIXTURE], taggers_count: 1, tagged_count: 2 },
+      { label: 'books', taggers_id: [], taggers_count: 0, tagged_count: 1 },
+    ];
+
+    it('uses Nexus when the cache read fails and returns limited results even if the cache write fails', async () => {
+      vi.spyOn(LocalHotService, 'findById').mockRejectedValueOnce(new Error('read failed'));
+      const fetch = vi.spyOn(NexusHotService, 'fetch').mockResolvedValueOnce(tags);
+      const write = vi.spyOn(LocalHotService, 'upsert').mockRejectedValueOnce(new Error('write failed'));
+
+      await expect(HotApplication.getOrFetch({ limit: 1, timeframe: UserStreamTimeframe.TODAY })).resolves.toEqual([
+        tags[0],
+      ]);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith({ timeframe: UserStreamTimeframe.TODAY });
+      expect(write).toHaveBeenCalledExactlyOnceWith('today:all', tags);
+    });
+
+    it('returns usable tags without caching an incomplete set when tagger profiles cannot be loaded', async () => {
+      vi.spyOn(LocalHotService, 'findById').mockResolvedValueOnce(null);
+      vi.spyOn(NexusHotService, 'fetch').mockResolvedValueOnce(tags);
+      vi.mocked(UserStreamApplication.getOrFetchUsers).mockRejectedValueOnce(new Error('tagger cache unavailable'));
+      const write = vi.spyOn(LocalHotService, 'upsert');
+
+      await expect(HotApplication.getOrFetch({})).resolves.toEqual(tags);
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('discards the response if the viewer changes while the cache write is pending', async () => {
+      let current = true;
+      vi.spyOn(LocalHotService, 'findById').mockResolvedValueOnce(null);
+      vi.spyOn(NexusHotService, 'fetch').mockResolvedValueOnce(tags);
+      vi.spyOn(LocalHotService, 'upsert').mockImplementationOnce(async () => {
+        current = false;
+        throw new Error('database closed at logout');
+      });
+
+      await expect(HotApplication.getOrFetch({}, () => current)).resolves.toEqual([]);
+    });
+
     it('should fetch hot tags and return them', async () => {
       const mockHotTags = [
         {

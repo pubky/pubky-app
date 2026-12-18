@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import Image, { ImageProps } from 'next/image';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
 import { IllustratedCard } from '../IllustratedCard/IllustratedCard';
@@ -79,6 +80,7 @@ export function ContentImage({
   hiddenOnMobile = true,
   ...imageProps
 }: ContentImageProps) {
+  const ui = useTranslations('Content');
   return (
     <div
       className={cn(hiddenOnMobile ? 'hidden lg:flex' : 'flex', containerClassName)}
@@ -91,7 +93,7 @@ export function ContentImage({
         className={cn(className)}
         style={{ objectFit: 'contain' }}
         src={imageProps.src}
-        alt={imageProps.alt || 'Image'}
+        alt={imageProps.alt || ui('image')}
       />
     </div>
   );

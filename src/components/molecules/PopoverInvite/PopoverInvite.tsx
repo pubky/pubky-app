@@ -1,4 +1,5 @@
 import { Gift, Mail } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -12,6 +13,7 @@ interface PopoverInviteProps {
   className?: React.HTMLAttributes<HTMLDivElement>['className'];
 }
 export function PopoverInvite({ className = 'hover:bg-brand/10' }: PopoverInviteProps) {
+  const ui = useTranslations('PopoverInvite');
   return (
     <Popover hover>
       <PopoverTrigger asChild>
@@ -23,10 +25,10 @@ export function PopoverInvite({ className = 'hover:bg-brand/10' }: PopoverInvite
         <Container className="flex-col gap-6 px-3 py-2">
           <Container className="flex-col gap-2">
             <Heading level={4} size="sm" className="text-popover-foreground">
-              Don&apos;t have an invite yet?
+              {ui('donTHaveAnInviteYet')}
             </Heading>
             <Typography size="sm" className="font-normal text-muted-foreground">
-              Ask the Pubky team!
+              {ui('askThePubkyTeam')}
             </Typography>
           </Container>
           <Container className="flex-row gap-4">

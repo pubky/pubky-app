@@ -1,5 +1,6 @@
 import React from 'react';
 import { Gift } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -13,6 +14,7 @@ import { HumanBitcoinCard } from '../HumanBitcoinCard/HumanBitcoinCard';
 import type { HumanSelectionProps } from './HumanSelection.types';
 
 export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanSelectionProps) => {
+  const ui = useTranslations('HumanSelection');
   // Show dev mode options if in development mode or Cypress is running (for E2E tests)
   const isCypressRunning = typeof window !== 'undefined' && 'Cypress' in window;
   const isDevMode = process.env.NODE_ENV === 'development' || isCypressRunning;
@@ -20,10 +22,9 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
     <React.Fragment>
       <PageHeader className="pt-0">
         <PageTitle size="large">
-          {'Prove you’re '}
-          <span className="block text-brand lg:inline">{'not a robot.'}</span>
+          {ui.rich('title', { accent: (text) => <span className="block text-brand lg:inline">{text}</span> })}
         </PageTitle>
-        <PageSubtitle>{'Verify to get 1GB of storage, used for your posts, media, and your profile.'}</PageSubtitle>
+        <PageSubtitle>{ui('verifyToGet1gbOfStorageUsedFor')}</PageSubtitle>
       </PageHeader>
 
       <Container
@@ -32,7 +33,7 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
         className="gap-3 rounded-md bg-card p-6 lg:grid-cols-3 lg:gap-6 lg:bg-transparent lg:p-0"
       >
         <Typography as="h3" className="mb-3 text-xl leading-7 font-bold lg:hidden">
-          {'Pick verification method'}
+          {ui('pickVerificationMethod')}
         </Typography>
         <HumanBitcoinCard onClick={() => onClick('payment')} />
         <HumanSmsCard onClick={() => onClick('sms')} />
@@ -47,7 +48,7 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
             <Image
               priority
               src="/images/gift.webp"
-              alt="Lime Pubky gift representing an invite code"
+              alt={ui('limePubkyGiftRepresentingAnInviteCode')}
               width={192}
               height={192}
               className="size-48"
@@ -56,13 +57,13 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
         >
           <Container className="hidden gap-3 lg:flex">
             <Typography as="h3" className="text-xl leading-7 font-bold text-foreground lg:text-2xl lg:leading-8">
-              {'Invite code'}
+              {ui('inviteCode')}
             </Typography>
             <Typography
               as="p"
               className="text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase"
             >
-              {'Ask us for an invite code'}
+              {ui('askUsForAnInviteCode')}
             </Typography>
           </Container>
           <Button
@@ -74,7 +75,7 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
             data-cy="invite-code-link"
           >
             <Gift className="size-4" aria-hidden="true" />
-            {'Invite code'}
+            {ui('inviteCode')}
           </Button>
         </IllustratedCard>
       </Container>
@@ -84,11 +85,11 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
             as="p"
             className="absolute top-[-14px] left-[-6px] ml-4 bg-background px-2 text-base leading-6 font-medium text-secondary-foreground/80"
           >
-            {'Dev Mode'}
+            {ui('devMode')}
           </Typography>
           <Container className="flex flex-row gap-2">
             <Button data-testid="human-dev-skip-btn" variant="secondary" onClick={() => onDevMode('skip')} className="">
-              {'Skip'}
+              {ui('skip')}
             </Button>
             <Button
               data-testid="human-dev-invite-code-btn"
@@ -96,7 +97,7 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
               onClick={() => onDevMode('inviteCode')}
               className=""
             >
-              {'Enter invite code'}
+              {ui('enterInviteCode')}
             </Button>
           </Container>
         </Container>

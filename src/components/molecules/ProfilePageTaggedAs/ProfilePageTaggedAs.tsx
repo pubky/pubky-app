@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Tag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { getProfileRoute, PROFILE_ROUTES } from '@/app/routes';
 import { TagKind } from '@/application/tag/tag.types';
 import { Button } from '@/atoms/Button/Button';
@@ -26,6 +27,7 @@ export function ProfilePageTaggedAs({
   onTagAdd,
   allTags,
 }: ProfilePageTaggedAsProps) {
+  const ui = useTranslations('ProfilePageTaggedAs');
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -42,7 +44,7 @@ export function ProfilePageTaggedAs({
   return (
     <Container data-cy="profile-tagged-section" overrideDefaults={true} className="flex flex-col gap-2">
       <Heading level={2} size="lg" className="font-light text-muted-foreground">
-        {isMobile ? `Tagged (${count})` : 'Tagged as'}
+        {isMobile ? ui('taggedCount', { count: String(count) }) : ui('taggedAs')}
       </Heading>
 
       <Container overrideDefaults={true} className="flex flex-col gap-2">
@@ -74,7 +76,7 @@ export function ProfilePageTaggedAs({
             )}
             {tags.length === 0 && (
               <Typography as="span" className="text-sm font-medium text-muted-foreground">
-                {'No tags added yet.'}
+                {ui('noTagsAddedYet')}
               </Typography>
             )}
           </>
@@ -90,7 +92,7 @@ export function ProfilePageTaggedAs({
       >
         <Tag size={16} className="text-foreground" />
         <Typography as="span" className="text-sm font-bold">
-          {isMobile ? 'See All' : `See all (${count})`}
+          {isMobile ? ui('seeAll') : ui('seeAllCount', { count: String(count) })}
         </Typography>
       </Button>
     </Container>

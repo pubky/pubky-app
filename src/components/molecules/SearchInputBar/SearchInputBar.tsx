@@ -1,6 +1,7 @@
 'use client';
 
 import { Search, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { ChangeEvent, KeyboardEvent, RefObject } from 'react';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -50,6 +51,7 @@ export function SearchInputBar({
   onCloseSearch,
   autoFocus,
 }: SearchInputBarProps) {
+  const ui = useTranslations('SearchInputBar');
   const hasActiveTags = activeTags.length > 0;
   return (
     <Container
@@ -67,7 +69,7 @@ export function SearchInputBar({
           overrideDefaults
           className="flex min-w-0 items-center gap-2 overflow-x-auto py-2"
           role="list"
-          aria-label={'Active search tags'}
+          aria-label={ui('activeSearchTags')}
         >
           {activeTags.map((tag) => (
             <PostTag key={tag} label={tag} showClose onClose={() => onTagRemove(tag)} className="max-w-none shrink-0" />
@@ -78,14 +80,14 @@ export function SearchInputBar({
       <Input
         ref={inputRef}
         type="text"
-        placeholder={hasActiveTags ? '' : 'Search'}
+        placeholder={hasActiveTags ? '' : ui('search')}
         value={inputValue}
         onChange={onInputChange}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
         autoFocus={autoFocus}
         data-cy="header-search-input"
-        aria-label={'Search input'}
+        aria-label={ui('searchInput')}
         aria-autocomplete="list"
         aria-controls={suggestionsId || undefined}
         aria-expanded={isExpanded}
@@ -102,7 +104,7 @@ export function SearchInputBar({
           type="button"
           variant={ButtonVariant.GHOST}
           size="icon"
-          aria-label="Clear and close search"
+          aria-label={ui('clearAndCloseSearch')}
           className="-mr-2 size-8 shrink-0 border-none p-0 text-muted-foreground shadow-none"
           onClick={onCloseSearch}
         >

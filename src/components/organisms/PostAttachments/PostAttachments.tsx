@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { POST_CONTENT_PENDING_PROPS } from '@/hooks/useCardsLayout/useCardsLayout.utils';
@@ -22,6 +23,7 @@ export const PostAttachments = ({
   children,
   pendingAttachments = [],
 }: PostAttachmentsProps) => {
+  const ui = useTranslations('PostAttachments');
   const mediaContainerRef = usePauseMediaOutsideViewport();
 
   // Local (unsynced) attachments win over the published ones, and while they
@@ -29,7 +31,7 @@ export const PostAttachments = ({
   const { files, isLoading } = useAttachmentsMetadata({
     fileUris: attachments ?? [],
     enabled: !localAttachments?.length,
-    onError: () => toast({ variant: 'error', description: 'Could not load attachments' }),
+    onError: () => toast({ variant: 'error', description: ui('couldNotLoadAttachments') }),
   });
 
   const { imagesAndVideos, audios, genericFiles } = localAttachments?.length

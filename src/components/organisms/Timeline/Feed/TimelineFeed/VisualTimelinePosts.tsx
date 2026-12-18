@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { CirclePlay } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { TagKind } from '@/application/tag/tag.types';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -345,6 +346,7 @@ function VisualTimelineTileOverlay({ tile, size, onReplyClick, onRepostClick }: 
 }
 
 function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps) {
+  const ui = useTranslations('VisualTimelinePosts');
   const { ref } = useTtlSubscription({ type: 'post', id: tile.postId });
   const isTouchDevice = useIsTouchDevice();
   const { openReplyDialog, openRepostDialog, dialogs } = usePostReplyRepostDialogs(tile.postId);
@@ -369,7 +371,7 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
         role="button"
         tabIndex={0}
         data-cy="visual-feed-tile"
-        aria-label={`Open post ${tile.postId}`}
+        aria-label={ui('openPostPostid', { postId: String(tile.postId) })}
         onClick={handleNavigate}
         onKeyDown={handleKeyDown}
         className="group relative size-full cursor-pointer overflow-hidden rounded-md border border-white/10 bg-black focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
@@ -410,6 +412,7 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
  * stops propagation itself.
  */
 function VisualTimelinePlaceholderTile({ tile, size, onNavigate }: VisualTimelinePlaceholderTileProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const removal = useRemoveDeletedPost(tile.postId);
 
   const handleNavigate = () => {
@@ -436,7 +439,7 @@ function VisualTimelinePlaceholderTile({ tile, size, onNavigate }: VisualTimelin
       style={{ aspectRatio: VISUAL_TILE_ASPECT_RATIOS[size] }}
     >
       <PostUnavailable
-        message={tile.placeholderKind === 'deleted' ? 'This post has been deleted by its author.' : 'Post not found.'}
+        message={tile.placeholderKind === 'deleted' ? postUnavailableText('deleted') : postUnavailableText('notFound')}
         removeDataCy={tile.placeholderKind === 'deleted' ? 'post-deleted-remove-btn' : 'post-missing-remove-btn'}
         onRemove={removal.canRemove ? () => void removal.remove() : undefined}
         isRemoving={removal.isRemoving}

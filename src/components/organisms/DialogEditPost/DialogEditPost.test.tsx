@@ -104,6 +104,12 @@ vi.mock('@/molecules/DialogConfirmDiscard/DialogConfirmDiscard', () => {
   };
 });
 
+vi.mock('@/molecules/DialogFullscreenToggle/DialogFullscreenToggle', () => ({
+  DialogFullscreenToggle: ({ enabled, disabled }: { enabled: boolean; disabled?: boolean }) => (
+    <div data-testid="dialog-fullscreen-toggle" data-enabled={String(enabled)} data-disabled={String(disabled)} />
+  ),
+}));
+
 vi.mock('../PostInput/PostInput', () => ({
   PostInput: vi.fn(
     ({
@@ -118,6 +124,7 @@ vi.mock('../PostInput/PostInput', () => ({
       editLock,
       expanded,
       layoutOverride,
+      onSubmittingChange,
     }) => (
       <div
         data-testid="post-input"
@@ -137,6 +144,9 @@ vi.mock('../PostInput/PostInput', () => ({
         </button>
         <button data-testid="mock-content-change-btn" onClick={() => onContentChange?.('changed content')}>
           Change Content
+        </button>
+        <button data-testid="mock-submitting-btn" onClick={() => onSubmittingChange?.(true)}>
+          Start Submitting
         </button>
       </div>
     ),
@@ -466,6 +476,37 @@ describe('DialogEditPost', () => {
       }),
       undefined,
     );
+  });
+
+  it('shows the fullscreen toggle in the header instead of the composer action bar for an article', () => {
+    vi.mocked(usePostDetails).mockReturnValue({
+      postDetails: {
+        id: 'test-article-123',
+        content: articleContent,
+        kind: 'long',
+      } as ReturnType<typeof usePostDetails>['postDetails'],
+      isLoading: false,
+    });
+
+    render(<DialogEditPost postId="test-article-123" open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(PostInput).toHaveBeenCalledWith(expect.objectContaining({ hideFullscreenToggle: true }), undefined);
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-enabled', 'true');
+  });
+
+  it('disables the header fullscreen toggle while the composer saves', () => {
+    render(<DialogEditPost postId="test-article-123" open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-disabled', 'false');
+
+    fireEvent.click(screen.getByTestId('mock-submitting-btn'));
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-disabled', 'true');
+  });
+
+  it('keeps the fullscreen toggle off for a short post', () => {
+    render(<DialogEditPost postId="test-post-123" open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-enabled', 'false');
   });
 
   it('calls onOpenChangeAction when PostInput onSuccess is called', async () => {

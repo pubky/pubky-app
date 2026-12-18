@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 
 /**
@@ -7,11 +8,12 @@ import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
  * The toast's Undo passes `outlivesOwner`: it is clicked after the repost dialog has closed.
  */
 export function useUndoRepost(isCollectionShare = false, options?: { outlivesOwner?: boolean }) {
+  const ui = useTranslations('useUndoRepost');
   const { deletePost, isDeleting } = useDeletePost({
     outlivesOwner: options?.outlivesOwner,
     toastMessages: isCollectionShare
-      ? { deleted: 'Share removed', deleteFailed: 'Could not remove share. Try again.' }
-      : { deleted: 'Repost removed', deleteFailed: 'Could not remove repost. Try again.' },
+      ? { deleted: ui('shareRemoved'), deleteFailed: ui('shareFailed') }
+      : { deleted: ui('repostRemoved'), deleteFailed: ui('repostFailed') },
   });
 
   return { undoRepost: deletePost, isUndoing: isDeleting };

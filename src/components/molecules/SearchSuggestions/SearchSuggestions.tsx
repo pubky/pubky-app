@@ -1,5 +1,6 @@
 'use client';
 import { Search } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { SEARCH_EXPANDED_STYLE } from '@/config/search';
@@ -68,6 +69,7 @@ export function SearchSuggestions({
   onShowAllResults,
   onClearRecentSearches,
 }: SearchSuggestionsProps) {
+  const ui = useTranslations('SearchSuggestions');
   // Limit recent items to display
   const displayRecentUsers = hasInput ? [] : recentUsers.slice(0, MAX_RECENT_SEARCHES);
   const displayRecentTags = hasInput ? [] : recentTags.slice(0, MAX_RECENT_SEARCHES);
@@ -93,9 +95,9 @@ export function SearchSuggestions({
 
     return (
       <>
-        {hasAutocompleteTags && <SearchTagSection title={'Tags'} tags={autocompleteTags} onTagClick={onTagClick} />}
+        {hasAutocompleteTags && <SearchTagSection title={ui('tags')} tags={autocompleteTags} onTagClick={onTagClick} />}
         {hasAutocompleteUsers && (
-          <SearchUsersSection title={'Users'} users={autocompleteUsers} onUserClick={onUserClick} />
+          <SearchUsersSection title={ui('users')} users={autocompleteUsers} onUserClick={onUserClick} />
         )}
       </>
     );
@@ -117,7 +119,7 @@ export function SearchSuggestions({
             onClearAll={onClearRecentSearches}
           />
         )}
-        {hasHotTags && <SearchTagSection title={'Hot tags'} tags={hotTags} onTagClick={onTagClick} />}
+        {hasHotTags && <SearchTagSection title={ui('hotTags')} tags={hotTags} onTagClick={onTagClick} />}
       </>
     );
   };
@@ -145,7 +147,7 @@ export function SearchSuggestions({
             onClick={onShowAllResults}
           >
             <Search aria-hidden="true" />
-            Show all results
+            {ui('showAllResults')}
           </Button>
         )}
       </Container>

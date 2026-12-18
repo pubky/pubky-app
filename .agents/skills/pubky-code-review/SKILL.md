@@ -67,7 +67,7 @@ From the changed-file list and the added lines, record every hit. They go into t
 - **Dependencies**: changed `dependencies` / `devDependencies` in `package.json` → check `docs/development-workflow.md` (Common AI Failure Modes) for an existing equivalent.
 - **ADR**: files under `docs/adr/**`, or a diff that adds an Application → Application call, a coordinator, a store or a layer → ADR present or needed.
 - **Generated or high-risk files**: `public/sw.js`, `src/libs/lucide/lucideIcons.{aliases,nodes,tags}.ts`, `.github/workflows/**`, `next.config.ts`, `src/sw.ts`, `src/instrumentation*.ts`, `src/sentry.*.config.ts`, `src/libs/network/network.ts`, `src/core/services/nextjs/og-metadata/**`.
-- **i18n regression**: `next-intl`, `useTranslations`, `useFormatter`, `@/i18n`, `messages/` in added lines.
+- **Localization:** Keep user-facing product copy in the next-intl catalogs. Use the same message keys and interpolation arguments in every supported language. Preserve user-authored content.
 - **Cypress**: changes under `cypress/**` (owned by QA: flag, do not edit).
 - **Docs**: a change that adds or alters a convention without touching `docs/` or `AGENTS.md`.
 

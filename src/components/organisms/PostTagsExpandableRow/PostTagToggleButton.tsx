@@ -2,6 +2,7 @@
 
 import { type MouseEvent } from 'react';
 import { Tag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
@@ -29,6 +30,7 @@ export function PostTagToggleButton({
   showCount = true,
   onMutedSurface = false,
 }: PostTagToggleButtonProps) {
+  const ui = useTranslations('PostTagToggleButton');
   const { postCounts, isLoading } = usePostCounts(postId);
   const tagCount = postCounts?.unique_tags ?? 0;
 
@@ -45,7 +47,7 @@ export function PostTagToggleButton({
       onClick={onToggle}
       disabled={disabled}
       aria-expanded={expanded}
-      aria-label={`Tag post (${tagCount})`}
+      aria-label={ui('tagPostTagcount', { tagCount: String(tagCount) })}
       data-cy="post-tag-btn"
       className={cn(
         'border-none shadow-xs',
@@ -72,7 +74,7 @@ export function PostTagToggleButton({
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipPortal>
-        <TooltipContent variant="accent">{expanded ? 'Hide tags' : 'Show tags'}</TooltipContent>
+        <TooltipContent variant="accent">{expanded ? ui('hideTags') : ui('showTags')}</TooltipContent>
       </TooltipPortal>
     </Tooltip>
   );
