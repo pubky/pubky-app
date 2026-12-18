@@ -8,7 +8,13 @@ import { DraftApplication } from '@/application/draft/draft';
 import { LocksApplication } from '@/application/locks/locks';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
-import { APP_CAPABILITIES, getAuthClientId, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
+import {
+  APP_CAPABILITIES,
+  getAuthClientId,
+  INDEXER_KEY_CAPABILITY,
+  LOCKS_CAPABILITIES,
+  SOCIAL_V1_APP_CAPABILITIES,
+} from '@/config/auth';
 import { getHomeserverCapabilities, HOMESERVER_CAPABILITIES } from '@/config/network';
 import { THEME_STORAGE_KEY } from '@/config/theme';
 import { LocksController } from '@/controllers/locks/locks';
@@ -355,6 +361,30 @@ describe('grant-only session lifecycle', () => {
     flow.approval.resolve(grantSession(trimmed));
     await expect(result!.awaitApproval).rejects.toMatchObject({ name: 'AuthApprovalMismatch', reason: 'capabilities' });
     expect(AuthApplication.saveSession).not.toHaveBeenCalled();
+  });
+  it('asks for the key of the saved index, and signs in a user who declined it', async () => {
+    const flow = startFlow();
+    const result = await AuthController.getAuthUrl();
+    expect(getHomeserverCapabilities().split(',')).toContain(INDEXER_KEY_CAPABILITY);
+    const declined = grantSession(
+      getHomeserverCapabilities()
+        .split(',')
+        .filter((capability) => capability !== INDEXER_KEY_CAPABILITY),
+    );
+    flow.approval.resolve(declined);
+    await expect(result.awaitApproval).resolves.toBe(declined);
+    expect(useAuthStore.getState().session).toBe(declined);
+  });
+  it('asks a signed-in user for the key of the saved index beside the grant they hold, and takes a refusal', async () => {
+    const flow = startFlow();
+    const result = await AuthController.requestCapabilities([INDEXER_KEY_CAPABILITY], true);
+    expect(AuthApplication.startGrantFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ purpose: 'upgrade', capabilities: expect.stringContaining(INDEXER_KEY_CAPABILITY) }),
+    );
+    // Declined again: the new session still replaces the old one, and the index stays on the device.
+    const declined = grantSession([APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES]);
+    flow.approval.resolve(declined);
+    await expect(result!.awaitApproval).resolves.toBe(declined);
   });
   describe('signer key hint', () => {
     const noHint = expect.not.objectContaining({ expectedSigner: expect.anything() });

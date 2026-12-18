@@ -315,7 +315,8 @@ export class GrantFlowService {
           relay,
           xCallback: request.xCallback,
           expectedSigner: request.expectedSigner,
-          ...(request.passkey ? { approvalFormat: 'signedApprovalV1' as const } : {}),
+          // The signed approval carries the encryption keys the user grants; a bare grant carries none.
+          approvalFormat: 'signedApprovalV1',
         });
         assertCurrent();
         try {

@@ -1,12 +1,15 @@
 import { ENGINE_CAPS, MIGRATION_CAPS } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
+import { validateCapabilities } from '@synonymdev/pubky';
 import {
   APP_CAPABILITIES,
+  INDEXER_KEY_CAPABILITY,
   LOCKS_CAPABILITIES,
   LOCKS_READER_COPY_CAPABILITIES,
   SHOP_CAPABILITIES,
   SOCIAL_V1_APP_CAPABILITIES,
 } from '@/config/auth';
+import { INDEXER_FILES_PATH } from '@/config/indexer';
 import { getHomeserverCapabilities, HOMESERVER_CAPABILITIES } from '@/config/network';
 import { hasCapabilities } from '@/libs/auth/capabilities';
 
@@ -35,10 +38,16 @@ describe('social v1 capabilities', () => {
     );
   });
 
-  it('pins the one-approval grant with the Shop scopes appended once', () => {
+  it('pins the one-approval grant with the Shop scopes appended once, then the key of the saved index', () => {
     expect(getHomeserverCapabilities()).toBe(
-      `${HOMESERVER_CAPABILITIES},/pub/paykit/:rw,/priv/pubky.app/:rw,/pub/chat/v0/:rw,/priv/chat/v0/:rw`,
+      `${HOMESERVER_CAPABILITIES},/pub/paykit/:rw,/priv/pubky.app/:rw,/pub/chat/v0/:rw,/priv/chat/v0/:rw,/priv/app.pubky/v1/index/:e`,
     );
+  });
+
+  it('asks for the key of the local index folder alone, an entry the SDK keeps apart from the app’s storage access', () => {
+    expect(INDEXER_KEY_CAPABILITY).toBe(`${INDEXER_FILES_PATH}:e`);
+    expect(validateCapabilities(getHomeserverCapabilities()).split(',')).toContain(INDEXER_KEY_CAPABILITY);
+    expect(validateCapabilities(getHomeserverCapabilities()).split(',')).toContain('/priv/app.pubky/v1/:rw');
   });
 
   it.each([

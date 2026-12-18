@@ -27,7 +27,7 @@ import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { NotificationCoordinator } from '@/coordinators/notifications/notifications';
 import { StreamCoordinator } from '@/coordinators/streams/stream';
 import { clearDatabase } from '@/database/franky/franky.helpers';
-import { hasCapabilities } from '@/libs/auth/capabilities';
+import { hasCapabilities, withoutEncryptionKeys } from '@/libs/auth/capabilities';
 import {
   type ActiveSessionFailure,
   pendingRetirements,
@@ -999,7 +999,7 @@ export class AuthController {
                 {
                   epoch,
                   expectedPubky: request.expectedPubky,
-                  required: request.capabilities.split(','),
+                  required: withoutEncryptionKeys(request.capabilities.split(',')),
                   preserveContext: request.purpose === 'upgrade',
                   entry: request.purpose,
                 },
