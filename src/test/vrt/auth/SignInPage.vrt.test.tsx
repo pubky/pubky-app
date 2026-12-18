@@ -2,8 +2,9 @@
 // Vitest `__vi_import_N__` aliases; reordering causes a TDZ crash in
 // @vitest/browser. Do not let `eslint --fix` reorder these imports.
 /* eslint-disable simple-import-sort/imports */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { cleanup } from 'vitest-browser-react';
 import { matchVrtFrameScreenshot, preloadImages, renderForVRT } from '@/test-utils/vrt';
 import { VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE } from '@/test-utils/vrt.viewports';
 import { createZustandLikeHook } from '@/test-utils/stores';
@@ -32,6 +33,7 @@ const scenario = vi.hoisted(() => ({
   ring: 'ready' as RingRequest,
   passport: 'enabled' as 'enabled' | 'disabled',
   appleEnabled: false,
+  pendingApprovals: [] as Array<() => void>,
 }));
 
 // The root layout mounts <Header /> above every page. On /sign-in it is the
@@ -71,14 +73,19 @@ vi.mock('next/navigation', () => {
 // never settles, so the page stays on "Waiting for Passport...".
 vi.mock('@/controllers/auth/auth', async () => {
   const { createCanceledError } = await import('@/libs/error/auth-flow-canceled');
-  const pending = <T,>() => new Promise<T>(() => {});
+  const cancelablePending = <T,>() =>
+    new Promise<T>((_, reject) => {
+      scenario.pendingApprovals.push(() => reject(createCanceledError()));
+    });
   let supersedeRing = () => {};
   return {
     AuthController: {
       getAuthUrl: () => {
-        if (scenario.ring === 'generating') return pending();
+        if (scenario.ring === 'generating') return cancelablePending();
         const ringApproval = new Promise<never>((_, reject) => {
-          supersedeRing = () => reject(createCanceledError());
+          const cancel = () => reject(createCanceledError());
+          supersedeRing = cancel;
+          scenario.pendingApprovals.push(cancel);
         });
         if (scenario.ring === 'expired') supersedeRing();
         return Promise.resolve({
@@ -91,7 +98,7 @@ vi.mock('@/controllers/auth/auth', async () => {
         supersedeRing();
         return {
           authorizationUrl: 'pubkyauth://signin?relay=https%3A%2F%2Frelay.pubky.app&secret=vrt-fixed-passport-token',
-          awaitApproval: pending(),
+          awaitApproval: cancelablePending(),
           cancelAuthFlow: () => {},
         };
       },
@@ -106,10 +113,11 @@ vi.mock('@/hooks/usePassportEligibility/usePassportEligibility', () => ({
   usePassportEligibility: () => scenario.passport,
 }));
 
-// The shared setup stubs the Passport attempt as idle. Restore the real hook so
+// The shared setup stubs the Passport attempt as idle. Unmock it statically so
+// Vitest's import-map mocker skips registering the setup rule for this file and
 // a provider button click runs the real attempt against the stubbed
 // `AuthController` and the setup's inert popup.
-vi.mock('@/hooks/usePassportAuth/usePassportAuth', (importOriginal) => importOriginal());
+vi.unmock('@/hooks/usePassportAuth/usePassportAuth');
 
 vi.mock('@/molecules/Toaster/toast');
 
@@ -149,6 +157,19 @@ beforeEach(() => {
   scenario.passport = 'enabled';
   scenario.appleEnabled = false;
   useSignInStore.setState(signInInitialState);
+});
+
+afterEach(async () => {
+  // Unmount first so `useAuthUrl` and `usePassportAuth` see an unmounted tree
+  // (no late React state updates), then cancel every pending approval so
+  // `usePassportAuth`'s `catch` path runs `settle(attempt, 'superseded')` and
+  // clears its popup-closed interval, wall-clock timeout and `window` message
+  // listener before Vitest tears down the iframe.
+  await cleanup();
+  for (const cancel of scenario.pendingApprovals.splice(0)) {
+    cancel();
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
 });
 
 for (const [name, viewport] of VIEWPORTS) {
