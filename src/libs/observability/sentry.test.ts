@@ -1031,6 +1031,105 @@ describe('Sentry PII scrubbing', () => {
       email: '[redacted: sensitive field]',
     });
   });
+
+  it('redacts URL-encoded emails in exception values and fetch breadcrumbs while preserving non-emails', () => {
+    const event = runBeforeSend(
+      asOpaque<Sentry.ErrorEvent>({
+        message: 'Contact john@example.com; progress 100%40x',
+        exception: {
+          values: [
+            {
+              type: 'AppError',
+              value: 'Failed to parse URL from /api/v1/contacts/search',
+            },
+            {
+              type: 'TypeError',
+              value: 'Failed to parse URL from /api/v1/contacts/search?q=someone%40example.com',
+            },
+          ],
+        },
+        breadcrumbs: [
+          {
+            category: 'fetch',
+            data: {
+              method: 'GET',
+              url: 'https://support.example.test/api/v1/contacts/search?q=someone%40example.com&limit=10',
+              status_code: 500,
+            },
+          },
+          {
+            category: 'fetch',
+            data: {
+              method: 'GET',
+              url: 'https://support.example.test/api/v1/search?q=100%40x',
+              status_code: 200,
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(event.message).toBe('Contact [redacted: email]; progress 100%40x');
+    expect(event.exception?.values?.[0]?.value).toBe('Failed to parse URL from /api/v1/contacts/search');
+    expect(event.exception?.values?.[1]?.value).toBe(
+      'Failed to parse URL from /api/v1/contacts/search?q=[redacted: email]',
+    );
+    expect(event.breadcrumbs?.[0]?.data).toEqual({
+      method: 'GET',
+      url: 'https://support.example.test/api/v1/contacts/search?q=[redacted: email]&limit=10',
+      status_code: 500,
+    });
+    expect(event.breadcrumbs?.[1]?.data).toEqual({
+      method: 'GET',
+      url: 'https://support.example.test/api/v1/search?q=100%40x',
+      status_code: 200,
+    });
+  });
+
+  it('redacts URL-encoded emails copied from a linked error cause by linkedErrorsIntegration', async () => {
+    const rawUrl = '/api/v1/contacts/search?q=someone%40example.com';
+    const cause = new TypeError(`Failed to parse URL from ${rawUrl}`);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(cause);
+
+    let caughtError: unknown;
+    try {
+      await safeFetch(rawUrl, {}, ErrorService.Nexus, 'searchContacts');
+    } catch (error) {
+      caughtError = error;
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    expect(caughtError).toBeInstanceOf(AppError);
+    expect(cause.message).toBe(`Failed to parse URL from ${rawUrl}`);
+
+    const events: Sentry.ErrorEvent[] = [];
+    const transport = Sentry.createTransport({ recordDroppedEvent: () => {} }, async (request) => {
+      const [, , payload] = String(request.body).split('\n');
+      events.push(JSON.parse(payload) as Sentry.ErrorEvent);
+      return { statusCode: 200 };
+    });
+    const client = new Sentry.NodeClient({
+      ...getSentryInitBase(),
+      dsn: TEST_DSN,
+      transport: () => transport,
+      stackParser: Sentry.defaultStackParser,
+      integrations: [Sentry.linkedErrorsIntegration()],
+      sendClientReports: false,
+    });
+    client.init();
+    const scope = new Sentry.Scope();
+    scope.setClient(client);
+    scope.captureException(caughtError);
+    await client.flush(2000);
+    await client.close(0);
+
+    expect(events).toHaveLength(1);
+    const values = (events[0].exception?.values ?? []).map((exception) => exception.value);
+    expect(values).toContain('Failed to parse URL from /api/v1/contacts/search');
+    expect(values).toContain('Failed to parse URL from /api/v1/contacts/search?q=[redacted: email]');
+    expect(JSON.stringify(events[0])).not.toContain('someone%40example.com');
+  });
 });
 
 describe('Sentry tracing hooks wired into init base', () => {
