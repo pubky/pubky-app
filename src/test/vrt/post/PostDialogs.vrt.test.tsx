@@ -3,10 +3,10 @@
 // @vitest/browser. Do not let `eslint --fix` reorder these imports.
 /* eslint-disable simple-import-sort/imports */
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { createZustandLikeHook } from '@/test-utils/stores';
-import { formatStableRelative } from '@/test-utils/vrt.clock';
+import { formatStableRelative, HOUR_MS, MINUTE_MS, VRT_FROZEN_NOW_MS } from '@/test-utils/vrt.clock';
 import { matchVrtFrameScreenshot, preloadImages, renderForVRT } from '@/test-utils/vrt';
 import { VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE } from '@/test-utils/vrt.viewports';
 import { VrtDialogChrome } from '@/test-utils/vrt.dialog-chrome';
@@ -15,14 +15,18 @@ import { PostAttachmentsImagesAndVideos } from '@/molecules/PostAttachmentsImage
 import { AvatarZoomModal } from '@/molecules/AvatarZoomModal/AvatarZoomModal';
 import { DialogConfirmDelete } from '@/molecules/DialogConfirmDelete/DialogConfirmDelete';
 import { DialogConfirmDiscard } from '@/molecules/DialogConfirmDiscard/DialogConfirmDiscard';
+import { DialogSaveDraft } from '@/molecules/DialogSaveDraft/DialogSaveDraft';
 import { DialogFeedback } from '@/organisms/DialogFeedback/DialogFeedback';
 import { DialogFeedbackSuccess } from '@/organisms/DialogFeedback/DialogFeedbackSuccess/DialogFeedbackSuccess';
 import { DialogReportPost } from '@/organisms/DialogReportPost/DialogReportPost';
 import { DialogReportPostSuccess } from '@/organisms/DialogReportPost/DialogReportPostSuccess/DialogReportPostSuccess';
+import { DraftsMenu } from '@/organisms/DraftsMenu/DraftsMenu';
+import { DRAFT_AUTOSAVE_ID } from '@/models/draft/draft.schema';
+import type { Draft } from '@/pipes/draft/draft.types';
 
-// Delete, discard, report, feedback, the attachment lightbox, and an enlarged
-// avatar. Edit-article and the short-post editor live in Article.vrt.test.tsx.
-// New post, reply, and repost live in Home.vrt.test.tsx.
+// Delete, discard, drafts, report, feedback, the attachment lightbox, and an
+// enlarged avatar. Edit-article and the short-post editor live in
+// Article.vrt.test.tsx. New post, reply, and repost live in Home.vrt.test.tsx.
 
 const VIEWPORTS = [
   ['desktop', VRT_VIEWPORT_DESKTOP],
@@ -31,6 +35,10 @@ const VIEWPORTS = [
 
 const CHROME_IMAGES = ['/pubky-logo.svg'] as const;
 const LIGHTBOX_IMAGE = '/images/collections-onboarding.webp';
+
+const draftState = vi.hoisted(() => ({
+  drafts: [] as Draft[],
+}));
 
 const fixtures = vi.hoisted(async () => {
   const profilesModule = await import('@/test/fixtures/feed/profiles');
@@ -172,11 +180,63 @@ vi.mock('@/hooks/useSearchAutocomplete/useSearchAutocomplete', () => {
   return { useSearchAutocomplete: () => result };
 });
 
+vi.mock('@/hooks/useDrafts/useDrafts', () => ({
+  useDrafts: () => draftState.drafts,
+}));
+
 vi.mock('@/controllers/file/file', () => ({
   FileController: {
     getAvatarUrl: () => null,
   },
 }));
+
+const DRAFT_FIXTURES: Draft[] = [
+  {
+    id: DRAFT_AUTOSAVE_ID,
+    isAutosave: true,
+    updatedAt: VRT_FROZEN_NOW_MS - 5 * MINUTE_MS,
+    content: 'Notes from this morning on local-first draft syncing',
+    articleTitle: '',
+    isArticle: false,
+    tags: [],
+    attachments: [],
+    inlineMedia: [],
+  },
+  {
+    id: 'draft-long-title',
+    isAutosave: false,
+    updatedAt: VRT_FROZEN_NOW_MS - HOUR_MS,
+    content: 'Article body text.',
+    articleTitle:
+      'A deep dive into decentralized social protocols, offline-first caching, and resilient homeserver replication across devices',
+    isArticle: true,
+    tags: [],
+    attachments: [],
+    inlineMedia: [],
+  },
+  {
+    id: 'draft-short-note',
+    isAutosave: false,
+    updatedAt: VRT_FROZEN_NOW_MS - 3 * HOUR_MS,
+    content: 'Release notes checklist\nSecond line stays hidden in the card label',
+    articleTitle: '',
+    isArticle: false,
+    tags: [],
+    attachments: [],
+    inlineMedia: [],
+  },
+  {
+    id: 'draft-no-text',
+    isAutosave: false,
+    updatedAt: VRT_FROZEN_NOW_MS - 5 * HOUR_MS,
+    content: '',
+    articleTitle: '',
+    isArticle: false,
+    tags: [],
+    attachments: [],
+    inlineMedia: [],
+  },
+];
 
 async function renderDialog(
   ui: ReactNode,
@@ -207,6 +267,45 @@ describe('Post dialogs — confirmations — visual regression', () => {
     );
     await expect.element(dialog.getByTestId('dialog-title')).toHaveTextContent('Do you want to close it?');
     await matchVrtFrameScreenshot(`dialog-discard-draft-${name}`);
+  });
+});
+
+describe('Post dialogs — drafts — visual regression', () => {
+  beforeEach(() => {
+    draftState.drafts = [];
+  });
+
+  afterEach(() => {
+    draftState.drafts = [];
+  });
+
+  it.each(VIEWPORTS)('renders populated drafts menu at %s viewport', async (name, viewport) => {
+    draftState.drafts = DRAFT_FIXTURES;
+    await preloadImages(CHROME_IMAGES);
+    await renderForVRT(
+      <VrtDialogChrome>
+        <DraftsMenu onSelect={() => true} onDelete={() => undefined} />
+      </VrtDialogChrome>,
+      { viewport },
+    );
+    await page.getByRole('button', { name: 'Drafts' }).click();
+    const dialog = page.getByTestId('dialog-content');
+    await expect.element(dialog).toBeVisible();
+    await expect.element(dialog.getByTestId('dialog-title')).toHaveTextContent('Drafts');
+    await expect.element(dialog.getByText('Autosaved on this device')).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Delete draft' }).first()).toBeVisible();
+    await matchVrtFrameScreenshot(`dialog-drafts-menu-${name}`);
+  });
+
+  it.each(VIEWPORTS)('renders save draft confirmation at %s viewport', async (name, viewport) => {
+    const dialog = await renderDialog(
+      <DialogSaveDraft open onOpenChange={() => undefined} onSave={() => undefined} onDiscard={() => undefined} />,
+      viewport,
+    );
+    await expect.element(dialog.getByTestId('dialog-title')).toHaveTextContent('Save post as draft?');
+    await expect.element(dialog.getByRole('button', { name: 'Discard' })).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: 'Save' })).toBeVisible();
+    await matchVrtFrameScreenshot(`dialog-save-draft-${name}`);
   });
 });
 
