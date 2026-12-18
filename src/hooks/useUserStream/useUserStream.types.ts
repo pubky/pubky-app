@@ -1,4 +1,4 @@
-import type { CapabilityId } from '@/libs/indexer/social';
+import type { CapabilityId } from '@synonymdev/pubky-indexer/social';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 

@@ -1,4 +1,4 @@
-import type { RecordCounts } from '@/libs/indexer/social';
+import type { RecordCounts } from '@synonymdev/pubky-indexer/social';
 import { formatBytes, formatCount, plural, recordsOf } from '../network.format';
 import { NetworkRow, NetworkRows } from '../NetworkRow/NetworkRow';
 

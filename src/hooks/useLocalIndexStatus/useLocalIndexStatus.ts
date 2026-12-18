@@ -1,8 +1,8 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import type { MissingReason, RuntimeStatus } from '@synonymdev/pubky-indexer';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { MissingReason, RuntimeStatus } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 /**

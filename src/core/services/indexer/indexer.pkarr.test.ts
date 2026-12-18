@@ -1,5 +1,5 @@
+import { HomeserverUnreachableError, RateLimitedError } from '@synonymdev/pubky-indexer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HomeserverUnreachableError, RateLimitedError } from '@/libs/indexer';
 import { relayStates, resetRelayPaces, resolveSignedHomeserver } from './indexer.pkarr';
 
 const Z32_ALPHABET = 'ybndrfg8ejkmcpqxot1uwisza345h769';

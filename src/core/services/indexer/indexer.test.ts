@@ -1,19 +1,19 @@
 import type { Session } from '@synonymdev/pubky';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TagCacheApplication } from '@/application/tag/tag-cache';
-import { TtlApplication } from '@/application/ttl/ttl';
-import { db } from '@/database/franky/franky';
 import {
   type BrowserCoordination,
   createBrowserCoordination,
   type LogEntry,
   storeName,
   storeNames,
-} from '@/libs/indexer';
-import { createIdbStore } from '@/libs/indexer/idb';
-import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
-import { legacySocialTree } from '@/libs/indexer/social/legacy';
-import { createWorkerStore } from '@/libs/indexer/worker';
+} from '@synonymdev/pubky-indexer';
+import { createIdbStore } from '@synonymdev/pubky-indexer/idb';
+import { createSocialIndexer, type SocialChange } from '@synonymdev/pubky-indexer/social';
+import { legacySocialTree } from '@synonymdev/pubky-indexer/social/legacy';
+import { createWorkerStore } from '@synonymdev/pubky-indexer/worker';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TagCacheApplication } from '@/application/tag/tag-cache';
+import { TtlApplication } from '@/application/ttl/ttl';
+import { db } from '@/database/franky/franky';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
 import { PostTagsModel } from '@/models/post/tags/postTags';
@@ -63,27 +63,27 @@ class FakeWorker {
   }
 }
 
-vi.mock('@/libs/indexer', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/libs/indexer')>()),
+vi.mock('@synonymdev/pubky-indexer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@synonymdev/pubky-indexer')>()),
   browserApis: () => null,
   createBrowserCoordination: vi.fn(() => null),
 }));
-vi.mock('@/libs/indexer/idb', () => ({
+vi.mock('@synonymdev/pubky-indexer/idb', () => ({
   createIdbStore: vi.fn((name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
     return store;
   }),
 }));
-vi.mock('@/libs/indexer/worker', () => ({
+vi.mock('@synonymdev/pubky-indexer/worker', () => ({
   createWorkerStore: vi.fn((_worker: unknown, name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
     return store;
   }),
 }));
-vi.mock('@/libs/indexer/social', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/libs/indexer/social')>()),
+vi.mock('@synonymdev/pubky-indexer/social', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@synonymdev/pubky-indexer/social')>()),
   createSocialIndexer: vi.fn(() => {
     const listeners = new Set<(change: SocialChange) => void>();
     const statusListeners = new Set<(status: { state: string }) => void>();

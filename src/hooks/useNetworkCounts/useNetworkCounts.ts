@@ -1,8 +1,8 @@
 'use client';
 
+import type { Membership } from '@synonymdev/pubky-indexer/social';
 import { type Capability, useCapability } from '@/hooks/useCapability/useCapability';
 import { useLocalUserFacts } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
-import type { Membership } from '@/libs/indexer/social';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 /**

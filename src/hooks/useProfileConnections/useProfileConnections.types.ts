@@ -1,4 +1,4 @@
-import type { CapabilityId } from '@/libs/indexer/social';
+import type { CapabilityId } from '@synonymdev/pubky-indexer/social';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 
 // ============================================================================

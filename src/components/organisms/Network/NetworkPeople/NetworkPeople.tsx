@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import type { PersonStats } from '@synonymdev/pubky-indexer/social';
 import { CircleDashed, CircleSlash, Search } from 'lucide-react';
 import { getProfileRoute, PROFILE_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Input } from '@/atoms/Input/Input';
 import { FileController } from '@/controllers/file/file';
-import type { PersonStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { displayName, formatBytes, formatCount, plural, postsOf, tagsOf } from '../network.format';

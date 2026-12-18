@@ -1,10 +1,4 @@
 import type { Session, StorageLock } from '@synonymdev/pubky';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
-import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
-import { Err } from '@/libs/error/error.factories';
-import { ErrorService } from '@/libs/error/error.types';
-import { HttpStatusCode } from '@/libs/http/http.types';
 import {
   HomeserverUnreachableError,
   IndexFileLockedError,
@@ -12,7 +6,13 @@ import {
   InvalidIndexInputError,
   RateLimitedError,
   StorageRefusedError,
-} from '@/libs/indexer';
+} from '@synonymdev/pubky-indexer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
+import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
+import { HttpStatusCode } from '@/libs/http/http.types';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { asOpaque } from '@/test-utils/type-assertions';

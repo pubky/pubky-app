@@ -1,6 +1,6 @@
+import type { MissingReason } from '@synonymdev/pubky-indexer';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { MissingReason } from '@/libs/indexer';
 import { NetworkEmpty } from './NetworkEmpty';
 
 const fake = vi.hoisted(() => ({ ownMissing: null as MissingReason | null }));

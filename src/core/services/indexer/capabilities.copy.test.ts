@@ -1,6 +1,6 @@
+import type { MissingReason } from '@synonymdev/pubky-indexer';
+import { CAPABILITY_IDS } from '@synonymdev/pubky-indexer/social';
 import { describe, expect, it } from 'vitest';
-import type { MissingReason } from '@/libs/indexer';
-import { CAPABILITY_IDS } from '@/libs/indexer/social';
 import {
   CAPABILITY_CLASS_COPY,
   CAPABILITY_COPY,

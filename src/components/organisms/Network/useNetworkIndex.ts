@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { HomeserverFacts, LogEntry, MissingUser } from '@synonymdev/pubky-indexer';
+import type { Ties } from '@synonymdev/pubky-indexer/social';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
-import type { Ties } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import type { MissingPerson } from './network.missing';
 

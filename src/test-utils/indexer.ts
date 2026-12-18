@@ -1,5 +1,5 @@
-import type { RuntimeStatus } from '@/libs/indexer';
-import type { RecordCounts, SocialStats } from '@/libs/indexer/social';
+import type { RuntimeStatus } from '@synonymdev/pubky-indexer';
+import type { RecordCounts, SocialStats } from '@synonymdev/pubky-indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 /** A whole local index status for tests: the reading tab, idle, its last sync complete; `overrides` on top. */

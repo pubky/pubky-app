@@ -1,8 +1,3 @@
-import { liveQuery } from 'dexie';
-import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
-import { NEXUS_API_VERSION } from '@/config/nexus';
-import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
-import { Env } from '@/libs/env/env';
 import {
   type Activity,
   browserApis,
@@ -17,8 +12,8 @@ import {
   storeName,
   storeNames,
   type ViewedStatus,
-} from '@/libs/indexer';
-import { createIdbStore } from '@/libs/indexer/idb';
+} from '@synonymdev/pubky-indexer';
+import { createIdbStore } from '@synonymdev/pubky-indexer/idb';
 import {
   createSocialDomain,
   createSocialIndexer,
@@ -29,9 +24,14 @@ import {
   type SocialStats,
   type Ties,
   tiesWith,
-} from '@/libs/indexer/social';
-import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
-import { createWorkerStore } from '@/libs/indexer/worker';
+} from '@synonymdev/pubky-indexer/social';
+import { legacySocialTree, readLegacyFile } from '@synonymdev/pubky-indexer/social/legacy';
+import { createWorkerStore } from '@synonymdev/pubky-indexer/worker';
+import { liveQuery } from 'dexie';
+import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
+import { NEXUS_API_VERSION } from '@/config/nexus';
+import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
+import { Env } from '@/libs/env/env';
 import { Logger } from '@/libs/logger/logger';
 import { getIndexerLegacyTree } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';

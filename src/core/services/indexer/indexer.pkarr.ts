@@ -1,4 +1,4 @@
-import { HomeserverUnreachableError, RateLimitedError, type ResolvedHomeserver } from '@/libs/indexer';
+import { HomeserverUnreachableError, RateLimitedError, type ResolvedHomeserver } from '@synonymdev/pubky-indexer';
 
 // A user's homeserver read straight from the PKARR relays, with the time its packet was signed: what tells the current
 // homeserver from one a stale packet names. A relay answers `GET /<key>` with the signed packet, 404 when it holds

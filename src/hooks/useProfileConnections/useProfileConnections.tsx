@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CapabilityId } from '@synonymdev/pubky-indexer/social';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslations } from 'next-intl';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
@@ -8,7 +9,6 @@ import { FileController } from '@/controllers/file/file';
 import { StreamUserController } from '@/controllers/stream/users/users';
 import { UserController } from '@/controllers/user/user';
 import { isAppError } from '@/libs/error/error.utils';
-import type { CapabilityId } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamCompositeId } from '@/models/stream/user/userStream.types';

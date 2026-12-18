@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import type { CapabilityClass, CapabilityId } from '@synonymdev/pubky-indexer/social';
 import { Check, Clock3, Info, type LucideIcon, Waypoints } from 'lucide-react';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { useCapability } from '@/hooks/useCapability/useCapability';
-import type { CapabilityClass, CapabilityId } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { CAPABILITY_COPY, WHAT_WORKS } from '@/services/indexer/capabilities.copy';
 import { useAuthStore } from '@/stores/auth/auth.store';

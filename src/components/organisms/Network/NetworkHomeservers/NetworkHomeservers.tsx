@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import type { HomeserverFacts } from '@synonymdev/pubky-indexer';
+import type { HomeserverStats } from '@synonymdev/pubky-indexer/social';
 import { Copy } from 'lucide-react';
 import { Button } from '@/atoms/Button/Button';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
-import type { HomeserverFacts } from '@/libs/indexer';
-import type { HomeserverStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import type { RelayState } from '@/services/indexer/indexer.types';
 import { formatCount, formatDuration, formatRelative, plural, shortKey } from '../network.format';

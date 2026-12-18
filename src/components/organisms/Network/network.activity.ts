@@ -1,4 +1,4 @@
-import type { Activity, ActivitySample } from '@/libs/indexer';
+import type { Activity, ActivitySample } from '@synonymdev/pubky-indexer';
 import { formatBytes, formatCount } from './network.format';
 
 /** Items a person can picture: events read from streams and files fetched, per second. */

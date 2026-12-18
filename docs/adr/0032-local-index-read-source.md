@@ -12,10 +12,11 @@ homeservers already serve everything Nexus indexes: each user's public event str
 signed-in user's social scope (their follows and two hops out, with a window of recent activity) and answer most of
 the app's reads from it.
 
-`src/libs/indexer/` is that crawler and query layer. It imports nothing from the app and never touches the SDK: it
-takes an injected transport, keeps its own IndexedDB database, and answers a Nexus `/v1` request in Nexus's response
-shape. What needs the whole network rather than the user's own (a stranger's reply, a global ranking) it rejects as
-unavailable, and an answer over partly loaded history names what could be loaded to extend it.
+`@synonymdev/pubky-indexer` (source in `pubky/pubky-indexer`) is that crawler and query layer. It imports nothing from
+the app and never touches the SDK: it takes an injected transport, keeps its own IndexedDB database, and answers a
+Nexus `/v1` request in Nexus's response shape. What needs the whole network rather than the user's own (a stranger's
+reply, a global ranking) it rejects as unavailable, and an answer over partly loaded history names what could be
+loaded to extend it.
 
 Nexus stays the primary source: it sees the whole network and costs the device nothing. The local index is what a
 user can turn to instead, and what the app turns to, with the user's consent, while Nexus cannot be reached. So where
@@ -223,14 +224,14 @@ limit`) and has no way to say short but not ended, so a page cut short by time e
 - **Accounts not migrated yet.** Almost every production account still has its data only in the 0.x tree, until
   its owner opens a v1 app. `PUBKY_RUNTIME_INDEXER_LEGACY_TREE` (off by default) makes the index read that tree too,
   so a deploy without Nexus shows the real network. The index takes the reader as an optional tree beside v1
-  (`src/libs/indexer/social/legacy/`, which nothing else in the library imports), reduced to the same records, and
+  (the package's `social/legacy` entry, which nothing else in the library imports), reduced to the same records, and
   reads each author through one tree as Nexus does: v1 once any v1 profile event of theirs is stored, since the
   migrator copies the 0.x records and writes the profile last, the 0.x tree otherwise. A moved author's 0.x copies
   never show twice and leave the view on the next sync. A reference in either spelling resolves to the same post, as
   the migration keeps post ids. A 0.x attachment or avatar is served through its File record, which states the type,
   from the owner's blob. Its groups take ids of their own, so turning the setting on or off reads the scope again
-  from the start rather than trusting history read without it. The app writes v1 only. The compliance gate exempts
-  that one folder (`PERMANENT_DIRECTORIES`). A 0.x attachment still renders only with its file details, which come
+  from the start rather than trusting history read without it. The app writes v1 only. The reader ships in the
+  package, outside the app's compliance gate. A 0.x attachment still renders only with its file details, which come
   from Nexus (`files/by_ids`): without Nexus the media path answers, but the card has no row to show it from.
 - **Mutes.** The account's muted users go to `setExcluded` from a Dexie live query on the local muted stream, where a
   mute, its rollback and the homeserver poll all land.

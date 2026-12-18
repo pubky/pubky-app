@@ -1,10 +1,10 @@
+import { legacyFileUri } from '@synonymdev/pubky-indexer/social/legacy';
 import { buildFile } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import { legacyFileUri } from '@/libs/indexer/social/legacy';
 import type { LocalMediaAnswer } from '@/libs/pwa/localMedia';
 import { answerLocalMedia, type LocalMediaSources } from './indexer.media';
 

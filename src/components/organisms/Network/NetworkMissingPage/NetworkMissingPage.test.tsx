@@ -1,8 +1,8 @@
+import type { MissingUser } from '@synonymdev/pubky-indexer';
+import type { SocialPost, Ties } from '@synonymdev/pubky-indexer/social';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { MissingUser } from '@/libs/indexer';
-import type { SocialPost, Ties } from '@/libs/indexer/social';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';

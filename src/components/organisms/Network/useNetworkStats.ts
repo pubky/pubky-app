@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { SocialStats } from '@synonymdev/pubky-indexer/social';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
 
 /** Changes during a sync come every few hundred ms; counting once per this keeps the page calm and the crawl fast. */
 const RECOUNT_AFTER_MS = 3000;

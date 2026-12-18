@@ -1,5 +1,5 @@
+import type { MissingUser } from '@synonymdev/pubky-indexer';
 import { describe, expect, it } from 'vitest';
-import type { MissingUser } from '@/libs/indexer';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import { formatSyncAge, retriesSoon, serverId, STALE_AFTER_MS, syncOf } from './network.sync';
 

@@ -1,4 +1,4 @@
-import type { SocialStats } from '@/libs/indexer/social';
+import type { SocialStats } from '@synonymdev/pubky-indexer/social';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatBytes, formatCount, plural } from './network.format';

@@ -1,7 +1,7 @@
+import type { RuntimeStatus } from '@synonymdev/pubky-indexer';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer';
 import { runtimeStatusOf } from '@/test-utils/indexer';
 import { selectFirstSyncPending, useLocalIndexStatus } from './useLocalIndexStatus';
 

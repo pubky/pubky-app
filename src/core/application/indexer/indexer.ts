@@ -1,5 +1,5 @@
-import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
-import type { SocialStats, Ties } from '@/libs/indexer/social';
+import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@synonymdev/pubky-indexer';
+import type { SocialStats, Ties } from '@synonymdev/pubky-indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';

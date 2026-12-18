@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CapabilityId } from '@synonymdev/pubky-indexer/social';
 import { useTranslations } from 'next-intl';
 import { STREAM_LOAD_MAX_RAW_SCAN } from '@/config/feed';
 import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
@@ -9,7 +10,6 @@ import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
 import { resolveResumeAnchor } from '@/controllers/stream/posts/posts.utils';
 import { isAppError } from '@/libs/error/error.utils';
-import type { CapabilityId } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import { isCollectionItemsStream, isSkipPaginatedStream } from '@/models/stream/post/postStream.types';
 import { unavailableCapability } from '@/services/nexus/nexus.utils';

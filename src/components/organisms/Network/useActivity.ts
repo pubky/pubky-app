@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useSyncExternalStore } from 'react';
+import type { Activity } from '@synonymdev/pubky-indexer';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { Activity } from '@/libs/indexer';
 import { anyActivity, lastSeconds } from './network.activity';
 
 /** The graph moves one step per second, the same as the samples. */

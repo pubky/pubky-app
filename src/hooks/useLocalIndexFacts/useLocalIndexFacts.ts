@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { isFirstRead, type MissingReason, type RuntimeStatus, tagsArriving } from '@synonymdev/pubky-indexer';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import { isFirstRead, type MissingReason, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
 import { Logger } from '@/libs/logger/logger';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { selectSeedMissing, useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';

@@ -1,12 +1,12 @@
 'use client';
 
+import type { MissingUser } from '@synonymdev/pubky-indexer';
 import { ChevronRight, CircleCheck, Clock, type LucideIcon, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { useLocalIndexKeptElsewhere } from '@/hooks/useReadSources/useReadSources';
-import type { MissingUser } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatSyncAge, hasAction, retriesSoon, serverId, type SyncKind, type SyncView } from '../network.sync';

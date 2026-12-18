@@ -1,8 +1,8 @@
 'use client';
 
+import { CAPABILITY_IDS, type CapabilityClass } from '@synonymdev/pubky-indexer/social';
 import { resolveCapability, useCapabilityContext } from '@/hooks/useCapability/useCapability';
 import { useReadSources } from '@/hooks/useReadSources/useReadSources';
-import { CAPABILITY_IDS, type CapabilityClass } from '@/libs/indexer/social';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import { CAPABILITY_ICONS } from '@/molecules/CapabilityNote/CapabilityNote';
 import { CAPABILITY_CLASS_COPY, CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';

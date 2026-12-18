@@ -1,5 +1,5 @@
-import type { HomeserverFacts, MissingUser } from '@/libs/indexer';
-import type { History, Ties } from '@/libs/indexer/social';
+import type { HomeserverFacts, MissingUser } from '@synonymdev/pubky-indexer';
+import type { History, Ties } from '@synonymdev/pubky-indexer/social';
 import { formatCount, formatDate, formatRelative, plural } from './network.format';
 
 /** Why a person could not be read, as the page groups them: by what it takes to read them again. */

@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import type { MissingUser } from '@synonymdev/pubky-indexer';
 import { ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { SETTINGS_ROUTES } from '@/app/routes';
-import type { MissingUser } from '@/libs/indexer';
 import { plural } from '../network.format';
 import { missingNames } from '../network.state';
 

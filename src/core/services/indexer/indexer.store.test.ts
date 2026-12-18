@@ -1,8 +1,8 @@
 // @vitest-environment node
+import { createMemoryStore } from '@synonymdev/pubky-indexer';
+import { createSocialDomain, type SocialData } from '@synonymdev/pubky-indexer/social';
+import { legacySocialTree } from '@synonymdev/pubky-indexer/social/legacy';
 import { describe, expect, it } from 'vitest';
-import { createMemoryStore } from '@/libs/indexer';
-import { createSocialDomain, type SocialData } from '@/libs/indexer/social';
-import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { STORE_OPTIONS } from './indexer.store';
 
 /** The options as the worker receives them: posted across a channel. */

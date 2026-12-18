@@ -1,5 +1,5 @@
+import type { MissingUser, StepCount } from '@synonymdev/pubky-indexer';
 import { describe, expect, it } from 'vitest';
-import type { MissingUser, StepCount } from '@/libs/indexer';
 import type { LocalUserFacts } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import { shortKey } from './network.format';

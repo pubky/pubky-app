@@ -1,9 +1,9 @@
+import type { UserData } from '@synonymdev/pubky-indexer/social';
+import { type LegacyFile, legacyFileUri } from '@synonymdev/pubky-indexer/social/legacy';
 import { buildUri } from 'pubky-social-specs';
 import { LOCAL_MEDIA_CACHE } from '@/config/pwa';
 import { isAppError } from '@/libs/error/error';
 import { ClientErrorCode } from '@/libs/error/error.codes';
-import type { UserData } from '@/libs/indexer/social';
-import { type LegacyFile, legacyFileUri } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
 import { isLocalMediaMessage, type LocalMediaAnswer, type LocalMediaRequest } from '@/libs/pwa/localMedia';
 import { FileNormalizer } from '@/pipes/file/file.normalizer';

@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import type { SocialStats } from '@synonymdev/pubky-indexer/social';
 import { RotateCcw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
 import { INDEXER_STORAGE_CHOICES_MB } from '@/config/indexer';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatMegabytes, limitLine, removedByLimit, usedBytes } from '../network.controls';
 import { formatBytes } from '../network.format';

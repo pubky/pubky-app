@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
  * its URI builders, its hard-coded homeserver paths, the Nexus bookmark fields or the frozen Nexus `/v0`
  * API. `LEGACY_RATCHET` held every file that matched when the gate landed and shrank with each port until
  * the cleanup PR emptied it. `PERMANENT` names the 0.x spellings that stay after the port, with the reason.
+ * It scans the app's own `src/`: the local index's optional reader of the 0.x tree ships in the
+ * `@synonymdev/pubky-indexer` dependency, outside this scan.
  */
 
 const ROOT = join(__dirname, '../../../..');
@@ -60,19 +62,8 @@ const PERMANENT: Record<string, { patterns: readonly PatternName[]; reason: stri
     patterns: ['nexusV0'],
     reason:
       '`POST v0/files/by_ids` stays: the file details of 0.x attachments, which `/v1` does not serve; sunset when `/v0` ' +
-      'gets a removal date or every author has migrated (ADR-0027)',
-  },
-  'src/libs/indexer/social/nexusRouter.ts': {
-    patterns: ['nexusV0'],
-    reason:
-      'the local index answers that same `POST v0/files/by_ids` from the 0.x File records it reads; the route goes ' +
-      'when the call in `file.api.ts` does',
-  },
-  'src/libs/indexer/social/legacy/legacyTree.ts': {
-    patterns: ['nexusV0'],
-    reason:
-      "the central index answers `epoch: 'v0'` in the details of a user it reads through the 0.x tree; the local " +
-      'index answers the same for an author it reads there',
+      'gets a removal date or every author has migrated (ADR-0027); the local index answers the same route, so its ' +
+      'answer in `@synonymdev/pubky-indexer` goes with this call',
   },
   'src/config/app-files.ts': {
     patterns: ['legacyTree'],
@@ -85,29 +76,6 @@ const PERMANENT: Record<string, { patterns: readonly PatternName[]; reason: stri
     reason: 'the author check still accepts the 0.x File and blob URIs existing articles reference',
   },
 };
-
-/**
- * Folders whose every file may use the listed spellings, each with the reason. Only the local index's reader of the
- * 0.x tree: an optional part of the index (`PUBKY_RUNTIME_INDEXER_LEGACY_TREE`) that shows the network of authors who
- * have not migrated yet, and the one place that names their paths. Nothing outside it may.
- */
-const PERMANENT_DIRECTORIES: Record<string, { patterns: readonly PatternName[]; reason: string }> = {
-  'src/libs/indexer/social/legacy/': {
-    patterns: ['legacyTree', 'blobs'],
-    reason:
-      'the local index reads the 0.x profile, follows, posts and tags, and an attachment through its File record ' +
-      'and blob, for authors who have not migrated, when the deploy turns it on; it never writes there',
-  },
-};
-
-/** The spellings `file` may use: its own entry, or its folder's. */
-function allowedPatterns(file: string): readonly PatternName[] {
-  const folder = Object.keys(PERMANENT_DIRECTORIES).find((directory) => file.startsWith(directory));
-  return [
-    ...(PERMANENT[file]?.patterns ?? []),
-    ...(folder === undefined ? [] : PERMANENT_DIRECTORIES[folder].patterns),
-  ];
-}
 
 /**
  * Files still on the 0.x model while `feat/social-v1` ported the app (55 when the gate landed on
@@ -201,7 +169,7 @@ describe('social v1 compliance gate', () => {
   const matches = new Map<string, PatternName[]>();
   for (const path of sourceFiles(SRC)) {
     const file = relative(ROOT, path);
-    const allowed = allowedPatterns(file);
+    const allowed = PERMANENT[file]?.patterns ?? [];
     const found = matchingPatterns(withoutComments(readFileSync(path, 'utf8'))).filter(
       (name) => !allowed.includes(name),
     );
@@ -270,20 +238,6 @@ describe('social v1 compliance gate', () => {
     const stale = LEGACY_RATCHET.filter((file) => !matches.has(file));
 
     expect(stale).toEqual([]);
-  });
-
-  it('keeps the folder exemption to the one folder, which needs it', () => {
-    const [folder, ...others] = Object.keys(PERMANENT_DIRECTORIES);
-    const inside = sourceFiles(join(ROOT, folder)).map((path) => relative(ROOT, path));
-    const legacyTree = new RegExp(PATTERNS.legacyTree.source);
-
-    expect(others).toEqual([]);
-    expect(folder.endsWith('/')).toBe(true);
-    expect(inside.some((file) => legacyTree.test(withoutComments(readFileSync(join(ROOT, file), 'utf8'))))).toBe(true);
-    expect(allowedPatterns(`${folder}legacyMedia.ts`)).toEqual(['legacyTree', 'blobs']);
-    expect(allowedPatterns(`${folder.slice(0, -1)}.ts`)).toEqual([]);
-    expect(allowedPatterns(`${folder.slice(0, -1)}-other/reader.ts`)).toEqual([]);
-    expect(allowedPatterns('src/libs/indexer/social/social.domain.ts')).toEqual([]);
   });
 
   it('lists every file once, sorted, and names only files that exist', () => {

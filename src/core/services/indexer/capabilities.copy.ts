@@ -1,5 +1,5 @@
-import type { MissingReason } from '@/libs/indexer';
-import type { CapabilityClass, CapabilityId } from '@/libs/indexer/social';
+import type { MissingReason } from '@synonymdev/pubky-indexer';
+import type { CapabilityClass, CapabilityId } from '@synonymdev/pubky-indexer/social';
 
 /** The words of one feature: `name` in the What works list (`null` when that list leaves it out), `line` in its note. */
 export interface CapabilityCopy {

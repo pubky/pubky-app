@@ -1,4 +1,4 @@
-import type { SavedIndexStatus } from '@/libs/indexer';
+import type { SavedIndexStatus } from '@synonymdev/pubky-indexer';
 import { formatBytes, formatCount, formatRelative } from '../network.format';
 import { type NetworkDetail, NetworkDetails } from '../NetworkDetails/NetworkDetails';
 

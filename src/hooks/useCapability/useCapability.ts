@@ -1,7 +1,12 @@
 'use client';
 
+import {
+  type CapabilityClass,
+  type CapabilityContext,
+  capabilityFor,
+  type CapabilityId,
+} from '@synonymdev/pubky-indexer/social';
 import { useReadSources } from '@/hooks/useReadSources/useReadSources';
-import { type CapabilityClass, type CapabilityContext, capabilityFor, type CapabilityId } from '@/libs/indexer/social';
 import type { IndexerSource } from '@/libs/runtime-config/runtime-config.schema';
 import { useIndexSettings } from '@/organisms/Network/useIndexSettings';
 import { CAPABILITY_COPY, CAPABILITY_TAG } from '@/services/indexer/capabilities.copy';

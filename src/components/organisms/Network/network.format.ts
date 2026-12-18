@@ -1,4 +1,4 @@
-import type { PersonStats, RecordCounts } from '@/libs/indexer/social';
+import type { PersonStats, RecordCounts } from '@synonymdev/pubky-indexer/social';
 import { formatPublicKey } from '@/libs/utils/utils';
 
 const counts = new Intl.NumberFormat('en-US');

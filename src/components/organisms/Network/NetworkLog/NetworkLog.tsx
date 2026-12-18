@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import type { LogEntry } from '@synonymdev/pubky-indexer';
 import { Button } from '@/atoms/Button/Button';
-import type { LogEntry } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import { formatClock, formatCount, shortKey } from '../network.format';
 import { LOG_GROUPS, type LogGroup, logLine } from '../network.log';

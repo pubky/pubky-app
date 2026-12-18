@@ -1,4 +1,4 @@
-import { type IndexState, type MissingUser, SYNC_INTERVAL_MS } from '@/libs/indexer';
+import { type IndexState, type MissingUser, SYNC_INTERVAL_MS } from '@synonymdev/pubky-indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { shareOf, stageOf, stateOf } from './network.state';
 

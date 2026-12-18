@@ -1,6 +1,6 @@
+import type { MissingUser } from '@synonymdev/pubky-indexer';
+import type { Ties } from '@synonymdev/pubky-indexer/social';
 import { describe, expect, it } from 'vitest';
-import type { MissingUser } from '@/libs/indexer';
-import type { Ties } from '@/libs/indexer/social';
 import {
   causeCopy,
   causeOf,

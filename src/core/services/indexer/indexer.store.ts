@@ -1,6 +1,6 @@
-import type { StoreOptions } from '@/libs/indexer';
-import { createSocialDomain } from '@/libs/indexer/social';
-import { legacySocialTree } from '@/libs/indexer/social/legacy';
+import type { StoreOptions } from '@synonymdev/pubky-indexer';
+import { createSocialDomain } from '@synonymdev/pubky-indexer/social';
+import { legacySocialTree } from '@synonymdev/pubky-indexer/social/legacy';
 
 /** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
 const FILES_OF = createSocialDomain(legacySocialTree);

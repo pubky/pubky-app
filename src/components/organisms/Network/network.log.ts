@@ -1,4 +1,4 @@
-import type { LogEntry } from '@/libs/indexer';
+import type { LogEntry } from '@synonymdev/pubky-indexer';
 import { formatBytes, formatCount, formatDuration, plural } from './network.format';
 
 /** The log's filters: what a person looking for one kind of trouble narrows it to. */

@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { INDEX_FILE_VERSION, STORE_GENERATION, TAB_PROTOCOL } from '@synonymdev/pubky-indexer';
 import { ChevronRight, Copy } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { Env } from '@/libs/env/env';
-import { INDEX_FILE_VERSION, STORE_GENERATION, TAB_PROTOCOL } from '@/libs/indexer';
 import { copyToClipboard } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { NetworkBlock } from '../NetworkBlock/NetworkBlock';

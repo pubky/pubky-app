@@ -1,7 +1,7 @@
+import type { SocialStats } from '@synonymdev/pubky-indexer/social';
 import { RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
-import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { limitLabel, networkPeopleOf, usedBytes } from '../network.controls';

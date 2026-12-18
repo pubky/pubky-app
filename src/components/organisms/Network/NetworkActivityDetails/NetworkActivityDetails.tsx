@@ -1,12 +1,12 @@
 'use client';
 
+import type { IndexState } from '@synonymdev/pubky-indexer';
 import { Pause, Play, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
-import type { IndexState } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatCount, formatDuration, formatRelative, plural } from '../network.format';

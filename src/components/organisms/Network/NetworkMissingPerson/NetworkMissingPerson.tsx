@@ -2,6 +2,8 @@
 
 import { type ReactNode, useState } from 'react';
 import Link from 'next/link';
+import type { HomeserverFacts } from '@synonymdev/pubky-indexer';
+import type { SocialPost } from '@synonymdev/pubky-indexer/social';
 import { ChevronDown, Copy, MegaphoneOff, RotateCw, UserMinus, UserPlus, UserRound } from 'lucide-react';
 import { getProfileRoute, POST_ROUTES, PROFILE_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
@@ -10,8 +12,6 @@ import { FileController } from '@/controllers/file/file';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useFollowUser } from '@/hooks/useFollowUser/useFollowUser';
-import type { HomeserverFacts } from '@/libs/indexer';
-import type { SocialPost } from '@/libs/indexer/social';
 import { cn, withPubkyPrefix } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { formatDate, formatRelative, plural, shortKey } from '../network.format';

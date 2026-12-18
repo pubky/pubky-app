@@ -1,4 +1,4 @@
-import type { FeedName, FeedStats } from '@/libs/indexer/social';
+import type { FeedName, FeedStats } from '@synonymdev/pubky-indexer/social';
 import { formatCount } from '../network.format';
 import { NetworkRow, NetworkRows } from '../NetworkRow/NetworkRow';
 

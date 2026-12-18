@@ -1,3 +1,16 @@
+import { isFirstRead, type Priority } from '@synonymdev/pubky-indexer';
+import {
+  type BackfillOutcome,
+  type CapabilityId,
+  InvalidQueryError,
+  isCapabilityId,
+  type MoreHint,
+  type NexusRequest,
+  type NexusResponse,
+  SOCIAL_ACTIVITY,
+  type SocialIndexer,
+  UnavailableQueryError,
+} from '@synonymdev/pubky-indexer/social';
 import {
   INDEXER_HINT_BACKFILL_PAGES,
   INDEXER_PAGE_BACKFILL_AUTHORS,
@@ -13,19 +26,6 @@ import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
-import { isFirstRead, type Priority } from '@/libs/indexer';
-import {
-  type BackfillOutcome,
-  type CapabilityId,
-  InvalidQueryError,
-  isCapabilityId,
-  type MoreHint,
-  type NexusRequest,
-  type NexusResponse,
-  SOCIAL_ACTIVITY,
-  type SocialIndexer,
-  UnavailableQueryError,
-} from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { IndexerService } from '@/services/indexer/indexer';

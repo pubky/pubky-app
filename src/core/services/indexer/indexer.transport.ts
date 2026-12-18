@@ -1,16 +1,5 @@
 import type { Session, StorageLock } from '@synonymdev/pubky';
 import {
-  INDEXER_FILE_SEGMENT_PATTERN,
-  INDEXER_FILES_PATH,
-  INDEXER_READ_TIMEOUT_MS,
-  INDEXER_RECORD_MAX_BYTES,
-} from '@/config/indexer';
-import { getPkarrRelays, getTestnet } from '@/config/network';
-import { isAppError } from '@/libs/error/error';
-import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
-import { getRetryAfter, hasHttpStatus } from '@/libs/error/error.utils';
-import { HttpStatusCode } from '@/libs/http/http.types';
-import {
   HomeserverUnreachableError,
   IndexerError,
   type IndexerTransport,
@@ -23,7 +12,18 @@ import {
   RateLimitedError,
   StorageFullError,
   StorageRefusedError,
-} from '@/libs/indexer';
+} from '@synonymdev/pubky-indexer';
+import {
+  INDEXER_FILE_SEGMENT_PATTERN,
+  INDEXER_FILES_PATH,
+  INDEXER_READ_TIMEOUT_MS,
+  INDEXER_RECORD_MAX_BYTES,
+} from '@/config/indexer';
+import { getPkarrRelays, getTestnet } from '@/config/network';
+import { isAppError } from '@/libs/error/error';
+import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
+import { getRetryAfter, hasHttpStatus } from '@/libs/error/error.utils';
+import { HttpStatusCode } from '@/libs/http/http.types';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { resolveSignedHomeserver } from './indexer.pkarr';

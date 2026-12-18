@@ -1,4 +1,4 @@
-import type { HopStats } from '@/libs/indexer/social';
+import type { HopStats } from '@synonymdev/pubky-indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { formatCount, formatShare, hopLabel, plural, recordsOf } from '../network.format';
 

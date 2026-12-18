@@ -1,6 +1,6 @@
 import type { Session } from '@synonymdev/pubky';
-import type { MissingUser, ViewedStatus } from '@/libs/indexer';
-import type { History, Membership, SocialDiagnostics } from '@/libs/indexer/social';
+import type { MissingUser, ViewedStatus } from '@synonymdev/pubky-indexer';
+import type { History, Membership, SocialDiagnostics } from '@synonymdev/pubky-indexer/social';
 import type { Pubky } from '@/models/models.types';
 import type { RelayState } from './indexer.pkarr';
 

@@ -1,10 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
-import { INDEXER_PAGE_BACKFILL_BUDGET_MS } from '@/config/indexer';
-import type { AppError } from '@/libs/error/error';
-import { ClientErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
-import { Err } from '@/libs/error/error.factories';
-import { ErrorService } from '@/libs/error/error.types';
-import { HttpMethod } from '@/libs/http/http.types';
 import {
   type BackfillOutcome,
   type History,
@@ -14,7 +7,14 @@ import {
   type SocialIndexer,
   type SocialView,
   UnavailableQueryError,
-} from '@/libs/indexer/social';
+} from '@synonymdev/pubky-indexer/social';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { INDEXER_PAGE_BACKFILL_BUDGET_MS } from '@/config/indexer';
+import type { AppError } from '@/libs/error/error';
+import { ClientErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
+import { HttpMethod } from '@/libs/http/http.types';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';

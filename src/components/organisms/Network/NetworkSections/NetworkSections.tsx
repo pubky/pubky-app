@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect } from 'react';
+import type { SocialStats } from '@synonymdev/pubky-indexer/social';
 import { Activity, Clock, CloudCheck, Database, Info, type LucideIcon, SlidersHorizontal, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
-import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';

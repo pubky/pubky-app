@@ -7,7 +7,7 @@ import {
   isFirstRead,
   type MissingReason,
   type MissingUser,
-} from '@/libs/indexer';
+} from '@synonymdev/pubky-indexer';
 import { ownDataLine } from '@/services/indexer/capabilities.copy';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { keptDays } from './network.controls';
