@@ -31,6 +31,17 @@ import {
   switchToArticleMode,
   waitForFeedToLoad,
   showArticleTitle,
+  assertArticleDraftInComposer,
+  clearArticleComposer,
+  closeDraftsMenu,
+  deleteDraftFromNewPostMenu,
+  draftsDialog,
+  fillArticleDraftForAutosave,
+  openDraftsMenuFromComposer,
+  reopenDraftInNewPostDialog,
+  saveArticleDraftFromDialog,
+  savePostDraftFromDialog,
+  wipeAppIndexedDb,
 } from '../support/posts';
 import {
   expectV1PostWrite,
@@ -1102,6 +1113,142 @@ describe('posts', () => {
       cy.contains(title).should('be.visible');
       cy.get('[data-cy="post-text"]').should('contain.text', body);
       cy.get('img').should('not.exist');
+    });
+  });
+
+  it('autosaves and restores a draft post and a draft article', () => {
+    const stamp = Date.now();
+    const postDraft = `Autosaved post draft ${stamp}`;
+    const articleTitle = `Autosaved article draft ${stamp}`;
+    const articleBody = `Autosaved article body ${stamp}`;
+
+    // Autosave a plain post draft from the home composer
+    cy.get('[data-cy="home-post-input"]')
+      .should('be.visible')
+      .within(() => {
+        cy.get('[data-cy="post-input-textarea"]').should('have.value', '').click().type(postDraft);
+      });
+
+    openDraftsMenuFromComposer('[data-cy="home-post-input"]');
+    draftsDialog()
+      .contains('li', postDraft)
+      .should('be.visible')
+      .and('contain.text', 'Autosaved on this device')
+      .find('[data-cy="drafts-menu-delete"]')
+      .should('not.exist');
+    closeDraftsMenu();
+
+    cy.reload();
+    waitForFeedToLoad();
+    cy.get('[data-cy="home-post-input"]')
+      .should('be.visible')
+      .find('[data-cy="post-input-textarea"]')
+      .should('have.value', postDraft);
+
+    // Switch to article mode and autosave title, body content, and header image
+    cy.get('[data-cy="home-post-input"]').within(() => {
+      switchToArticleMode();
+      fillArticleDraftForAutosave({ title: articleTitle, body: articleBody, withCover: true });
+    });
+
+    openDraftsMenuFromComposer('[data-cy="home-post-input"]');
+    draftsDialog()
+      .contains('li', articleTitle)
+      .should('be.visible')
+      .and('contain.text', 'Autosaved on this device')
+      .find('[data-cy="drafts-menu-delete"]')
+      .should('not.exist');
+    closeDraftsMenu();
+
+    cy.reload();
+    waitForFeedToLoad();
+    cy.get('[data-cy="home-post-input"]')
+      .should('be.visible')
+      .within(() => {
+        assertArticleDraftInComposer({ title: articleTitle, body: articleBody, withCover: true });
+        clearArticleComposer();
+      });
+
+    // Clearing the composer removes the local autosave so subsequent tests start with an empty box
+    openDraftsMenuFromComposer('[data-cy="home-post-input"]');
+    draftsDialog()
+      .should('contain.text', 'No drafts yet')
+      .and('not.contain.text', 'Autosaved on this device')
+      .and('not.contain.text', articleTitle);
+    closeDraftsMenu();
+
+    cy.reload();
+    waitForFeedToLoad();
+    cy.get('[data-cy="home-post-input"]').find('[data-cy="post-input-textarea"]').should('have.value', '');
+  });
+
+  it('can save, reopen, delete, and re-sync draft posts and articles across a fresh local session', () => {
+    const stamp = Date.now();
+    const postDraft = `Saved post draft ${stamp}`;
+    const disposablePostDraft = `Deleted post draft ${stamp}`;
+    const articleTitle = `Saved article draft ${stamp}`;
+    const articleBody = `Saved article body ${stamp}`;
+
+    savePostDraftFromDialog(postDraft).then(({ postPath: savedPostPath }) => {
+      savePostDraftFromDialog(disposablePostDraft).then(({ postPath: deletedPostPath }) => {
+        saveArticleDraftFromDialog({ title: articleTitle, body: articleBody, withCover: true }).then(
+          ({ postPath: savedArticlePath, coverPath: savedCoverPath }) => {
+            expect(savedCoverPath, 'saved article cover path').to.be.a('string');
+
+            // Reopen the saved draft post from the Drafts menu
+            reopenDraftInNewPostDialog(postDraft, () => {
+              cy.get('[data-cy="post-input-textarea"]').should('have.value', postDraft);
+            });
+
+            // Reopen the saved draft article and verify title, body content, and header image
+            reopenDraftInNewPostDialog(articleTitle, () => {
+              assertArticleDraftInComposer({ title: articleTitle, body: articleBody, withCover: true });
+            });
+
+            // Delete a saved draft from the Drafts menu
+            deleteDraftFromNewPostMenu(disposablePostDraft, deletedPostPath);
+
+            // Wipe the local IndexedDB database and reload to force re-sync from the homeserver
+            cy.intercept('GET', `**${savedPostPath}`).as('resyncedPostDraft');
+            cy.intercept('GET', `**${savedArticlePath}`).as('resyncedArticleDraft');
+            cy.intercept('GET', `**${savedCoverPath}`).as('resyncedArticleCover');
+
+            wipeAppIndexedDb();
+            cy.reload();
+            waitForFeedToLoad();
+
+            cy.wait('@resyncedPostDraft').its('response.statusCode').should('eq', 200);
+            cy.wait('@resyncedArticleDraft').its('response.statusCode').should('eq', 200);
+            cy.wait('@resyncedArticleCover').its('response.statusCode').should('eq', 200);
+
+            // Confirm the deleted draft stays gone while the saved post and article drafts restored
+            cy.get('[data-cy="new-post-btn"]').click();
+            openDraftsMenuFromComposer('[data-cy="new-post-input"]');
+            draftsDialog()
+              .should('contain.text', postDraft)
+              .and('contain.text', articleTitle)
+              .and('not.contain.text', disposablePostDraft);
+            closeDraftsMenu();
+            cy.get('[data-cy="new-post-input"]')
+              .closest('[data-cy="dialog-content"]')
+              .children('[data-testid="dialog-close"]')
+              .click();
+            cy.get('[data-cy="dialog-content"]').should('not.exist');
+
+            reopenDraftInNewPostDialog(postDraft, () => {
+              cy.get('[data-cy="post-input-textarea"]').should('have.value', postDraft);
+            });
+
+            reopenDraftInNewPostDialog(articleTitle, () => {
+              assertArticleDraftInComposer({ title: articleTitle, body: articleBody, withCover: true });
+            });
+
+            // Clean up saved drafts so later tests in this spec run against a clean account
+            deleteDraftFromNewPostMenu(postDraft, savedPostPath);
+            deleteDraftFromNewPostMenu(articleTitle, savedArticlePath, savedCoverPath);
+          },
+        );
+      });
     });
   });
 
