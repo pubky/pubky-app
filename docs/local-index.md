@@ -136,12 +136,12 @@ In CI:
 
 ## Missing or known weak
 
-- **Data inside a saved file is trusted as written.** The device looks each author up by PKARR itself and applies a
-  file's runs only on the homeserver it resolved for that author, so a file cannot send it to another homeserver, and a
-  record saved as a pointer is fetched from the author and checked against its hash. A record saved with its data is
-  shown as the file has it. Only a holder of the user's key can write one: the files are sealed under that key, so the
-  homeserver's operator can neither read nor swap them. An always-on indexer writes pointers only. A device starting
-  from a saved copy waits for the lookups of the authors in `hot` before it shows their posts.
+- **Data inside a saved file is shown as written.** Only a holder of the user's key can write one: the files are
+  sealed under that key, so the homeserver's operator can neither read nor swap them. A file cannot steer requests: the
+  device sends a request for a user only to the homeserver its own PKARR lookup names, never to one a file names, so a
+  record saved as a pointer is fetched from the author's own homeserver and checked against its hash. A device starts
+  from a saved copy with no network, and shows a user from where the file put them until it holds them on their own
+  homeserver. An always-on indexer writes pointers only.
 - **Inline data in saved files cannot be checked against its hash.** A file stores the domain's processed value, while
   the hash is of the author's original bytes, which re-encoding does not give back. Checking it would need the files to
   carry the original bytes instead, and a reader to hash and then process them.
