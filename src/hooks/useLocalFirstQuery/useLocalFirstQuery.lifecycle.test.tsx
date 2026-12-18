@@ -54,6 +54,39 @@ describe('useLocalFirstQuery with real Dexie subscriptions', () => {
     }
   });
 
+  it('does not fetch for readers that mount while a write that stores the row is still being read', async () => {
+    const db = new Dexie('local-first-settled-miss');
+    db.version(1).stores({ entries: 'id' });
+    const entries = db.table<{ id: string }, string>('entries');
+    const fetch = vi.fn().mockResolvedValue(undefined);
+    const useEntry = () =>
+      useLocalFirstQuery({
+        key: ['settled', 'viewer'],
+        queryFn: async () => (await entries.get('viewer')) ?? null,
+        fetchFn: fetch,
+        deps: ['viewer'],
+      });
+    const first = renderHook(useEntry);
+    const later: (typeof first)[] = [];
+    try {
+      await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+      expect(first.result.current.data).toBeNull();
+      expect(fetch).toHaveBeenCalledOnce();
+
+      await entries.put({ id: 'viewer' });
+      // Its rerun is in flight: these mount on the null delivered before it.
+      for (let i = 0; i < 5; i++) later.push(renderHook(useEntry));
+
+      await waitFor(() => {
+        for (const { result } of [first, ...later]) expect(result.current.data).toEqual({ id: 'viewer' });
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      for (const hook of [first, ...later]) hook.unmount();
+      await db.delete();
+    }
+  });
+
   it('does not let an old fetch settle a newer cache miss', async () => {
     const old = Promise.withResolvers<void>();
     const current = Promise.withResolvers<void>();

@@ -5,6 +5,7 @@ import { IndexerController } from '@/controllers/indexer/indexer';
 import { Logger } from '@/libs/logger/logger';
 import { isPubkyIdentifier } from '@/libs/utils/utils';
 import { parseCompositeId } from '@/models/models.utils';
+import { settledSharedRead } from './sharedLiveReads';
 import type { UseLocalFirstQueryParams, UseLocalFirstQueryResult } from './useLocalFirstQuery.types';
 import { useSharedLiveQuery } from './useSharedLiveQuery';
 
@@ -148,13 +149,18 @@ export function useLocalFirstQuery<T>({
     let cancelled = false;
     let inFlight = true;
     let again = false;
-    const attempt = (): Promise<void> =>
-      fetchFn().then(
-        () => undefined,
-        (error: unknown) => {
-          if (!cancelled) Logger.error('[useLocalFirstQuery] fetchFn failed', { error });
-        },
-      );
+    const shared = JSON.stringify(key);
+    // A miss is the key's settled read: the one delivered may predate a write whose rerun is still in flight, and the
+    // readers that mount meanwhile would each fetch a row the store holds. Resolves whether it fetched.
+    const attempt = async (): Promise<boolean> => {
+      if ((await settledSharedRead(shared)) != null) return false;
+      try {
+        await fetchFn();
+      } catch (error) {
+        if (!cancelled) Logger.error('[useLocalFirstQuery] fetchFn failed', { error });
+      }
+      return true;
+    };
     // Retries stay out of `isLoading`: a card that settled on a miss keeps showing it, without a skeleton per event.
     const settled = () => {
       inFlight = again && !cancelled;
@@ -162,8 +168,9 @@ export function useLocalFirstQuery<T>({
       if (inFlight) void attempt().then(settled);
     };
     setIsFetching(true);
-    void attempt().then(() => {
-      if (!cancelled) {
+    void attempt().then((fetched) => {
+      // Held: the delivery that holds the row renders this reader with it.
+      if (!cancelled && fetched) {
         setIsFetching(false);
         setSettledQuery(query);
       }
