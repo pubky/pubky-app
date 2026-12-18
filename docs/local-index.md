@@ -138,12 +138,16 @@ In CI:
 
 - **No trust checks on files another writer wrote**, beyond the checks against the homeserver's log (a file's mark
   must match the log it names, and its data must match its event's hash). A writer with the user's session can plant
-  runs: an unsealed folder under `/priv` is also readable by the homeserver's operator.
+  runs. The files are sealed under the user's key, so the homeserver's operator can neither read nor swap them.
 - **Inline data in saved files cannot be checked against its hash.** A file stores the domain's processed value, while
   the hash is of the author's original bytes, which re-encoding does not give back. Checking it would need the files to
   carry the original bytes instead, and a reader to hash and then process them.
-- **The saved index is not encrypted yet.** Sealing exists in the library (`createIndexSealer`) but the app passes no
-  key, so files are plain gzip.
+- **The saved copy needs the encryption key.** Its files are sealed under the user's key of each file's path, which a
+  signed approval with `e` on the index folder delivers. A sign-in that does not share it (a signer that does not offer
+  it, or a user who declines it) keeps the index on the device alone until the user allows it in Saved copy. Signers
+  that accept only the older bare-grant link, which carries a relay secret, refuse the signed approval link every
+  sign-in now uses. Pubky Ring's passkey-ready hint (`pkh=1`) is keyed by that secret too, so a same-device deep link
+  sign-in no longer tells the app that Ring is ready as a passkey provider.
 - **Pairing with an always-on indexer has no UI.** The app reads a folder another writer keeps and says so, but a user
   cannot set one up from the app.
 - **The default save budget is a guess at the quota.** `savedBudgetBytes` is 8 MB, sized for a 20 MB quota. A homeserver

@@ -236,7 +236,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time e
 - **Mutes.** The account's muted users go to `setExcluded` from a Dexie live query on the local muted stream, where a
   mute, its rollback and the homeserver poll all land.
 - **Saved index.** On for accounts: the devices of an account share one folder under `/priv/app.pubky/v1/index/`,
-  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `6/g<group tag>/`, one per set of path
+  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `8/g<group tag>/`, one per set of path
   groups the index reads, with a `hot` file with the first screen (the whole index while it fits in 1 MB), packs by
   author hash past that, between about 128 and 512 KB each, and one small delta per device (library README). A load
   applies `hot` as soon as it lands, so a new device's first screen waits for neither the listing of the deltas nor
@@ -255,11 +255,17 @@ limit`) and has no way to say short but not ended, so a page cut short by time e
   files' members until its first sync. A store keeps a follow list whole from the start or not at all: a file's newest
   part of one whose start the store lacks, the rest in a pack not landed yet, stays out, and the sync reads that list
   itself. A fold takes such a part in after the packs it joins, and counts another device's delta as folded only once
-  the files it wrote hold all of it, so no device stops sending what the folder lacks. The files are not encrypted:
-  the library seals them with
-  `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
-  (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
-  requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.
+  the files it wrote hold all of it, so no device stops sending what the folder lacks. Every file is sealed
+  (AES-256-GCM, its path bound as additional data) under the user's content key of its full path, which the SDK derives
+  (`EncryptionKeys.deriveCryptoKeyForPath`) from a signed approval that grants `e` on the folder
+  (`INDEXER_KEY_CAPABILITY`). Every grant flow asks for a signed approval, and where the build runs the local index,
+  for that key beside the storage scopes. A signer may let the user decline the key, so adoption never requires it.
+  The rule is one: no key, no saved index. A session without the key, a bare grant from before this or an approval the
+  user gave without `e`, runs the index on the device alone, and the Saved copy section says so and asks the signer
+  for the key through the capability upgrade. The key is read from the session, which keeps its signed approval across
+  a restore, so a run made while a session restores keeps its sealer, and one whose session comes back without the key
+  starts again without a saved index. Another program with the same grant opens the files from the library's format
+  document alone. The first sealed write deletes the folders of older format versions, which held plain gzip.
 - **Kept by another writer.** A user may run an always-on indexer, such as a Nook, with a grant on the index folder
   alone: it writes the same saved index, pointers only, and holds the WebDAV lock on `indexer.lock` in that folder
   while it can read the user's network. The index runs with `indexerLock`: the reading tab looks at that lock as it
