@@ -180,7 +180,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time e
   `state`, `firstSyncPending` and `bodiesPending`, each of which ends. During a first read an empty Home shows the
   read's stages with the crawl's own counts (`NetworkFirstRun`). While a first read runs, a feed that ended asks again
   below its last post as the read proves more (`resume`, a read with no loading state) and says more posts arrive
-  instead of the end; an empty Home fills this way. Once the read ends it asks once more, and the end says whether
+  instead of the end. A feed showing nothing asks again after every index change, first read or not, so an empty
+  Home fills as soon as a saved copy, a sync or a fill brings its posts. Once a first read ends a feed asks once
+  more, and the end says whether
   every member's posts are loaded back to their first or offers to load older ones. Otherwise a feed showing posts
   stays as loaded, as with Nexus: after each index change it reads the stream's top once (`follow`) and hands posts
   newer than its newest to the new-posts button; posts that land inside what it shows appear on the next load or a
