@@ -133,20 +133,19 @@ describe('useProfileStats', () => {
       expect(result.current.stats.notifications).toBe(0);
     });
 
-    it('reports the local read pending only until the local database answers, not while a miss is fetched', () => {
+    it('stays loading while counts missing locally are fetched', () => {
       setMockUserCounts(undefined);
       const fetchCounts = vi.mocked(UserController.fetchCounts);
       const settles = fetchCounts.getMockImplementation();
       fetchCounts.mockImplementation(() => new Promise(() => {}));
       try {
         const { result, rerender } = renderHook(() => useProfileStats('test-user-id'));
-        expect(result.current.isLocalReadPending).toBe(true);
+        expect(result.current.isLoading).toBe(true);
 
         setMockUserCounts(null);
         rerender();
 
         expect(result.current.isLoading).toBe(true);
-        expect(result.current.isLocalReadPending).toBe(false);
       } finally {
         if (settles !== undefined) fetchCounts.mockImplementation(settles);
       }

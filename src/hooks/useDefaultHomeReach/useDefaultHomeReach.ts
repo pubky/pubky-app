@@ -11,9 +11,9 @@ const DEFAULT_NETWORK_MIN_FOLLOWING = 3;
 
 /**
  * Applies My network as Home's reach for a viewer who never chose one and follows enough people. Returns whether the
- * reach may still change that way before Home reads: the counts are still read locally, or they qualify and this
- * render's effect applies it. Counts not stored locally are fetched without holding Home, which reads All meanwhile
- * and switches once they arrive.
+ * reach may still change that way before Home reads: the counts are loading, read locally or fetched, or they qualify
+ * and this render's effect applies it. Home asks for a page only once its reach is known: the counts come from the
+ * source that answers the page, so waiting for them costs no more than the page, and Home reads once.
  */
 export function useDefaultHomeReach(): boolean {
   // A stored pubky without an account has no counts on Nexus (#2955).
@@ -31,12 +31,12 @@ export function useDefaultHomeReach(): boolean {
     !hasUserSetReach &&
     !taggedAsActive &&
     reach === REACH.ALL;
-  const { stats, isLoading, isLocalReadPending } = useProfileStats(currentUserPubky ?? '', { enabled: canLoadCounts });
+  const { stats, isLoading } = useProfileStats(currentUserPubky ?? '', { enabled: canLoadCounts });
   const qualifies = canLoadCounts && !isLoading && stats.following >= DEFAULT_NETWORK_MIN_FOLLOWING;
 
   useEffect(() => {
     if (qualifies) applyDefaultReach(REACH.NETWORK);
   }, [applyDefaultReach, qualifies]);
 
-  return canLoadCounts && (isLocalReadPending || qualifies);
+  return canLoadCounts && (isLoading || qualifies);
 }

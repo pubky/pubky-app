@@ -74,12 +74,12 @@ describe('Home stream and the default reach, through the local-first counts', ()
     expect(result.current).toBeUndefined();
   });
 
-  it('reads All at once when the counts are not stored and their fetch never settles', () => {
+  it('reads no stream while the counts are not stored and their fetch is in flight', () => {
     local.counts = null;
 
     const { result } = renderHook(() => useStreamIdFromFilters());
 
-    expect(result.current).toBe(PostStreamTypes.TIMELINE_ALL_ALL);
+    expect(result.current).toBeUndefined();
   });
 
   it('reads My network first when the stored counts qualify', () => {
@@ -92,10 +92,10 @@ describe('Home stream and the default reach, through the local-first counts', ()
     expect(result.current).not.toBe(PostStreamTypes.TIMELINE_ALL_ALL);
   });
 
-  it('switches to My network when qualifying counts are stored after All was read', () => {
+  it('reads My network once qualifying counts are stored after their fetch', () => {
     local.counts = null;
     const { result, rerender } = renderHook(() => useStreamIdFromFilters());
-    expect(result.current).toBe(PostStreamTypes.TIMELINE_ALL_ALL);
+    expect(result.current).toBeUndefined();
 
     local.counts = counts(5);
     rerender();

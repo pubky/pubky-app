@@ -65,6 +65,5 @@ export function useProfileStats(userId: string, options?: UseProfileStatsOptions
   return {
     stats,
     isLoading,
-    isLocalReadPending: userCounts === undefined,
   };
 }

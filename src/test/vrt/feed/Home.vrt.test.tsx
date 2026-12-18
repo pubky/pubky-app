@@ -551,7 +551,6 @@ vi.mock('@/hooks/useProfileStats/useProfileStats', () => {
       uniqueTags: 0,
     },
     isLoading: false,
-    isLocalReadPending: false,
   };
   return { useProfileStats: () => result };
 });
