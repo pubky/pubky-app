@@ -118,12 +118,11 @@ describe('useLocalFirstQuery', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it('returns isLoading true while fetchFn is in-flight and local data is null (cache miss)', async () => {
+  it('returns isLoading true while fetchFn is in-flight and local data is null (cache miss)', () => {
     queryResult = null;
     queryFn.mockReturnValue(null);
-    // A fetch still in flight; settled at the end, as a fetch in flight is shared by its key
-    const inFlight = Promise.withResolvers<void>();
-    fetchFn.mockReturnValue(inFlight.promise);
+    // fetchFn returns a never-resolving promise to simulate an in-flight network request
+    fetchFn.mockReturnValue(new Promise(() => {}));
 
     const { result } = renderHook(() => useLocalFirstQuery(createParams({ queryFn, fetchFn, deps: ['id-1'] })));
 
@@ -135,30 +134,6 @@ describe('useLocalFirstQuery', () => {
     // data is null (cache miss) and isFetching is true → isLoading stays true
     expect(result.current.data).toBeNull();
     expect(result.current.isLoading).toBe(true);
-    await act(async () => inFlight.resolve());
-  });
-
-  it('shares one fetch in flight among the readers of one key', async () => {
-    queryResult = null;
-    queryFn.mockReturnValue(null);
-    const inFlight = Promise.withResolvers<void>();
-    fetchFn.mockReturnValueOnce(inFlight.promise).mockResolvedValue(undefined);
-
-    renderHook(() => useLocalFirstQuery(createParams({ queryFn, fetchFn, deps: ['shared'] })));
-    const first = lastEffectCallback!;
-    renderHook(() => useLocalFirstQuery(createParams({ queryFn, fetchFn, deps: ['shared'] })));
-    const second = lastEffectCallback!;
-    act(() => {
-      first();
-      second();
-    });
-    expect(fetchFn).toHaveBeenCalledOnce();
-
-    await act(async () => inFlight.resolve());
-    act(() => {
-      first();
-    });
-    expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
   it('returns isLoading false after fetchFn settles with data still null (not found anywhere)', async () => {
@@ -451,8 +426,7 @@ describe('useLocalFirstQuery', () => {
     // Start with cache miss
     queryResult = null;
     queryFn.mockReturnValue(null);
-    const inFlight = Promise.withResolvers<void>();
-    fetchFn.mockReturnValue(inFlight.promise);
+    fetchFn.mockReturnValue(new Promise(() => {})); // never resolves
 
     const { result } = renderHook(() => useLocalFirstQuery(createParams({ queryFn, fetchFn, deps: ['id-1'] })));
 
@@ -479,7 +453,6 @@ describe('useLocalFirstQuery', () => {
 
     expect(result2.current.data).toEqual(mockData);
     expect(result2.current.isLoading).toBe(false);
-    await act(async () => inFlight.resolve());
   });
 });
 

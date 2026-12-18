@@ -2,7 +2,6 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserController } from '@/controllers/user/user';
 import type { UserCountsModelSchema } from '@/models/user/counts/userCounts.schema';
-import type { NexusUserCounts } from '@/services/nexus/nexus.types';
 import { useProfileStats } from './useProfileStats';
 
 // Hoist mock data using vi.hoisted
@@ -138,9 +137,7 @@ describe('useProfileStats', () => {
       setMockUserCounts(undefined);
       const fetchCounts = vi.mocked(UserController.fetchCounts);
       const settles = fetchCounts.getMockImplementation();
-      // Settled at the end: a fetch in flight is shared by every later reader of its key
-      const inFlight = Promise.withResolvers<NexusUserCounts | null>();
-      fetchCounts.mockImplementation(() => inFlight.promise);
+      fetchCounts.mockImplementation(() => new Promise(() => {}));
       try {
         const { result, rerender } = renderHook(() => useProfileStats('test-user-id'));
         expect(result.current.isLocalReadPending).toBe(true);
@@ -151,7 +148,6 @@ describe('useProfileStats', () => {
         expect(result.current.isLoading).toBe(true);
         expect(result.current.isLocalReadPending).toBe(false);
       } finally {
-        inFlight.resolve(null);
         if (settles !== undefined) fetchCounts.mockImplementation(settles);
       }
     });
