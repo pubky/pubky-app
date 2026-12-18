@@ -377,4 +377,114 @@ describe('src/sw.ts', () => {
 
     expect(respondWith).not.toHaveBeenCalled();
   });
+
+  describe('Web Push notifications', () => {
+    it('shows a notification from a JSON push payload', async () => {
+      const showNotification = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(globalThis, 'registration', { configurable: true, value: { showNotification } });
+
+      const [onPush] = listeners.get('push') ?? [];
+      expect(onPush).toBeDefined();
+
+      const waitUntil = vi.fn();
+      onPush({
+        data: {
+          json: () => ({
+            title: 'New reply',
+            body: 'Someone replied to your post',
+            url: '/settings/notifications',
+            tag: 'reply-1',
+            icon: '/images/manifest/web-app-manifest-192x192.png',
+          }),
+          text: () => '',
+        },
+        waitUntil,
+      });
+
+      await waitUntil.mock.calls[0][0];
+
+      expect(showNotification).toHaveBeenCalledWith('New reply', {
+        body: 'Someone replied to your post',
+        icon: '/images/manifest/web-app-manifest-192x192.png',
+        badge: '/images/manifest/web-app-manifest-96x96.png',
+        tag: 'reply-1',
+        data: { url: `${window.location.origin}/settings/notifications` },
+      });
+    });
+
+    it('falls back to safe defaults and plain text when push payload is not JSON', async () => {
+      const showNotification = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(globalThis, 'registration', { configurable: true, value: { showNotification } });
+
+      const [onPush] = listeners.get('push') ?? [];
+      const waitUntil = vi.fn();
+      onPush({
+        data: {
+          json: () => {
+            throw new SyntaxError('Unexpected token');
+          },
+          text: () => 'Plain text push',
+        },
+        waitUntil,
+      });
+
+      await waitUntil.mock.calls[0][0];
+
+      expect(showNotification).toHaveBeenCalledWith('Pubky', {
+        body: 'Plain text push',
+        icon: '/images/manifest/web-app-manifest-192x192.png',
+        badge: '/images/manifest/web-app-manifest-96x96.png',
+        tag: 'pubky-push-notification',
+        data: { url: `${window.location.origin}/` },
+      });
+    });
+
+    it('focuses an existing same-origin tab on notificationclick', async () => {
+      const targetUrl = `${window.location.origin}/settings/notifications`;
+      const existingClient = {
+        url: `${window.location.origin}/home`,
+        focus: vi.fn().mockResolvedValue(undefined),
+        navigate: vi.fn().mockResolvedValue(null),
+      };
+      const matchAll = vi.fn().mockResolvedValue([existingClient]);
+      const openWindow = vi.fn().mockResolvedValue(null);
+      Object.defineProperty(globalThis, 'clients', { configurable: true, value: { matchAll, openWindow } });
+
+      const [onNotificationClick] = listeners.get('notificationclick') ?? [];
+      expect(onNotificationClick).toBeDefined();
+
+      const close = vi.fn();
+      const waitUntil = vi.fn();
+      onNotificationClick({
+        notification: { close, data: { url: '/settings/notifications' } },
+        waitUntil,
+      });
+
+      await waitUntil.mock.calls[0][0];
+
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(existingClient.navigate).toHaveBeenCalledWith(targetUrl);
+      expect(existingClient.focus).toHaveBeenCalledTimes(1);
+      expect(openWindow).not.toHaveBeenCalled();
+    });
+
+    it('opens a new window on notificationclick when no tab is open and clamps cross-origin URLs', async () => {
+      const matchAll = vi.fn().mockResolvedValue([]);
+      const openWindow = vi.fn().mockResolvedValue(null);
+      Object.defineProperty(globalThis, 'clients', { configurable: true, value: { matchAll, openWindow } });
+
+      const [onNotificationClick] = listeners.get('notificationclick') ?? [];
+      const close = vi.fn();
+      const waitUntil = vi.fn();
+      onNotificationClick({
+        notification: { close, data: { url: 'https://evil.example.com/phish' } },
+        waitUntil,
+      });
+
+      await waitUntil.mock.calls[0][0];
+
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(openWindow).toHaveBeenCalledWith(`${window.location.origin}/`);
+    });
+  });
 });

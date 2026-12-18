@@ -22,27 +22,40 @@ const nextConfig: NextConfig = {
   experimental: {
     serverSourceMaps: true,
   },
+  serverExternalPackages: ['web-push'],
   // Only use standalone output when building for Docker (set NEXT_STANDALONE=true)
   ...(process.env.NEXT_STANDALONE === 'true' && { output: 'standalone' }),
   async rewrites() {
+    // Plain `npm run dev` disables Serwist (webpack-only), so `public/sw.js` is not generated.
+    // Serve the lightweight push-only dev service worker at `/sw.js` so local Web Push testing
+    // works on http://localhost:3000 without needing a production build.
+    const beforeFiles =
+      process.env.NODE_ENV === 'development' && process.env.SERWIST_DEV !== 'true'
+        ? [{ source: '/sw.js', destination: '/api/push/sw' }]
+        : [];
+
     // Development convenience only. Deployed containers use their reverse proxy so the
     // Shop upstream can change at deploy time without rebuilding the App image.
-    if (process.env.NODE_ENV !== 'development' || !process.env.SHOP_EMBED_PROXY_ORIGIN) return [];
-    const origin = z
-      .url()
-      .refine((value) => {
-        const url = new URL(value);
-        return (
-          ['http:', 'https:'].includes(url.protocol) &&
-          !url.username &&
-          !url.password &&
-          url.pathname === '/' &&
-          !url.search &&
-          !url.hash
-        );
-      })
-      .parse(process.env.SHOP_EMBED_PROXY_ORIGIN);
-    return [{ source: '/shop-embed/:path*', destination: `${new URL(origin).origin}/shop-embed/:path*` }];
+    const afterFiles = (() => {
+      if (process.env.NODE_ENV !== 'development' || !process.env.SHOP_EMBED_PROXY_ORIGIN) return [];
+      const origin = z
+        .url()
+        .refine((value) => {
+          const url = new URL(value);
+          return (
+            ['http:', 'https:'].includes(url.protocol) &&
+            !url.username &&
+            !url.password &&
+            url.pathname === '/' &&
+            !url.search &&
+            !url.hash
+          );
+        })
+        .parse(process.env.SHOP_EMBED_PROXY_ORIGIN);
+      return [{ source: '/shop-embed/:path*', destination: `${new URL(origin).origin}/shop-embed/:path*` }];
+    })();
+
+    return { beforeFiles, afterFiles, fallback: [] };
   },
   async redirects() {
     return [
