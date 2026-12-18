@@ -62,7 +62,7 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
           <Button
             variant="ghost"
             className={cn(
-              'flex h-full w-full min-w-0 flex-col items-start gap-0.5 rounded-md p-6 text-left hover:bg-transparent',
+              'flex h-full min-h-18 w-full min-w-0 flex-col items-start justify-center gap-0.5 rounded-md px-6 py-3 text-left hover:bg-transparent',
               !draft.isAutosave && 'pr-20',
             )}
             onClick={() => onSelect(draft)}
@@ -71,7 +71,7 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
               {labelOf(draft)}
             </Typography>
             {draft.isAutosave && (
-              <Typography as="span" size="xs" className="whitespace-normal text-muted-foreground">
+              <Typography as="span" size="xs" className="w-full truncate text-muted-foreground">
                 {ui('autosaved')}
               </Typography>
             )}
