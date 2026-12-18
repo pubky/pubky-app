@@ -24,6 +24,7 @@ import '@/app/globals.css';
 
 import { afterAll, vi } from 'vitest';
 import { cdp, server } from 'vitest/browser';
+import type { UsePasskeyAuthReturn } from '@/hooks/usePasskeyAuth/usePasskeyAuth.types';
 import type { UsePassportAuthReturn } from '@/hooks/usePassportAuth/usePassportAuth.types';
 import type { PassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility.types';
 import type { UseUnlockedListResult } from '@/hooks/useUnlockedList/useUnlockedList.types';
@@ -176,6 +177,22 @@ vi.mock('@/hooks/usePassportEligibility/usePassportEligibility', () => ({
 vi.mock('@/hooks/usePassportAuth/usePassportAuth', () => {
   const idle: UsePassportAuthReturn = { startPassportAuth: () => undefined, isPending: false };
   return { usePassportAuth: (): UsePassportAuthReturn => idle };
+});
+// Stub passkey readiness alongside Passport so `SignInContent` never invokes
+// native `PublicKeyCredential.getClientCapabilities()` IPC on macOS WebKit.
+// Desktop VRT viewports always resolve to this unsupported idle state.
+vi.mock('@/hooks/usePasskeyAuth/usePasskeyAuth', () => {
+  const unsupported: UsePasskeyAuthReturn = {
+    isSupported: false,
+    isReady: false,
+    shouldRequestHintNow: () => false,
+    resetPasskeyReady: () => undefined,
+    startPasskeyAuth: () => undefined,
+    continuePasskeyAuth: () => undefined,
+    needsTap: false,
+    isPending: false,
+  };
+  return { usePasskeyAuth: (): UsePasskeyAuthReturn => unsupported };
 });
 
 const inertPopup = asOpaque<Window>({

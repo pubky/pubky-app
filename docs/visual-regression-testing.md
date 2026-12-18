@@ -25,11 +25,13 @@ interaction tests for those).
   job per browser this way).
 - `patches/@vitest+browser+*.patch` (applied by `patch-package` on install) bounds
   two orchestrator waits upstream leaves open-ended: the tester iframe `load` in
-  `prepareIframe` and the post-`ack:` `response:` wait in `sendEventToIframe`.
+  `prepareIframe` (cleaning up a stalled iframe and retrying once before any
+  test starts) and the post-`ack:` `response:` wait in `sendEventToIframe`.
   When a starved browser never fires either, the run hangs forever with no output
-  (seen on macOS WebKit CI); the patch turns it into a fast, attributed per-file
-  failure. Upstream: vitest-dev/vitest#11243 and #10791. Drop the patch once
-  `@vitest/browser` ships the fix.
+  (seen on macOS WebKit CI); the patch recovers transient iframe load stalls and
+  turns persistent ones into a fast, attributed per-file failure. Upstream:
+  vitest-dev/vitest#11243 and #10791. Drop the patch once `@vitest/browser` ships
+  the fix.
 
 ## Writing a test
 
@@ -151,19 +153,23 @@ PNGs first so they are regenerated from scratch.
   chrome change under the 0.1% tolerance (one 48px icon button, one sidebar
   row) does not fail existing baselines and `--update` does not rewrite them;
   delete the affected PNGs so they are regenerated with the new chrome.
-- **Pubky Passport and popups** — "Continue with Google" renders only once
-  `usePassportEligibility` resolves `enabled`, which needs an HTTPS page, so the
-  real hook never enables it on the http VRT server. `vrt.setup.ts` mocks it to
-  `enabled` and stubs `usePassportAuth` to an idle attempt, so no capture opens
-  the Passport popup or polls the relay. To capture the waiting state, either
-  override `usePassportAuth` with a pending stand-in (see
-  `onboarding/Join.vrt.test.tsx`), or restore the real hook with
-  `importOriginal()` and stub sign-in at the `AuthController` boundary so the
-  real auth hooks drive the states (see `auth/SignInPage.vrt.test.tsx`). For
-  that second path `vrt.setup.ts` also replaces `window.open` with an inert
-  popup that never closes or navigates, so the click leaves the page waiting
-  without opening a live third-party origin. A Ring request that always
-  resolves to one fixed URL makes the QR matrix identical on every run and OS.
+- **Pubky Passport, passkeys and popups** — "Continue with Google" renders only
+  once `usePassportEligibility` resolves `enabled`, which needs an HTTPS page,
+  so the real hook never enables it on the http VRT server. `vrt.setup.ts` mocks
+  it to `enabled`, stubs `usePassportAuth` to an idle attempt (so no capture
+  opens the Passport popup or polls the relay), and stubs `usePasskeyAuth` to
+  its unsupported idle state (so `SignInContent` never fires native
+  `PublicKeyCredential.getClientCapabilities()` IPC on macOS WebKit). To capture
+  the waiting state, either override `usePassportAuth` with a pending stand-in
+  (see `onboarding/Join.vrt.test.tsx`), or unmock it statically with
+  `vi.unmock(...)` and stub sign-in at the `AuthController` boundary so the real
+  auth hooks drive the states (see `auth/SignInPage.vrt.test.tsx`, which also
+  cancels pending approval promises in `afterEach` so no `usePassportAuth`
+  timers or `window` message listeners outlive a test). For that second path
+  `vrt.setup.ts` also replaces `window.open` with an inert popup that never
+  closes or navigates, so the click leaves the page waiting without opening a
+  live third-party origin. A Ring request that always resolves to one fixed URL
+  makes the QR matrix identical on every run and OS.
 - **Avatars** — VRT profile fixtures use `image: null` so every avatar renders
   `FacehashAvatar`. `vrt.setup.ts` sets `globalThis.__VRT__` and stabiliser CSS;
   `FacehashAvatar` disables blink, 3D tilt, and hover when that flag is set.
