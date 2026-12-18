@@ -33,12 +33,32 @@ export function isLocalFirstQueryEnabled(entityId: string | null | undefined, op
 }
 
 /**
+ * The fetch in flight per key. Every reader of a key waits on one fetch, as they share one live read: a feed's cards
+ * would otherwise each fetch the same missing row at once, and every write of it reruns the reads of its table.
+ */
+const fetching = new Map<string, Promise<void>>();
+
+function fetchOnce(key: string, fetchFn: () => Promise<unknown>): Promise<void> {
+  const inFlight = fetching.get(key);
+  if (inFlight !== undefined) return inFlight;
+  const started = fetchFn()
+    .then(
+      () => undefined,
+      (error: unknown) => Logger.error('[useLocalFirstQuery] fetchFn failed', { error }),
+    )
+    .finally(() => fetching.delete(key));
+  fetching.set(key, started);
+  return started;
+}
+
+/**
  * Shared hook that encapsulates the local-first query pattern (ADR-0011).
  *
  * - `queryFn` runs inside a live query shared by every caller with an equal `key`: a pure, read-only,
  *   local-only IndexedDB read
  * - `fetchFn` runs inside `useEffect` — calls a `fetch*` controller method that
- *   fetches from Nexus and persists to IndexedDB (network-only, no local read)
+ *   fetches from Nexus and persists to IndexedDB (network-only, no local read). Callers with an
+ *   equal `key` share one fetch in flight, so `fetchFn` must fetch the same for the same key
  * - The effect skips `fetchFn` when `data` is already available locally (non-null),
  *   avoiding a redundant network call
  * - When `fetchFn` writes to IndexedDB, the live query automatically re-fires and
@@ -148,13 +168,8 @@ export function useLocalFirstQuery<T>({
     let cancelled = false;
     let inFlight = true;
     let again = false;
-    const attempt = (): Promise<void> =>
-      fetchFn().then(
-        () => undefined,
-        (error: unknown) => {
-          if (!cancelled) Logger.error('[useLocalFirstQuery] fetchFn failed', { error });
-        },
-      );
+    const shared = JSON.stringify(key);
+    const attempt = (): Promise<void> => fetchOnce(shared, fetchFn);
     // Retries stay out of `isLoading`: a card that settled on a miss keeps showing it, without a skeleton per event.
     const settled = () => {
       inFlight = again && !cancelled;
