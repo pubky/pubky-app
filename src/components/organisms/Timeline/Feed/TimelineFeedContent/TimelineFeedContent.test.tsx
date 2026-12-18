@@ -1436,22 +1436,77 @@ describe('Visual layout variants', () => {
       expect(screen.getByTestId('network-feed-end')).toHaveTextContent('More posts arrive as your network is read');
     });
 
-    it('says the network is being read on an empty Home during the first sync, and loads it again once done', () => {
+    it('says the network is being read on an empty Home of a device with nothing until its first sync ends', () => {
       setSources('local');
       useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
       mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, postIds: [], hasMore: false });
-      mockIndexStatus.current = pendingStatus(true);
+      mockIndexStatus.current = runtimeStatusOf({
+        state: 'syncing',
+        firstSyncPending: true,
+        syncedBefore: false,
+        asOf: null,
+      });
 
       const { rerender } = render(home);
       expect(screen.getByRole('heading', { name: 'Reading your network' })).toBeInTheDocument();
-      expect(mockRefresh).not.toHaveBeenCalled();
 
-      mockIndexStatus.current = pendingStatus(false);
+      mockIndexStatus.current = runtimeStatusOf({ state: 'idle', firstSyncPending: false, asOf: 1 });
       // A new element, or React keeps the first render and never reads the changed status.
       rerender(cloneElement(home));
 
       expect(screen.queryByRole('heading', { name: 'Reading your network' })).not.toBeInTheDocument();
-      expect(mockRefresh).toHaveBeenCalledOnce();
+      expect(mockRefresh).not.toHaveBeenCalled();
+    });
+
+    it('reads an empty Home again when a saved copy lands while the first sync still runs', async () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      const changes = new Set<() => void>();
+      vi.spyOn(IndexerController, 'subscribeLocalIndexChanges').mockImplementation((listener) => {
+        changes.add(listener);
+        return () => changes.delete(listener);
+      });
+      const resume = vi.fn(async () => {});
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, postIds: [], hasMore: false, resume });
+      // A saved copy is no first read: the store knows when its data is from.
+      mockIndexStatus.current = runtimeStatusOf({
+        state: 'syncing',
+        firstSyncPending: true,
+        syncedBefore: false,
+        asOf: 1,
+      });
+
+      render(home);
+      expect(screen.getByRole('heading', { name: 'Reading your network' })).toBeInTheDocument();
+      expect(resume).not.toHaveBeenCalled();
+
+      await act(async () => changes.forEach((change) => change()));
+
+      expect(resume).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a Home showing posts as loaded when the index changes', async () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      const changes = new Set<() => void>();
+      vi.spyOn(IndexerController, 'subscribeLocalIndexChanges').mockImplementation((listener) => {
+        changes.add(listener);
+        return () => changes.delete(listener);
+      });
+      const resume = vi.fn(async () => {});
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, hasMore: false, resume });
+      mockIndexStatus.current = runtimeStatusOf({
+        state: 'syncing',
+        firstSyncPending: true,
+        syncedBefore: false,
+        asOf: 1,
+      });
+
+      render(home);
+      await act(async () => changes.forEach((change) => change()));
+
+      expect(resume).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
     });
 
     it('says more posts arrive under a Home the first read has not filled, and asks again once it ends', () => {

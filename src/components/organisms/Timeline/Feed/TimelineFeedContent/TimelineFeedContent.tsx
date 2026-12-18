@@ -12,10 +12,10 @@ import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useCollectionStreamMembership } from '@/hooks/useCollectionStreamMembership/useCollectionStreamMembership';
 import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import {
+  useAfterLocalIndexChanges,
   useFollowLocalIndex,
   useLocalFeedEnd,
   useLocalNetworkHasPosts,
-  useResumeWhileFirstRead,
 } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { selectFirstSyncPending, useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
@@ -257,16 +257,9 @@ function TimelineFeedContent({
     hydrationCapped: eagerLoadExhausted,
   });
 
-  // While the local index reads the network for the first time, an empty Home says so. Once it is done, a Home still
-  // empty loads again; one showing posts keeps its place and gets the rest through its new-posts head.
+  // While the local index reads the network for the first time, an empty Home says so
   const isHomeFeed = variant === TIMELINE_FEED_VARIANT.HOME;
   const firstSyncPending = useLocalIndexStatus(selectFirstSyncPending);
-  const firstSyncPendingRef = useRef(firstSyncPending);
-  useEffect(() => {
-    const wasPending = firstSyncPendingRef.current;
-    firstSyncPendingRef.current = firstSyncPending;
-    if (isHomeFeed && wasPending && !firstSyncPending && rawPostIds.length === 0) void refresh();
-  }, [isHomeFeed, firstSyncPending, rawPostIds.length, refresh]);
   // Once read, a Home whose network holds no post at all says how to start one, rather than "No posts found"
   const networkHasPosts = useLocalNetworkHasPosts(isHomeFeed && !firstSyncPending && rawPostIds.length === 0);
   // A feature the local index cannot offer here leaves nothing to show, and the feed says why instead
@@ -282,8 +275,9 @@ function TimelineFeedContent({
   );
 
   // A feed the local index answers says where it stands below its last post: older posts arriving with a first read,
-  // not loaded yet, or all there is. While a first read runs it asks again below its last post as the read proves
-  // more, and once more when the read ends. An empty Home fills this way, from its own page reads.
+  // not loaded yet, or all there is. It asks again below its last post as the index changes while a first read runs,
+  // and once more when the read ends. A feed showing nothing asks again at every change, whatever brings it: a saved
+  // copy landing, a sync, a fill. It fills from its own page reads, and from then on follows as any feed does.
   const viewerPubky = useAuthStore((state) => state.currentUserPubky);
   const authorPrefix = `${StreamSource.AUTHOR}:`;
   const localAuthor = streamId.startsWith(authorPrefix) ? streamId.slice(authorPrefix.length) : null;
@@ -295,14 +289,15 @@ function TimelineFeedContent({
   // Following starts once the feed shows posts, so what landed during the first page's read is counted then.
   const readsLocal = useReadsLocalIndex();
   useFollowLocalIndex(answeredLocally && readsLocal && rawPostIds.length > 0, stream.follow);
+  const atEnd = !hasMore && !feedDisplayLoading && !loadingMore;
   const localEnd = useLocalFeedEnd({
     enabled: answeredLocally,
     author: networkEnd ? null : localAuthor,
-    atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
+    atEnd,
   });
   const arriving = localEnd?.kind === 'arriving';
   const { resume } = stream;
-  useResumeWhileFirstRead(arriving, resume);
+  useAfterLocalIndexChanges(arriving || (answeredLocally && readsLocal && atEnd && rawPostIds.length === 0), resume);
   const arrivingRef = useRef(arriving);
   useEffect(() => {
     const wasArriving = arrivingRef.current;

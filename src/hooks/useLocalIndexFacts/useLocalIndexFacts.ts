@@ -166,14 +166,6 @@ export function useFollowLocalIndex(enabled: boolean, follow: () => Promise<void
 }
 
 /**
- * While the signed-in account's local index reads for the first time, asks `resume` again after the index changes: a
- * feed that ended there gets the posts the read proves since, below its last.
- */
-export function useResumeWhileFirstRead(enabled: boolean, resume: () => Promise<void>): void {
-  useAfterLocalIndexChanges(enabled, resume);
-}
-
-/**
  * Where a feed the local index answers stands below its last post:
  * - `arriving`: a first read runs that brings older posts of its authors on its own;
  * - `older`: older posts than these are not loaded yet;
