@@ -63,19 +63,18 @@ describe('DraftsMenu', () => {
     expect(screen.getByRole('dialog')).toHaveClass(width);
   });
 
-  it('switches back to a full-width card when only one draft remains', () => {
-    const first = draft({ content: 'first' });
-    mockUseDrafts.mockReturnValue([first, draft({ id: 'b', content: 'second' })]);
-    const props = { onSelect: vi.fn(), onDelete: vi.fn() };
-    const { rerender } = render(<DraftsMenu {...props} />);
+  it('lists drafts vertically in a single column even when multiple drafts exist', () => {
+    mockUseDrafts.mockReturnValue([
+      draft({ id: 'a', content: 'first' }),
+      draft({ id: 'b', content: 'second' }),
+      draft({ id: 'c', content: 'third' }),
+    ]);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
     openMenu();
 
-    expect(screen.getByRole('list')).toHaveClass('sm:grid-cols-2');
-
-    mockUseDrafts.mockReturnValue([first]);
-    rerender(<DraftsMenu {...props} />);
-
-    expect(screen.getByRole('list')).not.toHaveClass('sm:grid-cols-2');
+    const list = screen.getByRole('list');
+    expect(list).toHaveClass('grid-cols-1');
+    expect(list).not.toHaveClass('sm:grid-cols-2');
   });
 
   it('names a draft by its text without markup', () => {
