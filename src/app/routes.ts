@@ -101,6 +101,11 @@ export enum COPYRIGHT_ROUTES {
   COPYRIGHT = '/copyright',
 }
 
+/** Public account-deletion instructions linked from Google Play's Data Safety Form. */
+export enum ACCOUNT_DELETION_ROUTES {
+  DELETE_ACCOUNT = '/delete-account',
+}
+
 /** Public pages for the legal texts every sign-up, footer and Settings link points to. */
 export enum LEGAL_ROUTES {
   TERMS_OF_USE = '/terms-of-use',
@@ -127,6 +132,8 @@ export const PUBLIC_ROUTES: string[] = [
   APP_ROUTES.PROFILE,
   // Copyright page should be accessible without authentication
   COPYRIGHT_ROUTES.COPYRIGHT,
+  // Account deletion instructions must open for anyone, in any auth state (Google Play Data Safety Form).
+  ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT,
   // The Terms of Service and Privacy Policy must open for anyone, in any auth state (app stores link to them).
   ...Object.values(LEGAL_ROUTES),
   // Sentry verification harness must be reachable without a session on preview deploys.
@@ -313,6 +320,7 @@ export const LOGO_LANDING_ROUTES: readonly string[] = [
   ROOT_ROUTES,
   ...Object.values(AUTH_ROUTES),
   COPYRIGHT_ROUTES.COPYRIGHT,
+  ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT,
   ...Object.values(LEGAL_ROUTES),
   ...Object.values(ONBOARDING_ROUTES),
 ];
@@ -327,11 +335,15 @@ export function isLegalRoute(pathname: string | null): boolean {
 }
 
 /**
- * The public documents: `/copyright` and the legal routes. They render outside the app's database and auth gate
- * (`AppShell`), so their text is in the server's HTML and they open without IndexedDB.
+ * The public documents: `/copyright`, `/delete-account` and the legal routes. They render outside the app's database
+ * and auth gate (`AppShell`), so their text is in the server's HTML and they open without IndexedDB.
  */
 export function isPublicDocumentRoute(pathname: string | null): boolean {
-  return pathname === COPYRIGHT_ROUTES.COPYRIGHT || isLegalRoute(pathname);
+  return (
+    pathname === COPYRIGHT_ROUTES.COPYRIGHT ||
+    pathname === ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT ||
+    isLegalRoute(pathname)
+  );
 }
 
 // ============================================================================

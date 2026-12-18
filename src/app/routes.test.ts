@@ -6,6 +6,7 @@ import {
   PUBKY_INVALID_TOO_LONG,
 } from '@/test-utils/pubky';
 import {
+  ACCOUNT_DELETION_ROUTES,
   APP_ROUTES,
   AUTH_ROUTES,
   AUTHENTICATED_ROUTES,
@@ -325,20 +326,34 @@ describe('LEGAL_ROUTES', () => {
     expect(isLegalRoute(route)).toBe(true);
   });
 
-  it.each([null, '/copyright', '/privacy', '/terms-of-use/extra'])('does not treat %s as a legal route', (route) => {
-    expect(isLegalRoute(route)).toBe(false);
+  it.each([null, '/copyright', '/delete-account', '/privacy', '/terms-of-use/extra'])(
+    'does not treat %s as a legal route',
+    (route) => {
+      expect(isLegalRoute(route)).toBe(false);
+    },
+  );
+});
+
+describe('ACCOUNT_DELETION_ROUTES', () => {
+  it('serves the account deletion instructions at /delete-account', () => {
+    expect(ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT).toBe('/delete-account');
+  });
+
+  it('keeps /delete-account public for every auth state and points the header logo at the landing page', () => {
+    expect(PUBLIC_ROUTES).toContain(ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT);
+    expect(isLogoLandingRoute(ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT)).toBe(true);
   });
 });
 
 describe('isPublicDocumentRoute', () => {
-  it.each([...Object.values(LEGAL_ROUTES), COPYRIGHT_ROUTES.COPYRIGHT])(
+  it.each([...Object.values(LEGAL_ROUTES), COPYRIGHT_ROUTES.COPYRIGHT, ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT])(
     'recognises %s as a public document',
     (route) => {
       expect(isPublicDocumentRoute(route)).toBe(true);
     },
   );
 
-  it.each([null, '/', '/home', '/settings/legal', '/copyright/extra'])(
+  it.each([null, '/', '/home', '/settings/legal', '/copyright/extra', '/delete-account/extra'])(
     'does not treat %s as a public document',
     (route) => {
       expect(isPublicDocumentRoute(route)).toBe(false);

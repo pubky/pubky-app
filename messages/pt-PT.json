@@ -38,6 +38,10 @@
     "termsOfServicePubkyApp": "Termos de utilização - Pubky App",
     "theTermsAndConditionsThatGovernYourAccess": "Termos e condições de acesso e utilização da plataforma Pubky e da Pubky App."
   },
+  "RouteDeleteAccountPage": {
+    "deleteAccountPubkyApp": "Eliminar conta - Pubky App",
+    "howToDeleteYourPubkyAccountAndData": "Como eliminar a sua conta e os seus dados do Pubky, o que é removido e como contactar o suporte."
+  },
   "Carousel": {
     "carousel": "carrossel",
     "slide": "diapositivo",
@@ -2551,6 +2555,28 @@
   },
   "LegalDocument": {
     "effectiveDateEffectivedate": "Data de entrada em vigor: {effectiveDate}"
+  },
+  "DeleteAccount": {
+    "title": "Eliminar <accent>conta</accent>",
+    "subtitle": "Como eliminar a sua conta e os seus dados do Pubky, disponibilizado por {entity}",
+    "howToDeleteTitle": "Como eliminar a sua conta",
+    "howToDeleteIntro": "Pode eliminar a sua conta Pubky diretamente na web em <site>pubky.app</site>:",
+    "stepSignIn": "Inicie sessão na sua conta em <site>pubky.app</site>.",
+    "stepNavigate": "Aceda a <b>Definições > Conta > Eliminar conta</b>.",
+    "stepConfirm": "Selecione <b>Eliminar conta</b> na caixa de confirmação para confirmar.",
+    "whatGetsDeletedTitle": "O que é eliminado",
+    "whatGetsDeletedIntro": "A eliminação da sua conta remove os dados do Pubky armazenados no seu homeserver e limpa os dados locais da aplicação no seu navegador:",
+    "deletedProfile": "<b>Informações do perfil:</b> o seu nome de apresentação, biografia, ligações e fotografia de perfil.",
+    "deletedPostsMedia": "<b>Publicações e multimédia:</b> as suas publicações, respostas, artigos, imagens, vídeos, áudios e outros ficheiros carregados.",
+    "deletedAppData": "<b>Dados sociais e da aplicação:</b> as suas etiquetas, contactos, guardados, utilizadores silenciados, feeds personalizados e definições ou preferências.",
+    "whatGetsDeletedNote": "A eliminação começa de imediato e não pode ser anulada. Depois de eliminada, as informações da sua conta não podem ser recuperadas.",
+    "whatStaysTitle": "O que permanece do seu lado",
+    "whatStaysIntro": "Como o Pubky lhe dá o controlo das suas chaves e do seu armazenamento, a Pubky App não remove os seguintes elementos:",
+    "staysKeys": "<b>As suas chaves criptográficas e cópias de segurança:</b> as chaves guardadas no seu assinador ou carteira (como o Pubky Ring, Passport ou Bitkit) e qualquer frase de recuperação ou ficheiro de cópia de segurança que tenha guardado permanecem do seu lado até os remover aí.",
+    "staysThirdPartyHomeserver": "<b>Dados num homeserver de terceiros:</b> se a sua conta utiliza um homeserver não operado pela {entity}, a remoção e retenção de dados dependem do operador desse homeserver.",
+    "staysOtherDevices": "<b>Dados locais noutros dispositivos:</b> para remover dados em cache noutro navegador ou dispositivo que tenha utilizado, termine sessão ou limpe os dados do site ou da aplicação nesse dispositivo.",
+    "supportTitle": "Precisa de ajuda?",
+    "supportBody": "Se tiver algum problema ao eliminar a sua conta, contacte o suporte da {entity} em <email>support@synonym.to</email>."
   },
   "NotificationGroupPostTitle": {
     "untitledPost": "Publicação sem título"
