@@ -21,6 +21,8 @@ interface Batch {
   open: boolean;
   reading: Set<SharedQuery>;
   read: Set<SharedQuery>;
+  /** Batches a read left from inside its querier, delivered as this one closes. */
+  left: Set<Batch>;
 }
 
 /**
@@ -58,20 +60,39 @@ function leave(query: SharedQuery) {
   deliver(batch);
 }
 
-function startRead(query: SharedQuery): Batch {
+function opening(): Batch {
   if (joining === null) {
-    const opened: Batch = { open: true, reading: new Set(), read: new Set() };
+    const opened: Batch = { open: true, reading: new Set(), read: new Set(), left: new Set() };
     joining = opened;
     const close = () => {
       if (joining === opened) joining = null;
       opened.open = false;
+      for (const batch of opened.left) deliver(batch);
       deliver(opened);
     };
     // Dexie starts the first of a write's reruns at once and the rest a timer later, behind this one.
     setTimeout(() => setTimeout(close, 0), 0);
   }
-  const batch = joining;
-  leave(query);
+  return joining;
+}
+
+/**
+ * Takes a read out of its batch from inside its querier, which delivers nothing there: what a delivery renders would
+ * run in the live query's context, where every write fails. The batch it left is delivered as the joining one closes.
+ */
+function leaveFromQuerier(query: SharedQuery) {
+  const left = query.batch;
+  if (left === null) return;
+  query.batch = null;
+  left.reading.delete(query);
+  left.read.delete(query);
+  const batch = opening();
+  if (left !== batch) batch.left.add(left);
+}
+
+function startRead(query: SharedQuery): Batch {
+  leaveFromQuerier(query);
+  const batch = opening();
   query.batch = batch;
   batch.reading.add(query);
   return batch;
@@ -105,7 +126,7 @@ export function joinSharedRead(key: string, read: () => Promise<unknown>, reader
         return await read();
       } catch (error) {
         // A failed read never arrives; one Dexie dropped for a newer read already moved to the newer one's batch.
-        if (started.batch === batch) leave(started);
+        if (started.batch === batch) leaveFromQuerier(started);
         throw error;
       }
     }).subscribe({
