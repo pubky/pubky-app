@@ -2,6 +2,7 @@
 
 import { NetworkOnly, type PrecacheEntry, Serwist, type SerwistGlobalConfig } from 'serwist';
 import { SW_CLIENT_ANNOUNCE, SW_TAKEOVER_SKIPPED } from '@/config/pwa';
+import { handlePushNotificationClick, parsePushPayload } from '@/libs/push/push.sw';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -201,3 +202,21 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// Standard Web Push delivery (works in desktop and Android browsers without PWA installation).
+self.addEventListener('push', (event: PushEvent) => {
+  const payload = parsePushPayload(event.data, self.location.origin);
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon,
+      badge: payload.badge,
+      tag: payload.tag,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event: NotificationEvent) => {
+  event.waitUntil(handlePushNotificationClick(event, self.clients, self.location.origin));
+});
