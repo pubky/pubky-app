@@ -1,6 +1,6 @@
+import { validateCapabilities } from '@synonymdev/pubky';
 import { ENGINE_CAPS, MIGRATION_CAPS } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
-import { validateCapabilities } from '@synonymdev/pubky';
 import {
   APP_CAPABILITIES,
   INDEXER_KEY_CAPABILITY,
