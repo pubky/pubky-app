@@ -1,13 +1,18 @@
 import { webcrypto } from 'node:crypto';
-import { Keypair, Pubky, PublicKey } from '@synonymdev/pubky';
+import { AuthFlowKind, ChildGrantRequest, Keypair, Pubky, PublicKey, validateCapabilities } from '@synonymdev/pubky';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_CAPABILITIES, getAuthClientId } from '@/config/auth';
-import { getDefaultHttpRelay } from '@/config/network';
+import { getDefaultHttpRelay, getHomeserverCapabilities } from '@/config/network';
+import { accountsSignInSearch } from '@/libs/auth/accounts';
 import { isAuthApprovalMismatchError } from '@/libs/error/auth-flow-canceled';
 import { AuthErrorCode } from '@/libs/error/error.codes';
+import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import { getShopSessionSnapshot, shopSignInReturn } from '@/libs/shop-embed/bridge';
+import { authInitialState } from '@/stores/auth/auth.types';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 import { type GrantFlowRequest, GrantFlowService } from './grant-flow';
+import { HomeserverService } from './homeserver';
 
 // Public signed routing fixtures: zero-seed user -> one-seed homeserver -> legacy-cookie.test.
 // These are the same synthetic identities used in session-store.contract.test.ts, not live accounts.
@@ -36,6 +41,7 @@ function createRelayFixture(exchangeRejection?: string) {
   const waiting = new Map<string, (body: ArrayBuffer) => void>();
   const requests: { method: string; url: string; aborted: boolean }[] = [];
   const exchanges: { grant: string; pop: string }[] = [];
+  let session: object | undefined;
   const relay = `${getDefaultHttpRelay().replace(/\/+$/, '')}/`;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -72,6 +78,12 @@ function createRelayFixture(exchangeRejection?: string) {
     }
     const packet = routingPackets[new URL(request.url).pathname.slice(1)];
     if (packet) return response(request.url, Buffer.from(packet, 'base64'));
+    if (request.method === 'GET' && request.url === 'https://legacy-cookie.test/info')
+      return response(request.url, JSON.stringify({ features: ['grant-proof-logout'] }));
+    if (request.method === 'DELETE' && request.url === 'https://legacy-cookie.test/auth/grant/session')
+      return response(request.url, null, 204);
+    if (request.method === 'GET' && session && request.url === 'https://legacy-cookie.test/auth/grant/session')
+      return response(request.url, JSON.stringify(session));
     expect(request.method).toBe('POST');
     expect(request.url).toBe('https://legacy-cookie.test/auth/grant/session');
     const body: { grant: string; pop: string } = await request.json();
@@ -101,22 +113,17 @@ function createRelayFixture(exchangeRejection?: string) {
     }
     if (exchangeRejection) return response(request.url, exchangeRejection, 401);
     const now = Math.floor(Date.now() / 1_000);
-    return response(
-      request.url,
-      JSON.stringify({
-        token: 'synthetic-offline-bearer',
-        session: {
-          homeserver: HOMESERVER,
-          pubky: grant.iss,
-          client_id: grant.client_id,
-          capabilities: grant.caps,
-          grant_id: grant.jti,
-          token_expires_at: now + 3_600,
-          grant_expires_at: grant.exp,
-          created_at: now,
-        },
-      }),
-    );
+    session = {
+      homeserver: HOMESERVER,
+      pubky: grant.iss,
+      client_id: grant.client_id,
+      capabilities: grant.caps,
+      grant_id: grant.jti,
+      token_expires_at: now + 3_600,
+      grant_expires_at: grant.exp,
+      created_at: now,
+    };
+    return response(request.url, JSON.stringify({ token: 'synthetic-offline-bearer', session }));
   };
   return { fetch, requests, exchanges, queued };
 }
@@ -147,6 +154,225 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, 'locks');
+});
+
+describe('Pubky Account redirect (real SDK)', () => {
+  const origin = 'https://preview.example';
+  const callback = `${origin}/auth/callback`;
+  const launch = `${callback}?launch=1`;
+  const localLaunch = `${launch}&account=local`;
+  const parentAppUrl = 'https://accounts.example/authorize';
+  const localAppUrl = 'https://localhost:5173/authorize';
+  const returnTo = '/shop/item/42?color=blue#details';
+
+  beforeEach(() => {
+    vi.stubEnv('PUBKY_RUNTIME_ENV', 'staging');
+    vi.stubEnv('PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL', parentAppUrl);
+    resetRuntimeConfigForTests();
+    vi.stubGlobal('location', new URL(launch));
+    vi.stubGlobal('history', {
+      replaceState: (_state: unknown, _title: string, url: string) => {
+        location.href = new URL(url, origin).href;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetRuntimeConfigForTests();
+  });
+
+  it.each([
+    '/sign-in',
+    '/sign-in?provider=accounts',
+    '/onboarding/join',
+    '/sign-in?launch=1',
+    '/auth/callback',
+    '/auth/callback?returnTo=%2Fshop',
+    '/auth/callback?launch=1#state=stale',
+    '/auth/callback?launch=1&account=https://other.example/authorize',
+    '/auth/callback?launch=1&account=local&account=local',
+  ])('does not start a child grant from %s even when configured', async (path) => {
+    location.href = new URL(path, origin).href;
+    await expect(HomeserverService.startRedirectAuthFlow('', null)).rejects.toMatchObject({
+      name: 'AuthFlowCanceled',
+    });
+    expect(await new Pubky().redirectAuthFlow(callback)).toBeUndefined();
+  });
+
+  it.each([
+    ['production', parentAppUrl],
+    ['staging', ''],
+  ])('keeps the local override disabled on %s with endpoint "%s"', async (env, endpoint) => {
+    vi.stubEnv('PUBKY_RUNTIME_ENV', env);
+    vi.stubEnv('PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL', endpoint);
+    resetRuntimeConfigForTests();
+    location.href = localLaunch;
+    await expect(HomeserverService.startRedirectAuthFlow('', null)).rejects.toMatchObject({ name: 'AuthFlowCanceled' });
+    expect(await new Pubky().redirectAuthFlow(callback)).toBeUndefined();
+  });
+
+  async function approve(expectedEndpoint = parentAppUrl) {
+    const sdk = new Pubky();
+    const flow = await sdk.startGrantAuthFlow('/pub/:rw,/priv/:rw', AuthFlowKind.signin(), {
+      clientId: 'accounts',
+      relay: getDefaultHttpRelay(),
+      parentGrant: true,
+    });
+    const signer = sdk.signer(Keypair.fromSecret(new Uint8Array(32)));
+    await signer.approveAuthRequest(flow.authorizationUrl);
+    const parent = await flow.awaitParentGrant();
+    const url = await HomeserverService.startRedirectAuthFlow('original', returnTo);
+    expect(url.startsWith(`${expectedEndpoint}?`)).toBe(true);
+    const request = ChildGrantRequest.parse(url, 'staging.pubky.app', callback);
+    expect(request.capabilities.join(',')).toBe(validateCapabilities(getHomeserverCapabilities()));
+    expect(shopSignInReturn(accountsSignInSearch())).toBe(returnTo);
+    location.href = await parent.issueChild(request);
+    signer.free();
+    parent.free();
+  }
+
+  it('exchanges one child for App and Shop, scrubs the fragment and restores the saved grant', async () => {
+    const relay = createRelayFixture();
+    vi.stubGlobal('fetch', relay.fetch);
+    await approve();
+    const approval = HomeserverService.completeRedirectAuthFlow('original');
+    expect(location.hash).toBe('');
+    const { session, storedId, generation } = await approval;
+    expect(generation).toBe('original');
+    const reference = await HomeserverService.saveSession(session, storedId);
+    expect(reference.sessionStoreId).toBe(storedId);
+    expect(reference.clientId).toBe('staging.pubky.app');
+    const snapshot = getShopSessionSnapshot({
+      ...authInitialState,
+      hasHydrated: true,
+      currentUserPubky: USER,
+      session,
+      sessionReference: reference,
+      restoreStatus: 'ready',
+      generation: 'adopted',
+    });
+    expect(snapshot).toMatchObject({
+      status: 'ready',
+      pubky: USER,
+      sessionStoreId: storedId,
+      grantId: reference.grantId,
+    });
+    const restored = await new Pubky().browserSessionStore.restore(storedId);
+    expect(restored.info.publicKey.z32()).toBe(USER);
+    expect((await restored.grant?.sessionInfo())?.grantId).toBe(reference.grantId);
+    expect(relay.exchanges).toHaveLength(1);
+  });
+
+  async function interruptExchange() {
+    const relay = createRelayFixture();
+    vi.stubGlobal('fetch', relay.fetch);
+    location.href = localLaunch;
+    await approve(localAppUrl);
+    vi.stubGlobal('fetch', async (input: Request) =>
+      input.method === 'POST' ? response(input.url, null, 503) : relay.fetch(input),
+    );
+    await expect(HomeserverService.completeRedirectAuthFlow('original')).rejects.toMatchObject({
+      operation: 'completeRedirectAuthFlow',
+    });
+    expect(location.href).toBe(callback);
+    vi.stubGlobal('fetch', relay.fetch);
+    return relay;
+  }
+
+  it('resumes a local exchange on the shared callback without another approval', async () => {
+    const relay = await interruptExchange();
+    location.href = localLaunch;
+    location.href = await HomeserverService.startRedirectAuthFlow('original', returnTo);
+    expect(location.href).toBe(callback);
+    await expect(HomeserverService.completeRedirectAuthFlow('original')).resolves.toMatchObject({
+      generation: 'original',
+    });
+    expect(relay.exchanges).toHaveLength(1);
+  });
+
+  it('starts a new request when switching from an interrupted local exchange to the configured endpoint', async () => {
+    const relay = await interruptExchange();
+    location.href = launch;
+    const url = await HomeserverService.startRedirectAuthFlow('original', returnTo);
+    expect(relay.requests).toContainEqual(
+      expect.objectContaining({
+        method: 'DELETE',
+        url: 'https://legacy-cookie.test/auth/grant/session',
+      }),
+    );
+    expect(url.startsWith(`${parentAppUrl}?`)).toBe(true);
+    expect((await new Pubky().redirectAuthFlow(callback))?.status).toBe('awaitingCallback');
+  });
+
+  it.each([
+    [launch, parentAppUrl, 'https://other.example/authorize'],
+    [localLaunch, localAppUrl, ''],
+  ])('rejects the callback from %s if its signer is no longer enabled', async (link, signer, nextEndpoint) => {
+    const relay = createRelayFixture();
+    vi.stubGlobal('fetch', relay.fetch);
+    location.href = link;
+    await approve(signer);
+    vi.stubEnv('PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL', nextEndpoint);
+    resetRuntimeConfigForTests();
+    await expect(HomeserverService.completeRedirectAuthFlow('original')).rejects.toMatchObject({
+      code: AuthErrorCode.INVALID_TOKEN,
+    });
+    expect(location.href).toBe(callback);
+    expect(relay.exchanges).toHaveLength(0);
+  });
+
+  it.each([
+    [launch, 'login'],
+    [localLaunch, null],
+  ] as const)('requests a fresh login only at the original endpoint after expiry: %s', async (retryLaunch, prompt) => {
+    const relay = createRelayFixture('Grant expired');
+    vi.stubGlobal('fetch', relay.fetch);
+    await approve();
+    await expect(HomeserverService.completeRedirectAuthFlow('original')).rejects.toMatchObject({
+      code: AuthErrorCode.SESSION_EXPIRED,
+    });
+    expect(location.hash).toBe('');
+    location.href = retryLaunch;
+    const retry = await HomeserverService.startRedirectAuthFlow('original', returnTo);
+    expect(new URL(retry).searchParams.get('prompt')).toBe(prompt);
+  });
+
+  it.each([
+    { reason: 'insecure protocol', changes: { protocol: 'http:' } },
+    { reason: 'wrong path', changes: { pathname: '/sign-in' } },
+    { reason: 'unexpected query', changes: { search: '?returnTo=/shop' } },
+    { reason: 'wrong state', changes: { hash: 'error=cancelled&state=other' } },
+    { reason: 'missing fragment', changes: { hash: '' } },
+    { reason: 'stale generation', changes: {}, generation: 'new' },
+  ])('rejects a callback before exchange ($reason)', async ({ changes, generation = 'original' }) => {
+    const url = await HomeserverService.startRedirectAuthFlow('original', returnTo);
+    const request = ChildGrantRequest.parse(url, getAuthClientId(), callback);
+    location.href = request.declinedUrl('cancelled');
+    Object.assign(location, changes);
+    const path = location.pathname;
+
+    await expect(HomeserverService.completeRedirectAuthFlow(generation)).rejects.toMatchObject({
+      code: AuthErrorCode.INVALID_TOKEN,
+    });
+    expect(location.pathname).toBe(path);
+    expect(location.search).toBe('');
+    expect(location.hash).toBe('');
+    expect((await new Pubky().redirectAuthFlow(callback))?.status).toBe('awaitingCallback');
+  });
+
+  it.each([
+    ['cancelled', { name: 'AuthFlowCanceled' }],
+    ['access_denied', { code: AuthErrorCode.FORBIDDEN }],
+    ['insufficient_permissions', { name: 'AuthApprovalMismatch', reason: 'capabilities' }],
+  ] as const)('handles %s without a session', async (reason, expected) => {
+    const url = await HomeserverService.startRedirectAuthFlow('', null);
+    const request = ChildGrantRequest.parse(url, getAuthClientId(), callback);
+    location.href = request.declinedUrl(reason);
+    await expect(HomeserverService.completeRedirectAuthFlow('')).rejects.toMatchObject(expected);
+    expect(location.hash).toBe('');
+    expect(await new Pubky().browserSessionStore.list()).toEqual([]);
+  });
 });
 
 describe('pending grant recovery after page storage is lost (real SDK)', () => {

@@ -7,7 +7,7 @@ import { DraftApplication } from '@/application/draft/draft';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
 import { APP_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
-import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
+import { getHomeserverCapabilities, HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import { SOCIAL_MIGRATION_TRANSFORM_REV } from '@/config/social-migration';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
 import * as databaseHelpers from '@/database/franky/franky.helpers';
@@ -408,6 +408,51 @@ describe('AuthController and the social v1 migration gate (ADR-0026)', () => {
       // The account has not been updated yet: no done flag, and legacy data under the 0.x tree
       vi.spyOn(HomeserverService, 'getBytesIfExists').mockResolvedValue(null);
       vi.spyOn(HomeserverService, 'list').mockResolvedValue([`${listPrefix(pubky, 'legacy')}profile.json`]);
+    });
+
+    it('adopts the Pubky Account child grant once through the same migration gate as Ring', async () => {
+      const child = mockSession({
+        info: asOpaque({ publicKey: session.info.publicKey, capabilities: getHomeserverCapabilities().split(',') }),
+        grant: session.grant,
+      });
+      const exchange = vi.spyOn(AuthApplication, 'completeRedirectAuthFlow').mockResolvedValue({
+        session: child,
+        storedId: 'new-grant',
+        generation: '',
+      });
+      vi.spyOn(HomeserverService, 'migrateToSocialV1').mockResolvedValue(done());
+      const { seen, unsubscribe } = trackStore();
+      AuthController.captureRedirectAuthFlow();
+      const adoption = AuthController.completeRedirectAuthFlow();
+      expect(AuthController.completeRedirectAuthFlow()).toBe(adoption);
+      await adoption;
+      unsubscribe();
+      expect(exchange).toHaveBeenCalledOnce();
+      expect(AuthApplication.assertUserHomeserverAllowed).toHaveBeenCalledWith({ publicKey: child.info.publicKey });
+      expect(AuthApplication.saveSession).toHaveBeenCalledWith(child, 'new-grant');
+      expect(seen).toEqual(['restoring', 'social-migration', 'restoring+session', 'ready+session']);
+      expect(BootstrapApplication.initialize).toHaveBeenCalledOnce();
+      expect(useAuthStore.getState().session).toBe(child);
+    });
+
+    it.each([
+      ['missing Shop permissions', [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES]],
+      ['extra permissions', ['/:rw']],
+    ] as const)('rejects a Pubky Account grant with %s', async (_, capabilities) => {
+      vi.spyOn(AuthApplication, 'completeRedirectAuthFlow').mockResolvedValue({
+        session: mockSession({
+          info: asOpaque({ publicKey: session.info.publicKey, capabilities }),
+          grant: session.grant,
+        }),
+        storedId: 'unused',
+        generation: '',
+      });
+      await expect(AuthController.completeRedirectAuthFlow()).rejects.toMatchObject({
+        name: 'AuthApprovalMismatch',
+        reason: 'capabilities',
+      });
+      expect(AuthApplication.saveSession).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().session).toBeNull();
     });
 
     it('runs the engine before the session enters the store and bootstraps after it passed', async () => {

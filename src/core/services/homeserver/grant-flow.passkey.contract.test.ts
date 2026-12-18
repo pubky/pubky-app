@@ -249,7 +249,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'locks');
 });
 
-describe('passkey signedApprovalV1 grant verification (real SDK 0.18.0)', () => {
+describe('passkey signedApprovalV1 grant verification (real SDK 0.20.0)', () => {
   it('accepts a valid signedApprovalV1 passkey approval and keeps flow key material out of sessionStorage', async () => {
     const relay = createRelayFixture();
     vi.stubGlobal('fetch', relay.fetch);

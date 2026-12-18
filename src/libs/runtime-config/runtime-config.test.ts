@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   escapeForInlineScript,
+  getAccountsAuthorizationUrl,
   getAuthClientId,
   getPassportApple,
   getProfileLocalEditTtlMs,
@@ -134,6 +135,29 @@ describe('runtime-config resolver', () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('VITEST', '');
   }
+
+  it('only enables Pubky Account on staging with an explicit authorization endpoint', () => {
+    expect(getAccountsAuthorizationUrl()).toBeUndefined();
+    simulateDeployedEnv();
+    setNetworkRuntimeEnv();
+    const endpoint = 'https://accounts.example/authorize';
+    process.env.PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL = endpoint;
+    window[RUNTIME_CONFIG_WINDOW_KEY] = readServerConfig();
+    resetRuntimeConfigForTests();
+    expect(getAccountsAuthorizationUrl()).toBeUndefined();
+    process.env.PUBKY_RUNTIME_ENV = 'staging';
+    window[RUNTIME_CONFIG_WINDOW_KEY] = readServerConfig();
+    resetRuntimeConfigForTests();
+    expect(getAccountsAuthorizationUrl()).toBe(endpoint);
+  });
+
+  it.each(['http://accounts.example', 'https://user@accounts.example', 'https://accounts.example/#fragment'])(
+    'rejects an invalid Pubky Account endpoint %s',
+    (url) => {
+      process.env.PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL = url;
+      expect(readServerConfig).toThrow();
+    },
+  );
 
   describe('Passport Apple runtime injection', () => {
     it.each([false, true])('serializes and reads Apple flag=%s in the browser', (enabled) => {

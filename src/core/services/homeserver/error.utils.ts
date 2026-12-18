@@ -81,7 +81,7 @@ export function isUnansweredHomeserverRequest(error: unknown): boolean {
 }
 
 /**
- * SDK 0.18.0 can report a rejected browser fetch as "Other". Its exact send-error message
+ * SDK 0.20.0 can report a rejected browser fetch as "Other". Its exact send-error message
  * identifies that case. Timeout and TlsVerification keep their existing classification.
  */
 function isSdkConnectionFailure(error: { name: string; message: string; data?: unknown }): boolean {

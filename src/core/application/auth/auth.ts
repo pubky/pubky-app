@@ -76,11 +76,19 @@ export class AuthApplication {
     HomeserverService.clearPendingAuthFlow();
   }
 
+  static startRedirectAuthFlow(generation: string, returnTo: string | null) {
+    return HomeserverService.startRedirectAuthFlow(generation, returnTo);
+  }
+
+  static async completeRedirectAuthFlow() {
+    return HomeserverService.completeRedirectAuthFlow(this.readPersistedAuth()?.generation ?? '');
+  }
+
   static restoreReference(reference: SessionReference) {
     return HomeserverService.restoreReference(reference);
   }
-  static saveSession(session: Session) {
-    return HomeserverService.saveSession(session);
+  static saveSession(session: Session, storedId?: string) {
+    return HomeserverService.saveSession(session, storedId);
   }
   static retainUnusedSession(session: Session, persistence?: Promise<SessionReference>) {
     return HomeserverService.retainUnusedSession(session, persistence);
