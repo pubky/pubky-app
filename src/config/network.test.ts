@@ -121,7 +121,8 @@ describe('embedded Shop initial permissions', () => {
 
   it('asks for no encryption key where the build runs no local index', () => {
     withRuntimeEnv({ PUBKY_RUNTIME_INDEXER_SOURCES: 'nexus' }, () => {
-      expect(getHomeserverCapabilities().split(',').some((scope) => scope.split(':')[1].includes('e'))).toBe(false);
+      const scopes = getHomeserverCapabilities().split(',');
+      expect(scopes.some((scope) => scope.split(':')[1].includes('e'))).toBe(false);
     });
   });
 });

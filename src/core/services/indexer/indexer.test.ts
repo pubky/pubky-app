@@ -768,11 +768,21 @@ describe('IndexerService', () => {
     expect(IndexerService.status()).toBeNull();
 
     IndexerService.start(ALICE);
-    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: false, indexKeyMissing: false, relays: [] });
+    expect(IndexerService.status()).toEqual({
+      state: 'idle',
+      packetsUnverifiable: false,
+      indexKeyMissing: false,
+      relays: [],
+    });
     expect(IndexerService.status()).toBe(IndexerService.status());
 
     fakes.indexers[0].report({ state: 'syncing' });
-    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: false, indexKeyMissing: false, relays: [] });
+    expect(IndexerService.status()).toEqual({
+      state: 'syncing',
+      packetsUnverifiable: false,
+      indexKeyMissing: false,
+      relays: [],
+    });
 
     IndexerService.stop();
     expect(IndexerService.status()).toBeNull();
@@ -788,9 +798,19 @@ describe('IndexerService', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: true, indexKeyMissing: false, relays: [] });
+    expect(IndexerService.status()).toEqual({
+      state: 'idle',
+      packetsUnverifiable: true,
+      indexKeyMissing: false,
+      relays: [],
+    });
     fakes.indexers[0].report({ state: 'syncing' });
-    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: true, indexKeyMissing: false, relays: [] });
+    expect(IndexerService.status()).toEqual({
+      state: 'syncing',
+      packetsUnverifiable: true,
+      indexKeyMissing: false,
+      relays: [],
+    });
   });
 
   it('syncs the running index’s scope on refresh, and does nothing without one', async () => {
