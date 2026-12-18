@@ -5,8 +5,8 @@ import { PostInput } from './PostInput';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
-    isAuthenticated: true,
     isWaiting: false,
     requireAuth: <T,>(action: () => T) => action(),
     waitForAuth: async () => true,

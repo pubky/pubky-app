@@ -131,6 +131,7 @@ export function useAttachmentsMetadata({
   };
 
   const { data } = useLocalFirstQuery<NexusFileDetails[]>({
+    key: ['file.metadata', fileUrisKey, readVersion],
     queryFn: async () => {
       try {
         const files = await FileController.getMetadata({ fileAttachments: [...fileUris] });

@@ -41,23 +41,25 @@ vi.mock('@/organisms/DialogRepost/DialogRepost', () => ({
 }));
 
 describe('usePostReplyRepostDialogs', () => {
-  it('renders both dialogs closed initially', () => {
+  it('renders no dialog until one is opened', () => {
     const { result } = renderHook(() => usePostReplyRepostDialogs('author:post-id'));
 
     render(result.current.dialogs);
 
-    expect(screen.getByTestId('dialog-reply')).toHaveAttribute('data-post-id', 'author:post-id');
-    expect(screen.getByTestId('dialog-reply')).toHaveAttribute('data-open', 'false');
-    expect(screen.getByTestId('dialog-repost')).toHaveAttribute('data-post-id', 'author:post-id');
-    expect(screen.getByTestId('dialog-repost')).toHaveAttribute('data-open', 'false');
+    expect(screen.queryByTestId('dialog-reply')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-repost')).not.toBeInTheDocument();
   });
 
   it('forwards the repost config to DialogRepost', () => {
     const { result } = renderHook(() =>
       usePostReplyRepostDialogs('author:post-id', { title: 'Share Collection', submitLabel: 'Share' }),
     );
+    const view = render(result.current.dialogs);
 
-    render(result.current.dialogs);
+    act(() => {
+      result.current.openRepostDialog();
+    });
+    view.rerender(result.current.dialogs);
 
     expect(screen.getByTestId('dialog-repost')).toHaveAttribute('data-config-title', 'Share Collection');
   });
@@ -72,7 +74,8 @@ describe('usePostReplyRepostDialogs', () => {
     view.rerender(result.current.dialogs);
 
     expect(screen.getByTestId('dialog-reply')).toHaveAttribute('data-open', 'true');
-    expect(screen.getByTestId('dialog-repost')).toHaveAttribute('data-open', 'false');
+    expect(screen.getByTestId('dialog-reply')).toHaveAttribute('data-post-id', 'author:post-id');
+    expect(screen.queryByTestId('dialog-repost')).not.toBeInTheDocument();
   });
 
   it('opens only the repost dialog', () => {
@@ -84,11 +87,11 @@ describe('usePostReplyRepostDialogs', () => {
     });
     view.rerender(result.current.dialogs);
 
-    expect(screen.getByTestId('dialog-reply')).toHaveAttribute('data-open', 'false');
+    expect(screen.queryByTestId('dialog-reply')).not.toBeInTheDocument();
     expect(screen.getByTestId('dialog-repost')).toHaveAttribute('data-open', 'true');
   });
 
-  it('allows dialogs to close through their open-change handlers', () => {
+  it('keeps an opened dialog mounted closed, so its close animation plays', () => {
     const { result } = renderHook(() => usePostReplyRepostDialogs('author:post-id'));
     const view = render(result.current.dialogs);
 

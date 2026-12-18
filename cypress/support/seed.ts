@@ -156,6 +156,12 @@ export const tagUserViaApi = (tagger: SeededUser, user: SeededUser, labels: stri
 export const followUserViaApi = (follower: SeededUser, followee: SeededUser) =>
   cy.task<{ id: string }>('seedFollow', { followerId: follower.id, followeeId: followee.id });
 
+/** `follower` follows a key that never published a record, so nobody can say where its data lives. */
+export const followUnpublishedKeyViaApi = (follower: SeededUser) =>
+  cy
+    .task<{ id: string }>('seedUnpublishedKey')
+    .then(({ id }) => cy.task<{ id: string }>('seedFollow', { followerId: follower.id, followeeId: id }));
+
 /** `user` bookmarks `post` (bookmarking in the UI is covered in posts.cy.ts). */
 export const bookmarkViaApi = (user: SeededUser, post: SeededPost) =>
   cy.task('seedBookmark', { userId: user.id, uri: post.uri });

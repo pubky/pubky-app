@@ -2,6 +2,7 @@ import type { Session } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationApplication } from '@/application/notification/notification';
 import type { TGetOrFetchNotificationsResponse } from '@/application/notification/notification.types';
+import { ReadSourceApplication } from '@/application/read-source/read-source';
 import { NEXUS_NOTIFICATIONS_LIMIT } from '@/config/nexus';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
@@ -269,6 +270,25 @@ describe('NotificationController', () => {
 
       expect(countSpy).not.toHaveBeenCalled();
       expect(store.setUnread).toHaveBeenCalledWith(5);
+    });
+
+    it('drops a poll that a read source switch outlived: its rows, its cursor and its count', async () => {
+      const store = setupNotificationStore({ lastRead: 1234, lastPolledTimestamp: 500 });
+      let generation = 1;
+      vi.spyOn(ReadSourceApplication, 'generation').mockImplementation(() => generation);
+      const poll: { isCurrent?: () => boolean } = {};
+      vi.spyOn(NotificationApplication, 'fetchNotifications').mockImplementation(async ({ isCurrent }) => {
+        // The switch empties the notifications while the poll of the source before is in flight.
+        generation += 1;
+        poll.isCurrent = isCurrent;
+        return { unread: 5, nextPollCursor: 3000 };
+      });
+
+      await NotificationController.fetchNotifications({ userId: mockUserId });
+
+      expect(poll.isCurrent?.()).toBe(false);
+      expect(store.setUnread).not.toHaveBeenCalled();
+      expect(store.setLastPolledTimestamp).not.toHaveBeenCalled();
     });
 
     it('should bubble errors and not update store', async () => {

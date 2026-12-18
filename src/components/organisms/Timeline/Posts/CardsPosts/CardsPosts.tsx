@@ -37,6 +37,8 @@ interface TimelineCardsPostsProps {
    * finite, library-style surfaces.
    */
   showEndMessage?: boolean;
+  /** In place of the plain end message once the feed is fully loaded; `null` shows none. */
+  endMessage?: ReactNode;
   emptyState?: ReactNode;
   /**
    * Optional Add Post tile placed after the posts in the shortest column.
@@ -92,6 +94,7 @@ export function TimelineCardsPosts({
   hasMore,
   loadMore,
   showEndMessage = true,
+  endMessage,
   emptyState,
   trailingSlot,
 }: TimelineCardsPostsProps) {
@@ -158,7 +161,11 @@ export function TimelineCardsPosts({
 
         {error && postIds.length > 0 && <TimelineError message={error} />}
 
-        {showEndMessage && !hasMore && !loadingMore && postIds.length > 0 && <TimelineEndMessage />}
+        {showEndMessage &&
+          !hasMore &&
+          !loadingMore &&
+          postIds.length > 0 &&
+          (endMessage !== undefined ? endMessage : <TimelineEndMessage />)}
 
         {hasMore && isStalled && !loadingMore && <TimelineLoadMore onLoadMore={resumeAutoLoad} />}
 

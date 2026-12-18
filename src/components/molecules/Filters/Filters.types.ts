@@ -12,6 +12,10 @@ export interface FilterListItem<T = string> {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   disabled?: boolean;
+  /** The id of the element that says why the item is disabled. */
+  disabledReasonId?: string;
+  /** A short tooltip on the item. */
+  hint?: string;
   dataCy?: string;
 }
 

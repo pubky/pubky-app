@@ -1,3 +1,4 @@
+import { Profiler, type ReactNode } from 'react';
 import type { Session } from '@synonymdev/pubky';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,13 +61,13 @@ vi.mock('@/hooks/useProfileStats/useProfileStats', () => ({
 // Mock toast
 vi.mock('@/molecules/Toaster/toast');
 
-// Mock dexie-react-hooks
+// The tag cache read, shared per user
 let mockLocalTags: NexusTag[] | null = null;
 
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (_queryFn: () => unknown, deps: unknown[]) => {
-    const id = deps[0];
-    return typeof id === 'string' && mockLocalTags !== null ? { id, tags: mockLocalTags } : undefined;
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null) => {
+    const id = key === null ? null : (JSON.parse(key) as string[])[2];
+    return id && mockLocalTags !== null ? { id, tags: mockLocalTags } : undefined;
   },
 }));
 
@@ -150,6 +151,21 @@ describe('useTagged', () => {
     });
     expect(result.current.tags).toEqual([expect.objectContaining({ label: 'bitcoin', taggers_count: 0 })]);
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each([mockUserId, null])('mounts in one commit (user %s)', async (userId) => {
+    mockLocalTags = [{ label: 'bitcoin', taggers: ['other'], taggers_count: 1, relationship: false }];
+    mockMocks.mockGetOrFetchTags.mockReturnValueOnce(new Promise(() => {}));
+    let commits = 0;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Profiler id="tags" onRender={() => commits++}>
+        {children}
+      </Profiler>
+    );
+    renderHook(() => useTagged(userId), { wrapper });
+    await act(async () => {});
+
+    expect(commits).toBe(1);
   });
 
   it('returns empty data when userId is null', () => {
@@ -672,5 +688,6 @@ describe('useTagged', () => {
 
 // These tests exercise the mutation after auth readiness; restore races use the real store in auth-wait tests.
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ waitForAuth: async () => true }),
 }));

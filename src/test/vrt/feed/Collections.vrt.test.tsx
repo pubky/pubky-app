@@ -561,9 +561,9 @@ vi.mock('@/hooks/useSearchAutocomplete/useSearchAutocomplete', () => {
 });
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
     requireAuth: (action: () => void) => action(),
-    isAuthenticated: true,
     waitForAuth: async () => true,
   }),
 }));

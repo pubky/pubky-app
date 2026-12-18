@@ -17,8 +17,8 @@ import { asOpaque } from '@/test-utils/type-assertions';
 import { CreateProfileForm } from './CreateProfileForm';
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
-    isAuthenticated: true,
     isWaiting: false,
     requireAuth: <T,>(action: () => T) => action(),
     waitForAuth: async () => true,

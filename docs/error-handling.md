@@ -93,6 +93,10 @@ still follows the configured unknown-country policy. `safeFetch` would construct
 and response validation. This is an availability boundary, like the existing boolean `LocksService.isServerReady`
 probe; it does not permit raw `fetch` or silent failures in ordinary data reads or writes.
 
+The Nexus health probe (`src/core/services/nexus/nexus.health.ts`) is the same kind of boundary: while Nexus
+counts as unreachable it asks for the hot tags with raw `fetch` and reads any status short of a 5xx within
+`NEXUS_REQUEST_TIMEOUT_MS`, the timeout of every request to Nexus, as an answer. Nexus being down is what it looks for, so its failures never log or report.
+
 #### Homeserver write retries
 
 Every homeserver PUT and DELETE goes through `HomeserverService` (`request`, `putBlob`, `delete`), which runs it in `retryHomeserverWrite` (`src/core/services/homeserver/write-retry.ts`); `write-call-sites.gate.test.ts` fails on a write that bypasses it. The policy makes up to three attempts with jittered exponential backoff (a 429's `Retry-After` when the response carries one) for:

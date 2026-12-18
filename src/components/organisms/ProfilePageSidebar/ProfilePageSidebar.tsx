@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { Container } from '@/atoms/Container/Container';
 import { LAYOUT_DIMENSIONS } from '@/config/layoutDimensions';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSocialGraphStatus } from '@/hooks/useSocialGraphStatus/useSocialGraphStatus';
 import { useStickyWhenFits } from '@/hooks/useStickyWhenFits/useStickyWhenFits';
 import { useTagged } from '@/hooks/useTagged/useTagged';
@@ -19,7 +19,8 @@ import { MAX_SIDEBAR_TAGS } from './ProfilePageSidebar.constants';
 
 export function ProfilePageSidebar() {
   const pathname = usePathname();
-  const { isAuthenticated, requireAuth } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
+  const { requireAuth } = useRequireAuth();
 
   // Get the profile pubky and isOwnProfile from context
   const { pubky, isOwnProfile } = useProfileContext();

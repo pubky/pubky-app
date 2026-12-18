@@ -111,8 +111,17 @@ describe('embedded Shop initial permissions', () => {
         '/priv/pubky.app/:rw',
         '/pub/chat/v0/:rw',
         '/priv/chat/v0/:rw',
+        '/priv/app.pubky/v1/index/:e',
       ]);
       expect(new Set(scopes).size).toBe(scopes.length);
+      // The one encryption key asked for is the saved index's.
+      expect(scopes.filter((scope) => scope.split(':')[1].includes('e'))).toEqual(['/priv/app.pubky/v1/index/:e']);
+    });
+  });
+
+  it('asks for no encryption key where the build runs no local index', () => {
+    withRuntimeEnv({ PUBKY_RUNTIME_INDEXER_SOURCES: 'nexus' }, () => {
+      const scopes = getHomeserverCapabilities().split(',');
       expect(scopes.some((scope) => scope.split(':')[1].includes('e'))).toBe(false);
     });
   });

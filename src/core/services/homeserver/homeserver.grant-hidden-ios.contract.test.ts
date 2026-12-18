@@ -101,7 +101,7 @@ describe('App grant flow when iOS hides the page during the relay ACK (real SDK)
       setVisibility('visible');
 
       // The live flow's listener queued the same approval and the poll handed it to the decoder.
-      await expect(outcome).resolves.toMatch(/invalid grant payload/);
+      await expect(outcome).resolves.toMatch(/invalid HPKE grant approval/);
       expect(resumeDelegated).not.toHaveBeenCalled();
       expect(resumeLocal).not.toHaveBeenCalled();
       expect(requests.filter((request) => request.method === 'GET')).toHaveLength(1);

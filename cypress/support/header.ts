@@ -28,7 +28,9 @@ export const goToSettingsPage = () => {
 };
 
 // open a settings section from the settings menu (desktop sidebar, mobile tab bar)
-export const openSettingsSection = (id: 'account' | 'notifications' | 'privacySafety' | 'mutedUsers' | 'help') => {
+export const openSettingsSection = (
+  id: 'account' | 'notifications' | 'privacySafety' | 'network' | 'mutedUsers' | 'help',
+) => {
   navButton(`settings-menu-item-${id}`, `settings-mobile-tab-${id}`).click();
 };
 

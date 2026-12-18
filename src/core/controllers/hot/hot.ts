@@ -1,5 +1,5 @@
 import { HotApplication } from '@/application/hot/hot';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import type { NexusHotTag } from '@/services/nexus/nexus.types';
 import type { TTagHotParams } from '@/services/nexus/tag/tag.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -19,14 +19,22 @@ export class HotController {
    * @returns Array of hot tags with metadata
    */
   static async getOrFetch(params: TTagHotParams): Promise<NexusHotTag[]> {
-    const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
-
-    // API requires user_id and reach to be provided together; the viewer is always forwarded
-    // separately so tagger profiles are persisted with viewer-relative follow state (#1803).
-    if (params.reach && !params.user_id && viewerId) {
-      return await HotApplication.getOrFetch({ ...params, user_id: viewerId, viewerId }, isCurrent);
-    }
-    return await HotApplication.getOrFetch({ ...params, viewerId }, isCurrent);
+    return await HotApplication.getOrFetch(withViewer(params), captureViewer());
   }
+
+  /** Hot tags fetched past the cache, as `getOrFetch` takes them; `null` when the fetch failed. */
+  static async refresh(params: TTagHotParams): Promise<NexusHotTag[] | null> {
+    return await HotApplication.refresh(withViewer(params), captureViewer());
+  }
+}
+
+/**
+ * The params with the viewer: the API requires `user_id` and `reach` together, and the viewer is always forwarded
+ * separately so tagger profiles are persisted with viewer-relative follow state.
+ */
+function withViewer(params: TTagHotParams) {
+  const viewerId = useAuthStore.getState().currentUserPubky;
+  return params.reach && !params.user_id && viewerId
+    ? { ...params, user_id: viewerId, viewerId }
+    : { ...params, viewerId };
 }

@@ -40,6 +40,7 @@ describe('ActiveUsers', () => {
         isLoading: true,
         isLoadingMore: false,
         error: null,
+        unavailable: null,
         refetch: vi.fn(),
       });
 
@@ -101,6 +102,7 @@ describe('ActiveUsers', () => {
         isLoading: false,
         isLoadingMore: false,
         error: null,
+        unavailable: null,
         refetch: vi.fn(),
       });
 
@@ -116,6 +118,7 @@ describe('ActiveUsers', () => {
         isLoading: false,
         isLoadingMore: false,
         error: null,
+        unavailable: null,
         refetch: vi.fn(),
       });
 
@@ -136,6 +139,7 @@ describe('ActiveUsers', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 

@@ -8,7 +8,7 @@ import { Container } from '@/atoms/Container/Container';
 import { SidebarButton } from '@/atoms/SidebarButton/SidebarButton';
 import { useEnrichedTags } from '@/hooks/useEnrichedTags/useEnrichedTags';
 import { usePostTags } from '@/hooks/usePostTags/usePostTags';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { cn } from '@/libs/utils/utils';
 import { TaggedList } from '@/molecules/TaggedList/TaggedList';
 import { TagInput } from '@/molecules/TagInput/TagInput';
@@ -55,7 +55,8 @@ export const PostTagsPanel = forwardRef<PostTagsPanelHandle, PostTagsPanelProps>
   const { enrichedTags } = useEnrichedTags(tags);
 
   // Auth requirement for tag actions
-  const { isAuthenticated, requireAuth } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
+  const { requireAuth } = useRequireAuth();
 
   // Wrap tag toggle with auth requirement
   const handleTagToggleWithAuth = (tag: Parameters<typeof handleTagToggle>[0]) => {

@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SETTINGS_ROUTES } from '@/app/routes';
+import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { SettingsMobileMenu } from './SettingsMobileMenu';
 
 // Mock next/navigation
@@ -41,5 +42,21 @@ describe('SettingsMobileMenu', () => {
     const root = container.firstChild as HTMLElement;
     expect(root).toHaveClass('fixed', 'top-(--header-height-settings)', 'right-0', 'left-0');
     expect(root).not.toHaveClass('sticky');
+  });
+
+  it('lists Network in a build with the local index, while Nexus reads too', () => {
+    const { unmount } = render(<SettingsMobileMenu />);
+    expect(screen.getByLabelText('Network')).toBeInTheDocument();
+    unmount();
+
+    process.env.PUBKY_RUNTIME_INDEXER_SOURCES = 'nexus';
+    resetRuntimeConfigForTests();
+    try {
+      render(<SettingsMobileMenu />);
+      expect(screen.queryByLabelText('Network')).not.toBeInTheDocument();
+    } finally {
+      delete process.env.PUBKY_RUNTIME_INDEXER_SOURCES;
+      resetRuntimeConfigForTests();
+    }
   });
 });

@@ -399,9 +399,9 @@ vi.mock('@/hooks/useDeletePost/useDeletePost', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
     requireAuth: (action: () => void) => action(),
-    isAuthenticated: true,
     waitForAuth: async () => true,
   }),
 }));

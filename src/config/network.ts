@@ -1,5 +1,12 @@
 import type { Capabilities } from '@synonymdev/pubky';
-import { APP_CAPABILITIES, LOCKS_CAPABILITIES, SHOP_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
+import {
+  APP_CAPABILITIES,
+  INDEXER_KEY_CAPABILITY,
+  LOCKS_CAPABILITIES,
+  SHOP_CAPABILITIES,
+  SOCIAL_V1_APP_CAPABILITIES,
+} from '@/config/auth';
+import { buildHasLocalIndex } from '@/config/nexus';
 import {
   getDefaultHttpRelay,
   getDeployEnv,
@@ -86,10 +93,19 @@ export const HOMESERVER_CAPABILITIES = [APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPAB
   ',',
 ) as Capabilities;
 
-/** One approval requests the App, social v1, Locks and embedded Shop storage scopes. */
+/**
+ * One approval requests the App, social v1, Locks and embedded Shop storage scopes, and where the build runs the local
+ * index, the key of its saved copy.
+ */
 export function getHomeserverCapabilities(): Capabilities {
   return [
-    ...new Set([APP_CAPABILITIES, ...SOCIAL_V1_APP_CAPABILITIES, ...LOCKS_CAPABILITIES, ...SHOP_CAPABILITIES]),
+    ...new Set([
+      APP_CAPABILITIES,
+      ...SOCIAL_V1_APP_CAPABILITIES,
+      ...LOCKS_CAPABILITIES,
+      ...SHOP_CAPABILITIES,
+      ...(buildHasLocalIndex() ? [INDEXER_KEY_CAPABILITY] : []),
+    ]),
   ].join(',') as Capabilities;
 }
 

@@ -26,6 +26,27 @@ export type TagPreviewGuard = {
 
 export type TagEntity = { kind: 'post' | 'user'; id: string };
 
+/** The row read again from its first page at the next refresh, under a revision no earlier fetch holds. */
+function staleRow(
+  id: string,
+  existing: TagCollectionModelSchema<string> | undefined,
+): TagCollectionModelSchema<string> {
+  return {
+    id,
+    tags: [],
+    ...existing,
+    cache: {
+      ...existing?.cache,
+      ...(!existing ? { initialized: false } : {}),
+      cursor: getTagCursor(existing),
+      exhausted: false,
+      fetchedAt: 0,
+      retryAt: undefined,
+      revision: (existing?.cache?.revision ?? 0) + 1,
+    },
+  };
+}
+
 /** Shared persistence for tag previews and paginated lists. */
 export class LocalTagCacheService {
   private static table({ kind }: TagEntity) {
@@ -109,20 +130,22 @@ export class LocalTagCacheService {
       db.transaction('rw', table, async () => {
         const existing = await table.get(entity.id);
         if (isCurrent && !isCurrent()) return;
-        await table.put({
-          id: entity.id,
-          tags: [],
-          ...existing,
-          cache: {
-            ...existing?.cache,
-            ...(!existing ? { initialized: false } : {}),
-            cursor: getTagCursor(existing),
-            exhausted: false,
-            fetchedAt: 0,
-            retryAt: undefined,
-            revision: (existing?.cache?.revision ?? 0) + 1,
-          },
-        });
+        await table.put(staleRow(entity.id, existing));
+      }),
+    );
+  }
+
+  /**
+   * Makes stale the kept windows of these ids in one write, writing nothing for ids nothing is kept of. Bumping the
+   * revision refuses the answer of any fetch that started before, so an older answer cannot mark them fresh again.
+   */
+  static async expire(kind: TagEntity['kind'], ids: readonly string[]) {
+    if (ids.length === 0) return;
+    const table = this.table({ kind, id: '' });
+    await this.write(table.name, () =>
+      db.transaction('rw', table, async () => {
+        const kept = (await table.bulkGet([...ids])).filter((row) => row !== undefined);
+        if (kept.length > 0) await table.bulkPut(kept.map((row) => staleRow(row.id, row)));
       }),
     );
   }

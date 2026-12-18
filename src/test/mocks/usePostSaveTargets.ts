@@ -12,6 +12,7 @@ const noopAction = async () => false;
  * field added to its result breaks every VRT mock at compile time instead of at render.
  */
 export const idlePostSaveTargets: ReturnType<typeof usePostSaveTargets> = {
+  isSaved: false,
   isBookmarked: false,
   isBookmarkLoading: false,
   isBookmarkToggling: false,

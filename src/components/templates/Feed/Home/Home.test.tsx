@@ -41,12 +41,6 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
   };
 });
 
-const mockUseDefaultHomeReach = vi.hoisted(() => vi.fn());
-
-vi.mock('@/hooks/useDefaultHomeReach/useDefaultHomeReach', () => ({
-  useDefaultHomeReach: mockUseDefaultHomeReach,
-}));
-
 vi.mock('@/molecules/TaggedAsHeadline/TaggedAsHeadline', () => ({
   TaggedAsHeadline: () => <div data-testid="tagged-as-headline">TaggedAsHeadline</div>,
 }));
@@ -121,12 +115,6 @@ describe('Home', () => {
     const timelineFeed = screen.getByTestId('timeline-feed');
     expect(timelineFeed).toBeInTheDocument();
     expect(timelineFeed).toHaveAttribute('data-variant', 'home');
-  });
-
-  it('starts the asynchronous fresh-user reach resolution', () => {
-    render(<Home />);
-
-    expect(mockUseDefaultHomeReach).toHaveBeenCalledTimes(1);
   });
 
   it('renders PostInput inside TimelineFeed', () => {

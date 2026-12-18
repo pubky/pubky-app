@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CapabilityId } from '@synonymdev/pubky-indexer/social';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslations } from 'next-intl';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
@@ -13,6 +14,7 @@ import type { Pubky } from '@/models/models.types';
 import type { UserStreamCompositeId } from '@/models/stream/user/userStream.types';
 import type { UserRelationshipsModelSchema } from '@/models/user/relationships/userRelationships.schema';
 import type { NexusTag, NexusUserCounts, NexusUserDetails } from '@/services/nexus/nexus.types';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import {
   CONNECTION_TYPE,
@@ -59,6 +61,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [observedFollows, setObservedFollows] = useState<ReadonlyMap<Pubky, FollowObservation>>(() => new Map());
 
@@ -251,6 +254,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         setIsLoadingMore(true);
       }
       setError(null);
+      setUnavailable(null);
 
       try {
         const currentSkip = isInitialLoad ? 0 : skip;
@@ -290,8 +294,9 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         userIdsRef.current = updatedIds;
         setUserIds(updatedIds);
       } catch (err) {
-        const errorMessage = isAppError(err) ? err.message : ui('failedToFetchConnections');
-        setError(errorMessage);
+        const capability = unavailableCapability(err);
+        if (capability !== null) setUnavailable(capability);
+        else setError(isAppError(err) ? err.message : ui('failedToFetchConnections'));
         setHasMore(false);
         Logger.error('[useProfileConnections] Failed to fetch stream slice:', err);
       } finally {
@@ -314,6 +319,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     setSkip(0);
     setHasMore(true);
     setError(null);
+    setUnavailable(null);
     setObservedFollows(new Map());
   }, []);
 
@@ -380,6 +386,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     isLoading,
     isLoadingMore,
     error,
+    unavailable,
     hasMore,
     loadMore,
     refresh,

@@ -536,6 +536,25 @@ vi.mock('@/hooks/useCurrentUserProfile/useCurrentUserProfile', async () => {
   return { useCurrentUserProfile: () => result };
 });
 
+// Home reads no stream until the viewer's counts are read locally and settle the
+// default reach. Following nobody keeps the global feed.
+vi.mock('@/hooks/useProfileStats/useProfileStats', () => {
+  const result = {
+    stats: {
+      notifications: 0,
+      posts: 0,
+      replies: 0,
+      collections: 0,
+      followers: 0,
+      following: 0,
+      friends: 0,
+      uniqueTags: 0,
+    },
+    isLoading: false,
+  };
+  return { useProfileStats: () => result };
+});
+
 vi.mock('@/hooks/useCustomFeed/useCustomFeed', () => {
   return { useCustomFeed: () => undefined };
 });

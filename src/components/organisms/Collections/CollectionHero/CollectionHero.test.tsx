@@ -31,7 +31,7 @@ vi.mock('@/hooks/useUserProfile/useUserProfile', () => ({
 vi.mock('@/molecules/Toaster/toast');
 
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
-  useTtlSubscription: vi.fn(() => ({ ref: mockTtlRef, isVisible: false })),
+  useTtlSubscription: vi.fn(() => ({ ref: mockTtlRef })),
 }));
 
 vi.mock('@/hooks/useBookmark/useBookmark', () => ({
@@ -49,6 +49,7 @@ vi.mock('@/hooks/usePostReplyRepostDialogs/usePostReplyRepostDialogs', () => ({
 let canMutate = true;
 const mockRequireAuth = vi.fn(<T,>(action: () => T) => (canMutate ? action() : undefined));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ requireAuth: mockRequireAuth }),
 }));
 

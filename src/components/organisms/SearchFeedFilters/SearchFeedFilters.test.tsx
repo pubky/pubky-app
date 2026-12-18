@@ -48,9 +48,9 @@ vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
     requireAuth: (action: () => unknown) => action(),
-    isAuthenticated: true,
     waitForAuth: async () => true,
   }),
 }));

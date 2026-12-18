@@ -12,12 +12,12 @@ vi.mock('@/controllers/post/post', () => ({
   },
 }));
 
-// Mock dexie-react-hooks (same pattern as usePostDetails.test.tsx)
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (queryFn: () => Promise<unknown>, _deps: unknown[], defaultValue: unknown) => {
-    queryFn();
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
     const result = mockGetCounts.mock.results[mockGetCounts.mock.results.length - 1];
-    return result?.value == null ? defaultValue : { query: _deps[0], data: result.value };
+    return result?.value == null ? undefined : result.value;
   },
 }));
 
@@ -28,19 +28,18 @@ describe('usePostCounts', () => {
   });
 
   describe('Loading state', () => {
-    it('returns isLoading true when compositeId is null', () => {
+    it('returns no counts and is not loading when compositeId is null', () => {
       const { result } = renderHook(() => usePostCounts(null));
 
-      // enabled=false → queryFn not called → useLiveQuery returns undefined (defaultValue)
-      expect(result.current.isLoading).toBe(true);
-      expect(result.current.postCounts).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.postCounts).toBeNull();
     });
 
-    it('returns isLoading true when compositeId is undefined', () => {
+    it('returns no counts and is not loading when compositeId is undefined', () => {
       const { result } = renderHook(() => usePostCounts(undefined));
 
-      expect(result.current.isLoading).toBe(true);
-      expect(result.current.postCounts).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.postCounts).toBeNull();
     });
 
     it('returns isLoading true when counts not found in cache (null from DB)', () => {

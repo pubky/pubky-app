@@ -366,6 +366,15 @@ describe('VisualTimelinePosts', () => {
     const coordinator = TtlCoordinator.getInstance();
     const subscribe = vi.spyOn(coordinator, 'subscribePost').mockImplementation(() => {});
     const unsubscribe = vi.spyOn(coordinator, 'unsubscribePost').mockImplementation(() => {});
+    const previousObserver = window.IntersectionObserver;
+    // A real observer reports the element's intersection as it starts observing: here the tile is in view.
+    Object.defineProperty(window, 'IntersectionObserver', {
+      writable: true,
+      configurable: true,
+      value: vi.fn(function (callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        return { observe: vi.fn(() => callback([{ isIntersecting: true }])), unobserve: vi.fn(), disconnect: vi.fn() };
+      }),
+    });
     try {
       const view = render(
         <VisualTimelinePosts
@@ -383,6 +392,11 @@ describe('VisualTimelinePosts', () => {
     } finally {
       subscribe.mockRestore();
       unsubscribe.mockRestore();
+      Object.defineProperty(window, 'IntersectionObserver', {
+        writable: true,
+        configurable: true,
+        value: previousObserver,
+      });
     }
   });
 

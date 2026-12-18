@@ -10,6 +10,7 @@ import { parseCompositeId } from '@/models/models.utils';
 import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
+import { NetworkPostMissing } from '@/organisms/Network/NetworkPostMissing/NetworkPostMissing';
 import { PostContentBase } from '@/organisms/PostContentBase/PostContentBase';
 import { PostHeader } from '@/organisms/PostHeader/PostHeader';
 
@@ -89,8 +90,8 @@ export function PostPreviewCard({
     type: 'post',
     id: postId,
   });
-  // A settled `null` means the original post 404'd. Handle it at the card level
-  // (not just in PostContentBase): the PostHeader below also waits on
+  // A settled `null` means the original post 404'd, or the local index has not loaded it.
+  // Handle it at the card level (not just in PostContentBase): the PostHeader below also waits on
   // `postDetails`, so it would skeleton forever for a missing original. Render
   // PostUnavailable as a direct Card child (it IS a CardContent) so it isn't nested
   // inside the inner CardContent — matching how PostMain renders unavailable posts.
@@ -148,7 +149,9 @@ export function PostPreviewCard({
         aria-label={navigable ? ui('viewOriginalPost') : undefined}
       >
         {isMissing ? (
-          <PostUnavailable message={postUnavailableText('notFound')} />
+          <NetworkPostMissing postId={postId}>
+            <PostUnavailable message={postUnavailableText('notFound')} />
+          </NetworkPostMissing>
         ) : isDeleted ? (
           <PostUnavailable message={postUnavailableText('deleted')} />
         ) : (

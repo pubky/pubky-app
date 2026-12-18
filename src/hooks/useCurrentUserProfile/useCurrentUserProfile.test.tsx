@@ -37,12 +37,12 @@ vi.mock('@/stores/auth/auth.store', () => ({
   }),
 }));
 
-// Mock dexie-react-hooks
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (queryFn: () => Promise<unknown>, _deps: unknown[], defaultValue: unknown) => {
-    queryFn();
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
     const result = mockGetDetails.mock.results[mockGetDetails.mock.results.length - 1];
-    return result?.value == null ? defaultValue : { query: _deps[0], data: result.value };
+    return result?.value == null ? undefined : result.value;
   },
 }));
 
@@ -70,7 +70,7 @@ describe('useCurrentUserProfile', () => {
       const { result } = renderHook(() => useCurrentUserProfile());
 
       expect(result.current.currentUserPubky).toBeNull();
-      expect(result.current.userDetails).toBeUndefined();
+      expect(result.current.userDetails).toBeNull();
       expect(mockGetDetails).not.toHaveBeenCalled();
       expect(mockFetchDetails).not.toHaveBeenCalled();
     });
@@ -115,13 +115,12 @@ describe('useCurrentUserProfile', () => {
   });
 
   describe('User details fetching', () => {
-    it('returns undefined userDetails when not logged in (enabled=false)', () => {
+    it('returns null userDetails when not logged in (enabled=false)', () => {
       mockState.currentUserPubky = null;
 
       const { result } = renderHook(() => useCurrentUserProfile());
 
-      // enabled=false → queryFn not called → useLiveQuery returns undefined (defaultValue)
-      expect(result.current.userDetails).toBeUndefined();
+      expect(result.current.userDetails).toBeNull();
     });
 
     it('does not call getDetails when not logged in', () => {

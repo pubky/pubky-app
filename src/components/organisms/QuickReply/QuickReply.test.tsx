@@ -235,8 +235,8 @@ vi.mock('@/hooks/usePostInput/usePostInput', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => mockIsAuthenticated,
   useRequireAuth: () => ({
-    isAuthenticated: mockIsAuthenticated,
     requireAuth: mockRequireAuth,
     isWaiting: false,
     waitForAuth: async () => mockRequireAuth(() => true) === true,

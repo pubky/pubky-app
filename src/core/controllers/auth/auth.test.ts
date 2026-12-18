@@ -134,10 +134,11 @@ const storeMocks = vi.hoisted(() => {
     reset: resetSignInStore,
     setAuthUrlResolved,
     setProfileChecked,
+    setHomeserverSynced: vi.fn(),
+    setBootstrapFetched: vi.fn(),
     authUrlResolved: false,
     profileChecked: false,
     bootstrapFetched: false,
-    dataPersisted: false,
     homeserverSynced: false,
   });
   const localFilesStateFactory = () => ({ reset: resetLocalFilesStore });
@@ -355,12 +356,82 @@ describe('AuthController', () => {
         expect.objectContaining({
           pubky: TEST_PUBKY,
           lastReadUrl: getLastReadUrl(TEST_PUBKY),
-          allowedTypes: MOCK_ALLOWED_TYPES,
+          allowedTypes: expect.any(Promise),
         }),
         expect.any(Function), // onProgress callback
       );
+      expect(await initializeSpy.mock.calls[0][0].allowedTypes).toEqual(MOCK_ALLOWED_TYPES);
       expect(storeMocks.notificationInit).toHaveBeenCalledWith(notification);
       expect(authStoreState.setHasProfile).toHaveBeenCalledWith(true);
+    });
+
+    it("reads the account's private trees while its settings sync, and counts notifications once they did", async () => {
+      let synced!: (settings: null) => void;
+      vi.spyOn(SettingsApplication, 'initializeSettings').mockReturnValue(
+        new Promise((resolve) => {
+          synced = resolve;
+        }),
+      );
+      const notification: NotificationState = { unread: 1, lastRead: 123, lastPolledTimestamp: undefined };
+      const initializeSpy = vi.spyOn(BootstrapApplication, 'initialize').mockResolvedValue(notification);
+      await spyOnSleep();
+      const authStoreState = mockAuthStore({
+        ...storeMocks.getAuthState(),
+        selectCurrentUserPubky: vi.fn(() => TEST_PUBKY),
+        setHasProfile: vi.fn(),
+      });
+      vi.spyOn(useAuthStore, 'getState').mockReturnValue(authStoreState);
+
+      const done = AuthController.bootstrapWithDelay();
+      await vi.waitFor(() => expect(initializeSpy).toHaveBeenCalledOnce());
+
+      expect(storeMocks.notificationInit).not.toHaveBeenCalled();
+      synced(null);
+      await done;
+      expect(await initializeSpy.mock.calls[0][0].allowedTypes).toEqual(MOCK_ALLOWED_TYPES);
+      expect(storeMocks.notificationInit).toHaveBeenCalledWith(notification);
+    });
+
+    it('signs in before the index answers, and takes its late answer into the notifications', async () => {
+      let lastRead = 0;
+      let lastPolled: number | undefined;
+      const setUnread = vi.fn();
+      vi.spyOn(useNotificationStore, 'getState').mockReturnValue(
+        mockNotificationStore({
+          setState: (state: NotificationState) => {
+            lastRead = state.lastRead;
+            lastPolled = state.lastPolledTimestamp;
+          },
+          setUnread,
+          setLastPolledTimestamp: (cursor: number | undefined) => {
+            lastPolled = cursor;
+          },
+          selectLastRead: () => lastRead,
+          selectLastPolledTimestamp: () => lastPolled,
+        }),
+      );
+      let answer!: Parameters<typeof BootstrapApplication.initialize>[0]['onIndexAnswer'];
+      vi.spyOn(BootstrapApplication, 'initialize').mockImplementation(async (params) => {
+        answer = params.onIndexAnswer;
+        return { unread: 0, lastRead: 123, lastPolledTimestamp: undefined };
+      });
+      await spyOnSleep();
+      const authStoreState = mockAuthStore({
+        ...storeMocks.getAuthState(),
+        selectCurrentUserPubky: vi.fn(() => TEST_PUBKY),
+        setHasProfile: vi.fn(),
+      });
+      vi.spyOn(useAuthStore, 'getState').mockReturnValue(authStoreState);
+
+      await AuthController.bootstrapWithDelay();
+
+      expect(authStoreState.setHasProfile).toHaveBeenCalledWith(true);
+      expect(setUnread).not.toHaveBeenCalled();
+
+      answer?.({ unread: 4, nextPollCursor: 456, lastRead: 123 });
+
+      await vi.waitFor(() => expect(setUnread).toHaveBeenCalledWith(4));
+      expect(lastPolled).toBe(456);
     });
 
     it('should use remote settings when initializeSettings returns non-null', async () => {
@@ -408,7 +479,7 @@ describe('AuthController', () => {
       // toEnabledTypes should have been called with remote notification preferences
       expect(NotificationNormalizer.toEnabledTypes).toHaveBeenCalledWith(remoteNotificationPrefs);
       // Bootstrap should use remote-derived allowedTypes
-      expect(initializeSpy.mock.calls[0][0]).toEqual(expect.objectContaining({ allowedTypes: remoteAllowedTypes }));
+      expect(await initializeSpy.mock.calls[0][0].allowedTypes).toEqual(remoteAllowedTypes);
       // Remote settings should be applied to the store
       expect(settingsStore.loadFromHomeserver).toHaveBeenCalledWith(remoteSettings);
       // Moderation follow reads the processed state from the freshly loaded remote settings

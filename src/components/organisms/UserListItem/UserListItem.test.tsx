@@ -6,6 +6,7 @@ import type { UserListItemData } from './UserListItem.types';
 
 // Mock Hooks
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ requireAuth: (fn: () => void) => fn() }),
 }));
 

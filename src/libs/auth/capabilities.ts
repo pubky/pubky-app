@@ -11,6 +11,17 @@ function parseCapabilities(entries: readonly string[]) {
 }
 
 /**
+ * The storage access `capabilities` asks for: each entry without `e`, and one of `e` alone dropped. A signer may let the
+ * user decline encryption keys, so an approval is checked against what it must hold without them.
+ */
+export function withoutEncryptionKeys(capabilities: readonly string[]): string[] {
+  return parseCapabilities(capabilities).flatMap(({ scope, actions }) => {
+    const access = actions.replace('e', '');
+    return access === '' ? [] : [`${scope}:${access}`];
+  });
+}
+
+/**
  * Check effective permissions independently of the session's authentication type.
  * SDK validation preserves canonical path semantics: a trailing slash covers a
  * subtree; a file scope covers only that exact path. Each action may be supplied

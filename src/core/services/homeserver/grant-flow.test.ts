@@ -134,6 +134,18 @@ describe('pending Ring grant flow', () => {
     expect(sdk.startGrantAuthFlow).toHaveBeenCalledTimes(2);
     expect(sdk.resumeDelegatedGrantAuthFlow).not.toHaveBeenCalled();
   });
+  it('asks every signer for a signed approval, which carries the encryption keys the user grants', async () => {
+    const sdk = makeSdk();
+    await GrantFlowService.start(sdk, request);
+    await GrantFlowService.start(sdk, { ...request, purpose: 'signup', inviteCode: 'invite', fresh: true });
+    await GrantFlowService.start(sdk, { ...request, purpose: 'upgrade', fresh: true });
+    await GrantFlowService.start(sdk, { ...request, fresh: true, xCallback: { xSource: 'Pubky' } });
+
+    expect(sdk.startGrantAuthFlow).toHaveBeenCalledTimes(4);
+    for (const call of vi.mocked(sdk.startGrantAuthFlow).mock.calls) {
+      expect(call[2]).toMatchObject({ approvalFormat: 'signedApprovalV1' });
+    }
+  });
   it('uses signedApprovalV1 for passkey flows and never writes flow key material to sessionStorage', async () => {
     const sdk = makeSdk();
     await GrantFlowService.start(sdk, request);

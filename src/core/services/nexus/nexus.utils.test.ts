@@ -4,7 +4,10 @@ import { ClientErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/err
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
+import { resetRuntimeConfigForTests, RUNTIME_CONFIG_WINDOW_KEY } from '@/libs/runtime-config/runtime-config';
+import { NETWORK_RUNTIME_DEFAULTS } from '@/libs/runtime-config/runtime-config.schema';
 import { filesApi } from '@/services/nexus/file/file.api';
+import { nexusHealth } from '@/services/nexus/nexus.health';
 import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import { NexusPostStreamService } from '@/services/nexus/stream/posts/postStream';
 import { mockResponse } from '@/test-utils/dom';
@@ -13,8 +16,10 @@ import {
   buildCdnUrl,
   buildNexusUrl,
   buildUrlWithQuery,
+  buildV1CdnUrl,
   carryNexusResponseStartedAt,
   createFetchOptions,
+  fetchNexus,
   getNexusResponseStartedAt,
   mapNexusResponse,
   markNexusResponseStartedAt,
@@ -111,6 +116,38 @@ describe('nexus.utils', () => {
   describe('buildCdnUrl', () => {
     it('should build correct CDN URL', () => {
       expect(buildCdnUrl('avatar/user123')).toBe(`${getCdnUrl()}/avatar/user123`);
+    });
+  });
+
+  describe('a deploy without the nexus source and its URLs', () => {
+    beforeEach(() => {
+      const { nexusUrl: _nexusUrl, cdnUrl: _cdnUrl, ...network } = NETWORK_RUNTIME_DEFAULTS;
+      window[RUNTIME_CONFIG_WINDOW_KEY] = { ...network, indexerSources: ['local'] };
+      resetRuntimeConfigForTests();
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(window, RUNTIME_CONFIG_WINDOW_KEY);
+      resetRuntimeConfigForTests();
+    });
+
+    it('refuses to build a CDN URL rather than a path on the app origin', () => {
+      expect(() => buildCdnUrl('avatar/user123')).toThrow('No CDN URL is configured');
+      expect(() => buildV1CdnUrl('files/user123/abc.png/main')).toThrow('No CDN URL is configured');
+    });
+
+    it('builds Nexus URLs on an origin that never resolves, never as a relative path', () => {
+      expect(buildNexusUrl('user/alice/details')).toBe('https://nexus.invalid/v1/user/alice/details');
+    });
+
+    it('refuses to fetch Nexus at all', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch');
+
+      await expect(fetchNexus({ url: buildNexusUrl('user/alice/details') })).rejects.toThrow(
+        'Nexus is not an indexer source',
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      fetch.mockRestore();
     });
   });
 
@@ -340,6 +377,7 @@ describe('nexus.utils', () => {
     afterEach(() => {
       globalThis.fetch = originalFetch;
       vi.useRealTimers();
+      nexusHealth.reset();
     });
 
     it('does not reuse a forced revalidation that is already fetching, and starts the follow-up after it settles', async () => {
@@ -539,6 +577,21 @@ describe('nexus.utils', () => {
       await vi.advanceTimersByTimeAsync(20_000);
       await rejection;
       expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('counts a query once toward whether Nexus answers, whatever its retries', async () => {
+      vi.useFakeTimers();
+      nexusHealth.reset();
+      mockFetch.mockImplementation(() => Promise.resolve(new Response('Unavailable', { status: 503 })));
+      const pending = queryNexus({ url: `${getNexusUrl()}/probe-health-once` });
+      const rejection = expect(pending).rejects.toMatchObject({ category: ErrorCategory.Server });
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      await rejection;
+
+      // Four requests, one query: one failure, short of the three in a row that turn Nexus unreachable.
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+      expect(nexusHealth.reachable()).toBe(true);
     });
   });
 

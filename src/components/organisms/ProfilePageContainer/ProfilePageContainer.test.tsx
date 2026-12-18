@@ -96,8 +96,8 @@ vi.mock('@/hooks/useProfileNavigation/useProfileNavigation', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: vi.fn(() => ({
-    isAuthenticated: true,
     waitForAuth: async () => true,
     requireAuth: vi.fn((callback) => callback()),
   })),

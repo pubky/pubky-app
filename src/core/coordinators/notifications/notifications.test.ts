@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_ROUTES, AUTH_ROUTES, ONBOARDING_ROUTES, PROFILE_ROUTES } from '@/app/routes';
 import { NotificationController } from '@/controllers/notification/notification';
+import { ReadSourceController } from '@/controllers/read-source/read-source';
 import type { PollingServiceConfig } from '@/coordinators/base/coordinators.types';
 import { NotificationCoordinator } from '@/coordinators/notifications/notifications';
 import type { NotificationCoordinatorConfig } from '@/coordinators/notifications/notifications.types';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { useNotificationStore } from '@/stores/notification/notification.store';
 import { mockSession } from '@/test-utils/pubky';
 import { asInvalid, asOpaque } from '@/test-utils/type-assertions';
 
@@ -1305,6 +1307,37 @@ describe('NotificationCoordinator', () => {
     coordinator.stop();
     vi.advanceTimersByTime(5_000);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Read source switches', () => {
+    afterEach(() => {
+      useNotificationStore.getState().reset();
+      vi.restoreAllMocks();
+    });
+
+    it('forgets the poll the sources before answered once reads move, keeping what the user read', async () => {
+      let generation = 0;
+      const listeners = new Set<() => void>();
+      vi.spyOn(ReadSourceController, 'getReadSourceGeneration').mockImplementation(() => generation);
+      vi.spyOn(ReadSourceController, 'subscribeReadSource').mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      });
+      const { coordinator } = setupAuthenticatedTest();
+      await coordinator.start();
+      useNotificationStore.getState().setState({ lastRead: 5, lastPolledTimestamp: 9, unread: 2 });
+
+      // Another input of the read source changed, and reads stayed where they were.
+      listeners.forEach((listener) => listener());
+      expect(useNotificationStore.getState()).toMatchObject({ lastRead: 5, lastPolledTimestamp: 9, unread: 2 });
+
+      generation = 1;
+      listeners.forEach((listener) => listener());
+      expect(useNotificationStore.getState()).toMatchObject({ lastRead: 5, lastPolledTimestamp: undefined, unread: 0 });
+
+      coordinator.stop();
+      expect(listeners.size).toBe(0);
+    });
   });
 
   afterEach(() => {

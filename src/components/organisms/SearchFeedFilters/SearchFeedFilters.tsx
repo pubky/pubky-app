@@ -1,6 +1,7 @@
 'use client';
 
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { useSearchReach } from '@/hooks/useSearchReach/useSearchReach';
 import { FilterReach } from '@/molecules/Filters/FilterReach/FilterReach';
@@ -17,8 +18,12 @@ type SearchFeedFiltersProps = {
 export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const criteria = useSearchCriteria();
   const { reach, setReach } = useSearchReach();
+  // A visitor's local index has no network to search by reach, and no Nexus answers for it
+  const hideReach = useCapability('search.posts')?.class === 'unavailable';
   const props = {
-    reachFilter: <FilterReach selectedTab={reach} options={SEARCH_REACH_OPTIONS} onTabChange={setReach} />,
+    reachFilter: hideReach ? null : (
+      <FilterReach selectedTab={reach} options={SEARCH_REACH_OPTIONS} onTabChange={setReach} />
+    ),
     // Full-text results are relevance-ranked by Nexus; the sort filter would be a no-op.
     hideSortFilter: criteria.mode === 'content',
     disabledContent: criteria.mode === 'content' ? TEXT_SEARCH_DISABLED_CONTENT : undefined,
