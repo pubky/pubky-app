@@ -57,6 +57,7 @@ export const indexerStatusOf = (overrides: Partial<IndexerStatus> = {}): Indexer
   ...runtimeStatusOf(overrides),
   answering: true,
   packetsUnverifiable: false,
+  indexKeyMissing: false,
   relays: [],
   ...overrides,
 });

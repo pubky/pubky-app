@@ -13,6 +13,11 @@ export type IndexerStatus = ViewedStatus & {
    * fails: users are read only where a saved index placed them. No relay failing looks like this.
    */
   packetsUnverifiable: boolean;
+  /**
+   * The account's session holds no key of the saved copy: the sign-in did not grant it, so the index stays on this
+   * device until the user allows it.
+   */
+  indexKeyMissing: boolean;
   /** The PKARR relays lookups ask, each with whether this tab paces it after it refused or did not answer. */
   relays: RelayState[];
 };

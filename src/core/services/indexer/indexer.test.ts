@@ -12,6 +12,7 @@ import { legacySocialTree } from '@synonymdev/pubky-indexer/social/legacy';
 import { createWorkerStore } from '@synonymdev/pubky-indexer/worker';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagCacheApplication } from '@/application/tag/tag-cache';
+import { INDEXER_FILES_PATH } from '@/config/indexer';
 import { TtlApplication } from '@/application/ttl/ttl';
 import { db } from '@/database/franky/franky';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -35,6 +36,7 @@ import { IndexerService } from './indexer';
 import { serveLocalMedia } from './indexer.media';
 import { canVerifyPackets } from './indexer.pkarr';
 import { STORE_OPTIONS } from './indexer.store';
+import { createIndexerSealer } from './indexer.transport';
 import type { LocalIndexReach } from './indexer.types';
 
 const fakes = vi.hoisted(() => ({
@@ -54,6 +56,8 @@ const fakes = vi.hoisted(() => ({
   writeListeners: new Set<(path: string) => void>(),
   stores: [] as Array<{ name: string; close: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
   workers: [] as Array<{ url: string; options: WorkerOptions | undefined }>,
+  /** What the service hands the index to seal the saved copy. */
+  sealer: { seal: async (bytes: Uint8Array) => bytes, open: async (bytes: Uint8Array) => bytes },
 }));
 
 /** Stands in for the page's `Worker`, which jsdom lacks: records what it was asked to run. */
@@ -128,7 +132,12 @@ vi.mock('@synonymdev/pubky-indexer/social', async (importOriginal) => ({
     return indexer;
   }),
 }));
-vi.mock('./indexer.transport', () => ({ createIndexerTransport: vi.fn(() => ({})), indexerRelays: vi.fn(() => []) }));
+vi.mock('./indexer.transport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./indexer.transport')>()),
+  createIndexerTransport: vi.fn(() => ({})),
+  createIndexerSealer: vi.fn(() => fakes.sealer),
+  indexerRelays: vi.fn(() => []),
+}));
 vi.mock('./indexer.pkarr', () => ({ canVerifyPackets: vi.fn().mockResolvedValue(true), relayStates: vi.fn(() => []) }));
 vi.mock('./indexer.media', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./indexer.media')>()),
@@ -204,7 +213,7 @@ describe('IndexerService', () => {
     expect(createWorkerStore).toHaveBeenCalledExactlyOnceWith(expect.any(FakeWorker), name, STORE_OPTIONS);
     expect(createIdbStore).not.toHaveBeenCalled();
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: true, indexerLock: true, crawler: crawler() } }),
+      expect.objectContaining({ options: { savedIndex: fakes.sealer, indexerLock: true, crawler: crawler() } }),
     );
     // Its tabs' lock and channel take the database's name, so a build of another generation shares neither.
     expect(createBrowserCoordination).toHaveBeenCalledWith(null, name);
@@ -231,7 +240,7 @@ describe('IndexerService', () => {
     expect(createWorkerStore).not.toHaveBeenCalled();
     expect(fakes.workers).toEqual([]);
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: false, indexerLock: true, crawler: crawler() } }),
+      expect.objectContaining({ options: { savedIndex: null, indexerLock: true, crawler: crawler() } }),
     );
     expect(createBrowserCoordination).not.toHaveBeenCalled();
     expect(HomeserverService.subscribeOwnedWrites).not.toHaveBeenCalled();
@@ -250,7 +259,7 @@ describe('IndexerService', () => {
     }
 
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: true, indexerLock: true, crawler: crawler(0.25) } }),
+      expect.objectContaining({ options: { savedIndex: fakes.sealer, indexerLock: true, crawler: crawler(0.25) } }),
     );
   });
 
@@ -267,7 +276,7 @@ describe('IndexerService', () => {
       expect(createSocialIndexer).toHaveBeenCalledWith(
         expect.objectContaining({
           options: {
-            savedIndex: false,
+            savedIndex: null,
             indexerLock: true,
             crawler: { hops: 3, windowDays: 90, storageLimitBytes: null },
           },
@@ -299,7 +308,7 @@ describe('IndexerService', () => {
       expect(fakes.indexers).toHaveLength(2);
       expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
       expect(createSocialIndexer).toHaveBeenLastCalledWith(
-        expect.objectContaining({ options: { savedIndex: true, indexerLock: true, crawler: crawler(7) } }),
+        expect.objectContaining({ options: { savedIndex: fakes.sealer, indexerLock: true, crawler: crawler(7) } }),
       );
       expect(fakes.indexers[1].hold).toHaveBeenCalledWith(true);
       expect(fakes.indexers[1].start).toHaveBeenCalledWith(ALICE);
@@ -312,7 +321,7 @@ describe('IndexerService', () => {
       expect(fakes.indexers).toHaveLength(2);
       expect(createSocialIndexer).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          options: { savedIndex: true, indexerLock: true, crawler: { ...crawler(), hops: 1 } },
+          options: { savedIndex: fakes.sealer, indexerLock: true, crawler: { ...crawler(), hops: 1 } },
         }),
       );
     });
@@ -343,8 +352,13 @@ describe('IndexerService', () => {
   });
 
   describe('the account’s session', () => {
-    /** A session of `owner`, as the app holds it. */
-    const sessionOf = (owner: Pubky) => asOpaque<Session>({ info: { publicKey: { z32: () => owner } } });
+    /** A session of `owner`, as the app holds it, with the user's keys of `scopes`; `null` for a bare grant. */
+    const sessionOf = (owner: Pubky, scopes: string[] | null = [INDEXER_FILES_PATH]) =>
+      asOpaque<Session>({
+        info: { publicKey: { z32: () => owner } },
+        grant: { encryptionKeys: scopes === null ? undefined : { scopes, free: vi.fn() } },
+      });
+    const savedIndexOfRun = (run: number) => vi.mocked(createSocialIndexer).mock.calls[run][0].options?.savedIndex;
     /** The auth state the coordinator hands down while ALICE is signed in or restoring. */
     const auth = (session: Session | null, restoring = true) => ({ session, account: ALICE, restoring });
 
@@ -389,6 +403,55 @@ describe('IndexerService', () => {
       IndexerService.setAuth(auth(null));
       IndexerService.setAuth(auth(sessionOf(ALICE)));
       expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+    });
+
+    it('seals the saved copy under the session’s key, and keeps the index on the device when it holds none', () => {
+      IndexerService.setAuth(auth(sessionOf(ALICE)));
+      IndexerService.start(ALICE);
+      expect(savedIndexOfRun(0)).toBe(fakes.sealer);
+      expect(createIndexerSealer).toHaveBeenCalledExactlyOnceWith(ALICE, expect.anything());
+      expect(IndexerService.status()?.indexKeyMissing).toBe(false);
+
+      // A sign-in whose signer did not grant the key, or a bare grant: the run is made again without a saved copy.
+      IndexerService.setAuth(auth(sessionOf(ALICE, [])));
+      expect(fakes.indexers).toHaveLength(2);
+      expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
+      expect(savedIndexOfRun(1)).toBeNull();
+      expect(IndexerService.status()?.indexKeyMissing).toBe(true);
+      IndexerService.setAuth(auth(sessionOf(ALICE, null)));
+      expect(fakes.indexers).toHaveLength(2);
+      expect(IndexerService.status()?.indexKeyMissing).toBe(true);
+    });
+
+    it('makes the run again with the saved copy once the user grants the key', () => {
+      IndexerService.setAuth(auth(sessionOf(ALICE, null)));
+      IndexerService.start(ALICE);
+      expect(savedIndexOfRun(0)).toBeNull();
+      expect(createIndexerSealer).not.toHaveBeenCalled();
+
+      IndexerService.setAuth(auth(sessionOf(ALICE)));
+      expect(fakes.indexers).toHaveLength(2);
+      expect(savedIndexOfRun(1)).toBe(fakes.sealer);
+      expect(IndexerService.status()?.indexKeyMissing).toBe(false);
+    });
+
+    it('keeps the run made while the session is restored when it comes back with the key', () => {
+      IndexerService.start(ALICE);
+      expect(savedIndexOfRun(0)).toBe(fakes.sealer);
+
+      IndexerService.setAuth(auth(sessionOf(ALICE, ['/priv/app.pubky/v1/'])));
+      expect(fakes.indexers).toHaveLength(1);
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(false);
+    });
+
+    it('needs no key while this device keeps no saved copy, and says the key is missing all the same', () => {
+      localStorage.setItem('pubky-index-settings:alice-pubky', JSON.stringify({ savedCopy: false }));
+      IndexerService.start(ALICE);
+      IndexerService.setAuth(auth(sessionOf(ALICE, ['/priv/app.pubky/v1/other/'])));
+
+      expect(fakes.indexers).toHaveLength(1);
+      expect(savedIndexOfRun(0)).toBeNull();
+      expect(IndexerService.status()?.indexKeyMissing).toBe(true);
     });
 
     it('never holds a visitor’s index, which has no session to wait for', () => {
@@ -705,11 +768,11 @@ describe('IndexerService', () => {
     expect(IndexerService.status()).toBeNull();
 
     IndexerService.start(ALICE);
-    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: false, relays: [] });
+    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: false, indexKeyMissing: false, relays: [] });
     expect(IndexerService.status()).toBe(IndexerService.status());
 
     fakes.indexers[0].report({ state: 'syncing' });
-    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: false, relays: [] });
+    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: false, indexKeyMissing: false, relays: [] });
 
     IndexerService.stop();
     expect(IndexerService.status()).toBeNull();
@@ -725,9 +788,9 @@ describe('IndexerService', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: true, relays: [] });
+    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: true, indexKeyMissing: false, relays: [] });
     fakes.indexers[0].report({ state: 'syncing' });
-    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: true, relays: [] });
+    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: true, indexKeyMissing: false, relays: [] });
   });
 
   it('syncs the running index’s scope on refresh, and does nothing without one', async () => {

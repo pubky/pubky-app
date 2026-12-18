@@ -1,7 +1,9 @@
 import type { Session, StorageLock } from '@synonymdev/pubky';
 import {
+  createIndexSealer,
   HomeserverUnreachableError,
   IndexerError,
+  type IndexSealer,
   type IndexerTransport,
   type IndexFileLock,
   IndexFileLockedError,
@@ -22,6 +24,8 @@ import {
 import { getPkarrRelays, getTestnet } from '@/config/network';
 import { isAppError } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { getRetryAfter, hasHttpStatus } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import type { Pubky } from '@/models/models.types';
@@ -224,6 +228,41 @@ const VISITOR_INDEX_FILES: IndexFiles = {
 const fetchPriority = (priority: Priority): RequestPriority => (priority === 'foreground' ? 'auto' : 'low');
 
 /** The PKARR relays lookups ask. */
+/**
+ * Whether `session` holds the user's key of the index's folder: a signed approval with `e` on it, or on a folder
+ * above it. A bare grant, or an approval the user gave without it, holds none.
+ */
+export function holdsIndexKey(session: Session): boolean {
+  const keys = session.grant?.encryptionKeys;
+  if (keys === undefined) return false;
+  try {
+    return keys.scopes.some((scope) => scope.endsWith('/') && INDEXER_FILES_PATH.startsWith(scope));
+  } finally {
+    keys.free();
+  }
+}
+
+/**
+ * Seals the saved index under the user's key of each file's full path, which any device or program the user grants
+ * `e` on the folder derives alike. The key is read from `owner`'s session when a file is first sealed or opened.
+ */
+export function createIndexerSealer(owner: Pubky, auth: LocalIndexAuthSource): IndexSealer {
+  return createIndexSealer(async (path) => {
+    const keys = (await sessionOf(owner, auth)).grant?.encryptionKeys;
+    if (keys === undefined) {
+      throw Err.auth(AuthErrorCode.FORBIDDEN, 'The session holds no key of the local index', {
+        service: ErrorService.Local,
+        operation: 'indexKey',
+      });
+    }
+    try {
+      return await keys.deriveCryptoKeyForPath(INDEXER_FILES_PATH + path);
+    } finally {
+      keys.free();
+    }
+  });
+}
+
 export const indexerRelays = (): string[] => (getTestnet() ? [TESTNET_PKARR_RELAY] : getPkarrRelays());
 
 /**

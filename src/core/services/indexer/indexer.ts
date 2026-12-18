@@ -58,7 +58,7 @@ import {
   writeLocalIndexSettings,
 } from './indexer.settings';
 import { STORE_OPTIONS } from './indexer.store';
-import { createIndexerTransport, indexerRelays } from './indexer.transport';
+import { createIndexerSealer, createIndexerTransport, holdsIndexKey, indexerRelays } from './indexer.transport';
 import type {
   IndexerDiagnostics,
   IndexerStatus,
@@ -97,6 +97,8 @@ type RunningIndex = {
   owner: Pubky | null;
   /** The device's settings it runs under; a visitor's are the defaults. */
   settings: LocalIndexSettings;
+  /** Whether the account's session holds the key of the saved copy; `null` while the app holds no session of it. */
+  indexKey: boolean | null;
   indexer: SocialIndexer;
   store: IndexStore<SocialData>;
   /** Closes the store; what it holds stays for the account's next start. */
@@ -112,6 +114,18 @@ type RunningIndex = {
 /** Whether a restore of `owner`'s session runs: the app does not hold it yet, and has not given up for now. */
 const restoringSessionOf = (owner: Pubky, { session, restoring }: LocalIndexAuth): boolean =>
   session?.info?.publicKey?.z32?.() !== owner && restoring;
+
+/** Whether `owner`'s session holds the key of the saved copy; `null` while the app holds no session of the account. */
+const indexKeyOf = (owner: Pubky | null, { session }: LocalIndexAuth): boolean | null =>
+  owner !== null && session !== null && session.info?.publicKey?.z32?.() === owner ? holdsIndexKey(session) : null;
+
+/**
+ * Whether a run keeps the saved copy. It is sealed under the user's key, so without the key there is none and the
+ * index stays on the device. A run made before the session is back is made with it: a held run does no saved copy work,
+ * and the run is made again should the session hold no key.
+ */
+const keepsSavedCopy = (settings: LocalIndexSettings, indexKey: boolean | null): boolean =>
+  settings.savedCopy && indexKey !== false;
 
 /**
  * Whether a run reads on its own: not while paused, and an account's not while its session is being restored, so a
@@ -249,13 +263,29 @@ export class IndexerService {
     },
   };
 
-  /** Takes the auth state the index runs under: it holds an account's run while its session is being restored. */
+  /**
+   * Takes the auth state the index runs under: it holds an account's run while its session is being restored, and makes
+   * the run again when the session gains or lacks the key of the saved copy.
+   */
   static setAuth(auth: LocalIndexAuth): void {
     const { session, account, restoring } = this.auth;
     if (auth.session === session && auth.account === account && auth.restoring === restoring) return;
     this.auth = auth;
+    if (this.running !== null) this.applyKey(this.running);
     if (this.running !== null) this.applyHold(this.running);
     for (const listener of [...this.authListeners]) listener();
+  }
+
+  private static applyKey(running: RunningIndex): void {
+    const { owner, settings } = running;
+    const indexKey = indexKeyOf(owner, this.auth);
+    if (owner === null || indexKey === null || indexKey === running.indexKey) return;
+    if (keepsSavedCopy(settings, indexKey) !== keepsSavedCopy(settings, running.indexKey)) {
+      this.restart(owner);
+      return;
+    }
+    running.indexKey = indexKey;
+    this.publishStatus(running.indexer.status());
   }
 
   private static publishStatus(status: ViewedStatus | null): void {
@@ -265,6 +295,7 @@ export class IndexerService {
         : {
             ...status,
             packetsUnverifiable: this.running?.packetsUnverifiable ?? false,
+            indexKeyMissing: this.running?.indexKey === false,
             // Every lookup changes the crawl's stats, so the relays are read again with each.
             relays: relayStates(indexerRelays()),
           };
@@ -276,6 +307,7 @@ export class IndexerService {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
     const settings = owner === null ? defaultLocalIndexSettings() : readLocalIndexSettings(owner);
+    const indexKey = indexKeyOf(owner, this.auth);
     // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it. An account's tabs
     // each run the database in a worker of their own, so a commit holds that thread and never the page's.
     const database =
@@ -297,9 +329,15 @@ export class IndexerService {
       store,
       now: () => Date.now(),
       coordination,
-      // The account's other devices start warm from the file this one saves under its private tree; a visitor has none.
-      // While another writer holds the account's indexer lock, it keeps the saved copy and this device only reads it.
-      options: { savedIndex: owner !== null && settings.savedCopy, indexerLock: true, crawler: crawlerOf(settings) },
+      // The account's other devices start warm from the files this one saves, sealed, under its private tree; a visitor
+      // has none. While another writer holds the account's indexer lock, it keeps the saved copy and this device only
+      // reads it.
+      options: {
+        savedIndex:
+          owner !== null && keepsSavedCopy(settings, indexKey) ? createIndexerSealer(owner, this.authSource) : null,
+        indexerLock: true,
+        crawler: crawlerOf(settings),
+      },
       ...(legacy ? { legacyTree: legacySocialTree } : {}),
     });
     // Every app write lands through HomeserverService; a refresh of the account makes it part of the answers.
@@ -377,6 +415,7 @@ export class IndexerService {
     this.running = {
       owner,
       settings,
+      indexKey,
       indexer,
       store,
       closeStore: () => database?.close(),

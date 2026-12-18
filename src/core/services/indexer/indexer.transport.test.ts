@@ -8,7 +8,7 @@ import {
   StorageRefusedError,
 } from '@synonymdev/pubky-indexer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
+import { INDEXER_FILES_PATH, INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
 import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -17,7 +17,7 @@ import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { resolveSignedHomeserver } from './indexer.pkarr';
-import { createIndexerTransport } from './indexer.transport';
+import { createIndexerSealer, createIndexerTransport, holdsIndexKey } from './indexer.transport';
 import type { LocalIndexAuthSource } from './indexer.types';
 
 vi.mock('./indexer.pkarr', () => ({ resolveSignedHomeserver: vi.fn() }));
@@ -385,5 +385,82 @@ describe('createIndexerTransport', () => {
       expect(HomeserverService.putBlob).not.toHaveBeenCalled();
       expect(HomeserverService.lockOwned).not.toHaveBeenCalled();
     });
+  });
+});
+
+/**
+ * The user's keys as a session holds them: one per full path, derived from the user's secret, as the SDK derives them
+ * from the user's identity. Records the paths asked and whether each copy was freed.
+ */
+function keysOf(secret: number, scopes: string[] = [INDEXER_FILES_PATH]) {
+  const asked: string[] = [];
+  const freed = vi.fn();
+  const root = crypto.subtle.importKey('raw', new Uint8Array(32).fill(secret), 'HKDF', false, ['deriveKey']);
+  const keys = {
+    scopes,
+    free: freed,
+    deriveCryptoKeyForPath: async (path: string) => {
+      asked.push(path);
+      return crypto.subtle.deriveKey(
+        { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(path) },
+        await root,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt'],
+      );
+    },
+  };
+  return { keys, asked, freed };
+}
+
+const sessionWith = (keys: unknown) =>
+  asOpaque<Session>({ info: { publicKey: { z32: () => OWNER } }, grant: { encryptionKeys: keys } });
+
+/** One device of the user: the auth state it runs under, holding `session`. */
+const deviceWith = (session: Session): LocalIndexAuthSource => ({
+  current: () => ({ session, account: OWNER, restoring: false }),
+  subscribe: () => () => {},
+});
+
+describe('the saved index key', () => {
+  const HOT = '8/gbb13a/hot';
+  const bytes = new Uint8Array([31, 139, 8, 0, 1, 2, 3]);
+
+  it('is held by a signed approval with the key of the folder or of one above it, and by nothing else', () => {
+    expect(holdsIndexKey(sessionWith(keysOf(1).keys))).toBe(true);
+    expect(holdsIndexKey(sessionWith(keysOf(1, ['/priv/app.pubky/']).keys))).toBe(true);
+    expect(holdsIndexKey(sessionWith(keysOf(1, []).keys))).toBe(false);
+    expect(holdsIndexKey(sessionWith(keysOf(1, ['/priv/app.pubky/v1/index']).keys))).toBe(false);
+    expect(holdsIndexKey(sessionWith(keysOf(1, ['/priv/app.pubky/v1/indexes/']).keys))).toBe(false);
+    expect(holdsIndexKey(sessionWith(undefined))).toBe(false);
+    const { keys, freed } = keysOf(1);
+    holdsIndexKey(sessionWith(keys));
+    expect(freed).toHaveBeenCalledOnce();
+  });
+
+  it('seals each file under the key of its full path, which another device of the user opens', async () => {
+    const first = keysOf(7);
+    const sealed = await createIndexerSealer(OWNER, deviceWith(sessionWith(first.keys))).seal(bytes, HOT);
+
+    expect(first.asked).toEqual([`${INDEXER_FILES_PATH}${HOT}`]);
+    expect(first.freed).toHaveBeenCalledOnce();
+    expect(sealed).toHaveLength(12 + bytes.length + 16);
+    const other = createIndexerSealer(OWNER, deviceWith(sessionWith(keysOf(7).keys)));
+    await expect(other.open(sealed, HOT)).resolves.toEqual(bytes);
+  });
+
+  it('refuses a file moved to another path, and one sealed under another user’s key', async () => {
+    const sealed = await createIndexerSealer(OWNER, deviceWith(sessionWith(keysOf(7).keys))).seal(bytes, HOT);
+    const sameUser = createIndexerSealer(OWNER, deviceWith(sessionWith(keysOf(7).keys)));
+    const otherUser = createIndexerSealer(OWNER, deviceWith(sessionWith(keysOf(8).keys)));
+
+    await expect(sameUser.open(sealed, '8/gbb13a/d/wx')).rejects.toThrow();
+    await expect(otherUser.open(sealed, HOT)).rejects.toThrow();
+  });
+
+  it('seals nothing under a session that holds no key', async () => {
+    const sealer = createIndexerSealer(OWNER, deviceWith(sessionWith(undefined)));
+
+    await expect(sealer.seal(bytes, HOT)).rejects.toMatchObject({ code: AuthErrorCode.FORBIDDEN });
   });
 });
