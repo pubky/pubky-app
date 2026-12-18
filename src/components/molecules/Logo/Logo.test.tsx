@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { usePathname } from 'next/navigation';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COPYRIGHT_ROUTES, LEGAL_ROUTES, LOGO_LANDING_ROUTES } from '@/app/routes';
+import { ACCOUNT_DELETION_ROUTES, COPYRIGHT_ROUTES, LEGAL_ROUTES, LOGO_LANDING_ROUTES } from '@/app/routes';
 import { FORCE_FEED_SCROLL_TOP_KEY } from '@/config/feed';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { Logo } from './Logo';
@@ -128,7 +128,11 @@ describe('Logo', () => {
 });
 
 describe('Logo on the public documents', () => {
-  const PUBLIC_DOCUMENT_ROUTES = [...Object.values(LEGAL_ROUTES), COPYRIGHT_ROUTES.COPYRIGHT];
+  const PUBLIC_DOCUMENT_ROUTES = [
+    ...Object.values(LEGAL_ROUTES),
+    COPYRIGHT_ROUTES.COPYRIGHT,
+    ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT,
+  ];
 
   afterEach(() => {
     useAuthStore.setState({ currentUserPubky: null, restoreStatus: 'idle' });

@@ -1,7 +1,14 @@
 import { renderToString } from 'react-dom/server';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { AUTH_ROUTES, HOME_ROUTES, LEGAL_ROUTES, ONBOARDING_ROUTES, ROOT_ROUTES } from '@/app/routes';
+import {
+  ACCOUNT_DELETION_ROUTES,
+  AUTH_ROUTES,
+  HOME_ROUTES,
+  LEGAL_ROUTES,
+  ONBOARDING_ROUTES,
+  ROOT_ROUTES,
+} from '@/app/routes';
 import { AuthStatus } from '@/hooks/useAuthStatus/useAuthStatus.types';
 import type { SessionReference } from '@/libs/auth/session.types';
 import { writeSocialMigrationSignedOutNotice } from '@/libs/social-migration/signed-out-notice';
@@ -890,7 +897,7 @@ describe('Header', () => {
       expect(screen.getByTestId('search-input')).toBeInTheDocument();
     });
 
-    it.each([LEGAL_ROUTES.TERMS_OF_USE, LEGAL_ROUTES.PRIVACY_POLICY])(
+    it.each([LEGAL_ROUTES.TERMS_OF_USE, LEGAL_ROUTES.PRIVACY_POLICY, ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT])(
       'renders HeaderHome for a signed-out visitor on %s',
       (pathname) => {
         mockCurrentUserPubky = null;
@@ -905,7 +912,7 @@ describe('Header', () => {
       },
     );
 
-    it.each([LEGAL_ROUTES.TERMS_OF_USE, LEGAL_ROUTES.PRIVACY_POLICY])(
+    it.each([LEGAL_ROUTES.TERMS_OF_USE, LEGAL_ROUTES.PRIVACY_POLICY, ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT])(
       'shows only the logo, on every viewport, when signed in on %s, which renders outside the app shell',
       (pathname) => {
         mockCurrentUserPubky = 'test-pubky-123';
@@ -922,7 +929,7 @@ describe('Header', () => {
       },
     );
 
-    it.each([LEGAL_ROUTES.TERMS_OF_USE, LEGAL_ROUTES.PRIVACY_POLICY])(
+    it.each([LEGAL_ROUTES.TERMS_OF_USE, LEGAL_ROUTES.PRIVACY_POLICY, ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT])(
       'server-renders only the logo on %s, before the auth store is known',
       (pathname) => {
         mockCurrentUserPubky = null;

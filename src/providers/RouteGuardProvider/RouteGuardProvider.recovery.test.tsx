@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ACCOUNT_DELETION_ROUTES,
   APP_ROUTES,
   AUTH_ROUTES,
   COLLECTION_ROUTES,
@@ -452,7 +453,9 @@ describe('RouteGuardProvider while the social migration gate decides (ADR-0026)'
   );
 });
 
-describe('RouteGuardProvider legal pages with real route and auth rules', () => {
+describe('RouteGuardProvider legal and public document pages with real route and auth rules', () => {
+  const PUBLIC_INFO_ROUTES = [...Object.values(LEGAL_ROUTES), ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT];
+
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({ ...authInitialState, hasHydrated: true });
@@ -460,14 +463,14 @@ describe('RouteGuardProvider legal pages with real route and auth rules', () => 
     useMigrationStore.getState().reset();
   });
 
-  it.each(Object.values(LEGAL_ROUTES))('renders %s for a signed-out visitor without redirecting', (pathname) => {
+  it.each(PUBLIC_INFO_ROUTES)('renders %s for a signed-out visitor without redirecting', (pathname) => {
     mocks.pathname = pathname;
     renderRoute();
     expect(screen.getByText('Public content')).toBeInTheDocument();
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it.each(Object.values(LEGAL_ROUTES))('renders %s before the session has been restored', (pathname) => {
+  it.each(PUBLIC_INFO_ROUTES)('renders %s before the session has been restored', (pathname) => {
     mocks.pathname = pathname;
     useAuthStore.setState({ hasHydrated: false });
     renderRoute();
@@ -475,7 +478,7 @@ describe('RouteGuardProvider legal pages with real route and auth rules', () => 
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it.each(Object.values(LEGAL_ROUTES))('renders %s for a new account still in sign-up', (pathname) => {
+  it.each(PUBLIC_INFO_ROUTES)('renders %s for a new account still in sign-up', (pathname) => {
     mocks.pathname = pathname;
     useAuthStore.setState({
       currentUserPubky: 'new-account',
@@ -488,7 +491,7 @@ describe('RouteGuardProvider legal pages with real route and auth rules', () => 
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it.each(Object.values(LEGAL_ROUTES))('renders %s for a signed-in member', (pathname) => {
+  it.each(PUBLIC_INFO_ROUTES)('renders %s for a signed-in member', (pathname) => {
     mocks.pathname = pathname;
     useAuthStore.setState({
       currentUserPubky: 'member',
