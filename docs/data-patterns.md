@@ -811,7 +811,7 @@ by the browser's `play` of an `<audio>` or `<video>`, by the own messages of a Y
 frame (`readFrameMessage`), or by the player itself (`reportMediaStart`), stops every other (`stopOtherMedia`: native
 media, players with a pause command, each box's `onStop`). A player let go gives way to the app's drawing of it again.
 The host's frames and the page's player are module-level state, kept for the page load and never written to IndexedDB
-(ADR-0032).
+(ADR-0033).
 
 **A show's episodes.** A podcast show's card plays its latest episodes (`ResourceEpisodes`, from the card's
 `episodes`) and its page lists every episode Pinakes keeps from the show's feed (`ResourceEpisodesSection`, under the
