@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as moderationConfig from '@/config/moderation';
+import { db } from '@/database/franky/franky';
+import { ModerationModel } from '@/models/moderation/moderation';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { TPinakesEpisode, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { useSettingsStore } from '@/stores/settings/settings.store';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { EPISODES_FILTER_DEBOUNCE_MS, getOlderEpisodesLink, ResourceEpisodesSection } from './ResourceEpisodesSection';
 
@@ -8,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   fetchEpisodes: vi.fn(),
   tagReads: [] as string[],
   tagSpellings: {} as Record<string, string[]>,
+  /** The link whose tags carry the moderator's label. */
+  moderated: null as string | null,
   infinite: { onLoadMore: () => {}, hasMore: false, isLoading: false, itemCount: 0, maxUnproductiveLoads: 0 },
   stalled: false,
   resume: vi.fn(),
@@ -25,13 +32,19 @@ vi.mock('@/hooks/useInfiniteScroll/useInfiniteScroll', () => ({
   },
 }));
 vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
-  useResourceTags: (uri: string, options?: { spellings?: string[] }) => {
-    mocks.tagReads.push(uri);
-    mocks.tagSpellings[uri] = options?.spellings ?? [];
+  useResourceTags: (uri: string | null, options?: { spellings?: string[] }) => {
+    if (uri) {
+      mocks.tagReads.push(uri);
+      mocks.tagSpellings[uri] = options?.spellings ?? [];
+    }
     return {
-      tags: [uri, ...(options?.spellings ?? [])].some((link) => link.endsWith('504/'))
-        ? [{ label: 'war', taggers: ['a', 'b'], taggers_count: 2, relationship: false, tag_uri: null }]
-        : [],
+      tags: !uri
+        ? []
+        : uri === mocks.moderated
+          ? [{ label: 'nudity', taggers: ['moderator-pubky'], taggers_count: 1, relationship: false, tag_uri: null }]
+          : [uri, ...(options?.spellings ?? [])].some((link) => link.endsWith('504/'))
+            ? [{ label: 'war', taggers: ['a', 'b'], taggers_count: 2, relationship: false, tag_uri: null }]
+            : [],
       isLoading: false,
       isAtReadLimit: false,
       isError: false,
@@ -337,6 +350,59 @@ describe('ResourceEpisodesSection', () => {
     render(<ResourceEpisodesSection card={FEED} />);
     await waitFor(() => expect(items()).toHaveLength(1));
     expect(screen.queryByTestId('resource-episodes-older')).toBeNull();
+  });
+
+  describe('a moderator-tagged episode of a clear show', () => {
+    beforeEach(async () => {
+      vi.spyOn(moderationConfig, 'getModerationId').mockReturnValue('moderator-pubky');
+      vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
+      useSettingsStore.getState().setBlurCensored(true);
+      mocks.moderated = 'https://lexfridman.com/episode-503/';
+      await db.initialize();
+      await ModerationModel.table.clear();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      mocks.moderated = null;
+    });
+
+    it('holds that episode’s row by its own tags: the first tap only reveals, the other rows stay playable', async () => {
+      mocks.fetchEpisodes.mockResolvedValueOnce({ items: [episode(504), episode(503)], next_offset: null });
+      render(
+        <ResourceModerationProvider value={{ status: 'clear', reveal: () => {} }}>
+          <ResourceEpisodesSection card={SHOW} />
+        </ResourceModerationProvider>,
+      );
+      await waitFor(() => expect(items()).toHaveLength(2));
+      const [other, tagged] = items();
+
+      // Read on the episode's own link, as its tags in the row are: the one shared read.
+      const reveal = await within(tagged).findByRole('button', { name: 'Show moderated content' });
+      expect(within(tagged).queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+      expect(mocks.tagReads.filter((uri) => uri === 'https://lexfridman.com/episode-503/').length).toBeGreaterThan(0);
+      await act(async () => {
+        fireEvent.click(reveal);
+      });
+      expect(document.querySelector('audio')).toBeNull();
+      expect(await ModerationModel.findById('https://lexfridman.com/episode-503/')).toMatchObject({
+        is_blurred: false,
+      });
+
+      // The untagged episode was playable all along, and plays on its first Play.
+      const play = within(other).getByRole('button', { name: 'Play #504 – Episode 504' });
+      expect(play).not.toHaveAttribute('aria-disabled');
+      fireEvent.click(play);
+      expect(within(other).getByTestId('resource-player-audio')).toHaveAttribute(
+        'src',
+        'https://media.example.com/504.mp3',
+      );
+      // Revealed, the tagged one plays on its next Play.
+      fireEvent.click(await within(tagged).findByRole('button', { name: 'Play #503 – Episode 503' }));
+      expect(within(tagged).getByTestId('resource-player-audio')).toHaveAttribute(
+        'src',
+        'https://media.example.com/503.mp3',
+      );
+    });
   });
 
   it('opens older episodes on Apple Podcasts or Spotify first, else the card’s own link, never a maybe link', () => {

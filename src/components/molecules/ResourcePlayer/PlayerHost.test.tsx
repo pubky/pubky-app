@@ -26,6 +26,11 @@ beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+// An episode row's own moderation has its tests (`ResourceEpisodes`): here every episode's own is clear,
+// and a row is held by its show's (the provider around it).
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 
 const SONG: TPinakesResourceDetail = { ...musicFixture, also_on: [] };
 const OTHER_SONG: TPinakesResourceDetail = {

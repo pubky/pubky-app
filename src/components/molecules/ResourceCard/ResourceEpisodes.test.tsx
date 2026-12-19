@@ -1,11 +1,33 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as moderationConfig from '@/config/moderation';
+import { db } from '@/database/franky/franky';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
+import { ModerationModel } from '@/models/moderation/moderation';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { IMAGE_EPISODE_MAX_LENGTH } from '@/pipes/image/image.validators';
 import type { TPinakesEpisode } from '@/services/pinakes/pinakes.types';
+import { useSettingsStore } from '@/stores/settings/settings.store';
 import { getPlayableEpisodes } from './ResourceCard.utils';
 import { CARD_EPISODES, ResourceEpisodes } from './ResourceEpisodes';
+
+const mocks = vi.hoisted(() => ({ tagReads: [] as string[], moderated: null as string | null }));
+// An episode's own tags, as its row reads them for its moderation: the moderator's label on `moderated`.
+vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
+  useResourceTags: (uri: string | null) => {
+    if (uri) mocks.tagReads.push(uri);
+    return {
+      tags:
+        uri && uri === mocks.moderated
+          ? [{ label: 'nudity', taggers: ['moderator-pubky'], taggers_count: 1, relationship: false }]
+          : [],
+      isLoading: false,
+      isAtReadLimit: false,
+      isError: false,
+    };
+  },
+}));
 
 const SHOW = {
   uri: 'https://podcasts.apple.com/us/podcast/darknet-diaries/id1296350485',
@@ -157,6 +179,73 @@ describe('ResourceEpisodes', () => {
     render(<ResourceEpisodes episodes={episodes} show={SHOW} />);
 
     expect(within(rows()[0]).getByTestId('play-stand-in-title').parentElement!.textContent).toBe('182: Episode 182');
+  });
+});
+
+describe('ResourceEpisodes, a moderator-tagged episode of a clear show', () => {
+  const TAGGED = 'https://darknetdiaries.com/episode/182/';
+  beforeEach(async () => {
+    vi.spyOn(moderationConfig, 'getModerationId').mockReturnValue('moderator-pubky');
+    vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
+    useSettingsStore.getState().setBlurCensored(true);
+    mocks.tagReads = [];
+    mocks.moderated = TAGGED;
+    await db.initialize();
+    await ModerationModel.table.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    mocks.moderated = null;
+  });
+
+  it('holds that episode’s row, its cover too: the first tap only reveals, the other rows stay playable', async () => {
+    const episodes = getPlayableEpisodes({ episodes: [182, 181, 180].map((n) => episode(n)) });
+    render(
+      <ResourceModerationProvider value={{ status: 'clear', reveal: () => {} }}>
+        <ResourceEpisodes episodes={episodes} show={SHOW} />
+      </ResourceModerationProvider>,
+    );
+    const [lead, next] = rows();
+
+    // The lead is the tagged one: neither its cover nor its audio before the reveal.
+    await waitFor(() =>
+      expect(within(lead).getAllByRole('button', { name: 'Show moderated content' })).toHaveLength(2),
+    );
+    expect(within(lead).queryByTestId('resource-audio-art')).toBeNull();
+    expect(within(lead).queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+    expect(mocks.tagReads).toContain(TAGGED);
+    const reveal = within(lead)
+      .getAllByRole('button', { name: 'Show moderated content' })
+      .find((button) => button.hasAttribute('title'))!;
+    await act(async () => {
+      fireEvent.click(reveal);
+    });
+    expect(document.querySelector('audio')).toBeNull();
+    expect(await ModerationModel.findById(TAGGED)).toMatchObject({ is_blurred: false });
+    expect(within(lead).getByTestId('resource-audio-art')).toBeInTheDocument();
+
+    // The untagged episodes play on their first Play.
+    const play = within(next).getByRole('button', { name: 'Play 181: Episode 181' });
+    expect(play).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(play);
+    expect(within(next).getByTestId('resource-player-audio')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/ep181.mp3',
+    );
+    // Revealed, the tagged one plays on its next Play.
+    fireEvent.click(within(lead).getByRole('button', { name: 'Play 182: Episode 182' }));
+    expect(within(lead).getByTestId('resource-player-audio')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/ep182.mp3',
+    );
+  });
+
+  it('reads no episode’s tags outside any moderation scope: every row plays as before', () => {
+    render(<ResourceEpisodes episodes={getPlayableEpisodes({ episodes: [episode(182)] })} show={SHOW} />);
+
+    expect(mocks.tagReads).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Play 182: Episode 182' }));
+    expect(screen.getByTestId('resource-player-audio')).toHaveAttribute('src', 'https://cdn.example.com/ep182.mp3');
   });
 });
 

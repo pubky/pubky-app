@@ -654,7 +654,12 @@ moderated content", so a card with no image still has something to tap) and is t
 platform link's own card too (`NativeEmbedLinkCard`), so a press never opens a held slot; nothing is read from the
 site before. A media file link's player place shows blurred and a tap there is the press (the player loads in that
 place, `MediaPreview`); an episode's Play is `aria-disabled` while pending and reveals before it streams (no player,
-so no cover in the dock). `useCardPlayer`'s `held` keeps a switch pick from loading a player before the reveal. A
+so no cover in the dock). An episode's row, in a show's card and on its page (`ResourceEpisodeRow`), is held by the
+show's moderation and by the episode's own: `useResourceLinkModeration` on the episode's link folded as every
+resource's, its aliases read along (the same read as the row's own tag chips, so one shared read; a card's rows once
+the card is on screen). It is blurred while either is, `pending` while either is read, `clear` once both are, and a
+tap reveals each that is blurred, so a moderator-tagged episode of an unlabelled show shows no cover and streams
+nothing before its own reveal; outside any moderation scope a row reads nothing, as any media. `useCardPlayer`'s `held` keeps a switch pick from loading a player before the reveal. A
 moderated post hides its link previews with its content (`PostContentBlurred`); an unmoderated post's moderated link
 is held by the link's own check. The Visual layout holds it too: a link video tile (a post with no media of its own
 whose link is a YouTube video or a video file) keeps its thumbnail or file behind the link's moderation
