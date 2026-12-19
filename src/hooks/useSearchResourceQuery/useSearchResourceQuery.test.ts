@@ -738,7 +738,7 @@ describe('useSearchResourceQuery with a feed', () => {
     const feed = { tags: [], reach: REACH.ALL, sort: 'recent', types: ['Event', 'MusicAlbum'] };
     expect(run({ feed }).query).toMatchObject({ input: { kind: 'all' }, types: ['Event', 'MusicAlbum'] });
     // No read of the index's types for them
-    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
 
     withFilters('kind=place');
     expect(run({ feed }).query?.types).toEqual(['Place']);
@@ -755,7 +755,7 @@ describe('useSearchResourceQuery with a feed', () => {
     // FACETS has no MusicAlbum: still the Albums, never the whole of Music
     mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
     expect(run({ feed }).query?.types).toEqual(['MusicAlbum']);
-    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
   });
 
   it('never widens a custom feed’s picked sub-kinds the index has none of to the whole kind', () => {
