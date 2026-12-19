@@ -605,6 +605,7 @@ export function ResourceCard({
             episodes={episodes}
             show={{ uri: card.uri, name: card.name, image: getHttpUrl(card.image) }}
             surface={isLarge || onCard ? 'default' : 'muted'}
+            isOnScreen={isOnScreen}
           />
         )}
         {isLarge && chain && !isBodyReplaced && <ResourceChainBody view={chain} target={titleTarget} />}

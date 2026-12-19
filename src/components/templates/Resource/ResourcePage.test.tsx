@@ -32,6 +32,8 @@ vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
     options: { spellings?: readonly string[]; spellingsByUri?: boolean; own?: string | null } = {},
   ) => {
     moderation.asked.push({ uri, ...options });
+    // An episode row's own moderation (its own tags) has its tests (`ResourceEpisodes`): clear here.
+    if (uri?.startsWith('https://example.org/show/episode-')) return { status: 'clear', reveal: () => {} };
     return { status: moderation.status, reveal: moderation.reveal };
   },
 }));

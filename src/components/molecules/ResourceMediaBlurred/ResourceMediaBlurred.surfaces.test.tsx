@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { TResourceModerationStatus } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { GenericPreview } from '@/molecules/PostLinkEmbeds/Providers/Generic/GenericPreview';
@@ -411,7 +411,7 @@ describe('a moderated resource’s media', () => {
     expectNoMedia();
   });
 
-  it('holds every row of a show page’s Episodes section: a row only reveals, then its Play streams', () => {
+  it('holds every row of a show page’s Episodes section: a row only reveals, then its Play streams', async () => {
     mocks.episodes = SHOW_EPISODES;
     render(
       <Moderated>
@@ -428,9 +428,13 @@ describe('a moderated resource’s media', () => {
 
     fireEvent.click(within(rows[0]).getByRole('button', { name: 'Show moderated content' }));
 
-    // Revealed, every row: nothing streamed, no cover asked for, until a Play.
+    // Revealed, every row: nothing streamed, no cover asked for, until a Play (once the episode's own
+    // moderation, its own untagged tags, is read too).
     expectNoMedia();
-    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Play Episode 2' }));
+    const play = within(rows[1]).getByRole('button', { name: 'Play Episode 2' });
+    await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'));
+    expectNoMedia();
+    fireEvent.click(play);
     expect(screen.getByTestId('resource-player-audio')).toHaveAttribute('src', 'https://example.org/show/2.mp3');
   });
 
