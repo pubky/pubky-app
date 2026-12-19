@@ -12,7 +12,7 @@ import { getResourceSummary } from '@/molecules/ResourceCard/ResourceFacts.utils
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
 import { getResourceTypeIcon } from '@/molecules/ResourceCard/ResourceTypeIcon';
 import { useCardImage } from '@/molecules/ResourceCard/useCardImage';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { getMinFrameWidth, type PlayerTarget } from './resourcePlayer.utils';
 import { useFitScale } from './ResourcePlayerFrame';
 
@@ -22,7 +22,7 @@ const COMPACT_HEIGHT = 100;
 const SUMMARY_HEIGHT = 140;
 
 export interface ResourcePlayerFacadeProps {
-  card: TPinakesResourceDetail;
+  card: TPinakesCardView;
   /** The chosen service, whose player this stands for: its place, size and mark. */
   target: PlayerTarget;
   /** What it plays: the card's title. */

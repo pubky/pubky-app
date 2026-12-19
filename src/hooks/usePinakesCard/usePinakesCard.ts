@@ -7,9 +7,10 @@ import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
 import { getAppLinkReference } from '@/libs/pubkyApp/appLink';
 import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
+import { getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { PinakesStatus, type TPinakesCardView, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
 /** How long a link must stay as written before Pinakes is asked to read it (`resolve`). */
 export const PINAKES_RESOLVE_DEBOUNCE_MS = 800;
@@ -45,6 +46,11 @@ export interface UsePinakesCardOptions {
    * only when `recent`, or while Pinakes reads it on request.
    */
   resolveOnView?: boolean;
+  /**
+   * A card already returned by `/v1/search`: when settled (`status !== 'pending'`), the hook
+   * answers with it directly and makes no `GET /v1/resources/by-uri` request.
+   */
+  card?: TPinakesCardView | null;
 }
 
 /**
@@ -206,9 +212,25 @@ function useResolvedCard(
  */
 export function usePinakesCard(
   uri: string | null | undefined,
-  { recheck = false, recent = false, resolve = false, resolveOnView = false }: UsePinakesCardOptions = {},
-): UsePinakesQueryResult<TPinakesResourceDetail> & { isResolving?: boolean } {
-  const enabled = Boolean(uri) && isPinakesConfigured() && getAppLinkReference(uri ?? '') === null;
+  options?: Omit<UsePinakesCardOptions, 'card'> & { card?: undefined },
+): UsePinakesQueryResult<TPinakesResourceDetail> & { isResolving?: boolean };
+export function usePinakesCard(
+  uri: string | null | undefined,
+  options?: UsePinakesCardOptions,
+): UsePinakesQueryResult<TPinakesCardView> & { isResolving?: boolean };
+export function usePinakesCard(
+  uri: string | null | undefined,
+  {
+    recheck = false,
+    recent = false,
+    resolve = false,
+    resolveOnView = false,
+    card: givenCard,
+  }: UsePinakesCardOptions = {},
+): UsePinakesQueryResult<TPinakesCardView> & { isResolving?: boolean } {
+  const canRead = Boolean(uri) && isPinakesConfigured() && getAppLinkReference(uri ?? '') === null;
+  const hasGivenCard = canRead && givenCard != null && getResourceStatus(givenCard.status) !== PinakesStatus.PENDING;
+  const enabled = canRead && !hasGivenCard;
   // This preview's own answer is state, an input of `delay` below: the compiled build keeps `delay`
   // until an input changes, so the module sets alone are read only when a read answers.
   const [answer, setAnswer] = useState<TResolveAnswer | null>(null);
@@ -242,6 +264,7 @@ export function usePinakesCard(
     resolveOnView && unknown !== null && !resolve && isViewResolvable(unknown),
     setAnswer,
   );
+  if (hasGivenCard) return { data: givenCard, isLoading: false, isError: false };
   if (resolved.card && read.data === null) return { data: resolved.card, isLoading: false, isError: false };
   // `isResolving`: Pinakes did not know the link and is being asked to read it (`resolve`, or a
   // resolve already in flight elsewhere in the page load), so a card may still come; a preview that

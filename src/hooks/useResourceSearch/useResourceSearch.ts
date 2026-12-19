@@ -9,7 +9,12 @@ import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
-import type { TPinakesCategoryFacet, TPinakesHostFacet, TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
+import type {
+  TPinakesCard,
+  TPinakesCategoryFacet,
+  TPinakesHostFacet,
+  TPinakesTypeFacet,
+} from '@/services/pinakes/pinakes.types';
 
 interface UseResourceSearchOptions {
   /** Rows one page asks for. */
@@ -26,6 +31,8 @@ interface UseResourceSearchOptions {
 export interface UseResourceSearchResult {
   /** The rows' links read so far, in order, each once. */
   uris: string[];
+  /** The returned Pinakes cards keyed by row URI, when answered by Pinakes. */
+  cardsByUri?: Record<string, TPinakesCard>;
   /** The types of the whole result with their paths and counts, with `facets`, once the first page is read. */
   typeFacets: TPinakesTypeFacet[] | null;
   /** Tags the results also carry, with `facets`. */
@@ -56,6 +63,7 @@ type TFailure = { unavailable: true } | { error: unknown };
 type TLoaded = {
   key: string;
   uris: string[];
+  cardsByUri: Record<string, TPinakesCard>;
   typeFacets: TPinakesTypeFacet[] | null;
   relatedTags: string[];
   hostFacets: TPinakesHostFacet[] | null;
@@ -72,6 +80,7 @@ type TLoaded = {
 const initialState = (key: string, isEnabled: boolean): TLoaded => ({
   key,
   uris: [],
+  cardsByUri: {},
   typeFacets: null,
   relatedTags: [],
   hostFacets: null,
@@ -161,6 +170,7 @@ export function useResourceSearch(
           setState({
             ...initialState(key, true),
             uris: [...new Set(page.uris)],
+            cardsByUri: page.cardsByUri ?? {},
             typeFacets: page.typeFacets ?? null,
             relatedTags: page.relatedTags ?? [],
             hostFacets: page.hostFacets ?? null,
@@ -208,6 +218,7 @@ export function useResourceSearch(
           ? {
               ...prev,
               uris: [...new Set([...prev.uris, ...page.uris])],
+              cardsByUri: { ...(page.cardsByUri ?? {}), ...prev.cardsByUri },
               hasMore: page.next !== null,
               failure: null,
               loadingMore: false,
@@ -248,6 +259,7 @@ export function useResourceSearch(
 
   return {
     uris: current.uris,
+    cardsByUri: current.cardsByUri,
     typeFacets: current.typeFacets,
     relatedTags: current.relatedTags,
     hostFacets: current.hostFacets,

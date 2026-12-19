@@ -35,12 +35,15 @@ import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfac
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { getCategoryPlayers, PlayerCategory } from '@/molecules/ResourcePlayer/playerCategories';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 
 interface ResourceItemProps {
   /** The resource: a web link or any other URI (`isbn:`, `geo:`, a DOI, a Pubky app's object, a pubky.app file). */
   uri: string;
+  /** A card already returned by `/v1/search`, so the item renders without firing `by-uri`. */
+  card?: TPinakesCardView | null;
   'data-testid'?: string;
 }
 
@@ -81,7 +84,7 @@ export function ResourceItem(props: ResourceItemProps) {
  * file by its content type (no file extension) keeps the footer in its file's card. Nothing is asked of the
  * link's own site before a press, as in a post.
  */
-function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps) {
+function ExternalResourceItem({ uri, card: givenCard, 'data-testid': testId }: ResourceItemProps) {
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
   // The footer reads the link's tags once the item is first on screen, as a card's does.
@@ -91,10 +94,11 @@ function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps)
   // As a post's footer for a link with no card: on the link as written, folded, its spelling read along.
   const target = plainLink ? getResourceTarget(null, plainLink) : null;
   const lookup = !webLink && hasCardToRead(uri) ? uri : null;
-  const { data: card, isLoading } = usePinakesCard(lookup);
+  const { data: card, isLoading } = usePinakesCard(lookup, ...(givenCard !== undefined ? [{ card: givenCard }] : []));
   // A read slower than a link card's gives way to the row; the card takes its place once read
   const isSlow = useSlowRead(lookup, isLoading, PINAKES_SLOW_READ_MS);
-  const cardLink = webLink ?? (card?.name?.trim() ? uri : null);
+  const resolvedCard = givenCard ?? card;
+  const cardLink = webLink ?? (resolvedCard?.name?.trim() ? uri : null);
   const isRow = cardLink === null && (!isLoading || isSlow);
   const app = getPubkyObjectApp(uri);
   // What is open in the plain link's footer, kept when its preview takes the skeleton's place
@@ -137,10 +141,17 @@ function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps)
         <ResourceSurfaceProvider surface="card">
           {webLink && embed && provider && kind ? (
             <Container ref={mediaContainerRef} overrideDefaults className="min-w-0">
-              <PlatformEmbedResource key={webLink} url={webLink} embed={embed} provider={provider} kind={kind} />
+              <PlatformEmbedResource
+                key={webLink}
+                url={webLink}
+                embed={embed}
+                provider={provider}
+                kind={kind}
+                card={givenCard}
+              />
             </Container>
           ) : (
-            <GenericResourcePreview url={cardLink} keepActions />
+            <GenericResourcePreview url={cardLink} keepActions card={resolvedCard} />
           )}
         </ResourceSurfaceProvider>
       ) : !isRow ? (

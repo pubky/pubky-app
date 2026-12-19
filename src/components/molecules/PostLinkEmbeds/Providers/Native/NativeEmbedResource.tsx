@@ -33,6 +33,7 @@ import {
 } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { useSlowRead } from '../Generic/useSlowRead';
 import type { EmbedResourceKind } from '../Provider.types';
@@ -52,6 +53,8 @@ interface NativeEmbedResourceProps {
   /** The link as written: the post's embed. */
   url: string;
   kind: EmbedResourceKind;
+  /** A card already returned by `/v1/search`, so the preview renders without firing `by-uri`. */
+  card?: TPinakesCardView | null;
   renderEmbed: RenderNativeEmbed;
   /**
    * The composer's preview: Pinakes is asked to read the link right away (`resolve`), so the
@@ -140,6 +143,7 @@ export function NativeEmbedResource(props: NativeEmbedResourceProps) {
 function NativeEmbedChoice({
   url,
   kind,
+  card: givenCard,
   renderEmbed,
   isComposing = false,
   isOnScreen,
@@ -153,7 +157,7 @@ function NativeEmbedChoice({
   // so it shows its card instead of waiting for a press.
   const { data, isLoading, isResolving } = usePinakesCard(
     url,
-    isComposing ? { resolve: true } : { recheck: isOnScreen, recent: isRecent, resolveOnView: true },
+    isComposing ? { resolve: true } : { card: givenCard, recheck: isOnScreen, recent: isRecent, resolveOnView: true },
   );
   // In the composer a link Pinakes did not know is being read (`resolve`), and a post just published
   // waits for that read too, as does any link read on view: wait for it, so no platform embed loads only

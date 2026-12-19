@@ -564,7 +564,7 @@ the link's own card). The four networks' looks (`ResourcePostLooks`) load for a 
 external resources (`SearchResourceResults`: Home's, Search's External resources tab, a search of filters alone under
 Visual) loads when it is first picked, the timeline's loading rows holding its place; what a feed puts above its list
 (the composer) is mounted once, outside the split (in the feed's own frame, `TimelineFeedWithStream`), so what is typed there stays
-when the list arrives. Search's External resources section on the All tab (`SearchResources`) loads with the first
+when the list arrives. Each settled card returned in `/v1/search` (`items`) is passed through `ResourceController.fetchSearchPage`, `useResourceSearch` and `ResourceItem` into `usePinakesCard` (`card`), so search and Home External resources rows render directly with zero per-row `by-uri` reads (`pending` cards still settle by `by-uri`, and the resource page still reads full details). Search's External resources section on the All tab (`SearchResources`) loads with the first
 search that renders it, with nothing in its place meanwhile (it shows only with rows to list); that is also without
 Pinakes, where a tag search lists the stream's resources. A search of a link or an identifier alone loads the list under
 every Content, never the section. The filter panel's External resources sections (`SearchResourceFilters`) load only

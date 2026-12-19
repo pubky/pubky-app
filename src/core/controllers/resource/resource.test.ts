@@ -136,6 +136,10 @@ describe('ResourceController.fetchSearchPage', () => {
     expect(page).toEqual({
       source: 'pinakes',
       uris: ['https://example.com/book', 'https://example.com/song'],
+      cardsByUri: {
+        'https://example.com/book': card('isbn:1', ['https://example.com/book']),
+        'https://example.com/song': card('https://example.com/song'),
+      },
       next: { source: 'pinakes', cursor: 'c2' },
       typeFacets: [{ type: 'Book', type_path: ['Thing', 'CreativeWork', 'Book'], count: 3 }],
       relatedTags: ['track'],
@@ -387,5 +391,19 @@ describe('ResourceController.fetchSearchPage', () => {
     await expect(
       ResourceController.fetchSearchPage({ query: recentTags({ sort: 'trending' }), limit: 10 }),
     ).resolves.toEqual({ source: 'unavailable', uris: [], next: null });
+  });
+
+  it('returns each search row card keyed by its row URI', async () => {
+    const byRef = card('isbn:9780262033848', ['https://openlibrary.org/books/OL1M']);
+    const direct = card('https://example.com/a', []);
+    mocks.search.mockResolvedValue({ items: [byRef, direct], cursor: null, reach_truncated: false });
+
+    const result = await ResourceController.fetchSearchPage({ query: recentTags(), limit: 10 });
+
+    expect(result.uris).toEqual(['https://openlibrary.org/books/OL1M', 'https://example.com/a']);
+    expect(result.cardsByUri).toEqual({
+      'https://openlibrary.org/books/OL1M': byRef,
+      'https://example.com/a': direct,
+    });
   });
 });

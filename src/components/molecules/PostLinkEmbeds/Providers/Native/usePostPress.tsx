@@ -18,7 +18,7 @@ import { PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayer
 import { ResourcePostPress } from '@/molecules/ResourcePlayer/ResourcePostPress';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { getXPostVideo } from '@/pipes/x-post/x-post';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import type { EmbedResourceKind } from '../Provider.types';
 import { getLinkServiceName, getShowPostLabel } from './nativeEmbed.utils';
 
@@ -70,7 +70,7 @@ interface UsePostPressOptions {
  *   (the press, or what the pill opened), `isOpen` while the platform's embed shows
  */
 export function usePostPress(
-  card: TPinakesResourceDetail | null,
+  card: TPinakesCardView | null,
   link: string,
   {
     kind,

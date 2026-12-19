@@ -42,7 +42,7 @@ interface ResourceTimelineFeedProps {
  */
 export function ResourceTimelineFeed({ search, layout, children, leadingItem, emptyState }: ResourceTimelineFeedProps) {
   const ui = useTranslations('ResourceTimelineFeed');
-  const { uris, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
+  const { uris, cardsByUri, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
   // No retry helps a search no source can answer
   const retryButton = unavailable ? null : (
     <Button variant={ButtonVariant.SECONDARY} type="button" onClick={retry}>
@@ -105,7 +105,7 @@ export function ResourceTimelineFeed({ search, layout, children, leadingItem, em
           >
             {leadingItem}
             {uris.map((uri) => (
-              <ResourceItem key={uri} uri={uri} data-testid="resource-feed-item" />
+              <ResourceItem key={uri} uri={uri} card={cardsByUri?.[uri]} data-testid="resource-feed-item" />
             ))}
           </Container>
 

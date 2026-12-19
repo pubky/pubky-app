@@ -33,7 +33,7 @@ export function SearchResources() {
   const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
   // A preview, whose order nobody picked: when Pinakes fails, the stream's latest for the same tags will do
   const read = useResourceSearch(query, { limit: SEARCH_RESOURCES_PREVIEW_COUNT, latestOnFailure: true });
-  const { uris, hasMore } = read;
+  const { uris, cardsByUri, hasMore } = read;
   // A picked kind (from the URL) waits for the index's types: the section is loading, not empty
   const loading = read.loading || isPending;
   const setContent = useHomeStore((state) => state.setContent);
@@ -72,7 +72,9 @@ export function SearchResources() {
                 <ResourceCardSkeleton withActions />
               </ResourceSurfaceProvider>
             ))
-          : rows.map((uri) => <ResourceItem key={uri} uri={uri} data-testid="search-resource-item" />)}
+          : rows.map((uri) => (
+              <ResourceItem key={uri} uri={uri} card={cardsByUri?.[uri]} data-testid="search-resource-item" />
+            ))}
       </Container>
     </Container>
   );

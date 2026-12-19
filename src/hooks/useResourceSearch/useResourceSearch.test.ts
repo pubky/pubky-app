@@ -390,4 +390,21 @@ describe('useResourceSearch', () => {
     expect(mocks.fetchSearchPage).not.toHaveBeenCalled();
     expect(result.current).toMatchObject({ uris: [], loading: false, hasMore: false });
   });
+
+  it('carries returned cards across the first page and loadMore', async () => {
+    const cardA = { id: '1', uri: 'https://example.com/a' };
+    const cardB = { id: '2', uri: 'https://example.com/b' };
+    mocks.fetchSearchPage
+      .mockResolvedValueOnce(page(['https://example.com/a'], 'c2', { cardsByUri: { 'https://example.com/a': cardA } }))
+      .mockResolvedValueOnce(page(['https://example.com/b'], null, { cardsByUri: { 'https://example.com/b': cardB } }));
+
+    const { result } = renderHook(() => useResourceSearch(query(['music'])));
+
+    await waitFor(() => expect(result.current.cardsByUri).toEqual({ 'https://example.com/a': cardA }));
+    await act(() => result.current.loadMore());
+    expect(result.current.cardsByUri).toEqual({
+      'https://example.com/a': cardA,
+      'https://example.com/b': cardB,
+    });
+  });
 });

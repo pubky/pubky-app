@@ -21,7 +21,7 @@ import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceCont
 import { DialogReply } from '@/organisms/DialogReply/DialogReply';
 import { PostActionButton } from '@/organisms/PostActionsBar/PostActionButton';
 import { getOtherLinks, getOwnLinkUris, mergeOtherLinkTags } from '@/organisms/ResourceDetails/ResourceOtherTags.utils';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { type ResourceExtraMenuContent, ResourceMoreMenu } from './ResourceMoreMenu';
 import { ResourcePostButton } from './ResourcePostButton';
 import { ResourceSavePicker } from './ResourceSavePicker';
@@ -79,7 +79,7 @@ interface ResourceActionsProps extends ResourceActionDialogProps {
    * refs when the page already read its group, never asked here), read with its own tags, only in their
    * `by_ids` batch. Its tags are still read and written on `uri` and `spellings` alone.
    */
-  card?: TPinakesResourceDetail | null;
+  card?: TPinakesCardView | null;
   /**
    * The labels a catalogue gives the resource (Pinakes `labels`, on a card built from a catalogue):
    * the tag bar offers them as suggested tags. Defaults to `card`'s.
