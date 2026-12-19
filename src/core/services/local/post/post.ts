@@ -8,6 +8,7 @@ import { isAppError } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
+import { getResourceEmbedUrl } from '@/libs/post/postEmbedUrl';
 import { getTtlPostMs } from '@/libs/runtime-config/runtime-config';
 import { isPostDeleted } from '@/libs/utils/utils';
 import { CompositeIdDomain } from '@/models/models.types';
@@ -194,6 +195,8 @@ export class LocalPostService {
    * @param params.content - New content for the post
    * @param params.attachments - New attachment URIs (`null` clears them); `undefined` leaves the column untouched
    * @param params.kind - New lowercase kind; `undefined` leaves the column untouched
+   * @param params.embed - The external resource the post embeds (`null`: none); `undefined` leaves the
+   *   relationships untouched, and so does a repost (its embed is a post)
    *
    * @throws {DatabaseError} When database operations fail
    */
@@ -202,11 +205,13 @@ export class LocalPostService {
     content,
     attachments,
     kind,
+    embed,
   }: {
     compositePostId: string;
     content: string;
     attachments?: string[] | null;
     kind?: string;
+    embed?: string | null;
   }) {
     // Set once the transaction announces its curated-count writes; runs if it does not commit.
     let restoreMarks: (() => void) | undefined;
@@ -226,7 +231,8 @@ export class LocalPostService {
         changes.kind = kind;
       }
 
-      await db.transaction('rw', [PostDetailsModel.table, PostCountsModel.table, PostTtlModel.table], async () => {
+      const tables = [PostDetailsModel.table, PostCountsModel.table, PostTtlModel.table, PostRelationshipsModel.table];
+      await db.transaction('rw', tables, async () => {
         // Read before the write: the curated-item diff below needs the pre-edit envelope.
         const existing = await PostDetailsModel.findById(compositePostId);
         const now = Date.now();
@@ -235,6 +241,16 @@ export class LocalPostService {
           changes.localUpdatedAt = now;
         }
         await PostDetailsModel.update(compositePostId, changes);
+        if (embed !== undefined) {
+          // Nexus serves an external resource's embed (a web link, `isbn:…`) as `embedded`; a post
+          // created here holds it in `reposted` (as `create` writes it). A repost's `reposted` names
+          // its post and stays.
+          const relationships = await PostRelationshipsModel.findById(compositePostId);
+          const isRepost = !!relationships?.reposted && getResourceEmbedUrl(relationships.reposted) === null;
+          if (relationships && !isRepost) {
+            await PostRelationshipsModel.update(compositePostId, { embedded: embed, reposted: null });
+          }
+        }
         // Touch TTL so the coordinator considers the edited post fresh and
         // doesn't overwrite the local edit with stale (pre-edit) Nexus data
         await PostTtlModel.upsert({ id: compositePostId, lastUpdatedAt: now });
@@ -324,7 +340,14 @@ export class LocalPostService {
   static async create({ compositePostId, post }: TLocalSavePostParams) {
     const { content, kind, parent, attachments, embed, lock } = post.object;
 
-    const parentUri = parent ?? undefined;
+    // `replied` names what the post replies to, as Nexus `/v1` does: a parent post, or an external
+    // resource (a web link, `isbn:`, ...) as written (Nexus serves a web link normalized; nothing
+    // compares the two). A resource has no reply count to bump and no thread to join, but the post is
+    // still a reply, as Nexus lists and counts it: in the author's replies, never in a timeline, a
+    // reach feed's own posts or the author's posts.
+    const parentUri =
+      parent && buildCompositeIdFromPubkyUri({ uri: parent, domain: CompositeIdDomain.POSTS }) ? parent : undefined;
+    const isResourceReply = !!parent && !parentUri;
     const repostedUri = embed ?? null;
     const normalizedKind = toLocalPostKind(kind);
 
@@ -349,7 +372,7 @@ export class LocalPostService {
 
       const postRelationships: PostRelationshipsModelSchema = {
         id: compositePostId,
-        replied: parentUri ?? null,
+        replied: parent ?? null,
         reposted: repostedUri,
         mentioned: [],
       };
@@ -440,7 +463,7 @@ export class LocalPostService {
               userId: authorId,
               countChanges: {
                 posts: 1,
-                replies: parentUri ? 1 : 0,
+                replies: parentUri || isResourceReply ? 1 : 0,
                 collections: normalizedKind === 'collection' ? 1 : 0,
               },
             }),
@@ -450,6 +473,7 @@ export class LocalPostService {
             compositePostId,
             kind: normalizedKind,
             parentUri,
+            isResourceReply,
             lock,
             ops,
             action: HttpMethod.PUT,
@@ -567,7 +591,20 @@ export class LocalPostService {
             return;
           }
           const postRelationships = await PostRelationshipsModel.findById(compositePostId);
-          const parentUri = postRelationships?.replied ?? undefined;
+          // As on create: only a parent post is a thread to leave. A reply to an external resource
+          // leaves the author's replies: its link is in `replied`, where Nexus serves it and `create`
+          // writes it. A row without `replied` (written before `create` stored the link) is known by
+          // its id in that stream, where `create` put it (while the stream still holds it: a Nexus
+          // reload before indexing drops it, and its count heals with the next user counts read).
+          const replied = postRelationships?.replied ?? undefined;
+          const parentUri =
+            replied && buildCompositeIdFromPubkyUri({ uri: replied, domain: CompositeIdDomain.POSTS })
+              ? replied
+              : undefined;
+          const isResourceReply =
+            !parentUri &&
+            (!!replied ||
+              !!(await PostStreamModel.findById(`author_replies:${authorId}`))?.stream.includes(compositePostId));
           const repostedUri = postRelationships?.reposted ?? undefined;
           const kind = postDetails?.kind ?? 'short';
 
@@ -633,7 +670,7 @@ export class LocalPostService {
               userId: authorId,
               countChanges: {
                 posts: -1,
-                replies: parentUri ? -1 : 0,
+                replies: parentUri || isResourceReply ? -1 : 0,
                 collections: kind === 'collection' ? -1 : 0,
               },
             }),
@@ -644,6 +681,7 @@ export class LocalPostService {
             compositePostId,
             kind,
             parentUri,
+            isResourceReply,
             lock: postDetails?.lock,
             ops,
             action: HttpMethod.DELETE,
@@ -671,6 +709,7 @@ export class LocalPostService {
     compositePostId,
     kind,
     parentUri,
+    isResourceReply,
     lock,
     ops,
     action,
@@ -702,6 +741,9 @@ export class LocalPostService {
       });
       ops.push(updateStream(`author_replies:${authorId}`, [compositePostId]));
       ops.push(updateStream(`post_replies:${parentCompositeId}`, [compositePostId]));
+    } else if (isResourceReply) {
+      // No post thread to join: the author's replies are the only stream that lists it.
+      ops.push(updateStream(`author_replies:${authorId}`, [compositePostId]));
     } else if (kind === 'collection') {
       ops.push(updateStream(buildAuthorCollectionsStreamId(authorId), [compositePostId]));
       ops.push(updateStream(PostStreamTypes.TIMELINE_ALL_COLLECTION, [compositePostId]));

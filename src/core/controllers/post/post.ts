@@ -21,6 +21,7 @@ import type {
   TNormalizeTagsParams,
   TReorderCollectionItemsParams,
   TUpdateCollectionItemParams,
+  TUpdateCollectionResourceParams,
 } from '@/controllers/post/post.types';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
@@ -182,7 +183,9 @@ export class PostController {
    * @param params.attachments - Attachments to add to the post (optional); an article's inline media in slot order
    * @param params.coverImage - An article's cover (optional), written in the envelope, never as a slot
    * @param params.parentPostId - ID of the post being replied to (optional for root posts)
+   * @param params.parentUri - URI of the external resource being replied to (optional, never with `parentPostId`)
    * @param params.originalPostId - ID of the post being reposted (optional for reposts)
+   * @param params.embedUrl - The external resource the post embeds (optional, never with `originalPostId`)
    * @returns The composite post ID of the created post
    */
   static async commitCreate({
@@ -193,7 +196,9 @@ export class PostController {
     attachments,
     coverImage,
     parentPostId,
+    parentUri: externalParentUri,
     originalPostId,
+    embedUrl,
     lock,
     onPostSynced,
   }: TCreatePostParams): Promise<string> {
@@ -202,12 +207,32 @@ export class PostController {
     let repostedUri: string | undefined = undefined;
     let tagList: TCreateTagInput[] = [];
 
+    // The data model has one `parent`: a Pubky post or an external resource, never both.
+    if (parentPostId && externalParentUri !== undefined) {
+      throw Err.validation(
+        ValidationErrorCode.INVALID_INPUT,
+        'A post replies to either a post or an external resource',
+        {
+          service: ErrorService.Local,
+          operation: 'commitCreate',
+        },
+      );
+    }
     // Validate and set parent URI if this is a reply
     if (parentPostId) {
       parentUri = await PostValidators.validatePostId({ postId: parentPostId, message: 'Parent post' });
+    } else if (externalParentUri !== undefined) {
+      parentUri = PostValidators.validateExternalParentUri(externalParentUri);
     }
     if (originalPostId) {
       repostedUri = await PostValidators.validatePostId({ postId: originalPostId, message: 'Original post' });
+    }
+    // The data model has one `embed`: a repost's original or an external resource, never both.
+    if (repostedUri && embedUrl) {
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'A post embeds either a post or a link', {
+        service: ErrorService.Local,
+        operation: 'commitCreate',
+      });
     }
 
     // A `lock` marks this post as the public announcement of locked content, which may never be a
@@ -228,7 +253,7 @@ export class PostController {
         content: content.trim(),
         kind: postKind,
         parentUri,
-        embed: repostedUri,
+        embed: repostedUri ?? embedUrl,
         attachments: fileAttachments,
         coverImage: coverAttachment,
         lock,
@@ -427,6 +452,45 @@ export class PostController {
     postId,
     shouldAdd,
   }: TUpdateCollectionItemParams): Promise<void> {
+    const { pubky: postAuthorId, id: rawPostId } = parseCompositeId(postId);
+    // A stored item may spell the post either way (a reference to an author who has not migrated
+    // keeps its 0.x spelling), so the item is matched by any spelling and a new one gets the v1 one.
+    await this.updateCollectionItem(
+      collectionId,
+      postReferenceSpellings(postAuthorId, rawPostId),
+      shouldAdd,
+      'commitUpdateCollectionItem',
+    );
+  }
+
+  /**
+   * Adds an external resource to the viewer's collection, or removes it. The item is `uri`, or the
+   * first of its `spellings` a collection can hold when `uri` is no web link (an `isbn:` card nobody
+   * wrote a web link for); a removal takes out every spelling.
+   */
+  static async commitUpdateCollectionResource({
+    collectionId,
+    uri,
+    spellings = [],
+    shouldAdd,
+  }: TUpdateCollectionResourceParams): Promise<void> {
+    const links = [uri, ...spellings];
+    const item = CollectionPostContent.pickItemUri(links);
+    await this.updateCollectionItem(
+      collectionId,
+      [item, ...links.filter((link) => link !== item)],
+      shouldAdd,
+      'commitUpdateCollectionResource',
+    );
+  }
+
+  /** Adds the item `spellings[0]` names to the viewer's collection, or removes every spelling of it. */
+  private static async updateCollectionItem(
+    collectionId: string,
+    spellings: readonly string[],
+    shouldAdd: boolean,
+    operation: string,
+  ): Promise<void> {
     const currentUserPubky = useAuthStore.getState().selectCurrentUserPubky();
     const collection = await PostApplication.getDetails({ compositeId: collectionId });
 
@@ -435,7 +499,7 @@ export class PostController {
     if (!collection || isPostDeleted(collection)) {
       throw Err.client(ClientErrorCode.NOT_FOUND, 'Collection not found', {
         service: ErrorService.Local,
-        operation: 'commitUpdateCollectionItem',
+        operation,
         context: { collectionId },
       });
     }
@@ -444,15 +508,11 @@ export class PostController {
     if (!currentContent) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Collection content is invalid', {
         service: ErrorService.Local,
-        operation: 'commitUpdateCollectionItem',
+        operation,
         context: { collectionId },
       });
     }
 
-    const { pubky: postAuthorId, id: rawPostId } = parseCompositeId(postId);
-    // A stored item may spell the post either way (a reference to an author who has not migrated
-    // keeps its 0.x spelling), so the item is matched by any spelling and a new one gets the v1 one.
-    const spellings = postReferenceSpellings(postAuthorId, rawPostId);
     // The change, not the next item list: under the lock it is applied to the stored head and to the
     // row read there, so an add queued behind another edit of this collection keeps that edit. The
     // row read above only says whether there is anything to do.
@@ -460,7 +520,7 @@ export class PostController {
 
     if (CollectionPostContent.apply(currentContent, change) === currentContent) return;
 
-    this.assertAuthor(collectionId, currentUserPubky, 'commitUpdateCollectionItem');
+    this.assertAuthor(collectionId, currentUserPubky, operation);
     await PostApplication.commitEdit({ compositePostId: collectionId, edit: { collection: change } });
   }
 
@@ -531,10 +591,11 @@ export class PostController {
    * current attachments not in `kept` leave the post, and the post kind is
    * recomputed to match the resulting attachment set (articles and collections
    * keep their kind). An article's `coverImage` replaces (a string) or clears
-   * (`null`) the envelope's cover. Nothing an edit removes is deleted: the
-   * earlier versions still reference it (ADR-0027).
+   * (`null`) the envelope's cover. `embedUrl` sets the resource the next version
+   * embeds (`null`: none); a repost keeps the post it embeds. Nothing an edit
+   * removes is deleted: the earlier versions still reference it (ADR-0027).
    */
-  static async commitEdit({ compositePostId, content, attachments, coverImage }: TEditPostParams) {
+  static async commitEdit({ compositePostId, content, attachments, coverImage, embedUrl }: TEditPostParams) {
     const currentUserPubky = useAuthStore.getState().selectCurrentUserPubky();
 
     // Reject non-authors up front, before the CPU-heavy file sanitization below.
@@ -552,9 +613,11 @@ export class PostController {
     // An article's cover, as asked for.
     const coverEdit =
       coverImage === undefined ? {} : { coverImage: this.articleCover({ current, coverImage, authorId }) };
+    // The external resource to embed, or none
+    const embedEdit = embedUrl === undefined ? {} : { embed: embedUrl };
 
     if (!attachments) {
-      await PostApplication.commitEdit({ compositePostId, edit: { content, ...coverEdit } });
+      await PostApplication.commitEdit({ compositePostId, edit: { content, ...coverEdit, ...embedEdit } });
       return;
     }
 
@@ -602,7 +665,7 @@ export class PostController {
 
       await PostApplication.commitEdit({
         compositePostId,
-        edit: { content, attachmentUris: nextOrder, kind, ...coverEdit },
+        edit: { content, attachmentUris: nextOrder, kind, ...coverEdit, ...embedEdit },
       });
       return;
     }
@@ -616,7 +679,7 @@ export class PostController {
 
     await PostApplication.commitEdit({
       compositePostId,
-      edit: { content, attachmentUris: nextUris, attachmentNames, kind, ...coverEdit },
+      edit: { content, attachmentUris: nextUris, attachmentNames, kind, ...coverEdit, ...embedEdit },
       fileAttachments: fileAttachments.length > 0 ? fileAttachments : undefined,
     });
   }

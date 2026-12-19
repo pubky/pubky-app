@@ -21,9 +21,11 @@ interface DialogNewPostProps {
    * collection / bookmarks and trigger an optimistic feed insert.
    */
   onPostCreated?: (createdPostId: string) => void | Promise<void>;
+  /** Text the composer opens with, such as the link of an external resource to post about. */
+  initialContent?: string;
 }
 
-export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: DialogNewPostProps) {
+export function DialogNewPost({ open, onOpenChangeAction, onPostCreated, initialContent }: DialogNewPostProps) {
   const ui = useTranslations('DialogNewPost');
   const [isArticle, setIsArticle] = useState(false);
   const [isLockEnabled, setIsLockEnabled] = useState(false);
@@ -68,6 +70,7 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
             variant={POST_INPUT_VARIANT.POST}
             onSuccess={handlePostSuccess}
             expanded={true}
+            initialContent={initialContent}
             onContentChange={handleContentChange}
             draftActionsRef={draftActionsRef}
             onArticleModeChange={setIsArticle}

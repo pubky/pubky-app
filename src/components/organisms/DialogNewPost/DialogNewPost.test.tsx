@@ -229,6 +229,14 @@ describe('DialogNewPost', () => {
     expect(screen.getByTestId('post-input')).toHaveAttribute('data-layout-override', 'inline');
   });
 
+  it('opens the composer with the text it is given', () => {
+    render(<DialogNewPost open onOpenChangeAction={vi.fn()} initialContent="https://example.com/a" />);
+
+    expect(vi.mocked(PostInput).mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({ initialContent: 'https://example.com/a' }),
+    );
+  });
+
   it('calls onOpenChangeAction when PostInput onSuccess is called', async () => {
     const onOpenChangeAction = vi.fn();
     render(<DialogNewPost open onOpenChangeAction={onOpenChangeAction} />);

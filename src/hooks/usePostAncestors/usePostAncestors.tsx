@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { PostController } from '@/controllers/post/post';
 import { Logger } from '@/libs/logger/logger';
+import { isExternalParentUri } from '@/libs/post/externalParent';
 import { CompositeIdDomain } from '@/models/models.types';
 import { buildCompositeIdFromPubkyUri, parseCompositeId } from '@/models/models.utils';
 import type { Ancestor, UsePostAncestorsResult } from './usePostAncestors.types';
@@ -129,10 +130,13 @@ export function usePostAncestors(postId: string | null | undefined): UsePostAnce
           });
 
           if (!parentPostId) {
-            Logger.error('[usePostAncestors] Failed to build composite ID from parent URI', {
-              currentPostId,
-              repliedUri: relationships.replied,
-            });
+            // A reply to an external resource (a web link, `isbn:`, ...) has no parent post: the chain ends here.
+            if (!isExternalParentUri(relationships.replied)) {
+              Logger.error('[usePostAncestors] Failed to build composite ID from parent URI', {
+                currentPostId,
+                repliedUri: relationships.replied,
+              });
+            }
             break;
           }
 

@@ -4,15 +4,20 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { UseFormReturn } from 'react-hook-form';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
+import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useLocalizedForm, useLocalizedManualError } from '@/i18n/useLocalizedFormResolver';
+import { isAppError } from '@/libs/error/error';
 import { Logger } from '@/libs/logger/logger';
 import { isPostDeleted, readFromClipboard } from '@/libs/utils/utils';
+import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
+import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { CollectionPostContent } from '@/pipes/post/post.collection';
-import { parsePostReference, postReferenceSpellings } from '@/pipes/post/post.reference';
+import { postReferenceSpellings } from '@/pipes/post/post.reference';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import {
   ADD_CONTENT_FORM_FIELDS,
@@ -21,10 +26,12 @@ import {
   addContentFormSchema,
   type AddContentTarget,
 } from './useAddContentForm.types';
+import { parseAddContentInput } from './useAddContentForm.utils';
 
 interface UseAddContentFormOptions {
   target: AddContentTarget;
-  onSuccess?: (postId: string) => Promise<void> | void;
+  /** After an item was added: `postId` is the added post's, absent for a link. */
+  onSuccess?: (postId?: string) => Promise<void> | void;
 }
 
 interface UseAddContentFormResult {
@@ -77,7 +84,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
     try {
       if (value !== undefined) {
         if (value.length > MAX_POST_URL_LENGTH) {
-          setFieldError('Validation.enterAValidPostUrl');
+          setFieldError('Validation.enterAValidUrl');
           return false;
         }
 
@@ -90,18 +97,32 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
       const isValid = await form.trigger(ADD_CONTENT_FORM_FIELDS.POST_URL);
       if (!isValid) return false;
 
-      const parsed = parsePostReference(form.getValues(ADD_CONTENT_FORM_FIELDS.POST_URL));
-      if (!parsed) {
-        setFieldError('Validation.enterAValidPostUrl');
+      const parsed = parseAddContentInput(form.getValues(ADD_CONTENT_FORM_FIELDS.POST_URL));
+      if (parsed.type === 'invalid') {
+        setFieldError(parsed.messageKey);
         return false;
       }
 
       if (!currentUserPubky) {
-        setFieldError('useAddContentForm.addFailed');
+        setFieldError(parsed.type === 'link' ? 'useAddContentForm.couldNotAddThisLink' : 'useAddContentForm.addFailed');
         return false;
       }
 
       setIsPending(true);
+
+      if (parsed.type === 'link') {
+        try {
+          return await addLink(parsed.uri, currentUserPubky);
+        } catch (error) {
+          // The link stays out: a private bookmark's path and query are the viewer's own. An AppError
+          // was reported by its factory, its context (a bookmark file names the link) not logged again.
+          if (!isAppError(error)) Logger.error('[useAddContentForm] Failed to add link', { error, target });
+          setFieldError('useAddContentForm.couldNotAddThisLink');
+          return false;
+        } finally {
+          setIsPending(false);
+        }
+      }
 
       try {
         const post = await PostController.getOrFetch({
@@ -160,6 +181,41 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
     } finally {
       submitPendingRef.current = false;
     }
+  };
+
+  /**
+   * Adds a link the way a card's save picker does (`useResourceSaveTargets`, `useResourceBookmark`):
+   * on the link `getResourceTarget` picks (the link as written, folded, card or not); a collection
+   * or bookmark already holding any spelling of it holds the link.
+   */
+  const addLink = async (written: string, userId: Pubky): Promise<boolean> => {
+    // Pinakes failing or not configured is no card: the same link, its card's spellings not read along.
+    const card = await PinakesController.fetchCardByUri({ uri: written }).catch(() => null);
+    const { uri, spellings } = getResourceTarget(card, written);
+
+    if (await isLinkAlreadyAdded({ target, links: [uri, ...spellings], userId })) {
+      setFieldError('useAddContentForm.thisLinkIsAlreadyAdded');
+      return false;
+    }
+
+    if (!mountedRef.current || !(await waitForAuth())) return false;
+
+    if (target.type === 'bookmarks') {
+      // false: skipped, the account changed while the write waited; nothing was added.
+      if (!(await BookmarkController.commitCreateResource({ uri, userId }))) return false;
+      invalidateResourceBookmarks();
+    } else {
+      await PostController.commitUpdateCollectionResource({
+        collectionId: target.collectionId,
+        uri,
+        shouldAdd: true,
+        ...(spellings.length > 0 ? { spellings } : {}),
+      });
+    }
+
+    await onSuccess?.();
+    reset();
+    return true;
   };
 
   const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
@@ -225,12 +281,34 @@ async function isAlreadyAdded({ target, postId }: { target: AddContentTarget; po
     return await BookmarkController.exists(postId);
   }
 
-  const collection = await PostController.getDetails({ compositeId: target.collectionId });
+  // A stored item may spell the post the 0.x way (its author had not migrated when it was added).
+  const { pubky, id } = parseCompositeId(postId);
+  return await collectionHoldsAny(target.collectionId, postReferenceSpellings(pubky, id));
+}
+
+async function isLinkAlreadyAdded({
+  target,
+  links,
+  userId,
+}: {
+  target: AddContentTarget;
+  links: readonly string[];
+  userId: Pubky;
+}): Promise<boolean> {
+  if (target.type === 'bookmarks') {
+    // As `useResourceBookmarks`: a listing that failed (reported by the service) holds nothing.
+    const bookmarked = await BookmarkController.fetchResourceBookmarks({ userId }).catch((): string[] => []);
+    return links.some((link) => bookmarked.includes(link));
+  }
+
+  return await collectionHoldsAny(target.collectionId, links);
+}
+
+/** Whether the collection holds an item spelled as any of `spellings`. */
+async function collectionHoldsAny(collectionId: string, spellings: readonly string[]): Promise<boolean> {
+  const collection = await PostController.getDetails({ compositeId: collectionId });
   const currentContent =
     collection && !isPostDeleted(collection) ? CollectionPostContent.parse(collection.content) : null;
 
-  // A stored item may spell the post the 0.x way (its author had not migrated when it was added).
-  const { pubky, id } = parseCompositeId(postId);
-  const spellings = postReferenceSpellings(pubky, id);
   return Boolean(currentContent?.items?.some((item) => spellings.includes(item)));
 }

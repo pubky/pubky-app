@@ -1,5 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@/libs/logger/logger';
+import { buildCompositeIdFromPubkyUri, parseCompositeId } from '@/models/models.utils';
 import { usePostAncestors } from './usePostAncestors';
 
 // Hoist mock data for useLiveQuery
@@ -344,6 +347,54 @@ describe('usePostAncestors', () => {
       expect(result.current.ancestors).toEqual([]);
       expect(result.current.isLoading).toBe(false);
       expect(result.current.hasError).toBe(true);
+    });
+  });
+
+  describe('Local traversal', () => {
+    // The traversal useLiveQuery was given, run against the mocked controller.
+    const traverse = () => vi.mocked(useLiveQuery).mock.calls.at(-1)![0]() as Promise<unknown>;
+
+    beforeEach(() => {
+      vi.mocked(parseCompositeId).mockImplementation((id: string) => {
+        const [pubky, postId] = id.split(':');
+        return { pubky, id: postId } as ReturnType<typeof parseCompositeId>;
+      });
+      vi.mocked(buildCompositeIdFromPubkyUri).mockReturnValue(null);
+    });
+
+    it.each(['https://example.com/book', 'isbn:9780141036144'])(
+      'ends the chain at a reply to an external resource (%s) without an error',
+      async (replied) => {
+        const error = vi.spyOn(Logger, 'error');
+        mockGetRelationships.mockResolvedValue({ id: mockPostId, replied, reposted: null, mentioned: [] });
+        renderHook(() => usePostAncestors(mockPostId));
+
+        await expect(traverse()).resolves.toEqual({
+          ancestors: [{ postId: mockPostId, userId: 'user3' }],
+          nextMissingPostId: null,
+        });
+        expect(error).not.toHaveBeenCalled();
+      },
+    );
+
+    it('still reports a parent that is neither a post nor an external resource', async () => {
+      const error = vi.spyOn(Logger, 'error');
+      mockGetRelationships.mockResolvedValue({
+        id: mockPostId,
+        replied: 'pubky://x/pub/',
+        reposted: null,
+        mentioned: [],
+      });
+      renderHook(() => usePostAncestors(mockPostId));
+
+      await expect(traverse()).resolves.toEqual({
+        ancestors: [{ postId: mockPostId, userId: 'user3' }],
+        nextMissingPostId: null,
+      });
+      expect(error).toHaveBeenCalledWith('[usePostAncestors] Failed to build composite ID from parent URI', {
+        currentPostId: mockPostId,
+        repliedUri: 'pubky://x/pub/',
+      });
     });
   });
 });

@@ -21,6 +21,7 @@ export function TaggedList({
   isLoadingMore = false,
   onLoadMore,
   onTagToggle,
+  renderExpandedTaggers,
 }: TaggedListProps) {
   const ui = useTranslations('TaggedList');
   // Track which tag is currently expanded (only one at a time - accordion behavior)
@@ -106,6 +107,7 @@ export function TaggedList({
               void loadMoreTaggers(tag.label);
               if (mergeTarget) void loadMoreMergeTaggers(tag.label);
             }}
+            expandedTaggers={isExpanded ? renderExpandedTaggers?.(tag) : undefined}
           />
         );
       })}

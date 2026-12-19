@@ -1,9 +1,10 @@
-import { createRef, type ReactNode, type RefObject } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createRef, Fragment, type ReactNode, type RefObject } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EnrichedPostDetails } from '@/application/moderation/moderation.types';
 import { COLLECTION_LAYOUT, type CollectionLayout } from '@/config/collections';
 import { CollectionHeroSkeleton } from '@/organisms/Collections/CollectionHero/CollectionHero.skeleton';
+import { useTimelineEntries } from '@/organisms/Timeline/Posts/TimelineInterleavedItemsContext';
 import { LAYOUT, type LayoutType } from '@/stores/home/home.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { CollectionItems } from './CollectionItems';
@@ -15,6 +16,8 @@ import { CollectionItems } from './CollectionItems';
 const mockUseAuthStore = vi.fn();
 const mockTimelineFeedProps = vi.hoisted(() => vi.fn());
 const heroSelection = vi.hoisted(() => ({ change: (_layout: CollectionLayout) => {} }));
+const feedPosts = vi.hoisted(() => ({ shown: [] as string[] }));
+const viewport = vi.hoisted(() => ({ isPhone: false }));
 const mockReorderState = vi.hoisted(() => ({
   isReorderMode: false,
   isSaving: false,
@@ -27,6 +30,10 @@ const mockReorderState = vi.hoisted(() => ({
 
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: (selector: (state: { currentUserPubky: string | null }) => unknown) => mockUseAuthStore(selector),
+}));
+
+vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({
+  useIsMobile: () => viewport.isPhone,
 }));
 
 vi.mock('@/hooks/useReorderCollection/useReorderCollection', () => ({
@@ -83,6 +90,13 @@ vi.mock('@/organisms/Collections/CollectionHero/CollectionHero', () => ({
   },
 }));
 
+vi.mock('@/organisms/Collections/CollectionResourceItems/CollectionResourceItems', () => ({
+  CollectionResourceItems: ({ uris, layout }: { uris: string[]; layout: CollectionLayout }) =>
+    uris.length > 0 ? (
+      <div data-testid="collection-resource-items-stub" data-uris={uris.join(' ')} data-layout={layout} />
+    ) : null,
+}));
+
 vi.mock('@/organisms/Collections/DialogAddContent/DialogAddContent', () => ({
   DialogAddContent: ({ dataCy, triggerVariant }: { dataCy?: string; triggerVariant?: string }) => (
     <div data-testid="add-content-dialog" data-cy={dataCy} data-trigger-variant={triggerVariant ?? 'hero'} />
@@ -108,23 +122,41 @@ vi.mock('@/organisms/Timeline/Feed/TimelineFeed/TimelineFeed', () => ({
       requestedLayout,
       visualHiddenItemsNotice,
     } = props;
-    mockTimelineFeedProps({ pullToRefreshContainerRef, trailingSlot, requestedLayout, visualHiddenItemsNotice });
+    mockTimelineFeedProps({
+      pullToRefreshContainerRef,
+      trailingSlot,
+      requestedLayout,
+      visualHiddenItemsNotice,
+      emptyState,
+    });
+    // What the feed's List and Cards renderers draw when these posts are the ones it shows.
+    const entries = useTimelineEntries(feedPosts.shown);
 
     return (
       <div
         data-testid="timeline-feed"
         data-variant={variant}
+        data-entries={entries.map((entry) => entry.id).join(' ')}
         data-has-empty-state={String(Boolean(emptyState))}
         data-has-trailing-slot={String(Boolean(trailingSlot))}
         data-has-visual-hidden-items-notice={String(Boolean(visualHiddenItemsNotice))}
         data-requested-layout={requestedLayout}
       >
         {children}
+        {entries.map((entry) => (
+          <Fragment key={entry.id}>{entry.node}</Fragment>
+        ))}
         {visualHiddenItemsNotice}
         {trailingSlot}
       </div>
     );
   },
+}));
+
+vi.mock('@/molecules/ResourceCard/ResourceItem', () => ({
+  ResourceItem: ({ uri, 'data-testid': testId }: { uri: string; 'data-testid'?: string }) => (
+    <div data-testid={testId} data-uri={uri} />
+  ),
 }));
 
 // ---------------------------------------------------------------------------
@@ -191,6 +223,8 @@ beforeEach(() => {
   mockReorderState.isReorderMode = false;
   mockReorderState.isSaving = false;
   mockReorderState.draftEntries = [];
+  feedPosts.shown = [];
+  viewport.isPhone = false;
   setAuthStore(null);
 });
 
@@ -199,6 +233,105 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('CollectionItems', () => {
+  describe('external resources', () => {
+    const LINK = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    const MIXED = JSON.stringify({
+      name: 'Mixed',
+      items: ['pubky://author/pub/pubky.app/posts/a', { uri: LINK, note: 'classic' }],
+    });
+
+    it('has the feed draw a link among the posts, at its saved place', () => {
+      feedPosts.shown = ['author:a', 'author:b'];
+      const items = ['pubky://author/pub/pubky.app/posts/a', LINK, 'pubky://author/pub/pubky.app/posts/b'];
+      renderCollectionItems({ postDetails: buildPostDetails(JSON.stringify({ name: 'Mixed', items })) });
+
+      const feed = screen.getByTestId('timeline-feed');
+      expect(feed).toHaveAttribute('data-entries', ['author:a', LINK, 'author:b'].join(' '));
+      expect(within(feed).getByTestId('collection-resource-item')).toHaveAttribute('data-uri', LINK);
+      // Not a block of links above the posts.
+      expect(screen.queryByTestId('collection-resource-items-stub')).not.toBeInTheDocument();
+      // The posts still come from the stream, which keeps its empty state.
+      expect(feed).toHaveAttribute('data-has-empty-state', 'true');
+    });
+
+    it('reads a stored item with a note as its link', () => {
+      feedPosts.shown = ['author:a'];
+      renderCollectionItems({ postDetails: buildPostDetails(MIXED) });
+
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-entries', ['author:a', LINK].join(' '));
+    });
+
+    it('is not empty with external resources only: the feed shows nothing for no posts', () => {
+      renderCollectionItems({ postDetails: buildPostDetails(JSON.stringify({ name: 'Links', items: [LINK] })) });
+
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-entries', LINK);
+      const { emptyState } = mockTimelineFeedProps.mock.lastCall![0] as { emptyState: ReactNode };
+      // Not the collection's empty copy, and not the feed's own "No posts found" (which `null` gets).
+      expect(emptyState).not.toBeNull();
+      const { container } = render(<>{emptyState}</>);
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('leaves the hidden-items notice to the resource items, so a mixed Visual collection shows one', () => {
+      renderCollectionItems({ postDetails: buildPostDetails(MIXED) });
+
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-has-visual-hidden-items-notice', 'false');
+    });
+
+    it('keeps the links out of the Visual feed, where the resource items say they are hidden', () => {
+      feedPosts.shown = ['author:a'];
+      renderCollectionItems({
+        postDetails: buildPostDetails(
+          JSON.stringify({ name: 'Mixed', items: [LINK, 'pubky://author/pub/pubky.app/posts/a'], layout: 'visual' }),
+        ),
+      });
+
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-entries', 'author:a');
+      const hidden = screen.getByTestId('collection-resource-items-stub');
+      expect(hidden).toHaveAttribute('data-uris', LINK);
+      expect(hidden).toHaveAttribute('data-layout', COLLECTION_LAYOUT.VISUAL);
+    });
+
+    it('draws the links among the posts on a phone, where a Visual collection is drawn as Cards', () => {
+      viewport.isPhone = true;
+      feedPosts.shown = ['author:a'];
+      renderCollectionItems({
+        postDetails: buildPostDetails(
+          JSON.stringify({ name: 'Mixed', items: [LINK, 'pubky://author/pub/pubky.app/posts/a'], layout: 'visual' }),
+        ),
+      });
+
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-entries', [LINK, 'author:a'].join(' '));
+      // Nothing is hidden where Cards is drawn, so nothing says so.
+      expect(screen.queryByTestId('collection-resource-items-stub')).not.toBeInTheDocument();
+    });
+
+    it('draws a saved pubky.app file and a profile at their places like a link, never a post twice', () => {
+      const KEY = 'apuij4kxbsj1wnh4douy7jptoscrttnkoz9zfo6k8dge1mfyadso';
+      const FILE = `pubky://${KEY}/pub/social/v1/files/AKSZ57W2RFKHV1EHK007FQQ8TW.png`;
+      const PROFILE = `pubky://${KEY}`;
+      const POST = `pubky://${KEY}/pub/social/v1/posts/00360YV6W3NZG`;
+      feedPosts.shown = [`${KEY}:00360YV6W3NZG`];
+      renderCollectionItems({
+        postDetails: buildPostDetails(JSON.stringify({ name: 'Files', items: [FILE, POST, LINK, PROFILE] })),
+      });
+
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute(
+        'data-entries',
+        [FILE, `${KEY}:00360YV6W3NZG`, LINK, PROFILE].join(' '),
+      );
+    });
+
+    it('shows no resource cards for a collection of posts only', () => {
+      feedPosts.shown = ['author:a', 'author:b'];
+      renderCollectionItems();
+
+      expect(screen.queryByTestId('collection-resource-items-stub')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('collection-resource-item')).not.toBeInTheDocument();
+      expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-entries', 'author:a author:b');
+    });
+  });
+
   it('renders the COLLECTION TimelineFeed for a non-empty envelope with the hero inside the feed', () => {
     renderCollectionItems();
 
