@@ -79,7 +79,7 @@ function ResourcePreviewCard({
     isLoading,
     isResolving,
   } = usePinakesCard(url, {
-    card: givenCard,
+    ...(givenCard !== undefined ? { card: givenCard, isOnScreen } : {}),
     recheck: isOnScreen && !isComposing,
     recent: isRecent,
     resolve: isComposing,

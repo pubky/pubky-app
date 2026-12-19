@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import { PinakesStatus, type TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { PINAKES_RESOLVE_DEBOUNCE_MS, usePinakesCard } from './usePinakesCard';
@@ -643,12 +644,87 @@ describe('usePinakesCard isResolving', () => {
 
   it('makes no request and answers null when Pinakes is not configured even with a card', () => {
     mocks.configured = false;
+    try {
+      const { result } = renderHook(() =>
+        usePinakesCard(videoFixture.uri, { card: searchCard(PinakesStatus.OK, videoFixture.name) }),
+      );
 
-    const { result } = renderHook(() =>
-      usePinakesCard(videoFixture.uri, { card: searchCard(PinakesStatus.OK, videoFixture.name) }),
+      expect(result.current).toEqual({ data: null, isLoading: false, isError: false });
+      expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
+    } finally {
+      mocks.configured = true;
+    }
+  });
+
+  describe('event search card enrichment', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mocks.configured = true;
+    });
+
+    const eventSearchCard = (overrides: Partial<TPinakesCard> = {}): TPinakesCard => ({
+      ...searchCard(PinakesStatus.OK, eventFixture.name),
+      id: eventFixture.id,
+      uri: eventFixture.uri,
+      type: eventFixture.type,
+      type_path: eventFixture.type_path,
+      site: eventFixture.site,
+      point: eventFixture.point,
+      start: eventFixture.start,
+      end: eventFixture.end,
+      refs: eventFixture.refs,
+      also_on: eventFixture.also_on,
+      open_in: eventFixture.open_in,
+      collections: eventFixture.collections,
+      ...overrides,
+    });
+
+    it('skips by-uri for an off-screen event search card while returning it as placeholder', () => {
+      const givenCard = eventSearchCard();
+      const { result } = renderHook(() =>
+        usePinakesCard(eventFixture.uri, { card: givenCard, isOnScreen: false, recheck: false }),
+      );
+
+      expect(result.current).toEqual({ data: givenCard, isLoading: false, isError: false });
+      expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
+    });
+
+    it('enriches an on-screen event search card via by-uri while keeping it as immediate placeholder', async () => {
+      const givenCard = eventSearchCard();
+      mocks.fetchCardByUri.mockResolvedValue(eventFixture);
+
+      const { result } = renderHook(() => usePinakesCard(eventFixture.uri, { card: givenCard, isOnScreen: true }));
+
+      expect(result.current).toEqual({ data: givenCard, isLoading: false, isError: false });
+      await waitFor(() => expect(result.current.data).toEqual(eventFixture));
+      expect(mocks.fetchCardByUri).toHaveBeenCalledWith({ uri: eventFixture.uri });
+      expect(mocks.resolveCard).not.toHaveBeenCalled();
+      expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+    });
+
+    it('keeps the event search card and never resolves when by-uri answers null', async () => {
+      const givenCard = eventSearchCard();
+      mocks.fetchCardByUri.mockResolvedValue(null);
+
+      const { result } = renderHook(() =>
+        usePinakesCard(eventFixture.uri, { card: givenCard, isOnScreen: true, resolveOnView: true }),
+      );
+
+      await waitFor(() => expect(mocks.fetchCardByUri).toHaveBeenCalledWith({ uri: eventFixture.uri }));
+      expect(result.current).toEqual({ data: givenCard, isLoading: false, isError: false });
+      expect(mocks.resolveCard).not.toHaveBeenCalled();
+      expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+    });
+
+    it.each([{ tz: 'America/Chicago' }, { all_day: true }])(
+      'skips by-uri when an event search card already carries %o',
+      (extra) => {
+        const withZone = { ...eventSearchCard(), ...extra };
+        const { result } = renderHook(() => usePinakesCard(eventFixture.uri, { card: withZone, isOnScreen: true }));
+
+        expect(result.current).toEqual({ data: withZone, isLoading: false, isError: false });
+        expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
+      },
     );
-
-    expect(result.current).toEqual({ data: null, isLoading: false, isError: false });
-    expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
   });
 });

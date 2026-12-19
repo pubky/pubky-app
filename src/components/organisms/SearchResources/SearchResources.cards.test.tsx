@@ -5,6 +5,7 @@ import type { UseResourceSearchResult } from '@/hooks/useResourceSearch/useResou
 import { ResourceTimelineFeed } from '@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
+import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { LAYOUT } from '@/stores/home/home.types';
@@ -98,6 +99,10 @@ const BOOK_CARD: TPinakesCard = toSearchCard(articleFixture, {
   also_on: [],
   open_in: [{ client: 'Open Library', url: 'https://openlibrary.org/isbn/9780140328721' }],
 });
+const EVENT_CARD: TPinakesCard = toSearchCard(eventFixture, {
+  name: 'Principled Business Summit 2026',
+  site: 'luma.com',
+});
 const YOUTUBE_CARD: TPinakesCard = toSearchCard(videoFixture, {
   id: 'yt-1',
   uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
@@ -156,5 +161,56 @@ describe('Search result rows reuse /v1/search cards without by-uri fetches', () 
     expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
     expect(mocks.resolveCard).not.toHaveBeenCalled();
     expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+  });
+
+  it('enriches on-screen Event search rows via by-uri while keeping non-event rows at zero by-uri calls', async () => {
+    mocks.fetchCardByUri.mockResolvedValue(eventFixture);
+    const withEvent: UseResourceSearchResult = {
+      ...searchResult(),
+      uris: [ARTICLE_CARD.uri, BOOK_CARD.uri, EVENT_CARD.uri],
+      cardsByUri: {
+        [ARTICLE_CARD.uri]: ARTICLE_CARD,
+        [BOOK_CARD.uri]: BOOK_CARD,
+        [EVENT_CARD.uri]: EVENT_CARD,
+      },
+    };
+
+    render(<ResourceTimelineFeed search={withEvent} layout={LAYOUT.CARDS} />);
+
+    expect(screen.getByText('London Guide')).toBeInTheDocument();
+    expect(screen.getByText('London Fields')).toBeInTheDocument();
+    expect(screen.getByText('Principled Business Summit 2026')).toBeInTheDocument();
+    expect(await screen.findByText(/CDT/)).toBeInTheDocument();
+    expect(mocks.fetchCardByUri).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchCardByUri).toHaveBeenCalledWith({ uri: EVENT_CARD.uri });
+  });
+
+  it('renders an all-day event row without UTC times once enriched via by-uri', async () => {
+    const allDaySearchCard: TPinakesCard = {
+      ...EVENT_CARD,
+      uri: 'https://luma.com/holiday-2026',
+      name: 'Winter Holiday',
+      start: '2026-12-24T00:00:00Z',
+      end: '2026-12-25T00:00:00Z',
+    };
+    mocks.fetchCardByUri.mockResolvedValue({
+      ...eventFixture,
+      uri: allDaySearchCard.uri,
+      name: 'Winter Holiday',
+      start: '2026-12-24T00:00:00Z',
+      end: '2026-12-25T00:00:00Z',
+      tz: 'Europe/Zurich',
+      all_day: true,
+    });
+    const withAllDay: UseResourceSearchResult = {
+      ...searchResult(),
+      uris: [allDaySearchCard.uri],
+      cardsByUri: { [allDaySearchCard.uri]: allDaySearchCard },
+    };
+
+    render(<ResourceTimelineFeed search={withAllDay} layout={LAYOUT.CARDS} />);
+
+    expect(await screen.findByText('Dec 24, 2026')).toBeInTheDocument();
+    expect(screen.queryByText(/UTC/)).not.toBeInTheDocument();
   });
 });
