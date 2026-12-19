@@ -179,10 +179,18 @@ vi.mock('@/controllers/file/file', () => ({
 vi.mock('@/hooks/useAttachmentsMetadata/useAttachmentsMetadata', () => ({
   useAttachmentsMetadata: () => ({ files: [], isLoading: false }),
 }));
-vi.mock('@/stores/auth/auth.store', () => ({
-  useAuthStore: (selector: (state: { currentUserPubky: string }) => unknown) =>
-    selector({ currentUserPubky: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo' }),
-}));
+vi.mock('@/stores/auth/auth.store', () => {
+  const state = {
+    currentUserPubky: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
+    session: null,
+    isLoggingOut: false,
+  };
+  return {
+    useAuthStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
+      getState: () => state,
+    }),
+  };
+});
 vi.mock('@/hooks/useCurrentUserProfile/useCurrentUserProfile', () => ({
   useCurrentUserProfile: () => ({ currentUserPubky: null, userDetails: null }),
 }));
