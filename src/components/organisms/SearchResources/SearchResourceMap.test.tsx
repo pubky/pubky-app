@@ -127,6 +127,7 @@ describe('SearchResourceMap', () => {
     const cards = screen.getAllByTestId('place-card');
     expect(cards).toHaveLength(1);
     expect(cards[0]).toHaveAttribute('data-uri', 'https://www.openstreetmap.org/node/633601362');
+    expect(cards[0]).toHaveAttribute('data-card-id', '');
     expect(cards[0]).toHaveAttribute('data-location', 'row');
     // A short line says the press took; the cards themselves are no live region
     expect(screen.getByRole('status')).toHaveTextContent('1 place selected');
