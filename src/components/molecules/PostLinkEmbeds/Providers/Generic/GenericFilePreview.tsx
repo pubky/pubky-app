@@ -88,17 +88,17 @@ function ImageFileCard({ url, isOnScreen, actions }: { url: string; isOnScreen: 
         data-testid="image-file-blurred"
       />
     ) : (
-    <Link overrideDefaults href={url}>
-      <Image
-        src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
-        alt={previewText('imagePreview')}
-        data-testid="image-file-preview"
-        {...moderation.mediaProps}
-        onError={() => setFailures((count) => count + 1)}
-        className="w-full rounded-md object-contain outline-none"
-      />
-    </Link>
-  );
+      <Link overrideDefaults href={url}>
+        <Image
+          src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
+          alt={previewText('imagePreview')}
+          data-testid="image-file-preview"
+          {...moderation.mediaProps}
+          onError={() => setFailures((count) => count + 1)}
+          className="w-full rounded-md object-contain outline-none"
+        />
+      </Link>
+    );
   if (!actions) return shown;
   return (
     <ResourceLinkCard

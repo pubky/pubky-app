@@ -105,12 +105,7 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
       {!card || openedWithoutCard ? (
         <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />
       ) : (
-        <EmbedOnPressCard
-          {...props}
-          card={card}
-          platformRemoved={platformRemoved}
-          isResolving={Boolean(isResolving)}
-        />
+        <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} isResolving={Boolean(isResolving)} />
       )}
     </ResourceModerationProvider>
   );
