@@ -67,13 +67,7 @@ interface GenericPreviewContentProps extends GenericPreviewProps {
  * its own choice (`GenericLinkPreview`) hands it over, so the link is read once. Moderated by
  * `ResourceModerationScope` unless a scope is already around it.
  */
-export function GenericPreviewContent({
-  url,
-  actions,
-  metadata,
-  isLoading,
-  error,
-}: GenericPreviewContentProps) {
+export function GenericPreviewContent({ url, actions, metadata, isLoading, error }: GenericPreviewContentProps) {
   const hasScope = useHasResourceModerationScope();
   const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
   const content = (
