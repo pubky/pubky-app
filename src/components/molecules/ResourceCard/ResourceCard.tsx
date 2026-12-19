@@ -58,7 +58,14 @@ import {
   getResourceSummary,
   isBlockedCard,
 } from './ResourceFacts.utils';
-import { getResourcePost, hasNetworkLook, hasPostVideo, hidesPostMedia, RESOURCE_POST_FACTS, ResourcePost } from './ResourcePost';
+import {
+  getResourcePost,
+  hasNetworkLook,
+  hasPostVideo,
+  hidesPostMedia,
+  RESOURCE_POST_FACTS,
+  ResourcePost,
+} from './ResourcePost';
 import { useResourceSurface } from './ResourceSurfaceContext';
 import { getResourceTypeIcon } from './ResourceTypeIcon';
 import { useCardImage } from './useCardImage';
