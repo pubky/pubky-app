@@ -61,7 +61,7 @@ Controller naming encodes IO: `fetch*` network only, `get*` local only, `getMany
   narrow and contract-tested. `docs/error-handling.md`
 - Local-first reads in hooks: `useLocalFirstQuery` (`@/hooks/useLocalFirstQuery/useLocalFirstQuery`). Never network, TanStack
   or application retry logic inside `useLiveQuery`; the bounded database recovery exception is in ADR-0030.
-  Hooks add no timers or retry loops, except the scheduled enrichment reads ADR-0031 lists. No hand-rolled
+  Hooks add no timers or retry loops, except the scheduled enrichment reads ADR-0032 lists. No hand-rolled
   `useEffect` + `useLiveQuery`. A cache hit is never refreshed by it, a tombstone counts as data, a settled `null`
   means missing. `docs/local-first.md`
 - Local-first writes: Dexie first, homeserver sync after, roll back on failure, refresh every affected `*_ttl` row, persist
