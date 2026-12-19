@@ -237,7 +237,8 @@
     "links": "Bağlantılar",
     "files": "Dosyalar",
     "locks": "Locks",
-    "content": "İçerik"
+    "content": "İçerik",
+    "externalResources": "Harici kaynaklar"
   },
   "FilterLayout": {
     "columns": "Sütunlar",
@@ -557,7 +558,8 @@
     "noPostsMatchYourSearch": "Aramanıza uygun gönderi bulunamadı",
     "trySearchingInAll": "Hepsini aramaya çalışın.",
     "tryDifferentSearchTermsOrFilters": "Farklı arama terimleri veya filtreleri deneyin.",
-    "searchInAll": "Hepsini Ara"
+    "searchInAll": "Hepsini Ara",
+    "noExternalResourcesMatchYourSearch": "Aramanıza uyan hiçbir harici kaynak bulunmuyor"
   },
   "SearchSuggestions": {
     "tags": "Etiketler",
@@ -775,7 +777,9 @@
     "unfollowed": "Bu koleksiyonu takipten çıkardınız",
     "shared": "Bu koleksiyonu paylaştınız",
     "deleted": "Koleksiyonunuz silindi",
-    "deleteFailed": "Koleksiyon silinemedi. Tekrar deneyin."
+    "deleteFailed": "Koleksiyon silinemedi. Tekrar deneyin.",
+    "searchTheLinksInThisCollection": "Bu koleksiyondaki bağlantılarda ara",
+    "searchItsLinks": "Bağlantılarında ara"
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Koleksiyon başlığı yer tutucusu",
@@ -2067,7 +2071,8 @@
     "trendingPosts": "Öne çıkan gönderiler"
   },
   "Search": {
-    "posts": "Gönderiler"
+    "posts": "Gönderiler",
+    "externalResources": "Harici kaynaklar"
   },
   "ShareTarget": {
     "shareToPubky": "Pubky’de paylaş",
@@ -2374,7 +2379,8 @@
     "unfollowUsername": "Takipten çıkar: {username}",
     "followUsername": "{username} adlı kullanıcıyı takip et",
     "unmuteUsername": "Sessizden çıkar: {username}",
-    "muteUsername": "Sessize al: {username}"
+    "muteUsername": "Sessize al: {username}",
+    "linksSharedByUsername": "{username} tarafından paylaşılan bağlantılar"
   },
   "useRemoveDeletedPost": {
     "postRemovedFromBookmarks": "Gönderi yer işaretlerinden kaldırıldı",
@@ -2952,7 +2958,8 @@
   "SearchValidation": {
     "min": "Arama en az {limit, number} karakter içermelidir",
     "max": "Arama en fazla {limit, number} karakter içerebilir",
-    "terms": "Arama en fazla {limit, number} terim içerebilir"
+    "terms": "Arama en fazla {limit, number} terim içerebilir",
+    "credentialLink": "Arama, kullanıcı adı veya şifre içeren bir bağlantı içeremez"
   },
   "PostPreview": {
     "content": "Kilitli içerik",
@@ -3260,7 +3267,9 @@
     "countHereAtLeastTotalAcrossServices": "{label}, burada {count, number}, tüm hizmetlerde en az {total, number}",
     "taggedHere": "Burada etiketledi",
     "taggedHereAndOnServices": "Burada ve şuralarda etiketledi: {services}",
-    "taggedOnServices": "Şurada etiketledi: {services}"
+    "taggedOnServices": "Şurada etiketledi: {services}",
+    "labelSuggestedTagAddItHere": "{label}, önerilen etiket, buraya ekle",
+    "suggestedTags": "Önerilen etiketler"
   },
   "ResourceDetails": {
     "externalResource": "Harici kaynak",
@@ -3577,5 +3586,115 @@
     "save": "Kaydet",
     "countLikes": "{count, number} beğeni",
     "verifiedAccount": "Doğrulanmış hesap"
+  },
+  "ResourceKinds": {
+    "music": "Müzik",
+    "videosFilm": "Video ve film",
+    "podcasts": "Podcast’ler",
+    "events": "Etkinlikler",
+    "places": "Yerler",
+    "books": "Kitaplar",
+    "papersReports": "Bilimsel makaleler ve raporlar",
+    "articlesNews": "Makaleler ve haberler",
+    "softwareApps": "Yazılım ve uygulamalar",
+    "learning": "Öğrenme",
+    "law": "Mevzuat",
+    "jobs": "İş ilanları",
+    "recipes": "Tarifler",
+    "products": "Ürünler"
+  },
+  "SearchResourceFilters": {
+    "relevance": "Alaka düzeyi",
+    "popular": "Popüler",
+    "trending": "Trendler",
+    "recent": "Son",
+    "upcoming": "Yaklaşan",
+    "nearest": "En yakın",
+    "last24Hours": "Son 24 saat",
+    "last7Days": "Son 7 gün",
+    "last30Days": "Son 30 gün",
+    "onePerThing": "Öğe başına bir satır",
+    "everyLink": "Her bağlantı",
+    "kind": "Tür",
+    "type": "Tip",
+    "allTypes": "Tüm tipler",
+    "labelCountLinks": "{label}, {count, plural, other {# bağlantı}}",
+    "tags": "Etiketler",
+    "anyTag": "Herhangi bir etiket",
+    "allTags": "Tüm etiketler",
+    "rows": "Satırlar",
+    "allKinds": "Tüm türler",
+    "moreKinds": "Diğer türler"
+  },
+  "SearchResourceKindFilters": {
+    "upcoming": "Yaklaşan",
+    "today": "Bugün",
+    "thisWeekend": "Bu hafta sonu",
+    "thisWeek": "Bu hafta",
+    "thisMonth": "Bu ay",
+    "past": "Geçmiş",
+    "dates": "Tarihler",
+    "any": "Tümü",
+    "remote": "Uzaktan",
+    "onSite": "İş yerinde",
+    "openOnly": "Yalnızca açık ilanlar",
+    "includeClosed": "Kapanan ilanları dahil et",
+    "withinKm": "{km} km içinde",
+    "removeLabel": "Kaldır: {label}",
+    "sharedLocation": "Paylaşılan konum ({lat}, {lon})",
+    "cityVenueAddress": "Şehir, mekân, adres",
+    "findAPlace": "Yer bul",
+    "placesCouldNotBeRead": "Yerler yüklenemedi.",
+    "countPlacesFound": "{count, plural, other {# yer bulundu}}",
+    "placesFound": "Bulunan yerler",
+    "noPlaceByThatName": "Bu adda bir yer yok.",
+    "findingYourLocation": "Konumunuz bulunuyor",
+    "yourLocationIsNotAvailable": "Konumunuz kullanılamıyor.",
+    "where": "Nerede",
+    "anywhere": "Her yerde",
+    "nearMe": "Yakınımda",
+    "nearAPlace": "Bir yerin yakınında",
+    "distance": "Mesafe",
+    "service": "Hizmet",
+    "anyService": "Herhangi bir hizmet",
+    "loadingServiceName": "Hizmet adı yükleniyor, {index}/{total}",
+    "nameCountLinks": "{name}, {count, plural, other {# bağlantı}}",
+    "namesOrLast": "{names} veya {last}",
+    "notAValidNames": "Geçerli bir {names} değil.",
+    "identifier": "Tanımlayıcı",
+    "identifierNames": "Tanımlayıcı: {names}",
+    "lettersDigitsSpacesAndHyphensOnly": "Yalnızca harf, rakam, boşluk ve kısa çizgi.",
+    "ingredients": "Malzemeler",
+    "addAnIngredient": "Malzeme ekle",
+    "ingredientsMax": "{count, plural, other {En fazla # malzeme}}",
+    "ingredient": "Malzeme",
+    "when": "Ne zaman",
+    "category": "Kategori",
+    "anyCategory": "Herhangi bir kategori",
+    "postings": "İlanlar",
+    "firstDay": "İlk gün",
+    "lastDay": "Son gün"
+  },
+  "SearchResourceResults": {
+    "sharedByName": "Paylaşan: {name}",
+    "removeSharedByName": "“Paylaşan: {name}” filtresini kaldır",
+    "inACollection": "Bir koleksiyonda",
+    "removeInACollection": "“Bir koleksiyonda” filtresini kaldır",
+    "removeTag": "Kaldır: {tag}",
+    "yourNetworkIsLarge": "Ağınız büyük: bu sonuçlar ağınızın bir bölümünden geliyor.",
+    "searchIsUnavailableRightNow": "Arama şu anda kullanılamıyor: en son etiketlenen kaynaklar gösteriliyor."
+  },
+  "SearchResources": {
+    "externalResources": "Harici kaynaklar",
+    "showAll": "Tümünü göster"
+  },
+  "useResourceSearch": {
+    "searchingExternalResourcesIsNotAvailable": "Harici kaynaklarda arama şu anda kullanılamıyor.",
+    "anUnknownErrorOccurred": "Bilinmeyen bir hata meydana geldi."
+  },
+  "ResourceTimelineFeed": {
+    "tryAgain": "Tekrar dene",
+    "noExternalResourcesFound": "Harici kaynak bulunamadı",
+    "externalResources": "Harici kaynaklar"
   }
 }

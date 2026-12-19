@@ -27,12 +27,22 @@ export interface RecentQuerySearch {
 export interface SearchState {
   /** Session-only selection, independent of Home. */
   reach: SearchReach;
+  /**
+   * Session-only: the search (its criteria, as one string) whose external resources `/search` lists itself
+   * under the Visual layout, or `null`. Kept by `useVisualResourceSearch`, only while that list is shown.
+   */
+  visualResourceSearch: string | null;
   recentUsers: RecentUserSearch[];
   recentTags: RecentTagSearch[];
   /** Full-text queries submitted via the search input */
   recentQueries: RecentQuerySearch[];
   /** Active tags for optimistic UI - immediately updated, then synced with URL */
   activeTags: string[];
+  /**
+   * Session-only: how often the card of a searched link (`url`) was asked for again after a failed read
+   * (Try again), for every reader of that card on the page. Kept by `useSearchResourceQuery`.
+   */
+  linkCardRetries: { url: string; count: number };
 }
 
 /**
@@ -40,6 +50,7 @@ export interface SearchState {
  */
 export interface SearchActions {
   setReach: (reach: SearchReach) => void;
+  setVisualResourceSearch: (search: string | null) => void;
   addUser: (userId: Pubky) => void;
   /** Add a tag to recent searches. Tag should be normalized (lowercase, trimmed) before calling */
   addTag: (tag: string) => void;
@@ -53,6 +64,8 @@ export interface SearchActions {
   addActiveTag: (tag: string) => void;
   /** Remove a tag from active tags (optimistic update). Tag should be normalized (lowercase, trimmed) before calling */
   removeActiveTag: (tag: string) => void;
+  /** Count one more retry of a searched link's card read; another link starts at 1. */
+  retryLinkCard: (url: string) => void;
   /** Reset search store to initial state */
   reset: () => void;
 }
@@ -67,10 +80,12 @@ export type SearchStore = SearchState & SearchActions;
  */
 export const searchInitialState: SearchState = {
   reach: REACH.ALL,
+  visualResourceSearch: null,
   recentUsers: [],
   recentTags: [],
   recentQueries: [],
   activeTags: [],
+  linkCardRetries: { url: '', count: 0 },
 };
 
 /**
@@ -78,6 +93,7 @@ export const searchInitialState: SearchState = {
  */
 export enum SearchActionTypes {
   SET_REACH = 'SET_REACH',
+  SET_VISUAL_RESOURCE_SEARCH = 'SET_VISUAL_RESOURCE_SEARCH',
   ADD_USER = 'ADD_USER',
   ADD_TAG = 'ADD_TAG',
   ADD_QUERY = 'ADD_QUERY',
@@ -85,5 +101,6 @@ export enum SearchActionTypes {
   SET_ACTIVE_TAGS = 'SET_ACTIVE_TAGS',
   ADD_ACTIVE_TAG = 'ADD_ACTIVE_TAG',
   REMOVE_ACTIVE_TAG = 'REMOVE_ACTIVE_TAG',
+  RETRY_LINK_CARD = 'RETRY_LINK_CARD',
   RESET = 'RESET',
 }

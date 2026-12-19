@@ -34,6 +34,7 @@ const VISUAL_CONTENT_COLLECTIONS = 'collections' as ContentType;
 const VISUAL_CONTENT_LINKS = 'links' as ContentType;
 const VISUAL_CONTENT_FILES = 'files' as ContentType;
 const VISUAL_CONTENT_LOCKS = 'locks' as ContentType;
+const VISUAL_CONTENT_RESOURCES = 'resources' as ContentType;
 
 export const VISUAL_DISABLED_CONTENT: ContentType[] = [
   VISUAL_CONTENT_SHORT,
@@ -42,6 +43,7 @@ export const VISUAL_DISABLED_CONTENT: ContentType[] = [
   VISUAL_CONTENT_LINKS,
   VISUAL_CONTENT_FILES,
   VISUAL_CONTENT_LOCKS,
+  VISUAL_CONTENT_RESOURCES,
 ];
 
 const VISUAL_INTERACTIVE_CONTENT_VARIANTS = new Set<TimelineFeedVariant>([
@@ -85,6 +87,14 @@ export function resolveVisualFeedContent({
   }
 
   return isVisualContentSupported(content) ? content : VISUAL_CONTENT_ALL;
+}
+
+/** Whether Home renders External resources after resolving Visual layout (shared by HomeFeedSidebar, TimelineFeed and FeedNavigation). */
+export function isHomeResourcesContent(content: ContentType, isVisualActive: boolean): boolean {
+  return (
+    resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.HOME, isVisualActive }) ===
+    VISUAL_CONTENT_RESOURCES
+  );
 }
 
 export function isVisualMediaContentType(contentType: string): boolean {

@@ -9,6 +9,7 @@ import { getFirstLinkUrl } from '@/libs/post/postLinkUrl';
 import { useIsNestedPostPreview } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { getCategoryPlayers, PlayerCategory } from '@/molecules/ResourcePlayer/playerCategories';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import type { PostLinkEmbedsProps } from './PostLinkEmbeds.types';
 import { parseUrlForLinkEmbed } from './PostLinkEmbeds.utils';
@@ -103,18 +104,21 @@ export function PlatformEmbedResource({
   embed,
   provider,
   kind,
+  card,
   isComposing,
 }: {
   url: string;
   embed: EmbedData;
   provider: EmbedProvider;
   kind: EmbedResourceKind;
+  card?: TPinakesCardView | null;
   isComposing?: boolean;
 }) {
   return (
     <NativeEmbedResource
       url={url}
       kind={kind}
+      card={card}
       isComposing={isComposing}
       renderEmbed={({ onError, autoplay }) =>
         provider.renderEmbed(embed, { isPostEmbed: true, onEmbedError: onError, fill: true, autoplay })

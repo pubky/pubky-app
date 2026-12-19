@@ -237,7 +237,8 @@
     "links": "Links",
     "files": "Files",
     "locks": "Locks",
-    "content": "Content"
+    "content": "Content",
+    "externalResources": "External resources"
   },
   "FilterLayout": {
     "columns": "Columns",
@@ -557,7 +558,8 @@
     "noPostsMatchYourSearch": "No posts match your search",
     "trySearchingInAll": "Try searching in All.",
     "tryDifferentSearchTermsOrFilters": "Try different search terms or filters.",
-    "searchInAll": "Search in All"
+    "searchInAll": "Search in All",
+    "noExternalResourcesMatchYourSearch": "No external resources match your search"
   },
   "SearchSuggestions": {
     "tags": "Tags",
@@ -775,7 +777,9 @@
     "unfollowed": "You've unfollowed this collection",
     "shared": "You've shared this collection",
     "deleted": "Your collection has been deleted",
-    "deleteFailed": "Failed to delete collection. Please try again."
+    "deleteFailed": "Failed to delete collection. Please try again.",
+    "searchTheLinksInThisCollection": "Search the links in this collection",
+    "searchItsLinks": "Search its links"
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Collection title placeholder",
@@ -2067,7 +2071,8 @@
     "trendingPosts": "Trending posts"
   },
   "Search": {
-    "posts": "Posts"
+    "posts": "Posts",
+    "externalResources": "External resources"
   },
   "ShareTarget": {
     "shareToPubky": "Share to Pubky",
@@ -2374,7 +2379,8 @@
     "unfollowUsername": "Unfollow {username}",
     "followUsername": "Follow {username}",
     "unmuteUsername": "Unmute {username}",
-    "muteUsername": "Mute {username}"
+    "muteUsername": "Mute {username}",
+    "linksSharedByUsername": "Links shared by {username}"
   },
   "useRemoveDeletedPost": {
     "postRemovedFromBookmarks": "Post removed from bookmarks",
@@ -2952,7 +2958,8 @@
   "SearchValidation": {
     "min": "Search must be at least {limit, number} characters",
     "max": "Search can be max {limit, number} characters",
-    "terms": "Search can contain up to {limit, number} terms"
+    "terms": "Search can contain up to {limit, number} terms",
+    "credentialLink": "Search cannot hold a link with a username or password"
   },
   "PostPreview": {
     "content": "Locked content",
@@ -3260,7 +3267,9 @@
     "countHereAtLeastTotalAcrossServices": "{label}, {count, number} here, at least {total, number} across services",
     "taggedHere": "Tagged here",
     "taggedHereAndOnServices": "Tagged here and on {services}",
-    "taggedOnServices": "Tagged on {services}"
+    "taggedOnServices": "Tagged on {services}",
+    "labelSuggestedTagAddItHere": "{label}, suggested tag, add it here",
+    "suggestedTags": "Suggested tags"
   },
   "ResourceDetails": {
     "externalResource": "External resource",
@@ -3577,5 +3586,115 @@
     "save": "Save",
     "countLikes": "{count, plural, one {# like} other {# likes}}",
     "verifiedAccount": "Verified account"
+  },
+  "ResourceKinds": {
+    "music": "Music",
+    "videosFilm": "Videos & film",
+    "podcasts": "Podcasts",
+    "events": "Events",
+    "places": "Places",
+    "books": "Books",
+    "papersReports": "Papers & reports",
+    "articlesNews": "Articles & news",
+    "softwareApps": "Software & apps",
+    "learning": "Learning",
+    "law": "Law",
+    "jobs": "Jobs",
+    "recipes": "Recipes",
+    "products": "Products"
+  },
+  "SearchResourceFilters": {
+    "relevance": "Relevance",
+    "popular": "Popular",
+    "trending": "Trending",
+    "recent": "Recent",
+    "upcoming": "Upcoming",
+    "nearest": "Nearest",
+    "last24Hours": "Last 24 hours",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "onePerThing": "One per thing",
+    "everyLink": "Every link",
+    "kind": "Kind",
+    "type": "Type",
+    "allTypes": "All types",
+    "labelCountLinks": "{label}, {count, plural, other {# links}}",
+    "tags": "Tags",
+    "anyTag": "Any tag",
+    "allTags": "All tags",
+    "rows": "Rows",
+    "allKinds": "All kinds",
+    "moreKinds": "More kinds"
+  },
+  "SearchResourceKindFilters": {
+    "upcoming": "Upcoming",
+    "today": "Today",
+    "thisWeekend": "This weekend",
+    "thisWeek": "This week",
+    "thisMonth": "This month",
+    "past": "Past",
+    "dates": "Dates",
+    "any": "Any",
+    "remote": "Remote",
+    "onSite": "On site",
+    "openOnly": "Open only",
+    "includeClosed": "Include closed",
+    "withinKm": "Within {km} km",
+    "removeLabel": "Remove {label}",
+    "sharedLocation": "Shared location ({lat}, {lon})",
+    "cityVenueAddress": "City, venue, address",
+    "findAPlace": "Find a place",
+    "placesCouldNotBeRead": "Places could not be read.",
+    "countPlacesFound": "{count, plural, one {# place found} other {# places found}}",
+    "placesFound": "Places found",
+    "noPlaceByThatName": "No place by that name.",
+    "findingYourLocation": "Finding your location",
+    "yourLocationIsNotAvailable": "Your location is not available.",
+    "where": "Where",
+    "anywhere": "Anywhere",
+    "nearMe": "Near me",
+    "nearAPlace": "Near a place",
+    "distance": "Distance",
+    "service": "Service",
+    "anyService": "Any service",
+    "loadingServiceName": "Loading service name, {index} of {total}",
+    "nameCountLinks": "{name}, {count, plural, other {# links}}",
+    "namesOrLast": "{names} or {last}",
+    "notAValidNames": "Not a valid {names}.",
+    "identifier": "Identifier",
+    "identifierNames": "Identifier: {names}",
+    "lettersDigitsSpacesAndHyphensOnly": "Letters, digits, spaces and hyphens only.",
+    "ingredients": "Ingredients",
+    "addAnIngredient": "Add an ingredient",
+    "ingredientsMax": "{count, plural, one {# ingredient max} other {# ingredients max}}",
+    "ingredient": "Ingredient",
+    "when": "When",
+    "category": "Category",
+    "anyCategory": "Any category",
+    "postings": "Postings",
+    "firstDay": "First day",
+    "lastDay": "Last day"
+  },
+  "SearchResourceResults": {
+    "sharedByName": "Shared by {name}",
+    "removeSharedByName": "Remove Shared by {name}",
+    "inACollection": "In a collection",
+    "removeInACollection": "Remove In a collection",
+    "removeTag": "Remove {tag}",
+    "yourNetworkIsLarge": "Your network is large: these come from part of it.",
+    "searchIsUnavailableRightNow": "Search is unavailable right now: showing the latest tagged resources."
+  },
+  "SearchResources": {
+    "externalResources": "External resources",
+    "showAll": "Show all"
+  },
+  "useResourceSearch": {
+    "searchingExternalResourcesIsNotAvailable": "Searching external resources is not available right now.",
+    "anUnknownErrorOccurred": "An unknown error occurred."
+  },
+  "ResourceTimelineFeed": {
+    "tryAgain": "Try again",
+    "noExternalResourcesFound": "No external resources found",
+    "externalResources": "External resources"
   }
 }

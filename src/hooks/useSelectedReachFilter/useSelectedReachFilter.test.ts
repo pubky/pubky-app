@@ -19,12 +19,21 @@ vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
   useRequireAuth: () => ({ isAuthenticated: mockState.isAuthenticated }),
 }));
 
+// A configured Pinakes that does not serve My network (`wot_2`), unless a case turns it off
+const pinakes = vi.hoisted(() => ({ configured: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+  isPinakesReachSetServed: () => false,
+}));
+
 describe('useSelectedReachFilter', () => {
   beforeEach(() => {
     mockState.reach = REACH.ALL;
     mockState.taggedAsActive = false;
     mockState.profileTags = [];
     mockState.isAuthenticated = true;
+    pinakes.configured = true;
   });
 
   it('returns the persisted reach', () => {
@@ -63,5 +72,31 @@ describe('useSelectedReachFilter', () => {
     const { result } = renderHook(() => useSelectedReachFilter());
 
     expect(result.current).toBe(REACH.ALL);
+  });
+
+  describe('for External resources', () => {
+    it('keeps a reach they are searched in', () => {
+      mockState.reach = REACH.FRIENDS;
+
+      expect(renderHook(() => useSelectedReachFilter({ resources: true })).result.current).toBe(REACH.FRIENDS);
+    });
+
+    it.each([
+      ['Tagged as', { reach: REACH.FOLLOWING, taggedAsActive: true, profileTags: ['bitcoiner'] }],
+      ['Me', { reach: REACH.ME }],
+      ['My network, which this Pinakes does not serve', { reach: REACH.NETWORK }],
+    ])('reads %s as All, the selection kept for posts', (_label, state) => {
+      Object.assign(mockState, state);
+
+      expect(renderHook(() => useSelectedReachFilter({ resources: true })).result.current).toBe(REACH.ALL);
+      expect(renderHook(() => useSelectedReachFilter()).result.current).not.toBe(REACH.ALL);
+    });
+
+    it('reads every reach as All without Pinakes', () => {
+      pinakes.configured = false;
+      mockState.reach = REACH.FOLLOWING;
+
+      expect(renderHook(() => useSelectedReachFilter({ resources: true })).result.current).toBe(REACH.ALL);
+    });
   });
 });

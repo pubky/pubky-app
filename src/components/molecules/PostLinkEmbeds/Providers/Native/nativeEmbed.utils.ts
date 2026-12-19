@@ -1,7 +1,7 @@
 import type { useTranslations } from 'next-intl';
 import { getServiceName } from '@/libs/favicon/favicon';
 import { getNearestTypes, getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
-import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { PinakesStatus, type TPinakesCardView } from '@/services/pinakes/pinakes.types';
 
 /**
  * What a post's embedded link shows when the platform has its own embed (an X post, a YouTube or
@@ -33,9 +33,7 @@ export function chooseNativeEmbed({
  * without a name, says less than the platform's own embed (a post without one: `getNativeEmbedCard`). A post's
  * card repeats its text as name and description: the description is left out when it only repeats the name.
  */
-export function getNamedNativeEmbedCard(
-  card: TPinakesResourceDetail | null | undefined,
-): TPinakesResourceDetail | null {
+export function getNamedNativeEmbedCard<T extends TPinakesCardView>(card: T | null | undefined): T | null {
   const name = card?.name?.trim();
   if (!card || !name) return null;
   const status = getResourceStatus(card.status);
@@ -49,9 +47,7 @@ export function getNamedNativeEmbedCard(
  * without a name that carries Pinakes' `post`, which only the card's own code (`EmbedOnPressCard`) tells is one its
  * network's look draws.
  */
-export function getNativeEmbedCandidate(
-  card: TPinakesResourceDetail | null | undefined,
-): TPinakesResourceDetail | null {
+export function getNativeEmbedCandidate<T extends TPinakesCardView>(card: T | null | undefined): T | null {
   const named = getNamedNativeEmbedCard(card);
   if (named || !card?.post) return named;
   const isSettledPost =

@@ -1,12 +1,19 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT, type TimelineFeedVariant } from '@/config/feed';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { isPinakesConfigured } from '@/config/pinakes';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
+import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResourceFeed';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
+import {
+  getResourceHiddenReaches,
+  resolveSelectedReachFilter,
+  useSelectedReachFilter,
+} from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { FilterContent } from '@/molecules/Filters/FilterContent/FilterContent';
 import { FilterLayout } from '@/molecules/Filters/FilterLayout/FilterLayout';
 import { FilterReach } from '@/molecules/Filters/FilterReach/FilterReach';
@@ -14,16 +21,31 @@ import { FilterSort } from '@/molecules/Filters/FilterSort/FilterSort';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useHomeStore } from '@/stores/home/home.store';
 import { type ReachFilterValue } from '@/stores/home/home.types';
-import { type ContentType, REACH, type ReachType, type SortType } from '@/stores/home/home.types';
+import { CONTENT, type ContentType, REACH, type ReachType, type SortType } from '@/stores/home/home.types';
 import { getHomeStreamIdFromFilters, resolveEnabledContent } from '@/stores/home/home.utils';
 import {
   resolveVisualFeedContent,
   VISUAL_DISABLED_CONTENT,
 } from '../Timeline/Feed/TimelineFeed/TimelineFeedVisual.helpers';
 
+/**
+ * The External resources filters are shown only with Pinakes configured (Nexus' resource stream takes no
+ * filter), so their code loads on demand: an app without Pinakes, and a feed of posts, never fetches it.
+ * Nothing holds their place: the panel's own sections stay where they are.
+ */
+const SearchResourceFilters = dynamic(
+  () => import('@/organisms/SearchResources/SearchResourceFilters').then((module) => module.SearchResourceFilters),
+  { loading: () => null },
+);
+
 interface HomeFeedSidebarProps {
   /** Replaces the Home-store reach filter (e.g. Search's own reach); `null` renders none. */
   reachFilter?: ReactNode;
+  /**
+   * Sections of a surface's own, under the reach filter (Search's External resources filters). Home's
+   * External resources have Search's (`SearchResourceFilters`, on the Home feed) in place of Sort.
+   */
+  extraFilters?: ReactNode;
   hideSortFilter?: boolean;
   hideLayoutFilter?: boolean;
   disabledContent?: ContentType[];
@@ -43,6 +65,7 @@ interface HomeFeedSidebarProps {
  */
 function HomeFeedFilters({
   reachFilter,
+  extraFilters,
   hideSortFilter = false,
   hideLayoutFilter = false,
   disabledContent = [],
@@ -67,16 +90,24 @@ function HomeFeedFilters({
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { requireAuth } = useRequireAuth();
   const isAuthenticated = Boolean(currentUserPubky);
-  const selectedReach = useSelectedReachFilter();
   const effectiveProfileTags = isAuthenticated ? profileTags : [];
   const { isPhoneViewport, isVisualActive } = useFeedLayoutResolution(feedVariant);
+  const homeResourceFeed = useHomeResourceFeed();
 
   const getSelectedStreamId = () => {
     const state = useHomeStore.getState();
+    const selected = resolveVisualFeedContent({ content: state.content, variant: feedVariant, isVisualActive });
+    // External resources have no post stream: their list is told by the reach they are searched in (the
+    // one the filter shows, not the stored one) and the sort that orders them without one picked
+    // (`useHomeResourceFeed`).
+    if (selected === CONTENT.RESOURCES) {
+      const reach = resolveSelectedReachFilter({ ...state, isAuthenticated, resources: true });
+      return `${CONTENT.RESOURCES}:${reach}:${state.sort}`;
+    }
     return getHomeStreamIdFromFilters({
       sort: state.sort,
       reach: state.reach,
-      content: resolveVisualFeedContent({ content: state.content, variant: feedVariant, isVisualActive }),
+      content: selected,
       currentUserPubky,
       profileTags: state.profileTags,
       taggedAsActive: state.taggedAsActive,
@@ -131,6 +162,14 @@ function HomeFeedFilters({
   const disabledContentTabs = isVisualActive ? VISUAL_DISABLED_CONTENT : disabledContent;
   // Shown only: the store keeps the choice for the surfaces that allow it.
   const selectedContent = resolveEnabledContent(resolvedContent, disabledContentTabs);
+  // External resources are searched in the network reaches (not Me or Tagged as, and My network only
+  // where Pinakes serves it) and their cards have no Visual tiles: those choices are not listed and
+  // never applied, while the store keeps them.
+  const isResourceContent = selectedContent === CONTENT.RESOURCES;
+  // The reach the list is in, which the Home tab names too: one the resources are not searched in is All
+  const selectedReach = useSelectedReachFilter({ resources: isResourceContent });
+  // Home's External resources are filtered as on Search, their own Sort included
+  const isHomeResources = isResourceContent && feedVariant === TIMELINE_FEED_VARIANT.HOME;
   const showVisualLayout = allowVisualLayout && !isPhoneViewport;
   const showCardsLayout = feedVariant === TIMELINE_FEED_VARIANT.HOME || feedVariant === TIMELINE_FEED_VARIANT.SEARCH;
 
@@ -144,19 +183,21 @@ function HomeFeedFilters({
           profileTags={effectiveProfileTags}
           onProfileTagAdd={handleProfileTagAdd}
           onProfileTagRemove={handleProfileTagRemove}
-          profileTagsDisabled={!isAuthenticated || !taggedAsActive}
+          profileTagsDisabled={!isAuthenticated || !taggedAsActive || isResourceContent}
+          hiddenTabs={isResourceContent ? getResourceHiddenReaches() : undefined}
         />
       ) : (
         reachFilter
       )}
-      {!hideSortFilter && <FilterSort selectedTab={sort} onTabChange={handleSortChange} />}
+      {extraFilters ?? (isHomeResources && isPinakesConfigured() && <SearchResourceFilters feed={homeResourceFeed} />)}
+      {!hideSortFilter && !isHomeResources && <FilterSort selectedTab={sort} onTabChange={handleSortChange} />}
       {variant === 'sidebar' ? (
         <Container overrideDefaults className="sticky top-[100px] flex w-full flex-col gap-6 self-start">
           {!hideLayoutFilter && (
             <FilterLayout
               selectedTab={layout}
               onTabChange={setLayout}
-              showVisual={showVisualLayout}
+              showVisual={showVisualLayout && !isResourceContent}
               showCards={showCardsLayout}
             />
           )}
@@ -172,7 +213,7 @@ function HomeFeedFilters({
             <FilterLayout
               selectedTab={layout}
               onTabChange={setLayout}
-              showVisual={showVisualLayout}
+              showVisual={showVisualLayout && !isResourceContent}
               showCards={showCardsLayout}
             />
           )}
@@ -195,6 +236,7 @@ function HomeFeedFilters({
  */
 export function HomeFeedSidebar({
   reachFilter,
+  extraFilters,
   hideSortFilter = false,
   disabledContent,
   allowVisualLayout = false,
@@ -203,6 +245,7 @@ export function HomeFeedSidebar({
   return (
     <HomeFeedFilters
       reachFilter={reachFilter}
+      extraFilters={extraFilters}
       hideSortFilter={hideSortFilter}
       disabledContent={disabledContent}
       allowVisualLayout={allowVisualLayout}
@@ -219,6 +262,7 @@ export function HomeFeedSidebar({
  */
 export function HomeFeedDrawer({
   reachFilter,
+  extraFilters,
   hideSortFilter = false,
   disabledContent,
   allowVisualLayout = false,
@@ -227,6 +271,7 @@ export function HomeFeedDrawer({
   return (
     <HomeFeedFilters
       reachFilter={reachFilter}
+      extraFilters={extraFilters}
       hideSortFilter={hideSortFilter}
       disabledContent={disabledContent}
       allowVisualLayout={allowVisualLayout}
@@ -244,6 +289,7 @@ export function HomeFeedDrawer({
  */
 export function HomeFeedDrawerMobile({
   reachFilter,
+  extraFilters,
   hideSortFilter = false,
   disabledContent,
   allowVisualLayout = false,
@@ -252,6 +298,7 @@ export function HomeFeedDrawerMobile({
   return (
     <HomeFeedFilters
       reachFilter={reachFilter}
+      extraFilters={extraFilters}
       hideSortFilter={hideSortFilter}
       disabledContent={disabledContent}
       hideLayoutFilter

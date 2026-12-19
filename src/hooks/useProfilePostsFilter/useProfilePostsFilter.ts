@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { debounce } from 'lodash-es';
 import { useTranslations } from 'next-intl';
 import { type ContentSearchIssue, validateContentSearchQuery } from '@/libs/search/contentSearch';
+import { hasCredentialLink } from '@/pipes/resource/resource.search';
 import { PROFILE_POSTS_FILTER_DEBOUNCE_MS } from './useProfilePostsFilter.constants';
 import type { UseProfilePostsFilterResult } from './useProfilePostsFilter.types';
 
@@ -22,11 +23,22 @@ export function useProfilePostsFilter(): UseProfilePostsFilterResult {
   const validationText = useTranslations('SearchValidation');
   const [inputValue, setInputValue] = useState('');
   const [activeQuery, setActiveQuery] = useState<string | null>(null);
-  const [issue, setIssue] = useState<ContentSearchIssue | null>(null);
-  const validationMessage = issue ? validationText(issue.reason, { limit: issue.limit }) : null;
+  const [issue, setIssue] = useState<ContentSearchIssue | 'credentialLink' | null>(null);
+  const validationMessage =
+    issue === 'credentialLink'
+      ? validationText('credentialLink')
+      : issue
+        ? validationText(issue.reason, { limit: issue.limit })
+        : null;
 
   const debouncedApplyRef = useRef(
     debounce((rawValue: string) => {
+      // A link that carries credentials (`user:password@`) is never sent as a post search
+      if (hasCredentialLink(rawValue)) {
+        setActiveQuery(null);
+        setIssue('credentialLink');
+        return;
+      }
       const validation = validateContentSearchQuery(rawValue);
       if (validation.isValid) {
         setActiveQuery(validation.query);

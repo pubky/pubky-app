@@ -19,6 +19,8 @@ import { addItemToTop, addTagToArray } from './search.utils';
  */
 export const createSearchActions = (set: ZustandSet<SearchStore>): SearchActions => ({
   setReach: (reach) => set({ reach }, false, SearchActionTypes.SET_REACH),
+  setVisualResourceSearch: (search) =>
+    set({ visualResourceSearch: search }, false, SearchActionTypes.SET_VISUAL_RESOURCE_SEARCH),
   /**
    * Add a user to recent searches
    * Moves existing user to top if already present
@@ -141,6 +143,16 @@ export const createSearchActions = (set: ZustandSet<SearchStore>): SearchActions
       }),
       false,
       SearchActionTypes.REMOVE_ACTIVE_TAG,
+    );
+  },
+
+  retryLinkCard: (url: string) => {
+    set(
+      (state) => ({
+        linkCardRetries: { url, count: (state.linkCardRetries.url === url ? state.linkCardRetries.count : 0) + 1 },
+      }),
+      false,
+      SearchActionTypes.RETRY_LINK_CARD,
     );
   },
 

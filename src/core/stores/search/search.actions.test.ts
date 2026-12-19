@@ -83,6 +83,22 @@ describe('SearchStore', () => {
     });
   });
 
+  describe('setVisualResourceSearch', () => {
+    it('keeps the search for the session, never in storage, and forgets it on a reset', () => {
+      useSearchStore.getState().setVisualResourceSearch('{"mode":"tags","tags":["bitcoin"]}');
+      expect(useSearchStore.getState().visualResourceSearch).toBe('{"mode":"tags","tags":["bitcoin"]}');
+      const stored = useSearchStore.persist.getOptions().partialize?.(useSearchStore.getState());
+      expect(stored).not.toHaveProperty('visualResourceSearch');
+
+      useSearchStore.getState().setVisualResourceSearch(null);
+      expect(useSearchStore.getState().visualResourceSearch).toBeNull();
+
+      useSearchStore.getState().setVisualResourceSearch('{"mode":"none"}');
+      useSearchStore.getState().reset();
+      expect(useSearchStore.getState().visualResourceSearch).toBeNull();
+    });
+  });
+
   describe('clearRecentSearches', () => {
     it('should clear recent users, tags, and queries but keep active tags', () => {
       const store = useSearchStore.getState();
@@ -99,6 +115,23 @@ describe('SearchStore', () => {
       expect(state.recentTags).toEqual([]);
       expect(state.recentQueries).toEqual([]);
       expect(state.activeTags).toEqual(['pubky']);
+    });
+  });
+
+  describe('retryLinkCard', () => {
+    it('counts the retries of one link for the session, never in storage, and starts over with another', () => {
+      const store = useSearchStore.getState();
+      store.retryLinkCard('https://example.com/a');
+      store.retryLinkCard('https://example.com/a');
+      expect(useSearchStore.getState().linkCardRetries).toEqual({ url: 'https://example.com/a', count: 2 });
+      const stored = useSearchStore.persist.getOptions().partialize?.(useSearchStore.getState());
+      expect(stored).not.toHaveProperty('linkCardRetries');
+
+      store.retryLinkCard('https://example.com/b');
+      expect(useSearchStore.getState().linkCardRetries).toEqual({ url: 'https://example.com/b', count: 1 });
+
+      store.reset();
+      expect(useSearchStore.getState().linkCardRetries).toEqual({ url: '', count: 0 });
     });
   });
 });
