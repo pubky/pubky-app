@@ -8,7 +8,7 @@ import { FeedController } from '@/controllers/feed/feed';
 import { Logger } from '@/libs/logger/logger';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 
-export function useCustomFeed(): FeedModelSchema | undefined {
+export function useCustomFeed(enabled = true): FeedModelSchema | undefined {
   const pathname = usePathname();
   const isFeedRoute = pathname.startsWith(APP_ROUTES.FEED);
   const { id } = useParams<{ id: string }>();
@@ -25,7 +25,7 @@ export function useCustomFeed(): FeedModelSchema | undefined {
   }, [isFeedRoute, id]);
 
   // While on /feed/[id], use the live id; during intercepted /post/... use the latched id.
-  const activeFeedId = isFeedRoute ? id : latchedId;
+  const activeFeedId = enabled ? (isFeedRoute ? id : latchedId) : undefined;
 
   const customFeed = useLiveQuery(async () => {
     if (!activeFeedId) return undefined;
@@ -37,5 +37,5 @@ export function useCustomFeed(): FeedModelSchema | undefined {
     }
   }, [activeFeedId]);
 
-  return customFeed;
+  return enabled ? customFeed : undefined;
 }

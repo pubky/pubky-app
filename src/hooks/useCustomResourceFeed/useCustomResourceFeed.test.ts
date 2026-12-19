@@ -91,7 +91,7 @@ const renderFeedPage = (feed: FeedModelSchema = FEED) =>
     const { feed: search, isReady } = useCustomResourceFeed(feed);
     return {
       isReady,
-      filters: useResourceSearchFilters(),
+      filters: useResourceSearchFilters(search?.retainedSearch),
       query: useSearchResourceQuery({ feed: search ?? undefined }).query,
     };
   });
@@ -251,17 +251,37 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     });
   });
 
-  it('leaves the URL of a post opened over the feed alone: its page stays mounted under another path', () => {
+  it('leaves the URL of a post opened over the feed alone and keeps the last active feed filters', () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 12, 10), toFake: ['Date'] });
     open('/feed/feed-1');
-    const { result, rerender } = renderPage();
+    const page = renderFeedPage();
     reportUrl();
-    rerender();
-    expect(result.current.isReady).toBe(true);
+    page.rerender();
+    expect(page.result.current.isReady).toBe(true);
+
+    // Edit a filter on the panel before opening the post overlay
+    act(() => page.result.current.filters.setFilters({ when: 'today' }));
+    reportUrl();
+    page.rerender();
+    const expectedQuery = {
+      types: ['Event'],
+      ...getResourceEventRange('today', new Date()),
+      near: { lat: 47.37, lon: 8.54 },
+      radiusKm: 25,
+    };
+    expect(page.result.current.query).toMatchObject(expectedQuery);
 
     act(() => open('/post/author/post-1'));
-    rerender();
+    page.rerender();
     expect(window.location.pathname + window.location.search).toBe('/post/author/post-1');
-    expect(result.current.isReady).toBe(true);
+    expect(page.result.current.isReady).toBe(true);
+    expect(page.result.current.query).toMatchObject(expectedQuery);
+    expect(page.result.current.filters.filters).toMatchObject({
+      kind: 'event',
+      when: 'today',
+      near: { lat: 47.37, lon: 8.54 },
+      radius: 25,
+    });
   });
 
   it('keeps a saved filter the viewer set back to its default cleared on a reload, and a value set again', () => {

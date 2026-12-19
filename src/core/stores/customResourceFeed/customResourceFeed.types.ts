@@ -39,6 +39,8 @@ interface CustomResourceFeedState {
   readyFeedSort: KnownFeedSort | null;
   /** What else the open feed saved that its page's URL does not hold (`TReadyFeedSource`); `null` on any other page. */
   readyFeedSource: TReadyFeedSource | null;
+  /** The last active query string on the ready feed's own page, retained while a post overlay is open. */
+  activeSearch: string | null;
 }
 
 interface CustomResourceFeedActions {
@@ -56,7 +58,10 @@ interface CustomResourceFeedActions {
     savedParams?: readonly string[],
     sort?: KnownFeedSort | null,
     source?: TReadyFeedSource | null,
+    activeSearch?: string | null,
   ) => void;
+  /** Records the live query string on the ready feed's own page. */
+  setActiveSearch: (search: string) => void;
   /** No feed's filters are in the URL (its page left). */
   reset: () => void;
 }
@@ -69,10 +74,12 @@ export const customResourceFeedInitialState: CustomResourceFeedState = {
   savedParams: [],
   readyFeedSort: null,
   readyFeedSource: null,
+  activeSearch: null,
 };
 
 export enum CustomResourceFeedActionTypes {
   WRITE = 'WRITE',
   READY = 'READY',
+  SET_ACTIVE_SEARCH = 'SET_ACTIVE_SEARCH',
   RESET = 'RESET',
 }

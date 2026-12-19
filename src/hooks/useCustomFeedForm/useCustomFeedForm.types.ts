@@ -7,7 +7,6 @@ import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { isPinakesConfigured, isPinakesReachSetServed, RESOURCE_MORE_KINDS } from '@/config/pinakes';
 import {
   getKeptFeedFilters,
-  getResourceKindOrder,
   isFeedIdentifier,
   parseFeedResourceFilters,
   toFeedResourceFilters,
@@ -15,12 +14,17 @@ import {
   toKindAndTypes,
 } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import {
+  getResourceKindSections,
   parseResourceSearchFilters,
   RESOURCE_SEARCH_PARAMS,
   toResourceFeedFilters,
 } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
+import {
+  getResourceSearchDefaultSort,
+  getResourceSearchSorts,
+} from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { FeedModelSchema, TFeedResourceFilters } from '@/models/feed/feed.schema';
-import { getResourceKind, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
+import { getResourceKind, toResourceFeedTypesValue, toResourceSearchSort } from '@/pipes/resource/resource.search';
 
 /** Sentinel for "no content filter" — stored as `null` on the feed record. */
 export const CUSTOM_FEED_CONTENT_ALL = 'ALL';
@@ -230,7 +234,15 @@ export function withPageResourceFilters(
   const filters = toResourceFeedFilters(parseResourceSearchFilters(params));
   const kind = filters.kind ? getResourceKind(filters.kind) : null;
   const types = filters.types.length > 0 ? filters.types : (kind?.types ?? []);
-  const sort = filters.sort === 'activity' ? 'popularity' : filters.sort === 'recent' ? 'recent' : values.sort;
+  const sections = getResourceKindSections(filters.kind);
+  const hasPoint = filters.near !== null && sections.includes('where');
+  const sorts = getResourceSearchSorts({ kind: 'all' }, filters.kind, {
+    hasPoint,
+    isPast: filters.when === 'past',
+  });
+  const defaultSort = getResourceSearchDefaultSort(sorts, filters.kind, toResourceSearchSort(values.sort));
+  const effectiveSort = filters.sort && sorts.includes(filters.sort) ? filters.sort : defaultSort;
+  const sort = effectiveSort === 'activity' ? 'popularity' : effectiveSort === 'recent' ? 'recent' : values.sort;
   // No Kind picked is every type, but for a feed's types no Kind stands for, which the panel keeps
   // unless All kinds was picked over a Kind the feed opened under (kept as an empty Kind); More kinds'
   // All types is every type too, less the kinds' (its `exclude_types` filter)
@@ -254,7 +266,7 @@ export function withPageResourceFilters(
     f?.exclude_types && storedExclusion ? { ...f, exclude_types: storedExclusion } : f;
   // Without an order picked the page lists in the kind's own where it has one (Upcoming, Nearest), which
   // the feed saves: one without a saved order lists in its own sort
-  const shown = filters.sort === null ? { ...filters, sort: getResourceKindOrder(filters) } : filters;
+  const shown = { ...filters, sort: effectiveSort };
   // What the feed saved that the panel has no control for stays with it while the page's Kind and Type
   // are the ones the feed opens under, and the URL still holds it as the feed wrote it
   // (`getKeptFeedFilters`): the types it leaves out beside its own, a service on a feed of every type…
