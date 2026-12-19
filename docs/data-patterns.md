@@ -615,8 +615,9 @@ from both, so a post's card on the link as written and the resource page show th
 own link keeps it on its link too, for the cards that read that link alone (a link in a post's text), and one made
 before the card, and so its own link, was read is kept on the own link once it is. No other link
 read along (the card's `refs` and `aliases`) carries a reveal, so two written links that only share a spelling keep
-their own, and no record is left under a link no card reads its tags on. The read that removes a record asks the same
-for the own link, so a reveal kept there goes with its label (a record the page's wider read wrote stays that read's).
+their own, and no record is left under a link no card reads its tags on. The read that removes a record removes any linked reveals in its `scope` (and the own link) that it covers
+together in the same transaction, so a reveal on a share link goes with its label when the resource page removes it
+and a label set again later blurs both (a record a wider read wrote stays that read's).
 The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
 as gone (on a read that covers the record, or with the record already removed), or once a record it showed is removed
 (another card's covering read) while its own read, cut at the limit or failed, is without the label, so a label set

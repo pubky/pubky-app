@@ -313,6 +313,46 @@ describe('LocalModerationService', () => {
 
       expect(await ModerationModel.table.get(uri)).toBeUndefined();
     });
+
+    it('should invalidate linked resource records in scope that it covers while keeping wider and non-resource records', async () => {
+      const share = 'https://example.com/share';
+      const wider = 'https://example.com/wider';
+      const pageScope = toModerationResourceScope(uri, [share, wider], true);
+      await ModerationModel.upsert({
+        id: uri,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: 1,
+        scope: pageScope,
+      });
+      await ModerationModel.upsert({
+        id: share,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: 1,
+        scope: toModerationResourceScope(share, [uri]),
+      });
+      await ModerationModel.upsert({
+        id: wider,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: 1,
+        scope: toModerationResourceScope(wider, ['https://example.com/extra']),
+      });
+      const postId = 'https://example.com/post';
+      await ModerationModel.upsert({ id: postId, type: ModerationType.POST, is_blurred: true, created_at: 1 });
+
+      await LocalModerationService.syncResource(
+        uri,
+        false,
+        toModerationResourceScope(uri, [share, wider, postId], true),
+      );
+
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+      expect(await ModerationModel.table.get(share)).toBeUndefined();
+      expect(await ModerationModel.table.get(wider)).toMatchObject({ is_blurred: false });
+      expect(await ModerationModel.table.get(postId)).toMatchObject({ type: ModerationType.POST, is_blurred: true });
+    });
   });
 
   describe('revealResource', () => {

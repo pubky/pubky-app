@@ -42,9 +42,11 @@ export class LocalModerationService {
    * earlier (`is_blurred: false`) stays, as a post's or a profile's does on a refresh
    * (`ModerationModel.bulkInsertMissing`), and the record keeps the narrowest read that found the tag.
    * Without it: the record is removed only when this read covers the one that found the tag
-   * (`coversModerationResourceScope`); a narrower read (a text link's own, next to its card's with the
-   * card's other links) proves nothing and removes nothing, so two cards of one resource never write and
-   * remove the same record in turn. A record of another type under the same id is never touched.
+   * (`coversModerationResourceScope`), together with any resource records on the other links in `scope`
+   * that it covers (a share link's reveal when the resource's own page removes the record); a narrower
+   * read (a text link's own, next to its card's with the card's other links) proves nothing and removes
+   * nothing, so two cards of one resource never write and remove the same record in turn. A record of
+   * another type is never touched.
    */
   static async syncResource(id: string, isModerated: boolean, scope: ModerationResourceScope): Promise<void> {
     try {
@@ -64,8 +66,13 @@ export class LocalModerationService {
           } else if (!record.scope || isNarrowerModerationResourceScope(scope, record.scope)) {
             await ModerationModel.update(id, { scope });
           }
-        } else if (record && coversModerationResourceScope(scope, record.scope)) {
-          await ModerationModel.deleteById(id);
+        } else {
+          for (const link of new Set([id, ...scope.links])) {
+            const target = link === id ? record : await ModerationModel.findById(link);
+            if (target?.type === ModerationType.RESOURCE && coversModerationResourceScope(scope, target.scope)) {
+              await ModerationModel.deleteById(link);
+            }
+          }
         }
       });
     } catch (error) {

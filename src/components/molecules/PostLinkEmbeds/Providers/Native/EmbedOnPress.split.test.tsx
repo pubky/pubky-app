@@ -19,7 +19,7 @@ vi.mock('@/molecules/ResourceCard/ResourcePost', async (importOriginal) => {
   loads.post += 1;
   return importOriginal<typeof import('@/molecules/ResourceCard/ResourcePost')>();
 });
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/post/author/1' }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
   isPinakesConfigured: vi.fn(),
