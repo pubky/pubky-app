@@ -385,9 +385,12 @@ export interface TPinakesRelated {
 /**
  * A card returned by `/v1/search` (`TPinakesCard`) or a full detail read (`TPinakesResourceDetail`):
  * `/v1/search` omits `Details`-only fields (`aliases`, `keys`, `facts`, `address`, `tz`, `all_day`,
- * `venue`, `organizer`, `attendance`, `event_status`, `category`, `episodes`, `related`). Search and
- * Home list rows render immediately from `TPinakesCard` without per-row `by-uri` reads to stay
- * within Pinakes' per-minute budget, while `/resource?uri=` and selected map pins read `by-uri`.
+ * `venue`, `organizer`, `attendance`, `event_status`, `category`, `episodes`, `related`). Non-event
+ * search and Home list rows render immediately from `TPinakesCard` without per-row `by-uri` reads
+ * to stay within Pinakes' per-minute budget (trading `Details`-only fields like place street
+ * addresses and book/recording `facts` lines for 1-request page loads), while settled `Event` rows
+ * missing `tz`/`all_day` enrich via `by-uri` once on screen and `/resource?uri=` and selected map
+ * pins read full `Details`.
  */
 export type TPinakesCardView = TPinakesCard & Partial<TPinakesResourceDetail>;
 

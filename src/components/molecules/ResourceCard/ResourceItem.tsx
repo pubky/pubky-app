@@ -93,10 +93,13 @@ function ExternalResourceItem({ uri, card: givenCard, 'data-testid': testId }: R
   // As a post's footer for a link with no card: on the link as written, folded, its spelling read along.
   const target = plainLink ? getResourceTarget(null, plainLink) : null;
   const lookup = !webLink && hasCardToRead(uri) ? uri : null;
-  const { data: card, isLoading } = usePinakesCard(lookup, ...(givenCard !== undefined ? [{ card: givenCard }] : []));
+  const { data: card, isLoading } = usePinakesCard(
+    lookup,
+    ...(givenCard !== undefined ? [{ card: givenCard, isOnScreen: isVisible }] : []),
+  );
   // A read slower than a link card's gives way to the row; the card takes its place once read
   const isSlow = useSlowRead(lookup, isLoading, PINAKES_SLOW_READ_MS);
-  const resolvedCard = givenCard ?? card;
+  const resolvedCard = card ?? givenCard;
   const cardLink = webLink ?? (resolvedCard?.name?.trim() ? uri : null);
   const isRow = cardLink === null && (!isLoading || isSlow);
   const app = getPubkyObjectApp(uri);

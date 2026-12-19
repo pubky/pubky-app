@@ -7,7 +7,8 @@ import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
 import { getAppLinkReference } from '@/libs/pubkyApp/appLink';
 import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
-import { getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceFamily } from '@/molecules/ResourceCard/ResourceCard.types';
+import { getResourceFamily, getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
 import { PinakesStatus, type TPinakesCardView, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
@@ -47,8 +48,16 @@ export interface UsePinakesCardOptions {
    */
   resolveOnView?: boolean;
   /**
-   * An already-settled search card (`TPinakesCard` from `/v1/search` `items[]`) so list rows skip
-   * per-row `by-uri` reads when its status is not `pending` (leaves `Details`-only fields absent).
+   * Whether the card is currently on screen: used when a settled search `Event` card omits `tz` and
+   * `all_day` so `by-uri` only runs once the row is visible. Defaults to `true`.
+   */
+  isOnScreen?: boolean;
+  /**
+   * An already-settled search card (`TPinakesCard` from `/v1/search` `items[]`) so non-event list
+   * rows skip per-row `by-uri` reads when settled (trading `Details`-only fields such as place
+   * street addresses or book `facts` to stay within Pinakes' per-minute budget). Settled `Event`
+   * cards that omit `tz` and `all_day` still read `by-uri` once `isOnScreen` while keeping `card` as
+   * an immediate placeholder so dates and timezones render accurately.
    */
   card?: TPinakesCardView | null;
 }
@@ -225,12 +234,22 @@ export function usePinakesCard(
     recent = false,
     resolve = false,
     resolveOnView = false,
+    isOnScreen = true,
     card: givenCard,
   }: UsePinakesCardOptions = {},
 ): UsePinakesQueryResult<TPinakesCardView> & { isResolving?: boolean } {
   const canRead = Boolean(uri) && isPinakesConfigured() && getAppLinkReference(uri ?? '') === null;
-  const hasGivenCard = canRead && givenCard != null && getResourceStatus(givenCard.status) !== PinakesStatus.PENDING;
-  const enabled = canRead && !hasGivenCard;
+  const hasSettledCard = canRead && givenCard != null && getResourceStatus(givenCard.status) !== PinakesStatus.PENDING;
+  // `/v1/search` `Card` omits `Details`-only event fields (`tz`, `all_day`, `venue`, `event_status`);
+  // without `tz` and `all_day`, `formatResourceDates` falls back to UTC and timed formatting, so
+  // on-screen Event rows enrich from `by-uri` while keeping the search card as placeholder.
+  const needsEventDetails =
+    hasSettledCard &&
+    getResourceStatus(givenCard.status) === PinakesStatus.OK &&
+    getResourceFamily(givenCard) === ResourceFamily.EVENT &&
+    givenCard.tz === undefined &&
+    givenCard.all_day === undefined;
+  const enabled = canRead && (!hasSettledCard || (needsEventDetails && isOnScreen));
   // This preview's own answer is state, an input of `delay` below: the compiled build keeps `delay`
   // until an input changes, so the module sets alone are read only when a read answers.
   const [answer, setAnswer] = useState<TResolveAnswer | null>(null);
@@ -248,6 +267,7 @@ export function usePinakesCard(
       // polled by its ID. An ask Pinakes refused or was too busy for re-reads nothing, and a
       // refused read this preview waited for (`answered` false) stops its re-reads.
       delay: (card, count) =>
+        !hasSettledCard &&
         isUnsettledCard(card) &&
         (card != null || (!resolve && (recent || answered === true || resolving.has(uri!) || viewResolved.has(uri!))))
           ? getRecheckDelay(count)
@@ -257,14 +277,14 @@ export function usePinakesCard(
     },
   });
   // Only a link Pinakes answered it does not know is sent to be read (or waited for, see above).
-  const unknown = enabled && read.data === null && !read.isError ? uri! : null;
+  const unknown = enabled && !hasSettledCard && read.data === null && !read.isError ? uri! : null;
   const resolved = useResolvedCard(
     unknown,
     resolve,
     resolveOnView && unknown !== null && !resolve && isViewResolvable(unknown),
     setAnswer,
   );
-  if (hasGivenCard) return { data: givenCard, isLoading: false, isError: false };
+  if (hasSettledCard) return { data: read.data ?? givenCard, isLoading: false, isError: false };
   if (resolved.card && read.data === null) return { data: resolved.card, isLoading: false, isError: false };
   // `isResolving`: Pinakes did not know the link and is being asked to read it (`resolve`, or a
   // resolve already in flight elsewhere in the page load), so a card may still come; a preview that
