@@ -1,9 +1,16 @@
 import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
+import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { throwOnIntlError } from '@/test-utils/intl-errors';
 import messages from '../../../../../../messages/en-US.json';
-import { chooseNativeEmbed, getLinkServiceName, getNativeEmbedCard, getShowPostLabel } from './nativeEmbed.utils';
+import {
+  chooseNativeEmbed,
+  getLinkServiceName,
+  getNamedNativeEmbedCard,
+  getNativeEmbedCandidate,
+  getShowPostLabel,
+} from './nativeEmbed.utils';
 
 const ui = createTranslator({
   locale: 'en-US',
@@ -53,9 +60,9 @@ describe('chooseNativeEmbed', () => {
   });
 });
 
-describe('getNativeEmbedCard', () => {
+describe('getNamedNativeEmbedCard', () => {
   it('keeps a read card with a name', () => {
-    expect(getNativeEmbedCard(videoFixture)).toBe(videoFixture);
+    expect(getNamedNativeEmbedCard(videoFixture)).toBe(videoFixture);
   });
 
   it.each([
@@ -64,12 +71,44 @@ describe('getNativeEmbedCard', () => {
     ['a failed read', { ...videoFixture, status: 'error' }],
     ['a card without a name', { ...videoFixture, name: '  ' }],
   ])('drops %s', (_, card) => {
-    expect(getNativeEmbedCard(card as typeof videoFixture | null)).toBeNull();
+    expect(getNamedNativeEmbedCard(card as typeof videoFixture | null)).toBeNull();
   });
 
   it('leaves out a description that only repeats the name (a post)', () => {
-    const card = getNativeEmbedCard({ ...videoFixture, name: 'Hello', description: ' Hello ' });
+    const card = getNamedNativeEmbedCard({ ...videoFixture, name: 'Hello', description: ' Hello ' });
     expect(card?.description).toBeNull();
     expect(card?.name).toBe('Hello');
+  });
+});
+
+describe('getNativeEmbedCandidate', () => {
+  // An X post Pinakes names nothing for, with Pinakes' `post`: whether its look draws it is the card's code's to tell.
+  const UNNAMED_POST: TPinakesResourceDetail = {
+    ...videoFixture,
+    uri: 'https://x.com/alice/status/1',
+    name: null,
+    description: null,
+    site: 'x.com',
+    type: 'SocialMediaPosting',
+    type_path: ['Thing', 'CreativeWork', 'SocialMediaPosting'],
+    post: { network: 'x', url: 'https://x.com/alice/status/1', text: '', media: [] },
+  };
+
+  it('keeps a named card as `getNamedNativeEmbedCard` does', () => {
+    const card = getNativeEmbedCandidate({ ...videoFixture, name: 'Hello', description: 'Hello' });
+    expect(card?.description).toBeNull();
+  });
+
+  it('keeps a settled post without a name that carries Pinakes’ `post`', () => {
+    expect(getNativeEmbedCandidate(UNNAMED_POST)).toBe(UNNAMED_POST);
+  });
+
+  it.each([
+    ['without `post`', { ...UNNAMED_POST, post: null }],
+    ['still being read', { ...UNNAMED_POST, status: 'pending' }],
+    ['Pinakes could not reach', { ...UNNAMED_POST, status: 'unreachable' }],
+    ['that is no post', { ...UNNAMED_POST, type: 'VideoObject', type_path: ['Thing', 'CreativeWork', 'VideoObject'] }],
+  ])('drops a card without a name %s', (_, card) => {
+    expect(getNativeEmbedCandidate(card)).toBeNull();
   });
 });

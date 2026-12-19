@@ -558,7 +558,9 @@ What a split's place needs stays in the first load: the card's skeleton (`Resour
 header it draws) and the card's link helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which
 the composer reads too). A platform's link loads `EmbedOnPress` (the link's own card and its Play, also without Pinakes)
 or, as a post's embed with Pinakes, `NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once
-Pinakes has one. The four networks' looks (`ResourcePostLooks`) load for a post of one of them only.
+Pinakes has one, told without the post looks' code (`getNativeEmbedCandidate`: a named card, or a settled post with no
+name that carries `post`; the card's code keeps the latter only when its look draws it, `getNativeEmbedCard`, else shows
+the link's own card). The four networks' looks (`ResourcePostLooks`) load for a post of one of them only.
 `PlayerHost` stays in the root layout (ADR-0033): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
@@ -774,8 +776,10 @@ link; at most two asks at once, the others in turn; a `pending` answer is not po
 card read follows it). After a 429, a 5xx or no answer, no link is asked until its `Retry-After` has passed (a minute
 without one, ten at most), and that link may be asked once more by a later view. A generic link only in a post's text
 is sent the same way only when its own preview says nothing (no title and no image: `GenericLinkPreview`, which reads
-that preview once and hands it to what shows it, `GenericPreviewContent`). The card's skeleton holds the place meanwhile (at most
-`PINAKES_SLOW_READ_MS`); a link still without a card shows its own preview as a card (`NativeEmbedLinkCard` on
+that preview once and hands it to what shows it, `GenericPreviewContent`). The card's skeleton holds the place meanwhile
+(at most `PINAKES_SLOW_READ_MS`); a link still without a card (none, a `pending` or `error` one, or one with no name
+unless it is a settled post its network's look draws from `post`, such as a quote with no comment: `getNativeEmbedCard`)
+shows its own preview as a card (`NativeEmbedLinkCard` on
 `ResourceLinkCard`: the page's title and site, a YouTube video's thumbnail from `?youtube=`, else the page's preview
 image from `?link=`), the platform's Play (Show for a post) in its header, its embed loading inside the card on the
 press.

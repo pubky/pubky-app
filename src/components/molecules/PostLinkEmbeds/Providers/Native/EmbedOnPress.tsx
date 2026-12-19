@@ -14,7 +14,7 @@ import { isPlayerRemoved } from '@/molecules/ResourcePlayer/resourcePlayer.utils
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { useSlowRead } from '../Generic/useSlowRead';
 import type { EmbedResourceKind } from '../Provider.types';
-import { getNativeEmbedCard } from './nativeEmbed.utils';
+import { getNativeEmbedCandidate } from './nativeEmbed.utils';
 import { NativeEmbedLinkCard } from './NativeEmbedLinkCard';
 
 /**
@@ -72,7 +72,9 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
     isPinakesConfigured() ? props.link : null,
     props.isComposing ? { resolve: true } : { recheck: isOnScreen, recent: isRecent, resolveOnView: true },
   );
-  const card = getNativeEmbedCard(data);
+  // Told without the post looks' code (`getNativeEmbedCandidate`): a post with no name is the card's only once its
+  // own code finds one its network's look draws, else that code shows the link's own card too (`EmbedOnPressCard`).
+  const card = getNativeEmbedCandidate(data);
   const isReading = isLoading || (Boolean(isResolving) && !card);
   const isSlow = useSlowRead(props.link, isReading, PINAKES_SLOW_READ_MS);
   // A service the viewer removed never plays: with the video's platform removed from the Players of the
@@ -87,5 +89,7 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
   if (!card || openedWithoutCard) {
     return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
   }
-  return <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} />;
+  return (
+    <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} isResolving={Boolean(isResolving)} />
+  );
 }

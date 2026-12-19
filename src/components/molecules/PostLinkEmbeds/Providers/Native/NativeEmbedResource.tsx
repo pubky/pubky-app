@@ -34,7 +34,8 @@ import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { useSlowRead } from '../Generic/useSlowRead';
 import type { EmbedResourceKind } from '../Provider.types';
-import { chooseNativeEmbed, getNativeEmbedCard } from './nativeEmbed.utils';
+import { chooseNativeEmbed } from './nativeEmbed.utils';
+import { getNativeEmbedCard } from './nativeEmbedCard.utils';
 import { NativeEmbedLinkCard } from './NativeEmbedLinkCard';
 import { usePostPress } from './usePostPress';
 
