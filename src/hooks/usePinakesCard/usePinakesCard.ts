@@ -249,7 +249,11 @@ export function usePinakesCard(
     getResourceFamily(givenCard) === ResourceFamily.EVENT &&
     givenCard.tz === undefined &&
     givenCard.all_day === undefined;
-  const enabled = canRead && (!hasSettledCard || (needsEventDetails && isOnScreen));
+  // Latch once an event row enters view so scrolling it off screen does not disable `usePinakesQuery`
+  // and revert its enriched details back to the UTC `/v1/search` placeholder.
+  const [seenUri, setSeenUri] = useState<string | null>(null);
+  if (needsEventDetails && isOnScreen && seenUri !== uri) setSeenUri(uri ?? null);
+  const enabled = canRead && (!hasSettledCard || (needsEventDetails && (isOnScreen || seenUri === uri)));
   // This preview's own answer is state, an input of `delay` below: the compiled build keeps `delay`
   // until an input changes, so the module sets alone are read only when a read answers.
   const [answer, setAnswer] = useState<TResolveAnswer | null>(null);

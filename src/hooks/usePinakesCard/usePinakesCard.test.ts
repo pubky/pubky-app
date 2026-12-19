@@ -726,5 +726,44 @@ describe('usePinakesCard isResolving', () => {
         expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
       },
     );
+
+    it('keeps the enriched event card when scrolled off screen without refetching', async () => {
+      const givenCard = eventSearchCard();
+      mocks.fetchCardByUri.mockResolvedValue(eventFixture);
+
+      const { result, rerender } = renderHook(
+        ({ isOnScreen }) => usePinakesCard(eventFixture.uri, { card: givenCard, isOnScreen }),
+        { initialProps: { isOnScreen: true } },
+      );
+
+      await waitFor(() => expect(result.current.data).toEqual(eventFixture));
+      expect(mocks.fetchCardByUri).toHaveBeenCalledTimes(1);
+
+      rerender({ isOnScreen: false });
+
+      expect(result.current).toEqual({ data: eventFixture, isLoading: false, isError: false });
+      expect(mocks.fetchCardByUri).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches once when scrolling on screen and keeps the enriched card after scrolling off screen', async () => {
+      const givenCard = eventSearchCard();
+      mocks.fetchCardByUri.mockResolvedValue(eventFixture);
+
+      const { result, rerender } = renderHook(
+        ({ isOnScreen }) => usePinakesCard(eventFixture.uri, { card: givenCard, isOnScreen }),
+        { initialProps: { isOnScreen: false } },
+      );
+
+      expect(result.current).toEqual({ data: givenCard, isLoading: false, isError: false });
+      expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
+
+      rerender({ isOnScreen: true });
+      await waitFor(() => expect(result.current.data).toEqual(eventFixture));
+      expect(mocks.fetchCardByUri).toHaveBeenCalledTimes(1);
+
+      rerender({ isOnScreen: false });
+      expect(result.current).toEqual({ data: eventFixture, isLoading: false, isError: false });
+      expect(mocks.fetchCardByUri).toHaveBeenCalledTimes(1);
+    });
   });
 });
