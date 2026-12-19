@@ -40,8 +40,15 @@ vi.mock('@/hooks/useEventInstances/useEventInstances', () => ({
   },
 }));
 vi.mock('@/molecules/ResourceCard/ResourceItem', () => ({
-  ResourceItem: function ResourceItemStub({ uri }: { uri: string }) {
-    return <div data-testid="place-card" data-uri={uri} data-location={useResourceLocationVariant()} />;
+  ResourceItem: function ResourceItemStub({ uri, card }: { uri: string; card?: { id?: string } | null }) {
+    return (
+      <div
+        data-testid="place-card"
+        data-uri={uri}
+        data-card-id={card?.id ?? ''}
+        data-location={useResourceLocationVariant()}
+      />
+    );
   },
 }));
 vi.mock('@/organisms/ResourceInstanceCard/ResourceInstanceCard', () => ({
