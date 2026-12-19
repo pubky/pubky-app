@@ -39,7 +39,7 @@ export function SearchResources() {
   const setContent = useHomeStore((state) => state.setContent);
 
   // A failed read ends the section as an empty one does, and says nothing: the section is an optional
-  // enrichment of the search (ADR-0031), its error is reported where it is thrown, and the tab has its
+  // enrichment of the search (ADR-0032), its error is reported where it is thrown, and the tab has its
   // own failed state with Try again.
   const rows = uris.filter((uri) => uri !== url);
   if (!url && ((!query && !isPending) || (!loading && rows.length === 0))) {
