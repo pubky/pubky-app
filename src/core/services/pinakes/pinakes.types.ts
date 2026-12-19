@@ -384,8 +384,10 @@ export interface TPinakesRelated {
 
 /**
  * A card returned by `/v1/search` (`TPinakesCard`) or a full detail read (`TPinakesResourceDetail`):
- * search cards carry everything a list row's card draws, without detail-only fields (`aliases`,
- * `keys`, `facts`, `episodes`, ...), which card readers treat as optional.
+ * `/v1/search` omits `Details`-only fields (`aliases`, `keys`, `facts`, `address`, `tz`, `all_day`,
+ * `venue`, `organizer`, `attendance`, `event_status`, `category`, `episodes`, `related`). Search and
+ * Home list rows render immediately from `TPinakesCard` without per-row `by-uri` reads to stay
+ * within Pinakes' per-minute budget, while `/resource?uri=` and selected map pins read `by-uri`.
  */
 export type TPinakesCardView = TPinakesCard & Partial<TPinakesResourceDetail>;
 

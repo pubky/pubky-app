@@ -47,8 +47,8 @@ export interface UsePinakesCardOptions {
    */
   resolveOnView?: boolean;
   /**
-   * A card already returned by `/v1/search`: when settled (`status !== 'pending'`), the hook
-   * answers with it directly and makes no `GET /v1/resources/by-uri` request.
+   * An already-settled search card (`TPinakesCard` from `/v1/search` `items[]`) so list rows skip
+   * per-row `by-uri` reads when its status is not `pending` (leaves `Details`-only fields absent).
    */
   card?: TPinakesCardView | null;
 }

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
-import { PinakesStatus } from '@/services/pinakes/pinakes.types';
+import { PinakesStatus, type TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { PINAKES_RESOLVE_DEBOUNCE_MS, usePinakesCard } from './usePinakesCard';
 
 const mocks = vi.hoisted(() => ({
@@ -592,10 +592,36 @@ describe('usePinakesCard isResolving', () => {
     }
   });
 
+  const searchCard = (status: PinakesStatus, name: string | null): TPinakesCard => ({
+    id: videoFixture.id,
+    uri: videoFixture.uri,
+    status,
+    type: videoFixture.type ?? null,
+    type_path: videoFixture.type_path,
+    name,
+    description: videoFixture.description ?? null,
+    image: videoFixture.image ?? null,
+    site: videoFixture.site ?? null,
+    point: null,
+    start: null,
+    end: null,
+    attribution: null,
+    group: null,
+    also_on: videoFixture.also_on,
+    embed: null,
+    post: null,
+    open_in: videoFixture.open_in,
+    because: null,
+    labels: null,
+    refs: videoFixture.refs,
+    collections: videoFixture.collections,
+    credits: null,
+  });
+
   it.each([PinakesStatus.OK, PinakesStatus.MISSING, PinakesStatus.ERROR])(
-    'uses a settled %s card directly without calling by-uri or resolve',
+    'uses a settled %s search card directly without calling by-uri or resolve',
     (status) => {
-      const givenCard = { ...videoFixture, status, name: status === PinakesStatus.ERROR ? null : videoFixture.name };
+      const givenCard = searchCard(status, status === PinakesStatus.ERROR ? null : videoFixture.name);
       const { result } = renderHook(() => usePinakesCard(videoFixture.uri, { card: givenCard, recheck: true }));
 
       expect(result.current).toEqual({ data: givenCard, isLoading: false, isError: false });
@@ -606,7 +632,7 @@ describe('usePinakesCard isResolving', () => {
   );
 
   it('still reads by-uri when the given card is pending', async () => {
-    const pendingCard = { ...videoFixture, status: PinakesStatus.PENDING, name: null };
+    const pendingCard = searchCard(PinakesStatus.PENDING, null);
     mocks.fetchCardByUri.mockResolvedValue(videoFixture);
 
     const { result } = renderHook(() => usePinakesCard(videoFixture.uri, { card: pendingCard }));
@@ -618,7 +644,9 @@ describe('usePinakesCard isResolving', () => {
   it('makes no request and answers null when Pinakes is not configured even with a card', () => {
     mocks.configured = false;
 
-    const { result } = renderHook(() => usePinakesCard(videoFixture.uri, { card: videoFixture }));
+    const { result } = renderHook(() =>
+      usePinakesCard(videoFixture.uri, { card: searchCard(PinakesStatus.OK, videoFixture.name) }),
+    );
 
     expect(result.current).toEqual({ data: null, isLoading: false, isError: false });
     expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
