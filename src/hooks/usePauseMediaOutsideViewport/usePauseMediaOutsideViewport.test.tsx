@@ -149,6 +149,83 @@ describe('usePauseMediaOutsideViewport', () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 
+  it('leaves a video in its picture-in-picture window playing, and pauses the rest', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const { container } = render(<MediaEmbed />);
+    markNativeMediaAsPlaying(container);
+    const video = container.querySelector('video')!;
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+
+    try {
+      intersectionCallback?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+
+      expect(pause).toHaveBeenCalledTimes(1);
+      expect(pause.mock.contexts[0]).toBe(container.querySelector('audio'));
+    } finally {
+      delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    }
+  });
+
+  it('pauses a video that leaves its picture-in-picture window while its post is still off screen', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const { container } = render(<MediaEmbed />);
+    markNativeMediaAsPlaying(container);
+    const video = container.querySelector('video')!;
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+
+    try {
+      // The one word the browser sends while the post stays off screen.
+      intersectionCallback?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+      expect(pause.mock.contexts).not.toContain(video);
+
+      // "Back to tab": the video leaves its window and plays on, in the page. Fired without bubbling: the
+      // hook hears it in the capture phase, which reaches the container whether or not the event bubbles.
+      Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: null });
+      fireEvent(video, new Event('leavepictureinpicture'));
+
+      expect(pause.mock.contexts).toContain(video);
+    } finally {
+      delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    }
+  });
+
+  it('leaves a video that leaves its picture-in-picture window playing once its post is back on screen', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const { container } = render(<MediaEmbed />);
+    markNativeMediaAsPlaying(container);
+    const video = container.querySelector('video')!;
+
+    // On screen all along, and back on screen after a scroll away: nothing asks for a pause.
+    fireEvent(video, new Event('leavepictureinpicture'));
+    intersectionCallback?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+    intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+    pause.mockClear();
+    fireEvent(video, new Event('leavepictureinpicture'));
+
+    expect(pause).not.toHaveBeenCalled();
+  });
+
+  it('no longer listens for a video leaving its window once it unmounts', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const { container, unmount } = render(<MediaEmbed />);
+    markNativeMediaAsPlaying(container);
+    const box = container.firstElementChild!;
+    const video = container.querySelector('video')!;
+    intersectionCallback?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+    unmount();
+    pause.mockClear();
+
+    // The box is gone from the page with its video still in it: nothing of the hook hears it any more.
+    expect(box).toContainElement(video);
+    fireEvent(video, new Event('leavepictureinpicture'));
+
+    expect(pause).not.toHaveBeenCalled();
+  });
+
   it('stops the other media when a post’s media starts: one media plays on the page', () => {
     vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);

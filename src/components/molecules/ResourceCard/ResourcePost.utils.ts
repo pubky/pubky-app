@@ -1,8 +1,11 @@
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import { getLinkRanges } from '@/libs/post/postLinkUrl';
+import type { MediaSessionInfo } from '@/libs/utils/mediaSession';
 import type { TPinakesCard, TPinakesPost, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { ResourcePost } from '../../../../messages/en-US.json';
 import { getHttpUrl, getLinkHost } from './ResourceCard.utils';
 import { formatCompactCount, getFact } from './ResourceFacts.utils';
+import type { TResourcePost } from './ResourcePost';
 
 /** The networks whose own embed look a post is drawn in (`ResourcePost`); any other is `other`. */
 export type TPostNetwork = 'x' | 'mastodon' | 'bluesky' | 'instagram' | 'other';
@@ -319,4 +322,27 @@ export function getAuthorUrl(
     default:
       return null;
   }
+}
+
+/** How long a post's text may be as its video's title in the browser's media session. */
+const SESSION_TITLE_MAX = 120;
+
+/** The translator of a post's own words (`useTranslations('ResourcePost')`). */
+type TResourcePostTranslator = (key: keyof typeof ResourcePost) => string;
+
+/**
+ * What the browser's media session (lock screen, media notification) shows of a post's video: the post's
+ * text (shortened) as its title, else "Video" (also for a post the card cannot tell), its author, the
+ * network's name, and the video's `still` and the author's avatar, both on the app's image route.
+ */
+export function getPostVideoSession(
+  post: Pick<TResourcePost, 'text' | 'authorName' | 'handle' | 'avatar'> | null,
+  still: string | null | undefined,
+  siteName: string | null,
+  ui: TResourcePostTranslator,
+): MediaSessionInfo {
+  const text = post?.text?.replace(/\s+/g, ' ').trim() ?? '';
+  const title = text.length > SESSION_TITLE_MAX ? `${text.slice(0, SESSION_TITLE_MAX - 1).trimEnd()}…` : text;
+  const author = [post?.authorName?.trim(), post?.handle ? `@${post.handle}` : null].filter(Boolean).join(' ');
+  return { title: title || ui('video'), artist: author || null, album: siteName, artwork: [still, post?.avatar] };
 }

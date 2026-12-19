@@ -1,12 +1,17 @@
 'use client';
 
 import { forwardRef, useEffect, useRef, useState } from 'react';
+import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { cn } from '@/libs/utils/utils';
 import type { VideoProps } from './Video.types';
 
 const INITIAL_LOAD_RETRY_DELAYS_MS = [1_000, 2_000];
 
+/**
+ * The browser's own video player. It takes the browser's media session when it plays, showing `mediaSession`
+ * there, and lets it go when it unmounts (`useMediaSession`).
+ */
 export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   {
     'data-testid': dataTestId,
@@ -16,6 +21,7 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
     preload = 'metadata',
     pauseVideo,
     onError,
+    mediaSession,
     ...props
   }: VideoProps,
   ref,
@@ -25,6 +31,7 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   const [retrySource, setRetrySource] = useState<string | null>(null);
   const canObserve = typeof IntersectionObserver !== 'undefined';
   const { ref: viewportRef, isVisible } = useViewportObserver({ enabled: canObserve && retrySource === src });
+  useMediaSession(internalRef, mediaSession);
 
   useEffect(() => {
     retryCount.current = 0;
@@ -50,10 +57,19 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
 
   useEffect(() => {
     const videoElement = internalRef.current;
+    if (!pauseVideo || !videoElement) return;
 
-    if (pauseVideo && videoElement && !videoElement.paused) {
-      videoElement.pause();
-    }
+    const pause = () => {
+      if (!videoElement.paused) videoElement.pause();
+    };
+    // A video in its picture-in-picture window is left to that window's own pause. Once it leaves the window
+    // (the browser's "Back to tab" plays on in the page) while its place still asks for the pause, it pauses.
+    const inWindow =
+      (videoElement.ownerDocument as Document & { pictureInPictureElement?: Element | null })
+        .pictureInPictureElement === videoElement;
+    if (!inWindow) pause();
+    videoElement.addEventListener('leavepictureinpicture', pause);
+    return () => videoElement.removeEventListener('leavepictureinpicture', pause);
   }, [pauseVideo]);
 
   return (

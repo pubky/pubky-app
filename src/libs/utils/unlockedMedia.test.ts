@@ -98,8 +98,34 @@ describe('toUnlockedMedia', () => {
     ]);
 
     expect(media).toEqual([
-      { type: 'image/png', name: 'attachment-0', urls: { main: 'blob:unlocked-0', feed: 'blob:unlocked-0' }, slot: 0 },
-      { type: 'video/mp4', name: 'attachment-1', urls: { main: 'blob:unlocked-1', feed: undefined }, slot: 2 },
+      {
+        type: 'image/png',
+        name: 'attachment-0',
+        isNameGenerated: true,
+        urls: { main: 'blob:unlocked-0', feed: 'blob:unlocked-0' },
+        slot: 0,
+      },
+      {
+        type: 'video/mp4',
+        name: 'attachment-1',
+        isNameGenerated: true,
+        urls: { main: 'blob:unlocked-1', feed: undefined },
+        slot: 2,
+      },
+    ]);
+  });
+
+  it('says of each file that its name is made up: a lock keeps no file names', () => {
+    const media = toUnlockedMedia([
+      { id: 'cover', contentType: 'image/png', bytes: new Uint8Array([1]), slot: 0 },
+      { id: 'clip', contentType: 'video/mp4', bytes: new Uint8Array([2]), slot: 2 },
+      { id: 'song', contentType: 'audio/mpeg', bytes: new Uint8Array([3]), slot: 3 },
+    ]);
+
+    expect(media.map(({ name, isNameGenerated }) => [name, isNameGenerated])).toEqual([
+      ['attachment-0', true],
+      ['attachment-1', true],
+      ['attachment-2', true],
     ]);
   });
 

@@ -6,6 +6,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
 import { ARTICLE_ATTACHMENT_MAX_FILES } from '@/config/posts';
+import { isNameFromAddress } from '@/libs/file/attachmentMediaSession';
 import { getAttachmentPreviewUrl } from '@/libs/file/attachmentPreviewUrl';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
 import { serializeArticleBody } from '@/libs/post/articleInlineMedia';
@@ -75,11 +76,16 @@ export function ArticleComposerPreview({
   // published article reads from the CDN, typed by its file row. A URI the session does not know
   // has no type, which the reader shows as unavailable, as the publish would refuse it.
   const localAttachments: AttachmentConstructed[] = [
-    ...(isSerialized ? serialized.inlineUris : []).map((uri) => ({
-      type: inlineMedia.getMediaType(uri) ?? '',
-      name: inlineMedia.getMediaName(uri) ?? '',
-      urls: { main: inlineMedia.getPreviewUrl(uri) ?? pubkyUriToCdnUrl(uri, FileVariant.MAIN) ?? uri },
-    })),
+    ...(isSerialized ? serialized.inlineUris : []).map((uri) => {
+      const name = inlineMedia.getMediaName(uri) ?? '';
+      return {
+        type: inlineMedia.getMediaType(uri) ?? '',
+        name,
+        // A kept file without a row of its own is named by its address: no name of the file's own.
+        ...(isNameFromAddress(name, uri) ? { isNameGenerated: true } : {}),
+        urls: { main: inlineMedia.getPreviewUrl(uri) ?? pubkyUriToCdnUrl(uri, FileVariant.MAIN) ?? uri },
+      };
+    }),
   ];
 
   const trimmedTitle = title.trim();

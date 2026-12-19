@@ -56,7 +56,9 @@ export const toUnlockedMedia = (attachments: TUnlockedAttachment[]): AttachmentC
       const isImage = contentType.startsWith('image');
       return {
         type: contentType,
+        // A lock keeps no file names: this one is made up, and says so.
         name: `attachment-${index}`,
+        isNameGenerated: true,
         urls: { main: url, feed: isImage ? url : undefined },
         slot,
       };
