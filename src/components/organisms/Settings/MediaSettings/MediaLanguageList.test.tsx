@@ -59,7 +59,7 @@ describe('MediaLanguageList', () => {
     const row = screen.getAllByTestId('media-language-row')[1];
     expect(row).toHaveAttribute('data-language', 'als');
     expect(within(row).getByText('Schwiizertüütsch (als)')).toHaveAttribute('lang', 'gsw');
-    // The languages icon stands before the name.
+    // The languages icon stands where a player's icon does, so the names line up.
     expect(row.querySelector('svg.lucide-languages')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('button', { name: 'Move Deutsch (de)' })).toHaveAttribute(
       'aria-roledescription',

@@ -6,6 +6,7 @@ import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
 import { getAppLinkReference } from '@/libs/pubkyApp/appLink';
+import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
@@ -16,11 +17,11 @@ export const PINAKES_RESOLVE_DEBOUNCE_MS = 800;
 export interface UsePinakesCardOptions {
   /**
    * Reads a `pending` card again, 2 s, 4 s, 8 s ... apart for about two minutes, while `true` (the
-   * card is on screen), and "no card" (404) too for a link that is `recent` or that Pinakes was asked
-   * to read in this page load (`resolve`): Pinakes reads a link seconds after its post. The answer
-   * shown stays until a better one arrives. The schedule is the link's, once per page load, shared
-   * by all its previews. With `resolve`, a 404 is left to the resolve and only a `pending` card is
-   * re-read.
+   * card is on screen), and "no card" (404) too for a link that is `recent`, or that Pinakes is
+   * reading or has read on request in this page load (`resolve`, or `resolveOnView` once Pinakes
+   * answered with a card): Pinakes reads a link seconds after its post. The answer shown stays
+   * until a better one arrives. The schedule is the link's, once per page load, shared by all its
+   * previews. With `resolve`, a 404 is left to the resolve and only a `pending` card is re-read.
    */
   recheck?: boolean;
   /**
@@ -35,6 +36,15 @@ export interface UsePinakesCardOptions {
    * opened on its resource page.
    */
   resolve?: boolean;
+  /**
+   * Asks Pinakes to read a link it answered it does not know, while `true` (the box is near the
+   * screen; `resolveOnView`): a platform's link (a YouTube or Vimeo video, an X post) shows its card
+   * instead of waiting for a press. Once per link per page load, from the viewer's browser, so Pinakes
+   * counts it against the viewer's own budget; never a `pubky://` or pubky.app link, nor one that is
+   * not `http(s)`. A link whose ask Pinakes refused, or was too busy for, is re-read on `recheck`
+   * only when `recent`, or while Pinakes reads it on request.
+   */
+  resolveOnView?: boolean;
 }
 
 /**
@@ -44,6 +54,14 @@ export interface UsePinakesCardOptions {
 const resolving = new Map<string, Promise<TPinakesResourceDetail | null>>();
 /** The links of `resolving` whose read has not answered yet. */
 const inFlight = new Set<string>();
+/**
+ * The links Pinakes answered with a card when asked to read them on view (`resolveOnView`), for the
+ * previews of a link that read it after that answer.
+ */
+const viewResolved = new Set<string>();
+
+/** What Pinakes answered a preview's own ask, or the read it waited for: whether with a card. */
+type TResolveAnswer = { uri: string; card: boolean };
 
 function resolveOnce(uri: string): Promise<TPinakesResourceDetail | null> {
   let read = resolving.get(uri);
@@ -66,6 +84,11 @@ function resolveOnce(uri: string): Promise<TPinakesResourceDetail | null> {
     resolving.set(uri, read);
   }
   return read;
+}
+
+/** Whether a link is one Pinakes may be asked to read on view: `http(s)`, not pubky.app's own. */
+function isViewResolvable(uri: string): boolean {
+  return /^https?:\/\//i.test(uri) && !isPubkyAppAddress(uri);
 }
 
 function isBusy(answer: TPinakesResourceDetail | TPinakesBusy | null): answer is TPinakesBusy {
@@ -104,7 +127,12 @@ function recheckOnce(uri: string): Promise<TPinakesResourceDetail | null> {
  * Without `ask`, nothing is sent: a resolve of `uri` already in flight (the composer's, the
  * resource page's) is waited for, as a post just published shows the link its composer is reading.
  */
-function useResolvedCard(uri: string | null, ask: boolean): { card: TPinakesResourceDetail | null; pending: boolean } {
+function useResolvedCard(
+  uri: string | null,
+  ask: boolean,
+  onView: boolean,
+  onAnswer: (answer: TResolveAnswer) => void,
+): { card: TPinakesResourceDetail | null; pending: boolean } {
   const [resolved, setResolved] = useState<{ uri: string; card: TPinakesResourceDetail | null } | null>(null);
   // Read on each render: a preview that re-renders while a resolve is in flight waits for it.
   const joinable = !ask && uri !== null && inFlight.has(uri);
@@ -113,8 +141,23 @@ function useResolvedCard(uri: string | null, ask: boolean): { card: TPinakesReso
     if (!uri) return;
     let cancelled = false;
     const settle = (card: TPinakesResourceDetail | null) => {
-      if (!cancelled) setResolved({ uri, card });
+      if (cancelled) return;
+      setResolved({ uri, card });
+      onAnswer({ uri, card: card !== null });
     };
+    if (!ask && onView) {
+      // Asked in turn and once per page load (`PinakesController.subscribeResolveOnView`); a resolve of
+      // the link already in flight (the composer's) is joined. Only an ask Pinakes answered with a card
+      // lets the link's "no card" be re-read (`onAnswer` here, `viewResolved` for later previews).
+      const release = PinakesController.subscribeResolveOnView({ uri, joined: resolving.get(uri) }, (card) => {
+        if (card) viewResolved.add(uri);
+        settle(card);
+      });
+      return () => {
+        release();
+        cancelled = true;
+      };
+    }
     if (!ask) {
       if (joinable) {
         // Answered (refused) between that render and this effect: nothing to wait for.
@@ -133,10 +176,10 @@ function useResolvedCard(uri: string | null, ask: boolean): { card: TPinakesReso
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [uri, ask, joinable]);
+  }, [uri, ask, onView, joinable, onAnswer]);
 
   const settled = resolved?.uri === uri;
-  return { card: settled ? resolved.card : null, pending: uri !== null && !settled && (ask || joinable) };
+  return { card: settled ? resolved.card : null, pending: uri !== null && !settled && (ask || onView || joinable) };
 }
 
 /**
@@ -147,7 +190,7 @@ function useResolvedCard(uri: string | null, ask: boolean): { card: TPinakesReso
  * links a post or a profile on the host the app runs on (`getAppLinkReference`): the app's own object,
  * never an external resource, so Pinakes is neither read nor asked to read it.
  * Callers keep their plain link preview then. See `UsePinakesCardOptions` for re-reading a link
- * Pinakes is about to know and for having it read one it does not (`resolve`;
+ * Pinakes is about to know and for having it read one it does not (`resolve`, `resolveOnView`;
  * `isResolving` while it is asked).
  * Without `resolve`, a link Pinakes does not know that is being read on demand elsewhere in the
  * page load (a post just published from the composer) is `isResolving` too, until that read answers,
@@ -163,19 +206,28 @@ function useResolvedCard(uri: string | null, ask: boolean): { card: TPinakesReso
  */
 export function usePinakesCard(
   uri: string | null | undefined,
-  { recheck = false, recent = false, resolve = false }: UsePinakesCardOptions = {},
+  { recheck = false, recent = false, resolve = false, resolveOnView = false }: UsePinakesCardOptions = {},
 ): UsePinakesQueryResult<TPinakesResourceDetail> & { isResolving?: boolean } {
   const enabled = Boolean(uri) && isPinakesConfigured() && getAppLinkReference(uri ?? '') === null;
+  // This preview's own answer is state, an input of `delay` below: the compiled build keeps `delay`
+  // until an input changes, so the module sets alone are read only when a read answers.
+  const [answer, setAnswer] = useState<TResolveAnswer | null>(null);
+  const answered = answer !== null && answer.uri === uri ? answer.card : null;
   const read = usePinakesQuery({
     key: uri ?? '',
     fetchFn: () => PinakesController.fetchCardByUri({ uri: uri! }),
     enabled,
     recheck: {
       active: recheck,
-      // With `resolve`, a link Pinakes does not know is read by the resolve, not re-read here too; else
-      // it is re-read only in a recent post, or once Pinakes was asked to read it (`resolving`).
+      // With `resolve`, a link Pinakes does not know is read by the resolve, not re-read here too;
+      // else it is re-read only in a recent post, or while Pinakes is reading it or has read it on
+      // request (`resolving`), or once Pinakes answered an ask on view with a card (`answered`
+      // here, `viewResolved` for a preview that read the link after it): a read on view is not
+      // polled by its ID. An ask Pinakes refused or was too busy for re-reads nothing, and a
+      // refused read this preview waited for (`answered` false) stops its re-reads.
       delay: (card, count) =>
-        isUnsettledCard(card) && (card != null || (!resolve && (recent || resolving.has(uri!))))
+        isUnsettledCard(card) &&
+        (card != null || (!resolve && (recent || answered === true || resolving.has(uri!) || viewResolved.has(uri!))))
           ? getRecheckDelay(count)
           : null,
       // Shared by every preview of the link (see `rechecks`).
@@ -184,7 +236,12 @@ export function usePinakesCard(
   });
   // Only a link Pinakes answered it does not know is sent to be read (or waited for, see above).
   const unknown = enabled && read.data === null && !read.isError ? uri! : null;
-  const resolved = useResolvedCard(unknown, resolve);
+  const resolved = useResolvedCard(
+    unknown,
+    resolve,
+    resolveOnView && unknown !== null && !resolve && isViewResolvable(unknown),
+    setAnswer,
+  );
   if (resolved.card && read.data === null) return { data: resolved.card, isLoading: false, isError: false };
   // `isResolving`: Pinakes did not know the link and is being asked to read it (`resolve`, or a
   // resolve already in flight elsewhere in the page load), so a card may still come; a preview that

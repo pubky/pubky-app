@@ -22,6 +22,7 @@ type TResourceCardDetailField =
   | 'address'
   | 'category'
   | 'stream'
+  | 'episodes'
   | 'facts'
   | 'related'
   | 'related_total';
@@ -30,7 +31,7 @@ export interface ResourceCardProps {
   /**
    * A card from any Pinakes read; a resource read (`by-uri`) adds the details: an event's `tz`,
    * `all_day`, `venue`, `event_status`, `organizer` and `attendance`, a place's `address` and
-   * `category`, an episode's `stream`, the source's `facts`, and a chain card's
+   * `category`, an episode's `stream`, a show's latest `episodes`, the source's `facts`, and a chain card's
    * `related` objects.
    */
   card: TPinakesCard & Partial<Pick<TPinakesResourceDetail, TResourceCardDetailField>>;
@@ -52,4 +53,30 @@ export interface ResourceCardProps {
    * preview) only once it has been, the large card always. Defaults to `true`.
    */
   isOnScreen?: boolean;
+  /**
+   * Wraps the card's image and text, e.g. to put a service's player in their place
+   * (`useCardPlayer`); the header, details, credits and `actions` stay.
+   */
+  renderBody?: (body: ReactNode) => ReactNode;
+  /**
+   * Whether `renderBody` shows a service's player or a platform's embed in place of the body now:
+   * that body is then its own set of controls, never a click-through. The `large` card leaves out
+   * its Details then (the resource page's X post shows them itself).
+   */
+  isBodyReplaced?: boolean;
+  /** A control in the header, next to the type: a card's embed/card switch (`useCardPlayer`'s `switcher`). */
+  headerControl?: ReactNode;
+  /**
+   * A platform's embed loaded inside the card (an X post's embed from its press, Show on or Play on):
+   * under the card's text, in the place of an image that stands in for an embed
+   * (`showsEmbedImage`; the small image beside the text stays), its own set of controls. The card stays
+   * as it is.
+   */
+  player?: ReactNode;
+  /**
+   * A social post's card shows the post from its own data (`getResourcePost`: Pinakes' `post`, else
+   * author, handle, text, date) instead of a title and summary (`ResourcePost`), with nothing asked
+   * from the post's site. Any other card is unchanged.
+   */
+  asPost?: boolean;
 }

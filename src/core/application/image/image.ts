@@ -9,6 +9,7 @@ import {
   getBorrowingGroupId,
   getCardImageUrls,
   getCardPreviewLink,
+  getEpisodePageImageUrls,
   getGroupImageUrls,
   isSettledCard,
 } from '@/pipes/image/image.cards';
@@ -27,6 +28,8 @@ type TCardImages = {
   images: string[];
   /** The group it may borrow an image from (`getBorrowingGroupId`). */
   groupId: string | null;
+  /** Its Pinakes ID when it is settled: a show's episodes are searched by it. */
+  id: string | null;
   /** A settled card with no image of its own: the web link whose preview image it may show. */
   previewLink: string | null;
   /** Pinakes is still reading it (`pending`): asked again after `CARD_UNSETTLED_TTL_MS`. */
@@ -38,7 +41,7 @@ type TNotNow = typeof IMAGE_BUSY | typeof IMAGE_UNAVAILABLE;
 
 /** Cards kept in memory at most, with or without images (a few hundred bytes each). */
 export const IMAGE_CARD_ENTRIES = 1024;
-/** Groups and link previews kept in memory at most, each. */
+/** Groups, episode searches and link previews kept in memory at most, each. */
 export const IMAGE_LIST_ENTRIES = 256;
 /** Images kept in memory at most. */
 export const IMAGE_CACHE_ENTRIES = 512;
@@ -57,7 +60,7 @@ export const IMAGE_MAX_IN_FLIGHT = 16;
 export const IMAGE_READS_PER_SITE = 2;
 /** How long a read waits for its site's slot before the route answers busy. */
 export const IMAGE_SITE_WAIT_MS = 2_000;
-/** Pinakes reads (cards, groups) running at once at most. */
+/** Pinakes reads (cards, groups, episode searches) running at once at most. */
 export const IMAGE_MAX_CARD_READS = 32;
 /**
  * This server instance's budget of Pinakes reads for the route, all viewers together: 30 at once, one
@@ -131,7 +134,8 @@ const listCache = (maxInFlight: number, hitTtlMs: number, missTtlMs: number) =>
  * app's Pinakes (`GET /v1/resources/by-uri`, read-only) and its image is read (`NextJsImageService`)
  * only when the card is settled (anything but `pending`; a `missing` card keeps its last image) and
  * carries it: its own `image` or a latest episode's (`getCardImageUrls`), else, for a card in a group,
- * a settled member's (`GET /v1/groups/{id}`); with `og`, for a settled card
+ * a settled member's (`GET /v1/groups/{id}`), else, for a show and an episode's title, the art of the
+ * show's episodes by that title (`GET /v1/resources/{id}/episodes?q=`); with `og`, for a settled card
  * with no image of its own, the image its own web link's preview names (`getCardPreviewLink`). A link
  * with no card (`fetchLinkImage`) is read as `/api/og-metadata` reads it (`NextJsOgMetadataService`)
  * and only its `og:image` is served. A YouTube thumbnail (`fetchYouTubeThumbnail`) is read from
@@ -141,7 +145,7 @@ const listCache = (maxInFlight: number, hitTtlMs: number, missTtlMs: number) =>
  * What remains: any public raster image that a real, settled card or a real page's preview names can
  * be read through the app (anyone can have Pinakes read a page of theirs), bounded by the caps below.
  *
- * Cards and groups are remembered for five minutes (thirty seconds for a card
+ * Cards, groups and episode searches are remembered for five minutes (thirty seconds for a card
  * Pinakes does not know or is still reading; a card read longer ago than that is read again once
  * before the route answers that it lacks an image), link previews for an hour, images for a day (ten
  * minutes for one that cannot be served), each in a cache bounded by entry count, images also by bytes
@@ -150,7 +154,7 @@ const listCache = (maxInFlight: number, hitTtlMs: number, missTtlMs: number) =>
  * known cards) and page reads from their own (`IMAGE_PAGE_BURST`); there is no limit per client here,
  * whose forwarded address can be spoofed. After Pinakes answers 429 or 5xx (for its `Retry-After`, else
  * `IMAGE_PINAKES_PAUSE_MS`) or does not answer, it is not asked for a while. A read not made now (the
- * budget spent, Pinakes paused or busy, a re-read that failed) answers from the card or group
+ * budget spent, Pinakes paused or busy, a re-read that failed) answers from the card, group or episodes
  * it knew, expired or not, else `IMAGE_BUSY` or `IMAGE_UNAVAILABLE`. A link Pinakes refuses (any other
  * client error) is a card it does not know. At most `IMAGE_MAX_IN_FLIGHT` images are read at once and
  * `IMAGE_READS_PER_SITE` per site, a read waiting up to `IMAGE_SITE_WAIT_MS` for each hop's site (a wait
@@ -181,6 +185,7 @@ export class ImageApplication {
   });
 
   private static readonly groups = listCache(IMAGE_MAX_CARD_READS, CARD_TTL_MS, CARD_UNSETTLED_TTL_MS);
+  private static readonly episodes = listCache(IMAGE_MAX_CARD_READS, CARD_TTL_MS, CARD_UNSETTLED_TTL_MS);
   private static readonly links = listCache(IMAGE_MAX_IN_FLIGHT, LINK_TTL_MS, LINK_MISS_TTL_MS);
 
   private static readonly thumbnails = new BoundedReadCache<TResourceImage | TNotNow>({
@@ -206,6 +211,7 @@ export class ImageApplication {
   /**
    * The image `src` of the card of `uri`, all validated (`ImageValidators`), when that card carries it.
    *
+   * @param options.episode - An episode's title, for a show's episode art its card does not list
    * @param options.og - The card's own preview image: a settled card with no image of its own
    * @returns The image; `null` when the card is unknown or pending, does not carry `src`, or the image
    *   cannot be served; `IMAGE_BUSY` past the budgets and caps with nothing known; `IMAGE_UNAVAILABLE`
@@ -214,9 +220,9 @@ export class ImageApplication {
   static async fetchCardImage(
     uri: string,
     src: string,
-    { og = false }: { og?: boolean } = {},
+    { episode, og = false }: { episode?: string; og?: boolean } = {},
   ): Promise<TResourceImageRead> {
-    const carried = await ImageApplication.isOnCard(uri, src, { og });
+    const carried = await ImageApplication.isOnCard(uri, src, { episode, og });
     if (carried !== true) return carried === false ? null : carried;
     return ImageApplication.readImage(src);
   }
@@ -248,6 +254,7 @@ export class ImageApplication {
     for (const cache of [
       ImageApplication.cards,
       ImageApplication.groups,
+      ImageApplication.episodes,
       ImageApplication.links,
       ImageApplication.images,
       ImageApplication.thumbnails,
@@ -367,8 +374,12 @@ export class ImageApplication {
     return value === BOUNDED_READ_BUSY ? IMAGE_BUSY : value;
   }
 
-  /** Whether the card of `uri` carries `src`: of its own, from its group or its preview. */
-  private static async isOnCard(uri: string, src: string, { og }: { og: boolean }): Promise<boolean | TNotNow> {
+  /** Whether the card of `uri` carries `src`: of its own, from its group, its episodes or its preview. */
+  private static async isOnCard(
+    uri: string,
+    src: string,
+    { episode, og }: { episode?: string; og: boolean },
+  ): Promise<boolean | TNotNow> {
     const readCard = (options?: { maxAgeMs?: number }) =>
       ImageApplication.readKnown<TCardImages>(
         ImageApplication.cards,
@@ -380,6 +391,7 @@ export class ImageApplication {
           return {
             images,
             groupId: getBorrowingGroupId(card),
+            id: isSettledCard(card) ? card.id : null,
             previewLink: isSettledCard(card) && !normalizeImageSrc(card.image) ? getCardPreviewLink(card) : null,
             pending: card.status === PinakesStatus.PENDING,
           };
@@ -388,18 +400,22 @@ export class ImageApplication {
       );
     let card = await readCard();
     if (!card || isNotNow(card)) return card ?? false;
-    const carried = await ImageApplication.carries(card, src, { og });
+    const carried = await ImageApplication.carries(card, src, { episode, og });
     if (carried !== false) return carried;
     // Nothing the card names carries `src`. Read longer ago than a card may change in (an image added
     // since): read once more before saying no; a re-read not made now answers with the card known before.
     const known = card;
     card = await readCard({ maxAgeMs: CARD_RECHECK_MS });
     if (!card || isNotNow(card) || card === known) return false;
-    return ImageApplication.carries(card, src, { og });
+    return ImageApplication.carries(card, src, { episode, og });
   }
 
-  /** Whether a card carries `src`: of its own, from its group, or (`og`) its link's preview. */
-  private static async carries(card: TCardImages, src: string, { og }: { og: boolean }): Promise<boolean | TNotNow> {
+  /** Whether a card carries `src`: of its own, from its group or its episodes, or (`og`) its link's preview. */
+  private static async carries(
+    card: TCardImages,
+    src: string,
+    { episode, og }: { episode?: string; og: boolean },
+  ): Promise<boolean | TNotNow> {
     if (og) {
       if (!card.previewLink) return false;
       const preview = await ImageApplication.readPreview(new URL(card.previewLink), { reserved: true });
@@ -408,7 +424,7 @@ export class ImageApplication {
     }
     if (card.images.includes(src)) return true;
 
-    const { groupId } = card;
+    const { groupId, id } = card;
     if (groupId) {
       const members = await ImageApplication.readKnown<string[]>(ImageApplication.groups, groupId, async () => {
         const group = await PinakesService.readGroupForImage(groupId);
@@ -416,6 +432,18 @@ export class ImageApplication {
       });
       if (isNotNow(members)) return members;
       if (members?.includes(src)) return true;
+    }
+    if (episode && id) {
+      const art = await ImageApplication.readKnown<string[]>(
+        ImageApplication.episodes,
+        `${id}\n${episode}`,
+        async () => {
+          const page = await PinakesService.readEpisodesForImage(id, episode);
+          return page && !isPinakesBusy(page) ? getEpisodePageImageUrls(page) : page;
+        },
+      );
+      if (isNotNow(art)) return art;
+      if (art?.includes(src)) return true;
     }
     return false;
   }

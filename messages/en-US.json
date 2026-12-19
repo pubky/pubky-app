@@ -3015,7 +3015,8 @@
     "source": "Source"
   },
   "ResourceCardFrame": {
-    "openInName": "Open in {name}"
+    "openInName": "Open in {name}",
+    "typeOpenTheResourcePage": "{type}: open the resource page"
   },
   "ResourceCardMedia": {
     "viewImageName": "View image: {name}"
@@ -3426,7 +3427,7 @@
   "Media": {
     "linksAndMedia": "Links and Media",
     "linkCardsAreNotAvailableHereSoThere": "Link cards are not available here, so there is nothing to set.",
-    "chooseHowTheLinksPeopleShareShowOnPubky": "Choose how the links people share show on Pubky."
+    "chooseHowTheMusicVideosAndPostsThat": "Choose how the music, videos and posts that people link to show and play on Pubky."
   },
   "MediaLanguageList": {
     "wikipediaLanguages": "Wikipedia languages",
@@ -3437,5 +3438,106 @@
     "add": "Add",
     "moveName": "Move {name}",
     "removeName": "Remove {name}"
+  },
+  "ResourceEmbedFrame": {
+    "link": "Link"
+  },
+  "ResourcePost": {
+    "video": "Video"
+  },
+  "PostContentWarning": {
+    "showMore": "Show more",
+    "showLess": "Show less"
+  },
+  "XPostVideo": {
+    "videoOfThePost": "Video of the post"
+  },
+  "ResourceEpisodes": {
+    "episode": "Episode",
+    "latestEpisodes": "Latest episodes",
+    "allEpisodes": "All episodes"
+  },
+  "NativeEmbed": {
+    "closeTheServiceVideo": "Close the {service} video",
+    "playOnService": "Play on {service}",
+    "closeTheServicePost": "Close the {service} post",
+    "showOnService": "Show on {service}"
+  },
+  "NativeEmbedLinkCard": {
+    "video": "Video",
+    "post": "Post",
+    "play": "Play",
+    "show": "Show"
+  },
+  "PlayerCategories": {
+    "music": "Music",
+    "podcasts": "Podcasts",
+    "video": "Video"
+  },
+  "PlayerHost": {
+    "closeTheServicePlayer": "Close the {service} player",
+    "backToTitle": "Back to {title}",
+    "playerDockTitle": "Player dock: {title}",
+    "goToThePlayerTitle": "Go to the player: {title}"
+  },
+  "ResourcePlayerControls": {
+    "showTheLinkCardInsteadOfAPlayer": "Show the link card instead of a player",
+    "card": "Card",
+    "chooseService": "Choose service",
+    "labelChooseAnotherService": "{label}: choose another service"
+  },
+  "ResourcePlayerFrame": {
+    "serviceEmbedTitle": "{service} embed: {title}",
+    "servicePlayerTitle": "{service} player: {title}",
+    "loadingTheServiceEmbed": "Loading the {service} embed",
+    "loadingTheServicePlayer": "Loading the {service} player",
+    "pressPlayInTheServicePlayerToStart": "Press play in the {service} player to start.",
+    "serviceHasNotAnsweredOpenInService": "{service} has not answered. <link>Open in {service}</link>"
+  },
+  "ResourcePlayerFacade": {
+    "showTheServicePlayer": "Show the {service} player",
+    "playTitleOnService": "Play {title} on {service}"
+  },
+  "ResourceAudioControls": {
+    "seekInTitle": "Seek in {title}",
+    "timeOfLength": "{time} of {length}",
+    "timeOfUnknownLength": "{time} of unknown length",
+    "backSeconds": "Back {seconds, plural, one {# second} other {# seconds}}",
+    "pauseTitle": "Pause {title}",
+    "playTitle": "Play {title}",
+    "forwardSeconds": "Forward {seconds, plural, one {# second} other {# seconds}}",
+    "speed": "Speed: {speed}",
+    "playbackSpeed": "Playback speed"
+  },
+  "ResourceAudioPlayer": {
+    "playTitle": "Play {title}"
+  },
+  "ResourcePostPress": {
+    "showPostFromSiteName": "Show post from {siteName}",
+    "showPost": "Show post"
+  },
+  "ResourceEpisodesSection": {
+    "episodes": "Episodes",
+    "filterEpisodes": "Filter episodes",
+    "episodesCouldNotBeLoaded": "Episodes could not be loaded.",
+    "tryAgain": "Try again",
+    "noEpisodeTitlesMatchQuery": "No episode titles match “{query}”.",
+    "noEpisodesYet": "No episodes yet.",
+    "episodesMatchingQuery": "Episodes matching {query}",
+    "allEpisodes": "All episodes",
+    "moreEpisodesCouldNotBeLoaded": "More episodes could not be loaded.",
+    "loadMore": "Load more",
+    "episode": "Episode",
+    "olderEpisodesOnService": "Older episodes on {service}",
+    "tagsOnTitle": "Tags on {title}"
+  },
+  "MediaSettings": {
+    "players": "Players",
+    "cardsPlayOnTheFirstOfTheseServices": "Cards play on the first of these services they are on; removed ones never play. Until you reorder them, a link plays on its own service first, and a podcast in the built-in player."
+  },
+  "MediaPlayerList": {
+    "builtInPlayer": "Built-in player",
+    "cardNoPlayer": "Card (no player)",
+    "addAPlayerToCategory": "Add a player to {category}"
   }
 }

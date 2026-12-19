@@ -8,7 +8,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
-import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
+import { type OgMetadata, useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { getLinkImageUrl } from '@/libs/image/resourceImage';
 import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
 
@@ -35,8 +35,22 @@ interface GenericPreviewProps {
  * Fetches OpenGraph metadata via /api/og-metadata
  */
 export function GenericPreview({ url, actions }: GenericPreviewProps) {
-  const ui = useTranslations('GenericPreview');
   const { metadata, isLoading, error } = useOgMetadata(url);
+  return <GenericPreviewContent url={url} actions={actions} metadata={metadata} isLoading={isLoading} error={error} />;
+}
+
+interface GenericPreviewContentProps extends GenericPreviewProps {
+  metadata: OgMetadata | null;
+  isLoading: boolean;
+  error: Error | null;
+}
+
+/**
+ * The preview of a link's metadata (`useOgMetadata`) its caller has read: a caller that reads it for
+ * its own choice (`GenericLinkPreview`) hands it over, so the link is read once.
+ */
+export function GenericPreviewContent({ url, actions, metadata, isLoading, error }: GenericPreviewContentProps) {
+  const ui = useTranslations('GenericPreview');
   if (isLoading) {
     return <GenericPreviewSkeleton />;
   }

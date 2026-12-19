@@ -3015,7 +3015,8 @@
     "source": "Sumber"
   },
   "ResourceCardFrame": {
-    "openInName": "Buka di {name}"
+    "openInName": "Buka di {name}",
+    "typeOpenTheResourcePage": "{type}: buka halaman sumber daya"
   },
   "ResourceCardMedia": {
     "viewImageName": "Lihat gambar: {name}"
@@ -3426,7 +3427,7 @@
   "Media": {
     "linksAndMedia": "Tautan dan media",
     "linkCardsAreNotAvailableHereSoThere": "Kartu tautan tidak tersedia di sini, jadi tidak ada yang perlu diatur.",
-    "chooseHowTheLinksPeopleShareShowOnPubky": "Pilih cara tautan yang dibagikan orang ditampilkan di Pubky."
+    "chooseHowTheMusicVideosAndPostsThat": "Pilih cara musik, video, dan postingan yang ditautkan orang ditampilkan dan diputar di Pubky."
   },
   "MediaLanguageList": {
     "wikipediaLanguages": "Bahasa Wikipedia",
@@ -3437,5 +3438,106 @@
     "add": "Tambahkan",
     "moveName": "Pindahkan {name}",
     "removeName": "Hapus {name}"
+  },
+  "ResourceEmbedFrame": {
+    "link": "Tautan"
+  },
+  "ResourcePost": {
+    "video": "Video"
+  },
+  "PostContentWarning": {
+    "showMore": "Tampilkan lebih banyak",
+    "showLess": "Tampilkan lebih sedikit"
+  },
+  "XPostVideo": {
+    "videoOfThePost": "Video postingan"
+  },
+  "ResourceEpisodes": {
+    "episode": "Episode",
+    "latestEpisodes": "Episode terbaru",
+    "allEpisodes": "Semua episode"
+  },
+  "NativeEmbed": {
+    "closeTheServiceVideo": "Tutup video {service}",
+    "playOnService": "Putar di {service}",
+    "closeTheServicePost": "Tutup postingan {service}",
+    "showOnService": "Tampilkan di {service}"
+  },
+  "NativeEmbedLinkCard": {
+    "video": "Video",
+    "post": "Postingan",
+    "play": "Putar",
+    "show": "Tampilkan"
+  },
+  "PlayerCategories": {
+    "music": "Musik",
+    "podcasts": "Podcast",
+    "video": "Video"
+  },
+  "PlayerHost": {
+    "closeTheServicePlayer": "Tutup pemutar {service}",
+    "backToTitle": "Kembali ke {title}",
+    "playerDockTitle": "Pemutar tersemat: {title}",
+    "goToThePlayerTitle": "Buka pemutar: {title}"
+  },
+  "ResourcePlayerControls": {
+    "showTheLinkCardInsteadOfAPlayer": "Tampilkan kartu tautan, bukan pemutar",
+    "card": "Kartu",
+    "chooseService": "Pilih layanan",
+    "labelChooseAnotherService": "{label}: pilih layanan lain"
+  },
+  "ResourcePlayerFrame": {
+    "serviceEmbedTitle": "Sematan {service}: {title}",
+    "servicePlayerTitle": "Pemutar {service}: {title}",
+    "loadingTheServiceEmbed": "Memuat sematan {service}",
+    "loadingTheServicePlayer": "Memuat pemutar {service}",
+    "pressPlayInTheServicePlayerToStart": "Tekan putar di pemutar {service} untuk memulai.",
+    "serviceHasNotAnsweredOpenInService": "{service} belum merespons. <link>Buka di {service}</link>"
+  },
+  "ResourcePlayerFacade": {
+    "showTheServicePlayer": "Tampilkan pemutar {service}",
+    "playTitleOnService": "Putar {title} di {service}"
+  },
+  "ResourceAudioControls": {
+    "seekInTitle": "Posisi pemutaran di {title}",
+    "timeOfLength": "{time} dari {length}",
+    "timeOfUnknownLength": "{time} dari durasi yang tidak diketahui",
+    "backSeconds": "Mundur {seconds, number} detik",
+    "pauseTitle": "Jeda {title}",
+    "playTitle": "Putar {title}",
+    "forwardSeconds": "Maju {seconds, number} detik",
+    "speed": "Kecepatan: {speed}",
+    "playbackSpeed": "Kecepatan pemutaran"
+  },
+  "ResourceAudioPlayer": {
+    "playTitle": "Putar {title}"
+  },
+  "ResourcePostPress": {
+    "showPostFromSiteName": "Tampilkan postingan dari {siteName}",
+    "showPost": "Tampilkan postingan"
+  },
+  "ResourceEpisodesSection": {
+    "episodes": "Episode",
+    "filterEpisodes": "Filter episode",
+    "episodesCouldNotBeLoaded": "Episode tidak dapat dimuat.",
+    "tryAgain": "Coba lagi",
+    "noEpisodeTitlesMatchQuery": "Tidak ada judul episode yang cocok dengan “{query}”.",
+    "noEpisodesYet": "Belum ada episode.",
+    "episodesMatchingQuery": "Episode yang cocok dengan {query}",
+    "allEpisodes": "Semua episode",
+    "moreEpisodesCouldNotBeLoaded": "Episode lainnya tidak dapat dimuat.",
+    "loadMore": "Muat lebih banyak",
+    "episode": "Episode",
+    "olderEpisodesOnService": "Episode lama di {service}",
+    "tagsOnTitle": "Tag pada {title}"
+  },
+  "MediaSettings": {
+    "players": "Pemutar",
+    "cardsPlayOnTheFirstOfTheseServices": "Kartu diputar di layanan pertama dari daftar ini yang memuatnya; layanan yang dihapus tidak pernah digunakan. Sampai Anda mengubah urutannya, tautan diputar di layanannya sendiri lebih dulu, dan podcast di pemutar bawaan."
+  },
+  "MediaPlayerList": {
+    "builtInPlayer": "Pemutar bawaan",
+    "cardNoPlayer": "Kartu (tanpa pemutar)",
+    "addAPlayerToCategory": "Tambahkan pemutar ke {category}"
   }
 }

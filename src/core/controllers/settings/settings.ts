@@ -109,6 +109,14 @@ export class SettingsController {
   }
 
   /**
+   * Updates the Players of a kind (their order and the removed ones) and syncs to homeserver.
+   */
+  static async setPlayers(playerOrder: string[], hiddenPlayers: string[], category?: string): Promise<void> {
+    useSettingsStore.getState().setPlayers(playerOrder, hiddenPlayers, category);
+    await this.commitUpdate();
+  }
+
+  /**
    * Updates the links and media preferences and syncs to homeserver.
    */
   static async setLanguages(languages: string[]): Promise<void> {

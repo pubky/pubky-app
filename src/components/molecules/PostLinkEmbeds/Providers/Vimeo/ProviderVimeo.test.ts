@@ -444,5 +444,23 @@ describe('ProviderVimeo', () => {
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toHaveAttribute('sandbox', `${VIDEO_EMBED_PROPS.sandbox} allow-popups-to-escape-sandbox`);
     });
+
+    it.each([
+      [undefined, 'https://player.vimeo.com/video/123456789', 'https://player.vimeo.com/video/123456789?dnt=1'],
+      [
+        { autoplay: true },
+        'https://player.vimeo.com/video/123456789',
+        'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1',
+      ],
+      [
+        { autoplay: true },
+        'https://player.vimeo.com/video/123456789#t=90s',
+        'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1#t=90s',
+      ],
+    ])('loads the frame with Vimeo’s tracking off, its timestamp kept (%j, %s)', (options, value, src) => {
+      render(Vimeo.renderEmbed({ type: 'url', value }, options));
+
+      expect(screen.getByTestId('Vimeo video player')).toHaveAttribute('src', src);
+    });
   });
 });
