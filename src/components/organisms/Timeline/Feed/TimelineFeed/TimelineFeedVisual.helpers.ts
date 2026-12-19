@@ -89,6 +89,14 @@ export function resolveVisualFeedContent({
   return isVisualContentSupported(content) ? content : VISUAL_CONTENT_ALL;
 }
 
+/** Whether Home renders External resources after resolving Visual layout (shared by HomeFeedSidebar, TimelineFeed and FeedNavigation). */
+export function isHomeResourcesContent(content: ContentType, isVisualActive: boolean): boolean {
+  return (
+    resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.HOME, isVisualActive }) ===
+    VISUAL_CONTENT_RESOURCES
+  );
+}
+
 export function isVisualMediaContentType(contentType: string): boolean {
   return contentType.startsWith('image/') || contentType.startsWith('video/');
 }
