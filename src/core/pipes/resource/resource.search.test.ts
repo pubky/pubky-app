@@ -310,6 +310,13 @@ describe('buildResourceSearchParams', () => {
     expect(buildResourceSearchParams(query({ excludeTypes: [] }), { limit: 5 })).not.toHaveProperty('exclude_type');
   });
 
+  it('asks for selective facets (type only, host only) or full facets', () => {
+    const q = query({ collapse: false, extraFacets: ['host', 'category'] });
+    expect(buildResourceSearchParams(q, { limit: 1, facets: 'type' })).toMatchObject({ facet: 'type', limit: '1' });
+    expect(buildResourceSearchParams(q, { limit: 1, facets: ['host'] })).toMatchObject({ facet: 'host', limit: '1' });
+    expect(buildResourceSearchParams(q, { limit: 10, facets: false })).not.toHaveProperty('facet');
+  });
+
   it('asks for the facets and the next page when told', () => {
     expect(buildResourceSearchParams(query({ collapse: false }), { limit: 5, cursor: 'c1', facets: true })).toEqual({
       tags: 'music',

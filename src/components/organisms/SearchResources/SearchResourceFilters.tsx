@@ -67,10 +67,14 @@ type TSearchResourceFiltersKey = keyof typeof Messages;
 /** An option of the panel: its icon, and the `SearchResourceFilters` message that names it. */
 type TResourceFilterOption = { labelKey: TSearchResourceFiltersKey; icon: FilterListItem['icon'] };
 
-/** A search without its services: the one whose services the Service rows list. */
-function withoutHosts(query: TResourceQuery): TResourceQuery {
-  const search = { ...query };
+/**
+ * A search without its services, extra facets or `boost` (on Reach=All): a lightweight `limit=1`
+ * `facet=host` read used only when services are already picked so unpicked services keep their counts.
+ */
+function withoutHostsForFacets(query: TResourceQuery): TResourceQuery {
+  const search = { ...query, viewer: query.reach === 'all' ? null : query.viewer };
   delete search.hosts;
+  delete search.extraFacets;
   return search;
 }
 
@@ -202,13 +206,20 @@ function ResourceFilterSections({ feed }: { feed?: TResourceFeedSearch }) {
   const { filters, setFilters } = useResourceSearchFilters();
   const { query, isPending, sort, defaultSort, sorts, typeFacets, canMatchAll, narrowTags, sections } =
     useSearchResourceQuery({ withKinds: true, feed });
-  // Categories are counted by the tab's own read (the same request, shared); services by the same
-  // search without the picked ones, so every service keeps its count while some are on (the tab's own
-  // read while none is)
-  const results = useResourceSearch(sections.includes('category') ? query : null, { facets: true });
-  const services = useResourceSearch(sections.includes('service') && query ? withoutHosts(query) : null, {
-    facets: true,
+  // Categories and (when no service is picked) services share the tab's own `query` read so zero
+  // duplicate requests fire alongside SearchResourceResults; only when services are picked do we fetch
+  // the unpicked host counts via a light `limit=1` `facet=host` query with no `boost`.
+  const hasPickedHosts = filters.hosts.length > 0;
+  const needsSharedFacets =
+    query !== null && (sections.includes('category') || (sections.includes('service') && !hasPickedHosts));
+  const needsServices = query !== null && sections.includes('service') && hasPickedHosts;
+  const results = useResourceSearch(needsSharedFacets ? query : null, { facets: true });
+  const services = useResourceSearch(needsServices ? withoutHostsForFacets(query) : null, {
+    limit: 1,
+    facets: ['host'],
   });
+  const hostFacets = hasPickedHosts ? services.hostFacets : results.hostFacets;
+  const hostFacetsLoading = (hasPickedHosts ? services.loading : results.loading) || isPending;
   // Any or all of the searched tags, where both apply: related tags picked to narrow the search make
   // every tag match, and all of them works with up to 3 tags; otherwise the one that applies is used
   const showMatch = canMatchAll && narrowTags.length === 0;
@@ -251,9 +262,9 @@ function ResourceFilterSections({ feed }: { feed?: TResourceFeedSearch }) {
       {sections.length > 0 && (
         <SearchResourceKindFilters
           sections={sections}
-          hostFacets={services.hostFacets}
+          hostFacets={hostFacets}
           // Also while the search waits for its types: the services are read once it has them
-          hostFacetsLoading={services.loading || isPending}
+          hostFacetsLoading={hostFacetsLoading}
           categoryFacets={results.categoryFacets}
         />
       )}

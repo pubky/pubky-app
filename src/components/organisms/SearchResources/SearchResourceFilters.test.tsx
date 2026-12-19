@@ -340,7 +340,8 @@ describe('SearchResourceFilters', () => {
       ]);
       expect(radios('filter-resource-where-radiogroup')).toEqual(['Anywhere *', 'Near me', 'Near a place']);
       // Nothing to read services or categories from: no extra read
-      expect(mocks.results).toHaveBeenLastCalledWith(null, { facets: true });
+      expect(mocks.results).toHaveBeenCalledWith(null, { facets: true });
+      expect(mocks.results).toHaveBeenLastCalledWith(null, { limit: 1, facets: ['host'] });
       fireEvent.click(screen.getByRole('radio', { name: 'This week' }));
       expect(mocks.setFilters).toHaveBeenLastCalledWith({ when: 'week', dateFrom: null, dateTo: null });
 
@@ -416,7 +417,7 @@ describe('SearchResourceFilters', () => {
       const { rerender } = render(<SearchResourceFilters />);
       // The categories are counted by the tab's own read; no service read for Places
       expect(mocks.results).toHaveBeenCalledWith(query, { facets: true });
-      expect(mocks.results).toHaveBeenLastCalledWith(null, { facets: true });
+      expect(mocks.results).toHaveBeenLastCalledWith(null, { limit: 1, facets: ['host'] });
       expect(radios('filter-resource-category-radiogroup')).toEqual([
         'Any category',
         'Cafe, 2',
@@ -428,8 +429,9 @@ describe('SearchResourceFilters', () => {
 
       mocks.query.mockReturnValue(queryResult('kind=music', { sections: ['service', 'identifier'], query }));
       rerender(<SearchResourceFilters />);
-      // With none picked the services are read with the tab's very query (one key, one request)
-      expect(JSON.stringify(mocks.results.mock.lastCall)).toBe(JSON.stringify([query, { facets: true }]));
+      // With none picked the services share the tab's very query (one key, one request)
+      expect(mocks.results).toHaveBeenCalledWith(query, { facets: true });
+      expect(mocks.results).toHaveBeenLastCalledWith(null, { limit: 1, facets: ['host'] });
       expect(screen.getByTestId('resource-service-any')).toHaveAttribute('aria-pressed', 'true');
       fireEvent.click(screen.getByRole('button', { name: 'Spotify, 12 links' }));
       expect(mocks.setFilters).toHaveBeenLastCalledWith({ hosts: ['open.spotify.com'] });
@@ -451,7 +453,12 @@ describe('SearchResourceFilters', () => {
         viewer: null,
         collapse: true,
       };
-      const query: TResourceQuery = { ...base, hosts: ['open.spotify.com', 'www.deezer.com'] };
+      const query: TResourceQuery = {
+        ...base,
+        viewer: 'viewer',
+        hosts: ['open.spotify.com', 'www.deezer.com'],
+        extraFacets: ['host'],
+      };
       mocks.query.mockReturnValue(
         queryResult('kind=music&service=open.spotify.com,www.deezer.com', {
           sections: ['service', 'identifier'],
@@ -460,8 +467,8 @@ describe('SearchResourceFilters', () => {
       );
       render(<SearchResourceFilters />);
 
-      // The services are read from the same search without the picked ones; no category read
-      expect(mocks.results).toHaveBeenCalledWith(base, { facets: true });
+      // When services are picked, read only unpicked host counts with limit=1, facet=host, and no boost
+      expect(mocks.results).toHaveBeenCalledWith(base, { limit: 1, facets: ['host'] });
       expect(mocks.results).toHaveBeenCalledWith(null, { facets: true });
       expect(mocks.results).not.toHaveBeenCalledWith(query, expect.anything());
       const pressed = (id: string) => screen.getByTestId(id).getAttribute('aria-pressed');

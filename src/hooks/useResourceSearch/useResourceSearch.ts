@@ -8,7 +8,7 @@ import { RateLimitErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
-import type { TResourceQuery } from '@/pipes/resource/resource.search';
+import type { TResourceQuery, TResourceSearchFacets } from '@/pipes/resource/resource.search';
 import type {
   TPinakesCard,
   TPinakesCategoryFacet,
@@ -24,8 +24,8 @@ interface UseResourceSearchOptions {
    * rest of the query: for a preview, whose order nobody picked.
    */
   latestOnFailure?: boolean;
-  /** Also read the type counts and related tags of the whole result (the External resources tab). */
-  facets?: boolean;
+  /** Also read facets of the whole result (`true` for type+tags+extraFacets, `'type'`, or a facet list). */
+  facets?: TResourceSearchFacets;
 }
 
 export interface UseResourceSearchResult {

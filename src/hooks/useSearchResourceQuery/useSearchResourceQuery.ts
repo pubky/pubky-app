@@ -354,6 +354,9 @@ export function useSearchResourceQuery({
   // window when Trending is picked, or Recent when Recent is picked) so unreferenced catalogue items
   // stay counted in Kind facets, and stay steady across Upcoming/Nearest, the rows or the kind
   // picked. In no date range either: every kind stays offered (Upcoming's counts include past events).
+  // Omit `boost` (`viewer` when `reach === 'all'`) and ask `facet=type` only so Pinakes spends no
+  // `wot_2` or `tags` budget. When the main query itself already searches the exact unfiltered set
+  // in `kindsSort`, skip the separate `kindsQuery` and share `query`'s `typeFacets` instead.
   const needsFacets = filters.types.length > 0;
   const kindsSort: TResourceSearchSort =
     base?.sort === 'trending'
@@ -363,22 +366,44 @@ export function useSearchResourceQuery({
         : base?.input.kind === 'text'
           ? 'relevance'
           : 'activity';
+  const isUnfilteredForKinds =
+    base !== null &&
+    !filters.kind &&
+    filters.types.length === 0 &&
+    !kindFilters.from &&
+    !kindFilters.to &&
+    !kindFilters.near &&
+    !kindFilters.category &&
+    !kindFilters.hosts?.length &&
+    !kindFilters.key &&
+    kindFilters.remote === undefined &&
+    !kindFilters.closed &&
+    !kindFilters.ingredients?.length &&
+    base.sort === kindsSort;
+  const unfilteredQuery: TResourceQuery | null = isUnfilteredForKinds ? { ...base, ...kindFilters } : null;
   const kindsQuery: TResourceQuery | null =
-    base && (withKinds || needsFacets)
+    !isUnfilteredForKinds && base && (withKinds || needsFacets)
       ? {
           ...base,
+          // `boost=wot_2` only re-orders rows and never changes `facets.type`; omit viewer on Reach=All.
+          viewer: base.reach === 'all' ? null : base.viewer,
           sort: kindsSort,
           window: kindsSort === 'trending' ? base.window : undefined,
           collapse: false,
         }
       : null;
   // (the stream counts no types: nothing is read for them without Pinakes)
-  const kinds = useResourceSearch(isStreamOnly ? null : kindsQuery, { limit: 1, facets: true });
-  const types = resolveTypes(filters, kinds.typeFacets, !kinds.loading);
+  const shareQueryForKinds = !isStreamOnly && isUnfilteredForKinds && withKinds;
+  const kinds = useResourceSearch(
+    isStreamOnly ? null : shareQueryForKinds ? unfilteredQuery : kindsQuery,
+    shareQueryForKinds ? { facets: true } : { limit: 1, facets: 'type' },
+  );
+  const types = isUnfilteredForKinds ? [] : resolveTypes(filters, kinds.typeFacets, !kinds.loading);
 
   return {
-    query:
-      base && isExcludedTypes(types)
+    query: isUnfilteredForKinds
+      ? unfilteredQuery
+      : base && isExcludedTypes(types)
         ? { ...base, excludeTypes: types.exclude, ...kindFilters }
         : base && Array.isArray(types)
           ? { ...base, ...(types.length > 0 ? { types } : {}), ...kindFilters }

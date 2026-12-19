@@ -68,6 +68,7 @@ describe('ResourceTimelineFeed', () => {
     for (const item of screen.getAllByTestId('resource-feed-item')) {
       expect(item).toHaveClass('@container/grid', 'min-w-0');
     }
+    expect(mocks.infiniteScroll).toHaveBeenCalledWith(expect.objectContaining({ threshold: 800 }));
     expect(screen.getByText("You've reached the end! 🎉")).toBeInTheDocument();
   });
 
