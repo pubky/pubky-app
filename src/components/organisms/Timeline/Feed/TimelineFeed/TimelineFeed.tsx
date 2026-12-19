@@ -1,17 +1,20 @@
 'use client';
 
-import { Suspense } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
+import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
+import { useCustomResourceFeed, useSeedCustomResourceFeed } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
 import { useCustomStreamId } from '@/hooks/useCustomStreamId/useCustomStreamId';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResourceFeed';
 import { useHotStreamId } from '@/hooks/useHotStreamId/useHotStreamId';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useProfilePostsFilter } from '@/hooks/useProfilePostsFilter/useProfilePostsFilter';
+import { ResourceSearchParamsProvider } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { useSearchReach } from '@/hooks/useSearchReach/useSearchReach';
 import { useSearchStreamId } from '@/hooks/useSearchStreamId/useSearchStreamId';
@@ -19,6 +22,7 @@ import { useStreamIdFromFilters } from '@/hooks/useStreamIdFromFilters/useStream
 import { useSyncInteractiveVisualContent } from '@/hooks/useSyncInteractiveVisualContent/useSyncInteractiveVisualContent';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
 import { collectionItemsToPostIds } from '@/libs/post/collectionItemOrder';
+import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { buildCompositeId } from '@/models/models.utils';
 import {
   type AuthorStreamCompositeId,
@@ -46,7 +50,7 @@ import { isHomeResourcesContent, resolveVisualFeedContent } from './TimelineFeed
 export { useTimelineFeedContext } from './TimelineFeedContext';
 
 /**
- * A feed of external resources (Home's, the External resources tab of Search) is drawn only
+ * A feed of external resources (Home's and a saved feed's, the External resources tab of Search) is drawn only
  * once it is picked, so its code (the list, the agenda, the map, the cards) loads on demand: a feed of posts
  * never fetches it. No `loading` here: `ResourceFeedFallback` holds the place.
  */
@@ -59,6 +63,21 @@ function ResourceFeedFallback() {
   return (
     <Container className={CONTENT_AREA_STACK_CLASS}>
       <TimelineLoading />
+    </Container>
+  );
+}
+
+/**
+ * A saved feed's external resources under what the feed puts above its list (`header`: the composer). The
+ * header is mounted once, outside the `Suspense` and the list: what is typed in it stays when the list's code
+ * arrives. A saved feed never changes its target while it is mounted, so it needs no post stream beside it
+ * (Home's feed, which switches Content in place, lists its resources inside the stream's own frame).
+ */
+function ResourceFeedStack({ header, children }: { header?: ReactNode; children: ReactNode }) {
+  return (
+    <Container className={CONTENT_AREA_STACK_CLASS}>
+      {header}
+      <Suspense fallback={<ResourceFeedFallback />}>{children}</Suspense>
     </Container>
   );
 }
@@ -148,9 +167,19 @@ function HomeTimelineFeed({
 }
 
 function CustomTimelineFeed({ children }: { children?: TimelineFeedProps['children'] }) {
-  const streamId = useCustomStreamId();
-  const layoutResolution = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.CUSTOM);
+  const customFeed = useCustomFeed();
+  const streamId = useCustomStreamId(customFeed);
+  const layoutResolution = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.CUSTOM, undefined, customFeed);
   const tagsLayout = getTagsLayoutForSurfaceLayout(layoutResolution.effectiveLayout);
+
+  // A feed of external resources has no post stream: its filter runs as a resource search
+  if (customFeed?.target === 'resources') {
+    return (
+      <CustomResourceTimelineFeed feed={customFeed} layout={layoutResolution.effectiveLayout}>
+        {children}
+      </CustomResourceTimelineFeed>
+    );
+  }
 
   return (
     <TimelineFeedWithStream
@@ -374,5 +403,36 @@ function HomeResourceTimelineFeed({ layout }: { layout: LayoutType }) {
     <Suspense fallback={<ResourceFeedFallback />}>
       <SearchResourceResults layout={layout} feed={feed} />
     </Suspense>
+  );
+}
+
+function CustomResourceTimelineFeed({
+  feed,
+  layout,
+  children,
+}: {
+  feed: FeedModelSchema;
+  layout: LayoutType;
+  children?: TimelineFeedProps['children'];
+}) {
+  // The feed's tags, reach and sort, with the filter panel's filters, which start as the feed's saved
+  // types and filters (put in the URL first; nothing is searched until they are)
+  useSeedCustomResourceFeed(feed);
+  // The row this feed already holds: it is not read from the table a second time
+  const { feed: search, isReady } = useCustomResourceFeed(feed);
+  // The composer once, above one boundary for the rows (`ResourceFeedStack`). Until the filters are in the URL the
+  // rows are the boundary's own fallback, the one shown while the list's code loads: neither step remounts the
+  // composer or changes what is shown. Its Events list as the agenda (`agenda`): each date of a calendar is a row
+  // of its own there, where the list of links would hold the calendar once
+  return (
+    <ResourceFeedStack header={children}>
+      {isReady && search ? (
+        <ResourceSearchParamsProvider search={search.retainedSearch ?? null}>
+          <SearchResourceResults layout={layout} feed={search} agenda />
+        </ResourceSearchParamsProvider>
+      ) : (
+        <ResourceFeedFallback />
+      )}
+    </ResourceFeedStack>
   );
 }

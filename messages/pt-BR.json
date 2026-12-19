@@ -964,11 +964,37 @@
     "filterByHowPeopleAreTagged": "Filtre pelas etiquetas atribuídas às pessoas.",
     "profileTag": "tag de perfil",
     "deleteFeed": "Excluir feed",
-    "saveFeed": "Salvar feed"
+    "saveFeed": "Salvar feed",
+    "externalResources": "Recursos externos",
+    "type": "Tipo",
+    "selectAType": "Selecione um tipo",
+    "allTypes": "Todos os tipos",
+    "filters": "Filtros",
+    "tags": "Tags",
+    "filterByWhatExternalResourcesAreTaggedWith": "Filtre pelas tags dos recursos externos.",
+    "kindMoreKinds": "Tipo: Mais tipos",
+    "whenValue": "Quando: {value}",
+    "whenFromTo": "Quando: {from} – {to}",
+    "whenFrom": "Quando: A partir de {from}",
+    "whenUntil": "Quando: Até {to}",
+    "wherePlaceRadius": "Onde: {place} · {radius}",
+    "categoryValue": "Categoria: {value}",
+    "serviceNames": "Serviço: {names}",
+    "service": "Serviço:",
+    "identifierValue": "Identificador: {value}",
+    "remoteValue": "Remoto: {value}",
+    "postingsValue": "Vagas: {value}",
+    "ingredientsValue": "Ingredientes: {value}",
+    "labelInKind": "{label}<hidden>, em {kind}</hidden>",
+    "sortValue": "Ordenar: {value}",
+    "sortValueWindow": "Ordenar: {value} · {window}",
+    "rowsValue": "Linhas: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filtrar por tags do conteúdo",
-    "profileTags": "Tags dos perfis"
+    "profileTags": "Tags dos perfis",
+    "filterOnTags": "Filtrar por tags",
+    "type": "Tipo"
   },
   "DialogAddLink": {
     "addLink": "Adicionar link",
@@ -2696,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Cole o URL de uma publicação ou de um link.",
     "onlyPubkyPostsCanBeAdded": "Só é possível adicionar publicações do Pubky.",
     "enterAValidUrl": "Insira um URL válido.",
-    "collectionCanNotBeAddedToACollection": "Não é possível adicionar uma coleção a outra."
+    "collectionCanNotBeAddedToACollection": "Não é possível adicionar uma coleção a outra.",
+    "aFeedCannotSaveThisIdentifier": "Um feed não pode salvar este identificador. Altere-o ou remova-o."
   },
   "NotificationActions": {
     "follow": "começou a seguir você",
@@ -3695,7 +3722,8 @@
     "anyCategory": "Qualquer categoria",
     "postings": "Vagas",
     "firstDay": "Primeiro dia",
-    "lastDay": "Último dia"
+    "lastDay": "Último dia",
+    "removeLabelLoading": "Remover {label} (carregando)"
   },
   "SearchResourceResults": {
     "sharedByName": "Compartilhado por {name}",

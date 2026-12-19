@@ -964,11 +964,37 @@
     "filterByHowPeopleAreTagged": "Kişilerin nasıl etiketlendiğine göre filtreleyin.",
     "profileTag": "profil etiketi",
     "deleteFeed": "Akışı Sil",
-    "saveFeed": "Akışı Kaydet"
+    "saveFeed": "Akışı Kaydet",
+    "externalResources": "Harici kaynaklar",
+    "type": "Tür",
+    "selectAType": "Bir tür seçin",
+    "allTypes": "Tüm türler",
+    "filters": "Filtreler",
+    "tags": "Etiketler",
+    "filterByWhatExternalResourcesAreTaggedWith": "Harici kaynakların etiketlerine göre filtreleyin.",
+    "kindMoreKinds": "Tür: Diğer türler",
+    "whenValue": "Ne zaman: {value}",
+    "whenFromTo": "Ne zaman: {from} – {to}",
+    "whenFrom": "Ne zaman: {from} tarihinden itibaren",
+    "whenUntil": "Ne zaman: {to} tarihine kadar",
+    "wherePlaceRadius": "Nerede: {place} · {radius}",
+    "categoryValue": "Kategori: {value}",
+    "serviceNames": "Hizmet: {names}",
+    "service": "Hizmet:",
+    "identifierValue": "Tanımlayıcı: {value}",
+    "remoteValue": "Uzaktan: {value}",
+    "postingsValue": "İlanlar: {value}",
+    "ingredientsValue": "Malzemeler: {value}",
+    "labelInKind": "{label}<hidden>, {kind} içinde</hidden>",
+    "sortValue": "Sıralama: {value}",
+    "sortValueWindow": "Sıralama: {value} · {window}",
+    "rowsValue": "Satırlar: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "İçerik Etiketlerine Göre Filtrele",
-    "profileTags": "Profil Etiketleri"
+    "profileTags": "Profil Etiketleri",
+    "filterOnTags": "Etiketlere Göre Filtrele",
+    "type": "Tür"
   },
   "DialogAddLink": {
     "addLink": "Bağlantı Ekle",
@@ -2696,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Bir gönderi bağlantısı veya web bağlantısı yapıştırın.",
     "onlyPubkyPostsCanBeAdded": "Yalnızca Pubky gönderileri eklenebilir.",
     "enterAValidUrl": "Geçerli bir URL girin.",
-    "collectionCanNotBeAddedToACollection": "Bir koleksiyona başka bir koleksiyon eklenemez."
+    "collectionCanNotBeAddedToACollection": "Bir koleksiyona başka bir koleksiyon eklenemez.",
+    "aFeedCannotSaveThisIdentifier": "Bir akış bu tanımlayıcıyı kaydedemez. Değiştirin veya kaldırın."
   },
   "NotificationActions": {
     "follow": "sizi takip etmeye başladı",
@@ -3695,7 +3722,8 @@
     "anyCategory": "Herhangi bir kategori",
     "postings": "İlanlar",
     "firstDay": "İlk gün",
-    "lastDay": "Son gün"
+    "lastDay": "Son gün",
+    "removeLabelLoading": "Kaldır: {label} (yükleniyor)"
   },
   "SearchResourceResults": {
     "sharedByName": "Paylaşan: {name}",

@@ -568,7 +568,11 @@ when the list arrives. Each settled card returned in `/v1/search` (`items`) is p
 search that renders it, with nothing in its place meanwhile (it shows only with rows to list); that is also without
 Pinakes, where a tag search lists the stream's resources. A search of a link or an identifier alone loads the list under
 every Content, never the section. The filter panel's External resources sections (`SearchResourceFilters`) load only
-with Pinakes configured, once External resources is picked or a link or an identifier is searched. So a feed of posts,
+with Pinakes configured, once External resources is picked or a link or an identifier is searched; on a saved feed's
+page (`CustomFeedFilters`, in the feeds layout) only for a feed of external resources. The feed dialog, which is in every
+feed page's first load, reads a saved filter with the panel's option tables and row from modules of their own
+(`SearchResourceFilters.constants`, `SearchResourceKindFilters.constants`, `SearchResourceRemovableRow`), not from the
+panel's. So a feed of posts,
 `/search` without a search and a tag or text search of another Content fetch none of this. `PlayerHost` stays in the
 root layout (ADR-0033): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
@@ -1198,6 +1202,103 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   kind alone still lists nothing. Without Pinakes no kind is browsed and there is no agenda, map or view to choose
   (`isResourceFiltersSearch`, `useResourceResultsView`, `SearchResourceResults`): only Pinakes lists places and
   events, and the stream that stands in for it carries no kind.
+
+**Saved feeds of external resources.** A custom feed lists external resources when its `target` is `resources` (the
+dialog's Content "External resources"; `useCustomFeedForm` sends `posts` otherwise). `FeedNormalizer.to` stores its
+schema.org types where a post feed keeps its post kind (`content`, comma-joined, sorted, `null` for every type) and
+its saved search filters in `filters` (`TFeedResourceFilters`, each a string); the data model refuses profile tags on
+it, and `CustomFeedDialog` drops them. An identifier the search reads but a feed cannot hold (a DOI with a comma) is
+not saved as another: the form refuses it (`isFeedIdentifier`) and the dialog says so under the filters, to change on
+the page or remove. A post feed keeps the id and the bytes it always had (no `target` is written);
+the resources feed of the same filter has its own, and its types and filters each give another (the place's name alone
+does not). A feed the data model refuses says in its error how many types it lists and which filters it set, never
+their values: a point, a place's name, a category, an identifier and ingredients are the owner's own and stay out of
+the log and of Sentry (`toRefusalContext`). The local row (`FeedModelSchema`) gains `target`, `resource_types` and `resource_filters`, absent on a post
+feed and not indexed, so `DB_VERSION` is unchanged; its `content` is `null`. An unchanged `DB_VERSION` lets a build
+from before these feeds share the database (a tab still open after an update, a rollback), and that build reads every
+row as a post feed: its own bootstrap never stores one (the released data model refuses the object, whose id does not
+hash from the members it knows), but a rename of the row there would store a post feed under another id and delete
+the resources feed's file. So the row of a resources feed holds `content: 'resources'` (`FEED_ROW_RESOURCES_CONTENT`),
+which only `FeedModel` writes and reads back as `null`: it is no post kind, so the older form does not validate and
+its normalizer refuses it, and a rename there saves nothing (its dialog turns a Visual feed's unknown content into All
+on its own). The row also omits `created_at` and keeps its creation time in `resource_created_at` (`TFeedRow`), so it
+stays out of the `created_at` index, the only way the older build lists feeds, and that build offers no Edit and no
+Delete for it (`findAllSorted` sorts a full read for that reason). The trade-off that stays without a `DB_VERSION`
+bump: opened by its URL, the older build shows its tags in the filter panel, disabled, and lists nothing (it has no
+stream for the feed, so its timeline stays loading); there too it offers no Edit and no Delete. Such a feed has no post stream
+(`buildFeedStreamId` is `null`, `StreamCoordinator` polls nothing): `CustomTimelineFeed` runs it as a resource search
+with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first puts its saved types and filters into
+the page's URL as search filters (`useSeedCustomResourceFeed`, `toFeedResourceParams`; what the URL already sets wins)
+and searches once they are there (`useCustomResourceFeed`'s `isReady`, the `customResourceFeed` store); the panel
+(`CustomFeedFilters`) then changes the URL only, and Edit feed saves what the page shows (`withPageResourceFilters`).
+The panel keeps a saved filter it clears as an empty parameter, so a URL on the feed's page with none of them left
+was not cleared by the viewer: a navigation dropped them (a press on the feed's own tab opens its bare path while the
+page stays mounted). The feed is then seeded again and searches nothing meanwhile, so neither the list nor Edit feed
+ever reads the bare URL as the feed. While a post overlay keeps the ready feed mounted under `/post/...`, both the list
+and its filter panel retain the feed's last active query string (`activeSearch` and `ResourceSearchParamsProvider`)
+without touching the post's URL.
+A feed created on Home's External resources or on a saved feed's page takes the page's filters the same way, and
+starts in the order and the reach the page lists them in, which no URL parameter holds: Home's own sort and reach, or
+the open feed's (`readyFeedSort` and `readyFeedSource` in the `customResourceFeed` store); an order the URL picks
+replaces the page's, and a reach the resource search has none for (Me, Tagged as, via `resolveSelectedReachFilter`) is
+everyone's, as on the page. Edit feed keeps the reach a feed was saved with, also one the resource search has none for
+(Me or Followers, which another client may save, and My network where Pinakes serves no reach set): the dialog offers
+it beside the searched reaches and shows it selected (Followers as it shows it on any feed, unsupported and set
+elsewhere), and the form accepts it for that feed alone (`getCustomFeedResourceReachOptions`,
+`createCustomFeedFormSchema`), so a rename keeps the feed's id; the page still lists it as everyone's. A new feed is
+offered the searched reaches only.
+On a saved feed's page the new feed also starts with that feed's types and filters as stored, since its URL cannot
+say all of them (types of several kinds have no Kind, More kinds does not say which types the feed leaves out); a
+Kind or a filter picked on the page still replaces them.
+A feed lists in its own `sort` unless it saved an order in its place (`filters.sort`: `trending`, `upcoming`,
+`nearest`). Events and Places around a point list in an order of their kind without one picked (Upcoming, Nearest;
+`getResourceKindOrder`), so both directions say it: `withPageResourceFilters` resolves the URL order against the
+kind's available sorts (`getResourceSearchSorts` and `getResourceSearchDefaultSort`), so a feed saved while its page
+listed in the kind's order (including when clearing Where invalidates Nearest on Events) saves that order, and opening
+a feed that saved none writes its own sort into the URL as the order (`toFeedResourceParams`). Events saved in Recent open in Recent, and the Sort the dialog shows is the order listed.
+A Sort picked in the dialog replaces a saved order and its window (`removeFeedResourceFilter`), so the feed opens in
+the Sort saved; left untouched, the saved order stays.
+The feed stores types, not the Kind they were picked under: the app's own lists (`RESOURCE_KINDS`,
+`RESOURCE_FEED_SUB_KINDS`) give most types their kind, and for a sub-kind the Type filter found in the index
+(`BusinessEvent` under Events) the feed first asks the index for the type's path (`useResourceTypesKind`:
+`getResourceTypesQuery`, `getResourceTypesKind`; one small read), so it opens under that Kind with the kind's filters
+and order. When the index cannot say, the types stay the feed's own under no Kind and a filter of a kind's own is not
+shown on the panel (the feed keeps and applies it itself, see below). All kinds picked on the panel over a Kind the feed opened under stays in the URL as an empty Kind and lists
+every kind (`useCustomResourceFeed`, and Edit feed then saves every type); only a URL that never had a Kind lists the
+feed's own types under no Kind. The dialog knows such a type's kind the same way (the Kind its own page shows it under, else the same read
+while it is open), so changing its Type within that kind keeps the kind's filters (`keepFeedResourceFilters`).
+A saved feed's Events list as Search's agenda (`SearchResourceResults`' `agenda`, read with every row's own card),
+not as the list of links a feed otherwise shows: that list holds each link once, so the dates of one calendar, which
+share its link, would be one row without their dates. As on Search, the agenda is by day only in Upcoming; in the
+order the feed saved or the panel picks (Recent, Popular) each date is still a row of its own, as the search ranks
+them, with no days, and a next page goes under them (`SearchEventAgenda` `byDay`). The map and the search's controls
+stay Search's, and Home's External resources keep the list.
+Until the filters are there, and while the list's code (`SearchResourceResults`) loads, the feed shows the timeline's
+loading rows: `CustomResourceTimelineFeed` renders its children (the composer) once, above one `Suspense` for the
+rows (`ResourceFeedStack`), which both states and the list share, so the composer is never remounted
+and what is typed in it stays.
+A feed can save what the panel has no control for: the types it leaves out beside the types it lists (`exclude_types`
+with `content`; More kinds says only the ones of a feed of every type), a filter of a kind's own on a feed that kind
+does not stand for (a service on a feed of every type, This week on a type the index cannot place), an identifier in
+a namespace the kind's Identifier box does not take (`imdb:` on movies), an order the panel does not offer there (by
+start for past events). Such a member is searched, and saved again by Edit feed, as stored (`getKeptFeedFilters`,
+`toKeptFeedQuery`, the feed search's `kept`) while the page's Kind and Type are still the ones the feed opened under
+and the URL still holds the member as the feed wrote it; a Kind or a Type picked on the panel is the viewer's own
+search and keeps none, and one a link changes or holds as empty is the viewer's, as every saved filter. The panel
+shows no control for a kept member (Edit feed lists it as a row, which removes it), and lists a kept order as picked.
+On load, a feed whose target the data model does not know is skipped and the rest are kept
+(`FeedApplication.fetchFeeds`). Without Pinakes a feed that saved a type or a filter has no source and says it is not
+available (`needsIndex`: what it saved is what it lists, so nothing is dropped as a panel pick is), while a feed of
+tags alone lists from the Nexus stream; no saved filter is put into the URL there (none applies) and the feed is
+ready at once (`useSeedCustomResourceFeed`). The dialog then offers All types only: it shows no Type and no saved
+filter (`CustomFeedDialog`), a feed created there takes no filter from the page (`useCustomFeedForm`), and one saved
+with a type or a filter keeps it when edited. Reach and Sort follow the same source: the stream lists everyone's, the
+latest tagged first, so the dialog offers a feed of external resources All and Recent alone there
+(`getCustomFeedResourceReachOptions`, `getCustomFeedResourceSortOptions`), a new one is saved as that, and the feed's
+own filters show All (`CustomFeedFilters`, as Home's do). A feed saved with another reach or sort keeps it when
+edited there (still listed, so a rename does not rewrite the feed's id or what a deployment with Pinakes lists it by),
+also a Me or Followers another client saved, as with Pinakes. This needs a `pubky-social-specs` build with the feed target
+(`KnownFeedTarget`, `feedResourceTypes`): `package.json` pins a git commit, the released `1.0.0` having none.
 
 ## The App's Own Players: Picture-in-Picture and the Media Session
 

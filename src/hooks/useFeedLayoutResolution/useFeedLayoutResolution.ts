@@ -3,6 +3,7 @@
 import { TIMELINE_FEED_VARIANT, type TimelineFeedVariant } from '@/config/feed';
 import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
+import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { useHomeStore } from '@/stores/home/home.store';
 import { LAYOUT, type LayoutType } from '@/stores/home/home.types';
 import { pubkyLayoutToHomeLayout } from '@/utils/pubky-app-spec-feed-mappers';
@@ -77,9 +78,15 @@ export function useHomeFeedLayoutResolution(requestedLayoutOverride?: LayoutType
 export function useFeedLayoutResolution(
   variant: TimelineFeedVariant,
   requestedLayoutOverride?: LayoutType,
+  customFeedOverride?: FeedModelSchema,
 ): FeedLayoutResolution {
   const homeLayout = useHomeStore((state) => state.layout);
-  const customFeed = useCustomFeed();
+  const ownCustomFeed = useCustomFeed(
+    variant === TIMELINE_FEED_VARIANT.CUSTOM &&
+      customFeedOverride === undefined &&
+      requestedLayoutOverride === undefined,
+  );
+  const customFeed = customFeedOverride ?? ownCustomFeed;
   const isPhoneViewport = useIsMobile({ breakpoint: 'md' });
   const customFeedLayout =
     variant === TIMELINE_FEED_VARIANT.CUSTOM && customFeed?.layout !== undefined

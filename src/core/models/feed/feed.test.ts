@@ -1,7 +1,9 @@
+import { isOneOf, postKinds } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
 import { FeedModel } from '@/models/feed/feed';
-import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { FEED_ROW_RESOURCES_CONTENT, type FeedModelSchema } from '@/models/feed/feed.schema';
+import { toStoredPostKind } from '@/pipes/post/post.kind';
 
 describe('FeedModel', () => {
   const createFeedSchema = (overrides: Partial<FeedModelSchema> = {}): FeedModelSchema => ({
@@ -117,9 +119,7 @@ describe('FeedModel', () => {
     });
 
     it('should throw QUERY_FAILED on database error', async () => {
-      const spy = vi.spyOn(FeedModel.table, 'orderBy').mockImplementationOnce(() => {
-        throw new Error('db-fail');
-      });
+      const spy = vi.spyOn(FeedModel.table, 'toArray').mockRejectedValueOnce(new Error('db-fail'));
 
       await expect(FeedModel.findAllSorted()).rejects.toMatchObject({
         name: 'AppError',
@@ -128,6 +128,83 @@ describe('FeedModel', () => {
       });
 
       spy.mockRestore();
+    });
+  });
+
+  describe('a feed of external resources in a database an older build shares', () => {
+    const resources = (overrides: Partial<FeedModelSchema> = {}) =>
+      createFeedSchema({
+        id: 'feed-resources',
+        target: 'resources',
+        resource_types: ['Event'],
+        resource_filters: { when: 'week' },
+        ...overrides,
+      });
+
+    it('stores a content no post kind is and no created_at, which a build from before such feeds lists not', async () => {
+      const posts = createFeedSchema({ id: 'feed-posts' });
+      await FeedModel.upsert(resources());
+      await FeedModel.bulkSave([resources({ id: 'feed-listed' }), posts]);
+
+      // The row itself, as any build reads it from the table
+      expect((await FeedModel.table.get('feed-resources'))?.content).toBe(FEED_ROW_RESOURCES_CONTENT);
+      expect((await FeedModel.table.get('feed-listed'))?.content).toBe(FEED_ROW_RESOURCES_CONTENT);
+      // A post feed's row is the one it always was
+      expect(await FeedModel.table.get('feed-posts')).toEqual(posts);
+      expect(await FeedModel.table.get('feed-posts')).not.toHaveProperty('target');
+    });
+
+    it("marks it with a content no post kind is, which an older build's normalizer refuses", () => {
+      expect(isOneOf(postKinds, FEED_ROW_RESOURCES_CONTENT)).toBe(false);
+      expect(toStoredPostKind(FEED_ROW_RESOURCES_CONTENT)).toBeNull();
+    });
+
+    it('keeps it out of the created_at index, the only list an older build offers Edit and Delete from', async () => {
+      // That build's feed strip lists `orderBy('created_at').reverse()` (its `findAllSorted`), and its
+      // form turns a Visual feed's unknown content into All on mount: a rename there would store a post
+      // feed under another id and delete this feed's file, so it must never list the row
+      const posts = createFeedSchema({ id: 'feed-posts', created_at: 1000 });
+      const feed = resources({ created_at: 2000 });
+      await FeedModel.bulkSave([posts]);
+      await FeedModel.upsert(feed);
+      await FeedModel.bulkSave([resources({ id: 'feed-listed', created_at: 3000 })]);
+
+      expect(await FeedModel.table.orderBy('created_at').reverse().toArray()).toEqual([posts]);
+      expect(await FeedModel.table.get(feed.id)).not.toHaveProperty('created_at');
+      expect((await FeedModel.table.get(feed.id))?.resource_created_at).toBe(2000);
+      // This build lists every feed, newest first, each as the feed it is
+      expect((await FeedModel.findAllSorted()).map(({ id, created_at }) => ({ id, created_at }))).toEqual([
+        { id: 'feed-listed', created_at: 3000 },
+        { id: feed.id, created_at: 2000 },
+        { id: posts.id, created_at: 1000 },
+      ]);
+    });
+
+    it('lists feeds created at the same time by id, descending, as the reversed index did', async () => {
+      await FeedModel.bulkSave([
+        createFeedSchema({ id: 'feed-a', created_at: 1000 }),
+        resources({ id: 'feed-b', created_at: 1000 }),
+        createFeedSchema({ id: 'feed-c', created_at: 1000 }),
+      ]);
+
+      expect((await FeedModel.findAllSorted()).map((feed) => feed.id)).toEqual(['feed-c', 'feed-b', 'feed-a']);
+    });
+
+    it('reads it back as the feed it is: no post kind, its types and filters as saved', async () => {
+      const feed = resources();
+      await FeedModel.upsert(feed);
+
+      expect({ ...(await FeedModel.findById(feed.id)) }).toStrictEqual(feed);
+      expect({ ...(await FeedModel.findByIdOrThrow(feed.id)) }).toStrictEqual(feed);
+      expect(await FeedModel.findAllSorted()).toStrictEqual([feed]);
+    });
+
+    it('reads a row written before the marker, with no content, the same', async () => {
+      const feed = resources();
+      await FeedModel.table.put(feed);
+
+      expect({ ...(await FeedModel.findById(feed.id)) }).toEqual(feed);
+      expect(await FeedModel.findAllSorted()).toEqual([feed]);
     });
   });
 

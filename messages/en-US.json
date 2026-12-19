@@ -964,11 +964,37 @@
     "filterByHowPeopleAreTagged": "Filter by how people are tagged.",
     "profileTag": "profile tag",
     "deleteFeed": "Delete Feed",
-    "saveFeed": "Save Feed"
+    "saveFeed": "Save Feed",
+    "externalResources": "External resources",
+    "type": "Type",
+    "selectAType": "Select a type",
+    "allTypes": "All types",
+    "filters": "Filters",
+    "tags": "Tags",
+    "filterByWhatExternalResourcesAreTaggedWith": "Filter by what external resources are tagged with.",
+    "kindMoreKinds": "Kind: More kinds",
+    "whenValue": "When: {value}",
+    "whenFromTo": "When: {from} – {to}",
+    "whenFrom": "When: From {from}",
+    "whenUntil": "When: Until {to}",
+    "wherePlaceRadius": "Where: {place} · {radius}",
+    "categoryValue": "Category: {value}",
+    "serviceNames": "Service: {names}",
+    "service": "Service:",
+    "identifierValue": "Identifier: {value}",
+    "remoteValue": "Remote: {value}",
+    "postingsValue": "Postings: {value}",
+    "ingredientsValue": "Ingredients: {value}",
+    "labelInKind": "{label}<hidden>, in {kind}</hidden>",
+    "sortValue": "Sort: {value}",
+    "sortValueWindow": "Sort: {value} · {window}",
+    "rowsValue": "Rows: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filter on Content Tags",
-    "profileTags": "Profile Tags"
+    "profileTags": "Profile Tags",
+    "filterOnTags": "Filter on Tags",
+    "type": "Type"
   },
   "DialogAddLink": {
     "addLink": "Add link",
@@ -2696,7 +2722,8 @@
     "pasteAPostOrLinkUrl": "Paste a post or link URL.",
     "onlyPubkyPostsCanBeAdded": "Only Pubky posts can be added.",
     "enterAValidUrl": "Enter a valid URL.",
-    "collectionCanNotBeAddedToACollection": "Collection can not be added to a collection."
+    "collectionCanNotBeAddedToACollection": "Collection can not be added to a collection.",
+    "aFeedCannotSaveThisIdentifier": "A feed cannot save this identifier. Change or remove it."
   },
   "NotificationActions": {
     "follow": "followed you",
@@ -3695,7 +3722,8 @@
     "anyCategory": "Any category",
     "postings": "Postings",
     "firstDay": "First day",
-    "lastDay": "Last day"
+    "lastDay": "Last day",
+    "removeLabelLoading": "Remove {label} (loading)"
   },
   "SearchResourceResults": {
     "sharedByName": "Shared by {name}",

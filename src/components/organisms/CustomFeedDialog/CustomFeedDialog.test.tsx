@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { ResourceController } from '@/controllers/resource/resource';
+import { toFeedResourceParams } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -81,6 +83,7 @@ const mockReplace = vi.fn();
 const mockUsePathname = vi.fn();
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({
     push: mockPush,
     replace: mockReplace,
@@ -89,6 +92,43 @@ vi.mock('next/navigation', () => ({
 
 // Mock toast
 vi.mock('@/molecules/Toaster/toast');
+
+// The saved services' names: Pinakes' host facet of a search on them
+const resourceSearch = vi.hoisted(() => ({
+  hostFacets: null as { host: string; site: string; count: number }[] | null,
+  // The index's types with their paths, for a search of types (a feed's types the app's lists do not have)
+  typeFacets: null as { type: string; type_path: string[]; count: number }[] | null,
+  loading: false,
+  typesLoading: false,
+  queries: [] as unknown[],
+}));
+vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({
+  useResourceSearch: (query: { types?: string[] } | null) => {
+    // A search of types is the read of their kind, not of the services' names
+    if (query?.types) return { typeFacets: resourceSearch.typeFacets, loading: resourceSearch.typesLoading };
+    resourceSearch.queries.push(query);
+    return { hostFacets: query ? resourceSearch.hostFacets : null, loading: !!query && resourceSearch.loading };
+  },
+}));
+beforeEach(() => {
+  resourceSearch.hostFacets = null;
+  resourceSearch.typeFacets = null;
+  resourceSearch.loading = false;
+  resourceSearch.typesLoading = false;
+  resourceSearch.queries = [];
+});
+
+// Whether a Pinakes is configured, and whether it serves My network (`wot_2`)
+const reachSet = vi.hoisted(() => ({ served: false, configured: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => reachSet.configured,
+  isPinakesReachSetServed: () => reachSet.served,
+}));
+beforeEach(() => {
+  reachSet.served = false;
+  reachSet.configured = true;
+});
 
 vi.mock('@/molecules/PostTag/PostTag', () => {
   return {
@@ -318,15 +358,32 @@ vi.mock('@/atoms/Select/Select', () => {
         />
       </div>
     ),
-    SelectTrigger: ({ children, className }: { children: React.ReactNode; className?: string }) => (
-      <div data-testid="select-trigger" className={className}>
+    SelectTrigger: ({
+      children,
+      className,
+      'aria-label': ariaLabel,
+    }: {
+      children: React.ReactNode;
+      className?: string;
+      'aria-label'?: string;
+    }) => (
+      <div data-testid="select-trigger" className={className} aria-label={ariaLabel}>
         {children}
       </div>
     ),
     SelectValue: ({ placeholder }: { placeholder?: string }) => <span data-testid="select-value">{placeholder}</span>,
     SelectContent: ({ children }: { children: React.ReactNode }) => <div data-testid="select-content">{children}</div>,
-    SelectItem: ({ children, value }: { children: React.ReactNode; key?: string; value: string }) => (
-      <div data-testid={`select-item-${value}`} data-value={value}>
+    SelectItem: ({
+      children,
+      value,
+      disabled,
+    }: {
+      children: React.ReactNode;
+      key?: string;
+      value: string;
+      disabled?: boolean;
+    }) => (
+      <div data-testid={`select-item-${value}`} data-value={value} data-disabled={disabled}>
         {children}
       </div>
     ),
@@ -340,13 +397,15 @@ vi.mock('@/atoms/Typography/Typography', () => {
       overrideDefaults,
       as: _as,
       className,
+      role,
     }: {
       children: React.ReactNode;
       overrideDefaults?: boolean;
       as?: React.ElementType;
       className?: string;
+      role?: string;
     }) => (
-      <span data-testid="typography" data-override-defaults={overrideDefaults} className={className}>
+      <span data-testid="typography" data-override-defaults={overrideDefaults} className={className} role={role}>
         {children}
       </span>
     ),
@@ -1070,6 +1129,967 @@ describe('CustomFeedDialog', () => {
     expect(within(section).getByText('Files')).toBeInTheDocument();
   });
 
+  describe('External resources', () => {
+    it('offers External resources as a content choice', () => {
+      render(<CustomFeedDialog mode="create" open />);
+
+      const section = screen.getByTestId('content-filter-section');
+      expect(within(section).getByText('External resources')).toBeInTheDocument();
+    });
+
+    it('moves a Me reach to All and leaves out the reaches and layout the resource search has none for', async () => {
+      render(<CustomFeedDialog mode="create" open />);
+      changeSelectValue('reach-select', 'me');
+      changeSelectValue('sort-select', 'popularity');
+
+      changeSelectValue('content-select', 'RESOURCES');
+
+      await waitFor(() => expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', 'all'));
+      // Popularity is served (Pinakes' activity rank)
+      expect(screen.getByTestId('sort-select')).toHaveAttribute('data-value', 'popularity');
+      const reach = screen.getByTestId('reach-filter-section');
+      for (const value of ['all', 'following', 'friends']) {
+        expect(within(reach).getByTestId(`select-item-${value}`)).not.toHaveAttribute('data-disabled', 'true');
+      }
+      for (const value of ['wot', TAGGED_AS_FILTER_KEY, 'me']) {
+        expect(within(reach).queryByTestId(`select-item-${value}`)).not.toBeInTheDocument();
+      }
+      const sort = screen.getByTestId('sort-filter-section');
+      expect(within(sort).getByTestId('select-item-popularity')).not.toHaveAttribute('data-disabled', 'true');
+      // Resource cards have no Visual tiles
+      expect(
+        within(screen.getByTestId('layout-filter-section')).queryByTestId('select-item-visual'),
+      ).not.toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('layout-filter-section')).getByTestId('select-item-columns'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/have no My network/)).not.toBeInTheDocument();
+    });
+
+    it('keeps a network reach when External resources is chosen, and offers every kind and its sub-kinds', async () => {
+      render(<CustomFeedDialog mode="create" open />);
+      expect(screen.queryByTestId('resource-type-section')).not.toBeInTheDocument();
+      changeSelectValue('reach-select', 'following');
+
+      changeSelectValue('content-select', 'RESOURCES');
+
+      await waitFor(() => expect(screen.getByTestId('resource-type-section')).toBeInTheDocument());
+      expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', 'following');
+      const type = screen.getByTestId('resource-type-section');
+      // Its trigger is named: a screen reader would read the picked value alone
+      expect(within(type).getByTestId('select-trigger')).toHaveAttribute('aria-label', 'Type');
+      expect(within(type).getByTestId('select-item-all')).toHaveTextContent('All types');
+      // Each kind of the search, its types as the feed stores them (sorted), then its sub-kinds
+      for (const [value, label] of [
+        ['MusicGroup,MusicPlaylist,MusicRecording', 'Music'],
+        ['MusicRecording', 'Songs'],
+        ['MusicAlbum', 'Albums'],
+        ['Event', 'Events'],
+        ['Place', 'Places'],
+        ['Restaurant', 'Restaurants'],
+        ['Report,ScholarlyArticle', 'Papers & reports'],
+        ['Recipe', 'Recipes'],
+        ['JobPosting', 'Jobs'],
+        ['Product', 'Products'],
+      ]) {
+        expect(within(type).getByTestId(`select-item-${value}`)).toHaveTextContent(label);
+      }
+      // A sub-kind tells a screen reader which kind it belongs to; a kind needs no such text
+      expect(within(type).getByTestId('select-item-MusicRecording')).toHaveTextContent('Songs, in Music');
+      expect(within(type).getByTestId('select-item-Restaurant')).toHaveTextContent('Restaurants, in Places');
+      expect(within(screen.getByTestId('select-item-Place')).queryByText(/, in /)).not.toBeInTheDocument();
+    });
+
+    it('shows each Type with its kind’s icon, as the Kind filter does', () => {
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({ target: 'resources', resource_types: ['Restaurant', 'BarOrPub'], content: null })}
+        />,
+      );
+      const icon = (value: string) =>
+        within(screen.getByTestId('resource-type-section')).getByTestId(`select-item-${value}`).querySelector('svg');
+      // All types: the Kind filter's All kinds icon
+      expect(icon('all')).toHaveClass('lucide-layout-grid');
+      expect(icon('MusicGroup,MusicPlaylist,MusicRecording')).toHaveClass('lucide-music');
+      // A sub-kind: its kind's icon
+      expect(icon('MusicRecording')).toHaveClass('lucide-music');
+      expect(icon('Restaurant')).toHaveClass('lucide-map-pin');
+      expect(icon('Event')).toHaveClass('lucide-calendar-days');
+      // Types no option stands for: the Kind filter's icon for a kind it has none for
+      expect(icon('BarOrPub,Restaurant')).toHaveClass('lucide-shapes');
+    });
+
+    it('labels the tag field for resources, not posts', async () => {
+      render(<CustomFeedDialog mode="create" open />);
+      expect(screen.getByText('Post Tags')).toBeInTheDocument();
+
+      changeSelectValue('content-select', 'RESOURCES');
+
+      await waitFor(() => expect(screen.queryByText('Post Tags')).not.toBeInTheDocument());
+      expect(screen.getByText('Tags')).toBeInTheDocument();
+      expect(screen.getByText('Filter by what external resources are tagged with.')).toBeInTheDocument();
+    });
+
+    it('creates a feed of external resources', async () => {
+      mockCommitCreate.mockResolvedValue(createMockFeed({ id: 'new-feed-123', name: 'Music' }));
+      render(<CustomFeedDialog mode="create" open />);
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Music' } });
+      fireEvent.change(screen.getByTestId('tag-input-field'), { target: { value: 'music' } });
+      changeSelectValue('content-select', 'RESOURCES');
+      await waitFor(() => expect(screen.getByTestId('resource-type-section')).toBeInTheDocument());
+      changeSelectValue('resource-type-select', 'MusicRecording');
+
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+
+      await waitFor(() =>
+        expect(mockCommitCreate).toHaveBeenCalledWith({
+          name: 'Music',
+          icon: 'activity',
+          reach: 'all',
+          sort: 'recent',
+          layout: 'columns',
+          content: null,
+          target: 'resources',
+          resource_types: ['MusicRecording'],
+          resource_filters: null,
+          tags: ['music'],
+          domain_tags: [],
+        }),
+      );
+    });
+
+    describe('without Pinakes', () => {
+      beforeEach(() => {
+        reachSet.configured = false;
+      });
+
+      it('offers no Type: a feed of external resources is one of every type', async () => {
+        mockCommitCreate.mockResolvedValue(createMockFeed({ id: 'new-feed-123', name: 'Links' }));
+        render(<CustomFeedDialog mode="create" open />);
+        fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Links' } });
+        fireEvent.change(screen.getByTestId('tag-input-field'), { target: { value: 'music' } });
+        changeSelectValue('content-select', 'RESOURCES');
+
+        await waitFor(() => expect(screen.getByText('Tags')).toBeInTheDocument());
+        expect(screen.queryByTestId('resource-type-section')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('resource-filters-section')).not.toBeInTheDocument();
+
+        await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+        fireEvent.click(screen.getByTestId('save-feed-button'));
+        await waitFor(() =>
+          expect(mockCommitCreate).toHaveBeenCalledWith(
+            expect.objectContaining({ target: 'resources', resource_types: null, resource_filters: null }),
+          ),
+        );
+      });
+
+      it('offers a new feed the one reach and order the stream lists in, and moves any other to them', async () => {
+        mockCommitCreate.mockResolvedValue(createMockFeed({ id: 'new-feed-123', name: 'Links' }));
+        render(<CustomFeedDialog mode="create" open />);
+        fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Links' } });
+        fireEvent.change(screen.getByTestId('tag-input-field'), { target: { value: 'music' } });
+        // A post feed's Friends and Popularity, picked before its content
+        changeSelectValue('reach-select', 'friends');
+        changeSelectValue('sort-select', 'popularity');
+        changeSelectValue('content-select', 'RESOURCES');
+
+        await waitFor(() => expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', 'all'));
+        await waitFor(() => expect(screen.getByTestId('sort-select')).toHaveAttribute('data-value', 'recent'));
+        const values = (section: string) =>
+          within(screen.getByTestId(section))
+            .getAllByTestId(/^select-item-/)
+            .map((item) => item.getAttribute('data-value'));
+        // Nexus' resource stream lists everyone's, the latest tagged first: nothing else is offered
+        expect(values('reach-filter-section')).toEqual(['all']);
+        expect(values('sort-filter-section')).toEqual(['recent']);
+
+        await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+        fireEvent.click(screen.getByTestId('save-feed-button'));
+        await waitFor(() =>
+          expect(mockCommitCreate).toHaveBeenCalledWith(
+            expect.objectContaining({ target: 'resources', reach: 'all', sort: 'recent' }),
+          ),
+        );
+      });
+
+      // Me and Followers are reaches only another client saves such a feed with (Followers has no option
+      // of its own here, so it shows as the dialog shows it on any feed)
+      it.each([
+        ['friends', 'Friends'],
+        ['wot', 'My network'],
+        ['me', 'Me'],
+        ['followers', 'Unsupported (set elsewhere)'],
+      ] as const)(
+        'keeps the reach (%s) and order a feed was saved with when it is edited there, beside the stream’s own',
+        async (reach, label) => {
+          mockCommitUpdate.mockResolvedValue(createMockFeed());
+          render(
+            <CustomFeedDialog
+              mode="edit"
+              open
+              feed={createMockFeed({ target: 'resources', content: null, reach, sort: 'popularity' })}
+            />,
+          );
+
+          expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', reach);
+          expect(screen.getByTestId('sort-select')).toHaveAttribute('data-value', 'popularity');
+          const values = (section: string) =>
+            within(screen.getByTestId(section))
+              .getAllByTestId(/^select-item-/)
+              .map((item) => item.getAttribute('data-value'));
+          expect(values('reach-filter-section')).toEqual([reach, 'all']);
+          expect(
+            within(screen.getByTestId('reach-filter-section')).getByTestId(`select-item-${reach}`),
+          ).toHaveTextContent(label);
+          expect(values('sort-filter-section')).toEqual(['recent', 'popularity']);
+
+          // A rename does not rewrite what another deployment, with Pinakes, lists it by
+          fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+          await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+          fireEvent.click(screen.getByTestId('save-feed-button'));
+          await waitFor(() =>
+            expect(mockCommitUpdate).toHaveBeenCalledWith({
+              feedId: 'feed-abc123',
+              changes: expect.objectContaining({ name: 'Renamed', reach, sort: 'popularity' }),
+            }),
+          );
+        },
+      );
+
+      it('shows no Type or filter of a feed saved with them, asks no service names, and saves them as stored', async () => {
+        mockCommitUpdate.mockResolvedValue(createMockFeed());
+        render(
+          <CustomFeedDialog
+            mode="edit"
+            open
+            feed={createMockFeed({
+              target: 'resources',
+              resource_types: ['MusicRecording'],
+              resource_filters: { host: 'open.spotify.com' },
+              content: null,
+            })}
+          />,
+        );
+
+        expect(screen.getByTestId('content-select')).toHaveAttribute('data-value', 'RESOURCES');
+        expect(screen.queryByTestId('resource-type-section')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('resource-filters-section')).not.toBeInTheDocument();
+        expect(resourceSearch.queries.every((query) => query === null)).toBe(true);
+
+        fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+        await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+        fireEvent.click(screen.getByTestId('save-feed-button'));
+        await waitFor(() =>
+          expect(mockCommitUpdate).toHaveBeenCalledWith({
+            feedId: 'feed-abc123',
+            changes: expect.objectContaining({
+              name: 'Renamed',
+              target: 'resources',
+              resource_types: ['MusicRecording'],
+              resource_filters: { host: 'open.spotify.com' },
+            }),
+          }),
+        );
+      });
+    });
+
+    it('keeps a Visual layout another client stored on a feed of external resources', async () => {
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({ target: 'resources', content: null, reach: 'all', sort: 'recent', layout: 'visual' })}
+        />,
+      );
+
+      expect(screen.getByTestId('content-select')).toHaveAttribute('data-value', 'RESOURCES');
+      expect(screen.getByTestId('layout-select')).toHaveAttribute('data-value', 'visual');
+      // The stored Visual stays listed, so the Select reads what the feed holds
+      expect(within(screen.getByTestId('layout-filter-section')).getByTestId('select-item-visual')).toBeInTheDocument();
+      expect(within(screen.getByTestId('content-filter-section')).getByText('External resources')).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ name: 'Renamed', layout: 'visual', target: 'resources', content: null }),
+        }),
+      );
+    });
+
+    // A reach Pinakes does not search a feed in (My network where it serves no reach set; Me and Followers,
+    // which only another client saves such a feed with) stays as saved, so a rename keeps the feed's id
+    it.each([
+      ['wot', 'My network'],
+      ['me', 'Me'],
+      ['followers', 'Unsupported (set elsewhere)'],
+    ] as const)(
+      'keeps a stored reach (%s) Pinakes does not search a feed of external resources in',
+      async (reach, label) => {
+        mockCommitUpdate.mockResolvedValue(createMockFeed());
+        render(
+          <CustomFeedDialog
+            mode="edit"
+            open
+            feed={createMockFeed({ target: 'resources', content: null, reach, sort: 'recent', layout: 'columns' })}
+          />,
+        );
+
+        const reachSection = within(screen.getByTestId('reach-filter-section'));
+        expect(reachSection.getByTestId(`select-item-${reach}`)).toHaveTextContent(label);
+        // The searched reaches beside it, and no other Pinakes does not search in
+        for (const value of ['all', 'following', 'friends']) {
+          expect(reachSection.getByTestId(`select-item-${value}`)).toBeInTheDocument();
+        }
+        for (const value of ['wot', TAGGED_AS_FILTER_KEY, 'me'].filter((value) => value !== reach)) {
+          expect(reachSection.queryByTestId(`select-item-${value}`)).not.toBeInTheDocument();
+        }
+        expect(screen.queryByText(/have no My network/)).not.toBeInTheDocument();
+        fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+        await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+        expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', reach);
+        fireEvent.click(screen.getByTestId('save-feed-button'));
+        await waitFor(() =>
+          expect(mockCommitUpdate).toHaveBeenCalledWith({
+            feedId: 'feed-abc123',
+            changes: expect.objectContaining({ name: 'Renamed', reach, target: 'resources' }),
+          }),
+        );
+      },
+    );
+
+    it('keeps and lists My network on a feed of external resources where Pinakes serves it', async () => {
+      reachSet.served = true;
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({ target: 'resources', content: null, reach: 'wot', sort: 'recent', layout: 'columns' })}
+        />,
+      );
+
+      const reachSection = within(screen.getByTestId('reach-filter-section'));
+      expect(reachSection.getByTestId('select-item-wot')).toHaveTextContent('My network');
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      expect(screen.getByTestId('reach-select')).toHaveAttribute('data-value', 'wot');
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ changes: expect.objectContaining({ reach: 'wot', target: 'resources' }) }),
+        ),
+      );
+    });
+
+    it('drops profile tags another client stored on a feed of external resources, so it saves', async () => {
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            content: null,
+            reach: 'wot',
+            domain_tags: ['dev'],
+            sort: 'recent',
+            layout: 'columns',
+          })}
+        />,
+      );
+
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ changes: expect.objectContaining({ reach: 'all', domain_tags: [] }) }),
+        ),
+      );
+    });
+
+    it('offers no Visual layout for a new feed of external resources', async () => {
+      render(<CustomFeedDialog mode="create" open />);
+
+      changeSelectValue('content-select', 'RESOURCES');
+
+      await waitFor(() =>
+        expect(
+          within(screen.getByTestId('layout-filter-section')).queryByTestId('select-item-visual'),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    it('creates a feed of a whole kind with every type of the kind', async () => {
+      mockCommitCreate.mockResolvedValue(createMockFeed({ id: 'new-feed-123', name: 'Music' }));
+      render(<CustomFeedDialog mode="create" open />);
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Music' } });
+      fireEvent.change(screen.getByTestId('tag-input-field'), { target: { value: 'music' } });
+      changeSelectValue('content-select', 'RESOURCES');
+      await waitFor(() => expect(screen.getByTestId('resource-type-section')).toBeInTheDocument());
+      changeSelectValue('resource-type-select', 'MusicGroup,MusicPlaylist,MusicRecording');
+
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+
+      await waitFor(() =>
+        expect(mockCommitCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            target: 'resources',
+            resource_types: ['MusicGroup', 'MusicPlaylist', 'MusicRecording'],
+          }),
+        ),
+      );
+    });
+
+    it('keeps the types another client saved that no option stands for', async () => {
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({ target: 'resources', resource_types: ['Restaurant', 'BarOrPub'], content: null })}
+        />,
+      );
+
+      expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'BarOrPub,Restaurant');
+      expect(
+        within(screen.getByTestId('resource-type-section')).getByTestId('select-item-BarOrPub,Restaurant'),
+      ).toHaveTextContent('Bars, Restaurants');
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ name: 'Renamed', resource_types: ['BarOrPub', 'Restaurant'] }),
+        }),
+      );
+    });
+
+    it('lists the saved filters as plain rows, removes one, and drops a kind’s own with another Type', async () => {
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['Event'],
+            resource_filters: { when: 'week', near: '47.37,8.54', place: 'Zürich', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+
+      const rows = screen.getByTestId('resource-filter-rows');
+      expect(within(rows).getByTestId('resource-filter-row-when')).toHaveTextContent('When: This week');
+      expect(within(rows).getByTestId('resource-filter-row-near')).toHaveTextContent('Where: Zürich · Within 10 km');
+      // Plain rows, not tags
+      expect(within(rows).queryByTestId(/readonly-tag/)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('resource-filter-row-rows'));
+      // Places have Where, not When
+      changeSelectValue('resource-type-select', 'Place');
+      await waitFor(() => expect(screen.queryByTestId('resource-filter-row-when')).not.toBeInTheDocument());
+      expect(screen.getByTestId('resource-filter-row-near')).toBeInTheDocument();
+
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({
+            resource_types: ['Place'],
+            resource_filters: { near: '47.37,8.54', place: 'Zürich' },
+          }),
+        }),
+      );
+    });
+
+    it('saves the Sort picked in place of the order the feed saved, and keeps that order otherwise', async () => {
+      const feed = createMockFeed({
+        target: 'resources',
+        sort: 'recent',
+        resource_types: ['Event'],
+        resource_filters: { when: 'week', sort: 'upcoming' },
+        content: null,
+      });
+      mockCommitUpdate.mockResolvedValue(feed);
+      const { unmount } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+
+      // Renamed only: the order it saved stays
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenLastCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ sort: 'recent', resource_filters: { when: 'week', sort: 'upcoming' } }),
+        }),
+      );
+      unmount();
+
+      // Popularity picked: the feed opens in it, not in Upcoming
+      render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      changeSelectValue('sort-select', 'popularity');
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenLastCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ sort: 'popularity', resource_filters: { when: 'week' } }),
+        }),
+      );
+      const saved = mockCommitUpdate.mock.lastCall?.[0].changes;
+      expect(toFeedResourceParams(saved.resource_types, saved.resource_filters, null, saved.sort).get('sort')).toBe(
+        'popular',
+      );
+    });
+
+    it('drops a saved Trending order with its window once another Sort is picked', async () => {
+      const feed = createMockFeed({
+        target: 'resources',
+        sort: 'popularity',
+        resource_types: ['Book'],
+        resource_filters: { sort: 'trending', window: '7d' },
+        content: null,
+      });
+      mockCommitUpdate.mockResolvedValue(feed);
+      render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      changeSelectValue('sort-select', 'recent');
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenLastCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ sort: 'recent', resource_filters: null }),
+        }),
+      );
+    });
+
+    it('keeps a kind’s filters when the Type moves off a sub-kind only the index lists', async () => {
+      // Business events are in none of the app's lists: the index's type path says they are Events
+      resourceSearch.typeFacets = [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }];
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['BusinessEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+
+      // Another sub-kind of Events: When is still the kind's own
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      await waitFor(() =>
+        expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'MusicEvent'),
+      );
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({
+            resource_types: ['MusicEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+          }),
+        }),
+      );
+    });
+
+    it('decides what a Type picked while the kind of the saved one is read keeps once the index said it', async () => {
+      resourceSearch.typesLoading = true;
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['BusinessEvent'],
+        resource_filters: { when: 'weekend', rows: 'links' },
+        content: null,
+      });
+      const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+
+      // Picked before the index answered: nothing is dropped yet, and nothing can be saved
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      await waitFor(() =>
+        expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'MusicEvent'),
+      );
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+      expect(screen.getByTestId('save-feed-button')).toBeDisabled();
+
+      // The index says Business events are Events: When is still the kind's own
+      resourceSearch.typesLoading = false;
+      resourceSearch.typeFacets = [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }];
+      rerender(
+        <TooltipProvider delayDuration={0}>
+          <CustomFeedDialog mode="edit" open feed={feed} />
+        </TooltipProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      expect(screen.getByTestId('resource-filter-row-when')).toHaveTextContent('When: This weekend');
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({
+            resource_types: ['MusicEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+          }),
+        }),
+      );
+    });
+
+    it('drops them once a read the Type was picked during fails, as when it failed before', async () => {
+      resourceSearch.typesLoading = true;
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['BusinessEvent'],
+        resource_filters: { when: 'weekend', rows: 'links' },
+        content: null,
+      });
+      const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      expect(screen.getByTestId('resource-filter-row-when')).toBeInTheDocument();
+
+      resourceSearch.typesLoading = false;
+      rerender(
+        <TooltipProvider delayDuration={0}>
+          <CustomFeedDialog mode="edit" open feed={feed} />
+        </TooltipProvider>,
+      );
+      await waitFor(() => expect(screen.queryByTestId('resource-filter-row-when')).not.toBeInTheDocument());
+      expect(screen.getByTestId('resource-filter-row-rows')).toBeInTheDocument();
+    });
+
+    it('drops them when the index cannot say the kind of such a type, as for a Type of another kind', async () => {
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['BusinessEvent'],
+            resource_filters: { when: 'weekend', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+
+      changeSelectValue('resource-type-select', 'MusicEvent');
+      await waitFor(() => expect(screen.queryByTestId('resource-filter-row-when')).not.toBeInTheDocument());
+      expect(screen.getByTestId('resource-filter-row-rows')).toBeInTheDocument();
+    });
+
+    it('says an identifier a feed cannot save, and saves once it is removed, never another one', async () => {
+      // Papers take a DOI with a comma, which the feed's format refuses: the page put it here
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['ScholarlyArticle'],
+            resource_filters: { key: 'doi:10.1234/a,b', rows: 'links' },
+            content: null,
+          })}
+        />,
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'A feed cannot save this identifier. Change or remove it.',
+      );
+      expect(screen.getByTestId('resource-filter-row-key')).toHaveTextContent('doi:10.1234/a,b');
+      expect(screen.getByTestId('save-feed-button')).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId('resource-filter-row-key'));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ resource_filters: { rows: 'links' } }),
+        }),
+      );
+    });
+
+    it('names the saved services, read with them from Pinakes while the dialog is open', () => {
+      resourceSearch.hostFacets = [
+        { host: 'music.amazon.co.uk', site: 'Amazon Music', count: 1 },
+        { host: 'music.amazon.com', site: 'Amazon Music', count: 1 },
+        { host: 'open.spotify.com', site: 'Spotify', count: 27 },
+      ];
+      const hosts = ['music.amazon.co.uk', 'music.amazon.com', 'open.spotify.com'];
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['MusicGroup', 'MusicPlaylist', 'MusicRecording'],
+            resource_filters: { host: hosts.join(',') },
+            content: null,
+          })}
+        />,
+      );
+
+      expect(screen.getByTestId('resource-filter-row-host')).toHaveTextContent('Service: Amazon Music, Spotify');
+      expect(resourceSearch.queries).toContainEqual(expect.objectContaining({ hosts, extraFacets: ['host'] }));
+    });
+
+    it('shows the Service row loading, never its hosts, until the names are read, and the hosts once it failed', () => {
+      resourceSearch.loading = true;
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['MusicGroup', 'MusicPlaylist', 'MusicRecording'],
+        resource_filters: { host: 'music.amazon.com,open.spotify.com' },
+        content: null,
+      });
+      const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+
+      const row = screen.getByTestId('resource-filter-row-host');
+      expect(row.textContent).toBe('Service:');
+      expect(row).toHaveAccessibleName('Remove Service: (loading)');
+      expect(within(row).getByTestId('removable-row-skeleton')).toBeInTheDocument();
+
+      // The read failed: a host reads as itself
+      resourceSearch.loading = false;
+      rerender(
+        <TooltipProvider delayDuration={0}>
+          <CustomFeedDialog mode="edit" open feed={feed} />
+        </TooltipProvider>,
+      );
+      expect(screen.getByTestId('resource-filter-row-host')).toHaveTextContent(
+        'Service: music.amazon.com, open.spotify.com',
+      );
+      expect(screen.queryByTestId('removable-row-skeleton')).not.toBeInTheDocument();
+    });
+
+    it('keeps the names the last read gave while they are read again', () => {
+      resourceSearch.hostFacets = [
+        { host: 'music.amazon.com', site: 'Amazon Music', count: 1 },
+        { host: 'open.spotify.com', site: 'Spotify', count: 27 },
+      ];
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['MusicGroup', 'MusicPlaylist', 'MusicRecording'],
+        resource_filters: { host: 'music.amazon.com,open.spotify.com' },
+        content: null,
+      });
+      const dialog = (open: boolean) => (
+        <TooltipProvider delayDuration={0}>
+          <CustomFeedDialog mode="edit" open={open} feed={feed} />
+        </TooltipProvider>
+      );
+      const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      expect(screen.getByTestId('resource-filter-row-host')).toHaveTextContent('Service: Amazon Music, Spotify');
+
+      // The names are read again (closed and opened while mounted, as the Create Feed dialog stays)
+      rerender(dialog(false));
+      resourceSearch.hostFacets = null;
+      resourceSearch.loading = true;
+      rerender(dialog(true));
+      const row = screen.getByTestId('resource-filter-row-host');
+      expect(row).toHaveTextContent('Service: Amazon Music, Spotify');
+      expect(within(row).queryByTestId('removable-row-skeleton')).not.toBeInTheDocument();
+    });
+
+    it('names the saved services at once when the Edit dialog opens again, from the last read’s cache', () => {
+      const FACETS = [
+        { host: 'music.amazon.com', site: 'Amazon Music', count: 1 },
+        { host: 'open.spotify.com', site: 'Spotify', count: 27 },
+      ];
+      resourceSearch.hostFacets = FACETS;
+      const feed = createMockFeed({
+        target: 'resources',
+        resource_types: ['MusicGroup', 'MusicPlaylist', 'MusicRecording'],
+        resource_filters: { host: 'music.amazon.com,open.spotify.com' },
+        content: null,
+      });
+      const { unmount } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+      expect(screen.getByTestId('resource-filter-row-host')).toHaveTextContent('Service: Amazon Music, Spotify');
+      unmount();
+
+      // Opened again: a new dialog whose read is on its way, while Pinakes' answer is still cached
+      resourceSearch.hostFacets = null;
+      resourceSearch.loading = true;
+      const cached = vi.spyOn(ResourceController, 'getCachedHostFacets').mockReturnValue(FACETS);
+      try {
+        render(<CustomFeedDialog mode="edit" open feed={feed} />);
+        const row = screen.getByTestId('resource-filter-row-host');
+        expect(row).toHaveTextContent('Service: Amazon Music, Spotify');
+        expect(row).not.toHaveAttribute('aria-busy');
+        expect(within(row).queryByTestId('removable-row-skeleton')).not.toBeInTheDocument();
+        expect(cached).toHaveBeenCalledWith(
+          expect.objectContaining({ hosts: ['music.amazon.com', 'open.spotify.com'], extraFacets: ['host'] }),
+          1,
+        );
+      } finally {
+        cached.mockRestore();
+      }
+    });
+
+    it('keeps a name the cache gave once the read answers without that service', () => {
+      resourceSearch.loading = true;
+      const cached = vi.spyOn(ResourceController, 'getCachedHostFacets').mockReturnValue([
+        { host: 'music.amazon.com', site: 'Amazon Music', count: 1 },
+        { host: 'open.spotify.com', site: 'Spotify', count: 27 },
+      ]);
+      try {
+        const feed = createMockFeed({
+          target: 'resources',
+          resource_types: ['MusicRecording'],
+          resource_filters: { host: 'music.amazon.com,open.spotify.com' },
+          content: null,
+        });
+        const dialog = (
+          <TooltipProvider delayDuration={0}>
+            <CustomFeedDialog mode="edit" open feed={feed} />
+          </TooltipProvider>
+        );
+        // `render` adds the TooltipProvider `dialog` carries for `rerender`: one tree, no remount
+        const { rerender } = render(<CustomFeedDialog mode="edit" open feed={feed} />);
+        expect(screen.getByTestId('resource-filter-row-host')).toHaveTextContent('Service: Amazon Music, Spotify');
+
+        // The read answers, without Amazon Music
+        resourceSearch.hostFacets = [{ host: 'open.spotify.com', site: 'Spotify', count: 27 }];
+        resourceSearch.loading = false;
+        rerender(dialog);
+        const row = screen.getByTestId('resource-filter-row-host');
+        expect(row).toHaveTextContent('Service: Amazon Music, Spotify');
+        expect(row).not.toHaveTextContent('music.amazon.com');
+      } finally {
+        cached.mockRestore();
+      }
+    });
+
+    it('names the services the cache knows and loads the others, without a comma in its name', () => {
+      resourceSearch.loading = true;
+      const cached = vi
+        .spyOn(ResourceController, 'getCachedHostFacets')
+        .mockReturnValue([{ host: 'music.amazon.com', site: 'Amazon Music', count: 1 }]);
+      try {
+        const feed = createMockFeed({
+          target: 'resources',
+          resource_types: ['MusicRecording'],
+          resource_filters: { host: 'music.amazon.com,open.spotify.com' },
+          content: null,
+        });
+        render(<CustomFeedDialog mode="edit" open feed={feed} />);
+
+        const row = screen.getByTestId('resource-filter-row-host');
+        expect(row.textContent).toBe('Service: Amazon Music,');
+        expect(row).toHaveAccessibleName('Remove Service: Amazon Music (loading)');
+        expect(within(row).getByTestId('removable-row-skeleton')).toBeInTheDocument();
+      } finally {
+        cached.mockRestore();
+      }
+    });
+
+    it('reads no service names while closed, or for a feed without saved services', () => {
+      const saved = createMockFeed({
+        target: 'resources',
+        resource_types: ['MusicRecording'],
+        resource_filters: { host: 'open.spotify.com' },
+        content: null,
+      });
+      const { unmount } = render(<CustomFeedDialog mode="edit" open={false} feed={saved} />);
+      unmount();
+      const unsaved = createMockFeed({
+        target: 'resources',
+        resource_types: ['MusicRecording'],
+        resource_filters: { when: 'week' },
+        content: null,
+      });
+      render(<CustomFeedDialog mode="edit" open feed={unsaved} />);
+
+      expect(resourceSearch.queries.length).toBeGreaterThan(0);
+      expect(resourceSearch.queries.every((query) => query === null)).toBe(true);
+    });
+
+    // A stored value is looked up by a table's own keys: one named as a built-in property of every object
+    // reads as any value the dialog has no option for
+    it.each(['constructor', '__proto__', 'toString'])(
+      'opens a stored feed whose order, window or type is named %s, each read as spelled',
+      (name) => {
+        const stored = (resource_filters: Record<string, string>) =>
+          createMockFeed({ target: 'resources', resource_types: [name], resource_filters, content: null });
+        const { unmount } = render(<CustomFeedDialog mode="edit" open feed={stored({ sort: name })} />);
+
+        expect(screen.getByTestId('resource-filter-row-sort')).toHaveTextContent(`Sort: ${name}`);
+        // A type no option stands for, with the icon of a kind the Kind filter has none for
+        expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', name);
+        const section = within(screen.getByTestId('resource-type-section'));
+        expect(section.getByTestId(`select-item-${name}`).querySelector('svg')).toHaveClass('lucide-shapes');
+        expect(section.getByTestId('select-item-Book').querySelector('svg')).toHaveClass('lucide-book-open');
+        unmount();
+
+        render(<CustomFeedDialog mode="edit" open feed={stored({ sort: 'trending', window: name })} />);
+        expect(screen.getByTestId('resource-filter-row-sort')).toHaveTextContent(`Sort: Trending · ${name}`);
+      },
+    );
+
+    it('keeps a feed of the type named ALL, which is no "every type"', async () => {
+      mockCommitUpdate.mockResolvedValue(createMockFeed());
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({ target: 'resources', resource_types: ['ALL'], content: null })}
+        />,
+      );
+
+      expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'ALL');
+      fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'Renamed' } });
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('save-feed-button'));
+
+      await waitFor(() =>
+        expect(mockCommitUpdate).toHaveBeenCalledWith({
+          feedId: 'feed-abc123',
+          changes: expect.objectContaining({ resource_types: ['ALL'] }),
+        }),
+      );
+    });
+
+    it('reopens a feed of external resources as such, keeping its layout', () => {
+      render(
+        <CustomFeedDialog
+          mode="edit"
+          open
+          feed={createMockFeed({
+            target: 'resources',
+            resource_types: ['Book'],
+            content: null,
+            reach: 'all',
+            sort: 'recent',
+            layout: 'cards',
+          })}
+        />,
+      );
+
+      expect(screen.getByTestId('content-select')).toHaveAttribute('data-value', 'RESOURCES');
+      expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', 'Book');
+      expect(screen.getByTestId('layout-select')).toHaveAttribute('data-value', 'cards');
+      expect(screen.getByText('Tags')).toBeInTheDocument();
+    });
+  });
+
   it('limits content filter options when layout is Visual', async () => {
     render(
       <CustomFeedDialog mode="create" open>
@@ -1316,6 +2336,9 @@ describe('CustomFeedDialog', () => {
         sort: 'recent',
         layout: 'columns',
         content: null, // ALL maps to null
+        target: 'posts',
+        resource_types: null,
+        resource_filters: null,
         tags: ['bitcoin'],
         domain_tags: [],
       });
@@ -1463,6 +2486,9 @@ describe('CustomFeedDialog', () => {
           sort: 'popularity',
           layout,
           content: 'note',
+          target: 'posts',
+          resource_types: null,
+          resource_filters: null,
           tags: ['bitcoin', 'lightning', 'crypto'],
           domain_tags: [],
         },
