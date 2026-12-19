@@ -250,7 +250,12 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
                 isEvents ? (
                   <ResourceInstanceCard key={id} card={card} data-testid="search-map-card" />
                 ) : (
-                  <ResourceItem key={id} uri={getResourceSearchRowUri(card)} data-testid="search-map-card" />
+                  <ResourceItem
+                    key={id}
+                    uri={getResourceSearchRowUri(card)}
+                    card={card}
+                    data-testid="search-map-card"
+                  />
                 ),
               )}
             </ResourceLocationProvider>
