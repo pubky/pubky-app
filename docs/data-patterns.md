@@ -1259,9 +1259,12 @@ row as a post feed: its own bootstrap never stores one (the released data model 
 hash from the members it knows), but a rename of the row there would store a post feed under another id and delete
 the resources feed's file. So the row of a resources feed holds `content: 'resources'` (`FEED_ROW_RESOURCES_CONTENT`),
 which only `FeedModel` writes and reads back as `null`: it is no post kind, so the older form does not validate and
-its normalizer refuses it, and a rename there saves nothing. The trade-off that stays without a `DB_VERSION` bump:
-the older build still lists the feed (as posts with its tags), and choosing another Content for it there by hand, or
-deleting it, still acts on the feed. Such a feed has no post stream
+its normalizer refuses it, and a rename there saves nothing (its dialog turns a Visual feed's unknown content into All
+on its own). The row also omits `created_at` and keeps its creation time in `resource_created_at` (`TFeedRow`), so it
+stays out of the `created_at` index, the only way the older build lists feeds, and that build offers no Edit and no
+Delete for it (`findAllSorted` sorts a full read for that reason). The trade-off that stays without a `DB_VERSION`
+bump: opened by its URL, the older build shows its tags in the filter panel, disabled, and lists nothing (it has no
+stream for the feed, so its timeline stays loading); there too it offers no Edit and no Delete. Such a feed has no post stream
 (`buildFeedStreamId` is `null`, `StreamCoordinator` polls nothing): `CustomTimelineFeed` runs it as a resource search
 with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first puts its saved types and filters into
 the page's URL as search filters (`useSeedCustomResourceFeed`, `toFeedResourceParams`; what the URL already sets wins)
@@ -1270,19 +1273,28 @@ and searches once they are there (`useCustomResourceFeed`'s `isReady`, the `cust
 The panel keeps a saved filter it clears as an empty parameter, so a URL on the feed's page with none of them left
 was not cleared by the viewer: a navigation dropped them (a press on the feed's own tab opens its bare path while the
 page stays mounted). The feed is then seeded again and searches nothing meanwhile, so neither the list nor Edit feed
-ever reads the bare URL as the feed.
+ever reads the bare URL as the feed. While a post overlay keeps the ready feed mounted under `/post/...`, both the list
+and its filter panel retain the feed's last active query string (`activeSearch` and `ResourceSearchParamsProvider`)
+without touching the post's URL.
 A feed created on Home's External resources or on a saved feed's page takes the page's filters the same way, and
 starts in the order and the reach the page lists them in, which no URL parameter holds: Home's own sort and reach, or
 the open feed's (`readyFeedSort` and `readyFeedSource` in the `customResourceFeed` store); an order the URL picks
-replaces the page's, and a reach the resource search has none for (Me, Tagged as) is everyone's, as on the page.
+replaces the page's, and a reach the resource search has none for (Me, Tagged as, via `resolveSelectedReachFilter`) is
+everyone's, as on the page. Edit feed keeps the reach a feed was saved with, also one the resource search has none for
+(Me or Followers, which another client may save, and My network where Pinakes serves no reach set): the dialog offers
+it beside the searched reaches and shows it selected (Followers as it shows it on any feed, unsupported and set
+elsewhere), and the form accepts it for that feed alone (`getCustomFeedResourceReachOptions`,
+`createCustomFeedFormSchema`), so a rename keeps the feed's id; the page still lists it as everyone's. A new feed is
+offered the searched reaches only.
 On a saved feed's page the new feed also starts with that feed's types and filters as stored, since its URL cannot
 say all of them (types of several kinds have no Kind, More kinds does not say which types the feed leaves out); a
 Kind or a filter picked on the page still replaces them.
 A feed lists in its own `sort` unless it saved an order in its place (`filters.sort`: `trending`, `upcoming`,
 `nearest`). Events and Places around a point list in an order of their kind without one picked (Upcoming, Nearest;
-`getResourceKindOrder`), so both directions say it: a feed saved while its page listed in the kind's order saves that
-order (`withPageResourceFilters`), and opening a feed that saved none writes its own sort into the URL as the order
-(`toFeedResourceParams`). Events saved in Recent open in Recent, and the Sort the dialog shows is the order listed.
+`getResourceKindOrder`), so both directions say it: `withPageResourceFilters` resolves the URL order against the
+kind's available sorts (`getResourceSearchSorts` and `getResourceSearchDefaultSort`), so a feed saved while its page
+listed in the kind's order (including when clearing Where invalidates Nearest on Events) saves that order, and opening
+a feed that saved none writes its own sort into the URL as the order (`toFeedResourceParams`). Events saved in Recent open in Recent, and the Sort the dialog shows is the order listed.
 A Sort picked in the dialog replaces a saved order and its window (`removeFeedResourceFilter`), so the feed opens in
 the Sort saved; left untouched, the saved order stays.
 The feed stores types, not the Kind they were picked under: the app's own lists (`RESOURCE_KINDS`,
@@ -1323,7 +1335,8 @@ with a type or a filter keeps it when edited. Reach and Sort follow the same sou
 latest tagged first, so the dialog offers a feed of external resources All and Recent alone there
 (`getCustomFeedResourceReachOptions`, `getCustomFeedResourceSortOptions`), a new one is saved as that, and the feed's
 own filters show All (`CustomFeedFilters`, as Home's do). A feed saved with another reach or sort keeps it when
-edited there (still listed, so a rename does not rewrite what a deployment with Pinakes lists it by). This needs a `pubky-social-specs` build with the feed target
+edited there (still listed, so a rename does not rewrite the feed's id or what a deployment with Pinakes lists it by),
+also a Me or Followers another client saved, as with Pinakes. This needs a `pubky-social-specs` build with the feed target
 (`KnownFeedTarget`, `feedResourceTypes`): `package.json` pins a git commit, the released `1.0.0-rc.2` having none.
 
 ## The App's Own Players: Picture-in-Picture and the Media Session

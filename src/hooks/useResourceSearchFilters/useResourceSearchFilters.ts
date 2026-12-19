@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, createElement, type ReactNode, useContext, useMemo } from 'react';
+import { createContext, createElement, type ReactNode, useContext } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { limits } from 'pubky-social-specs';
 import { APP_ROUTES } from '@/app/routes';
@@ -411,19 +411,19 @@ export function clearResourceSearchFilters(
   return next;
 }
 
+const ResourceSearchOverrideContext = createContext<URLSearchParams | null>(null);
+
+/** Overrides `useSearchParams` for `useResourceSearchFilters` inside a mounted custom feed under a post overlay. */
+export function ResourceSearchParamsProvider({ search, children }: { search: string | null; children: ReactNode }) {
+  const value = search === null ? null : new URLSearchParams(search);
+  return createElement(ResourceSearchOverrideContext.Provider, { value }, children);
+}
+
 /**
  * Puts `params` in the address bar in place of the current entry. A `null` state is Next's documented
  * way to keep `useSearchParams` in step (it adds its own state); passing its state back would mark the
  * call as Next's own and leave the page unaware of the change.
  */
-const ResourceSearchOverrideContext = createContext<URLSearchParams | null>(null);
-
-/** Overrides `useSearchParams` for `useResourceSearchFilters` inside a mounted custom feed under a post overlay. */
-export function ResourceSearchParamsProvider({ search, children }: { search: string | null; children: ReactNode }) {
-  const value = useMemo(() => (search === null ? null : new URLSearchParams(search)), [search]);
-  return createElement(ResourceSearchOverrideContext.Provider, { value }, children);
-}
-
 function replaceSearch(params: URLSearchParams) {
   const search = params.toString();
   const { pathname, hash } = window.location;
