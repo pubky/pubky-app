@@ -18,7 +18,7 @@ export interface UseResourceRepliesOptions {
   spellings?: readonly string[];
 }
 
-/** Reads of the first page asked again when one comes back for a session that changed meanwhile (ADR-0031). */
+/** Reads of the first page asked again when one comes back for a session that changed meanwhile (ADR-0032). */
 const STALE_PAGE_RETRIES = 3;
 const STALE_PAGE_RETRY_MS = 1_000;
 

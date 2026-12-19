@@ -1,4 +1,4 @@
-# ADR 0031: External Resource Reads Are Optional Enrichment, With Scheduled Re-reads
+# ADR 0032: External Resource Reads Are Optional Enrichment, With Scheduled Re-reads
 
 ## Status
 
