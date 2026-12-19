@@ -340,10 +340,10 @@ describe('useSearchResourceQuery', () => {
     withFilters('kind=place&type=Restaurant,Unknown');
     mocks.kinds.mockReturnValue(kindsRead({ loading: true }));
     expect(run()).toMatchObject({ query: null, isPending: true });
-    // The kinds read is the same search of every type, one row, in no order of its own
+    // The kinds read is the same search of every type, one row, using a catalogue-including order
     expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({
       input: { kind: 'tags', tags: ['music'] },
-      sort: 'recent',
+      sort: 'activity',
       collapse: false,
     });
     expect(mocks.kinds.mock.lastCall?.[0]).not.toHaveProperty('types');
@@ -394,18 +394,37 @@ describe('useSearchResourceQuery', () => {
     expect(retry).toHaveBeenCalled();
   });
 
-  it('reads the kinds once per search, whatever the order, the rows or the kind picked', () => {
+  it('reads the kinds once per search across rows, kinds and default orders, and follows Trending window or Recent', () => {
     mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
     const current = run({ withKinds: true });
     expect(current.typeFacets).toBe(FACETS);
     expect(current.query).not.toHaveProperty('types');
     const first = mocks.kinds.mock.lastCall;
+    expect(first?.[0]).toMatchObject({ sort: 'activity', window: undefined, collapse: false });
     expect(first?.[1]).toEqual({ limit: 1, facets: true });
-    for (const search of ['sort=trending&window=24h', 'rows=links', 'kind=music', 'kind=place&type=Restaurant']) {
+    for (const search of ['rows=links', 'kind=music', 'kind=place&type=Restaurant', 'kind=event&sort=upcoming']) {
       withFilters(search);
       run({ withKinds: true });
       expect(mocks.kinds.mock.lastCall).toEqual(first);
     }
+
+    withFilters('sort=trending&window=24h');
+    run({ withKinds: true });
+    expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({ sort: 'trending', window: '24h', collapse: false });
+
+    withFilters('sort=recent');
+    run({ withKinds: true });
+    expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({ sort: 'recent', window: undefined, collapse: false });
+
+    withFilters('');
+    mocks.criteria.mockReturnValue({ mode: 'content', query: 'london' });
+    run({ withKinds: true });
+    expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({
+      input: { kind: 'text', text: 'london' },
+      sort: 'relevance',
+      window: undefined,
+      collapse: false,
+    });
   });
 
   it('leaves the URL filters out for the All tab’s section', () => {

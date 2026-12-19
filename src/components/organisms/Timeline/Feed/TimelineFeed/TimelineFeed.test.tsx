@@ -504,7 +504,7 @@ describe('TimelineFeed', () => {
       // The same list as Search's External resources tab, on the Home feed's search
       const feed = screen.getByTestId('search-resource-results');
       expect(feed).toHaveAttribute('data-layout', 'columns');
-      expect(JSON.parse(feed.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'timeline' });
+      expect(JSON.parse(feed.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'total_engagement' });
       // The composer is the feed's own, above the list: the list (loaded on demand) never holds it
       const composer = screen.getByTestId('composer');
       expect(feed).not.toContainElement(composer);

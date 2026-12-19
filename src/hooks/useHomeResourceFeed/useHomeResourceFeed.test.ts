@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { useHomeStore } from '@/stores/home/home.store';
-import { CONTENT, REACH, type ReachType } from '@/stores/home/home.types';
+import { CONTENT, REACH, type ReachType, SORT } from '@/stores/home/home.types';
 import { useHomeResourceFeed } from './useHomeResourceFeed';
 
 // A signed-in viewer, unless a case signs out
@@ -28,16 +28,38 @@ describe('useHomeResourceFeed', () => {
   });
 
   afterEach(() => {
-    useHomeStore.setState({ reach: REACH.ALL, taggedAsActive: false, profileTags: [], content: CONTENT.ALL });
+    useHomeStore.setState({
+      reach: REACH.ALL,
+      sort: SORT.TIMELINE,
+      taggedAsActive: false,
+      profileTags: [],
+      content: CONTENT.ALL,
+    });
   });
 
-  it('is every resource in the Home reach and sort', () => {
-    useHomeStore.setState({ reach: REACH.FOLLOWING, sort: 'total_engagement' });
+  it('defaults External resources with Reach = All to Popular (total_engagement) instead of timeline', () => {
+    useHomeStore.setState({ reach: REACH.ALL, sort: SORT.TIMELINE });
 
     expect(renderHook(() => useHomeResourceFeed()).result.current).toEqual({
       tags: [],
+      reach: REACH.ALL,
+      sort: SORT.ENGAGEMENT,
+    });
+  });
+
+  it('keeps the Home sort for narrower reaches such as Following or My network', () => {
+    useHomeStore.setState({ reach: REACH.FOLLOWING, sort: SORT.ENGAGEMENT });
+    expect(renderHook(() => useHomeResourceFeed()).result.current).toEqual({
+      tags: [],
       reach: REACH.FOLLOWING,
-      sort: 'total_engagement',
+      sort: SORT.ENGAGEMENT,
+    });
+
+    useHomeStore.setState({ reach: REACH.FOLLOWING, sort: SORT.TIMELINE });
+    expect(renderHook(() => useHomeResourceFeed()).result.current).toEqual({
+      tags: [],
+      reach: REACH.FOLLOWING,
+      sort: SORT.TIMELINE,
     });
   });
 
@@ -60,7 +82,10 @@ describe('useHomeResourceFeed', () => {
         setContent(CONTENT.RESOURCES);
       });
 
-      expect(renderHook(() => useHomeResourceFeed()).result.current.reach).toBe(REACH.ALL);
+      expect(renderHook(() => useHomeResourceFeed()).result.current).toMatchObject({
+        reach: REACH.ALL,
+        sort: SORT.ENGAGEMENT,
+      });
 
       act(() => setContent(CONTENT.ALL));
       expect(useHomeStore.getState()).toMatchObject({ reach: priorReach, taggedAsActive: true, profileTags: ['dev'] });
