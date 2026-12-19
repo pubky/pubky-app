@@ -1337,7 +1337,7 @@ latest tagged first, so the dialog offers a feed of external resources All and R
 own filters show All (`CustomFeedFilters`, as Home's do). A feed saved with another reach or sort keeps it when
 edited there (still listed, so a rename does not rewrite the feed's id or what a deployment with Pinakes lists it by),
 also a Me or Followers another client saved, as with Pinakes. This needs a `pubky-social-specs` build with the feed target
-(`KnownFeedTarget`, `feedResourceTypes`): `package.json` pins a git commit, the released `1.0.0-rc.2` having none.
+(`KnownFeedTarget`, `feedResourceTypes`): `package.json` pins a git commit, the released `1.0.0` having none.
 
 ## The App's Own Players: Picture-in-Picture and the Media Session
 
