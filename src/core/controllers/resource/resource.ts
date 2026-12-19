@@ -16,6 +16,7 @@ import {
 } from '@/pipes/resource/resource.search';
 import type { TResourceCounts } from '@/services/nexus/resource/resource.types';
 import type {
+  TPinakesCard,
   TPinakesCategoryFacet,
   TPinakesHostFacet,
   TPinakesPoint,
@@ -35,6 +36,8 @@ export type TResourceSearchPage = {
   source: 'pinakes' | 'nexus' | 'unavailable';
   /** The rows' links, in order (the first web link people wrote for each, else its own). */
   uris: string[];
+  /** Each row's returned Pinakes card keyed by its row URI, so search rows skip `by-uri` reads. */
+  cardsByUri?: Record<string, TPinakesCard>;
   next: TResourceSearchCursor | null;
   /** Pinakes' type facet as it came (each type, its path and links), on a page asked with `facets`. */
   typeFacets?: TPinakesTypeFacet[];
@@ -169,9 +172,17 @@ export class ResourceController {
       if (cursor) return { source: 'pinakes', uris: [], next: null };
       return canStreamAnswer ? this.fetchStreamPage(query, 0, limit) : { source: 'unavailable', uris: [], next: null };
     }
+    const cardsByUri: Record<string, TPinakesCard> = {};
+    if (page) {
+      page.items.forEach((item, index) => {
+        const rowUri = uris[index];
+        if (rowUri && !Object.hasOwn(cardsByUri, rowUri)) cardsByUri[rowUri] = item;
+      });
+    }
     return {
       source: 'pinakes',
       uris,
+      cardsByUri,
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
       ...(facets

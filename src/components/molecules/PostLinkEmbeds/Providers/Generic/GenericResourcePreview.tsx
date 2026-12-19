@@ -8,6 +8,7 @@ import { fileNameFromUrl, inferMediaKindFromUrl } from '@/libs/file/inlineMediaK
 import { getHttpUrl } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { GenericPreview } from './GenericPreview';
 
 /**
@@ -46,6 +47,8 @@ export function hasResourcePreview(url: string): boolean {
 
 export interface GenericResourcePreviewProps {
   url: string;
+  /** A card already returned by `/v1/search`, so the preview renders without firing `by-uri`. */
+  card?: TPinakesCardView | null;
   /** The composer's preview: Pinakes reads the link at once, and it previews as a post being written. */
   isComposing?: boolean;
   /**

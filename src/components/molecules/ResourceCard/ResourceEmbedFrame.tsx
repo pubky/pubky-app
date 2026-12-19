@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { getResourceRoute } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { getHttpUrl, getLinkHost, getResourceLinks, getResourceTypeLabel } from './ResourceCard.utils';
 import { CARD_MUTED_TEXT, ResourceCardFrame, ResourceCardHeader } from './ResourceCardFrame';
 
@@ -13,7 +13,7 @@ interface ResourceEmbedFrameProps {
   /** The link as written: what the source opens and the tags and actions are on. */
   url: string;
   /** The link's Pinakes card: its type opens the resource page, its site names the source. */
-  card: TPinakesResourceDetail;
+  card: TPinakesCardView;
   /** The resource's footer (`ResourceActions`). */
   actions: ReactNode;
   /**

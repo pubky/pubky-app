@@ -382,6 +382,13 @@ export interface TPinakesRelated {
   at?: string | null;
 }
 
+/**
+ * A card returned by `/v1/search` (`TPinakesCard`) or a full detail read (`TPinakesResourceDetail`):
+ * search cards carry everything a list row's card draws, without detail-only fields (`aliases`,
+ * `keys`, `facts`, `episodes`, ...), which card readers treat as optional.
+ */
+export type TPinakesCardView = TPinakesCard & Partial<TPinakesResourceDetail>;
+
 /** `ResourceDetail`: a resource read (`by-uri`, `resources/{id}`), the card plus `Details`. */
 export interface TPinakesResourceDetail extends TPinakesCard {
   /** Other spellings of this link that resolve to it (at most 50). */

@@ -17,7 +17,7 @@ vi.mock('@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview', a
   function GenericResourcePreview({ url }: { url: string }) {
     return <div data-testid="preview" data-url={url} data-surface={useResourceSurface()} />;
   }
-  return { GenericResourcePreview };
+  return { GenericResourcePreview, hasResourcePreview: () => true };
 });
 
 const WEB = 'https://open.spotify.com/track/1';

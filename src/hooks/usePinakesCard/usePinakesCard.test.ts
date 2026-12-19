@@ -591,4 +591,36 @@ describe('usePinakesCard isResolving', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([PinakesStatus.OK, PinakesStatus.MISSING, PinakesStatus.ERROR])(
+    'uses a settled %s card directly without calling by-uri or resolve',
+    (status) => {
+      const givenCard = { ...videoFixture, status, name: status === PinakesStatus.ERROR ? null : videoFixture.name };
+      const { result } = renderHook(() => usePinakesCard(videoFixture.uri, { card: givenCard, recheck: true }));
+
+      expect(result.current).toEqual({ data: givenCard, isLoading: false, isError: false });
+      expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
+      expect(mocks.resolveCard).not.toHaveBeenCalled();
+      expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still reads by-uri when the given card is pending', async () => {
+    const pendingCard = { ...videoFixture, status: PinakesStatus.PENDING, name: null };
+    mocks.fetchCardByUri.mockResolvedValue(videoFixture);
+
+    const { result } = renderHook(() => usePinakesCard(videoFixture.uri, { card: pendingCard }));
+
+    await waitFor(() => expect(result.current.data).toEqual(videoFixture));
+    expect(mocks.fetchCardByUri).toHaveBeenCalledWith({ uri: videoFixture.uri });
+  });
+
+  it('makes no request and answers null when Pinakes is not configured even with a card', () => {
+    mocks.configured = false;
+
+    const { result } = renderHook(() => usePinakesCard(videoFixture.uri, { card: videoFixture }));
+
+    expect(result.current).toEqual({ data: null, isLoading: false, isError: false });
+    expect(mocks.fetchCardByUri).not.toHaveBeenCalled();
+  });
 });

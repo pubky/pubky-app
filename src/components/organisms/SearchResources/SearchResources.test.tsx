@@ -30,6 +30,7 @@ vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
 vi.mock('@/molecules/Toaster/toast');
 vi.mock('@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview', () => ({
   GenericResourcePreview: ({ url }: { url: string }) => <div data-testid="preview" data-url={url} />,
+  hasResourcePreview: () => true,
 }));
 
 const links = (count: number) => Array.from({ length: count }, (_, i) => `https://example.com/${i}`);
