@@ -1457,6 +1457,38 @@ describe('NativeEmbedResource: an X post Pinakes cannot tell', () => {
     expectNoThirdPartyLoads();
   });
 
+  it('draws a post Pinakes names nothing for in X’s look when it quotes a post, and the link’s preview without one', () => {
+    // A quote with no comment: no name, no text, no media of its own, the quoted post's text.
+    const unnamed: TPinakesResourceDetail = {
+      ...POST_CARD,
+      name: null,
+      description: null,
+      post: {
+        network: 'x',
+        url: POST_URL,
+        author: { name: 'Some One', handle: 'someone' },
+        text: '',
+        media: [],
+        quoted: { network: 'x', author: { name: 'Bob Example', handle: 'bob' }, text: 'Quote text' },
+      },
+    };
+    mockCard(unnamed);
+    const { unmount } = render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+
+    expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', 'x');
+    expect(screen.getByTestId('resource-card-post-quoted-text')).toHaveTextContent('Quote text');
+    expect(screen.queryByTestId('resource-link-card')).not.toBeInTheDocument();
+    expect(embed).not.toHaveBeenCalled();
+    expectNoThirdPartyLoads();
+    unmount();
+
+    // Nothing for the look to draw: the link's own preview, as for any card without a name.
+    mockCard({ ...unnamed, post: { ...unnamed.post, network: 'x', quoted: null } });
+    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+    expect(screen.getByTestId('resource-link-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-post')).not.toBeInTheDocument();
+  });
+
   it('keeps the press inside the card of a post whose card has no text, the card’s footer kept', () => {
     mockCard({ ...POST_CARD, id: 'pinakes-id', name: 'x.com', description: null, status: 'unreachable' });
     render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);

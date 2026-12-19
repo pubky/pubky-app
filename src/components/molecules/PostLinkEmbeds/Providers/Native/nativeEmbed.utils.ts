@@ -1,6 +1,6 @@
 import type { useTranslations } from 'next-intl';
 import { getServiceName } from '@/libs/favicon/favicon';
-import { getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { getNearestTypes, getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
 /**
@@ -8,7 +8,7 @@ import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/p
  * Vimeo video):
  * - `card`: our card, the platform's embed only behind the viewer's press (a post's press or Show on,
  *   a video's drawn player or the player switch).
- * - `embed`: no card to show (Pinakes has none, or none with a name): the platform's embed waits for
+ * - `embed`: no card to show (Pinakes has none, or none `getNativeEmbedCard` keeps): the platform's embed waits for
  *   the press in the link's own preview (`NativeEmbedLinkCard`).
  *
  * An embed that failed (a deleted post) gives way to the card; one the viewer opened before a card
@@ -29,16 +29,34 @@ export function chooseNativeEmbed({
 }
 
 /**
- * The card to show next to a platform embed: one Pinakes has read and named. A `pending` or `error`
- * card, or one without a name, says less than the platform's own embed. A post's card repeats its
- * text as name and description: the description is left out when it only repeats the name.
+ * The card to show next to a platform embed when Pinakes has named it: a `pending` or `error` card, or one
+ * without a name, says less than the platform's own embed (a post without one: `getNativeEmbedCard`). A post's
+ * card repeats its text as name and description: the description is left out when it only repeats the name.
  */
-export function getNativeEmbedCard(card: TPinakesResourceDetail | null | undefined): TPinakesResourceDetail | null {
+export function getNamedNativeEmbedCard(
+  card: TPinakesResourceDetail | null | undefined,
+): TPinakesResourceDetail | null {
   const name = card?.name?.trim();
   if (!card || !name) return null;
   const status = getResourceStatus(card.status);
   if (status === PinakesStatus.PENDING || status === PinakesStatus.ERROR) return null;
   return card.description?.trim() === name ? { ...card, description: null } : card;
+}
+
+/**
+ * A card that may be the one to show (`getNativeEmbedCard`), told without the post looks' code, for `EmbedOnPress`,
+ * which every platform link loads, Pinakes or not: a named card (`getNamedNativeEmbedCard`), or a settled post
+ * without a name that carries Pinakes' `post`, which only the card's own code (`EmbedOnPressCard`) tells is one its
+ * network's look draws.
+ */
+export function getNativeEmbedCandidate(
+  card: TPinakesResourceDetail | null | undefined,
+): TPinakesResourceDetail | null {
+  const named = getNamedNativeEmbedCard(card);
+  if (named || !card?.post) return named;
+  const isSettledPost =
+    getResourceStatus(card.status) === PinakesStatus.OK && getNearestTypes(card).includes('SocialMediaPosting');
+  return isSettledPost ? card : null;
 }
 
 /**

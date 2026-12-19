@@ -21,7 +21,8 @@ import type { UseResourceRepliesResult } from '@/hooks/useResourceReplies/useRes
 import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
 import { parseUrlForLinkEmbed } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
-import { chooseNativeEmbed, getNativeEmbedCard } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { chooseNativeEmbed } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { getNativeEmbedCard } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbedCard.utils';
 import { usePostPress } from '@/molecules/PostLinkEmbeds/Providers/Native/usePostPress';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
@@ -316,9 +317,9 @@ function ResourceKnown({
  * shows as a post from its data (`showsPostFromCard`), with nothing to press; one it cannot tell has
  * the press inside the card, under its text (`ResourcePostPress`), which loads the post in its place
  * (`embedInCard`); one with a video keeps "Play on <site>", which loads the post inside the card the
- * same way. With no card to show (Pinakes still reading it, or no name), X's embed is the body once
- * Show on is pressed (`renderBody`). A post X cannot show leaves our card without the pill. `null` for
- * any other link.
+ * same way. With no card to show (Pinakes still reading it, or no name and no post its look draws:
+ * `getNativeEmbedCard`), X's embed is the body once Show on is pressed (`renderBody`). A post X cannot show
+ * leaves our card without the pill. `null` for any other link.
  */
 function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
   const [failed, setFailed] = useState(false);
@@ -337,7 +338,8 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
       : null;
   // The one choice a post's card makes too (`usePostPress`), on the page's surface: the post from the
   // card's data, the press inside the card, or the card player's pill; X's embed shows only once pressed
-  // (with no card to show instead, Pinakes still reading it or no name, it waits for Show on).
+  // (with no card to show instead, Pinakes still reading it or no name and no post its look draws, it waits for
+  // Show on).
   const press = usePostPress(card, uri, {
     kind: 'post',
     postPreview,

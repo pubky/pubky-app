@@ -12,7 +12,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
-import { getNativeEmbedCard } from '../Native/nativeEmbed.utils';
+import { getNativeEmbedCard } from '../Native/nativeEmbedCard.utils';
 import { GenericPreviewContent } from './GenericPreview';
 import { useSlowRead } from './useSlowRead';
 
