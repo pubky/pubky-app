@@ -82,7 +82,7 @@ describe('HomeFeedSidebar code split', () => {
     expect(screen.queryByTestId('resource-filters-code')).not.toBeInTheDocument();
     const filters = await screen.findByTestId('resource-filters-code');
     // On the Home feed's search
-    expect(JSON.parse(filters.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'timeline' });
+    expect(JSON.parse(filters.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'total_engagement' });
     expect(loads.filters).toBe(1);
   });
 });

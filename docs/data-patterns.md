@@ -876,7 +876,7 @@ the rows of a page read as one `by_ids` batch. When the show's feed lists older 
 or Spotify first, the card's own link before its Also on, never a match by metadata).
 
 **External resources in feeds and search.** External resources is a Content filter of Home (`CONTENT.RESOURCES`,
-`useHomeResourceFeed`: every resource in the Home reach and sort) and a tab of `/search` (`SearchResourceResults`; the
+`useHomeResourceFeed`: every resource in the Home reach, defaulting Reach = All to Popular `activity` instead of Home's post-timeline `timeline` so unreferenced catalogue items appear, and keeping the Home sort for narrower reaches) and a tab of `/search` (`SearchResourceResults`; the
 All tab previews it, `SearchResources`), both listed by `ResourceTimelineFeed` from `useResourceSearch` →
 `ResourceController.fetchSearchPage`. Home lists them inside the feed's own frame, in place of its posts
 (`TimelineFeedWithStream`'s `list`): the composer above keeps its place, so a draft survives a switch between a post
@@ -905,7 +905,7 @@ left. One condition decides it for the page and its panel (`useVisualResourceSea
 the search is still the one they came with (kept for the session in the search store, never stored, and forgotten when
 `/search` unmounts) and the Content is still External resources. A stored External resources Content alone lists
 nothing: under Visual a search with no filter shows its posts, also the same search opened again from a post's tag, and
-the feed turns the Content into All. A
+the feed turns the Content into All. The kinds of a search (`useSearchResourceQuery`) are read with a catalogue-including order (`Relevance` for text, `Popular` otherwise, `Trending` with its `window` when Trending is picked, or `Recent` when Recent is picked) so unreferenced catalogue items stay counted in Kind facets. A
 kind stands for schema.org types (`RESOURCE_KINDS`, sent as `type=`, subtypes included). A type's chip says the plural
 of the word its card says, both from one table (`RESOURCE_TYPE_WORDS` in `pipes/resource/resource.labels.ts`: the card
 reads `one` through `getResourceTypeWords`, the chip `many` through `getResourceTypePluralWords`; Song / Songs, Movie /

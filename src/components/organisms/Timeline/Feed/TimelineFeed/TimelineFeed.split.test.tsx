@@ -116,6 +116,6 @@ describe('TimelineFeed code split', () => {
     expect(screen.queryByTestId('timeline-loading')).not.toBeInTheDocument();
     expect(feed).not.toContainElement(input);
     expect(input.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(JSON.parse(feed.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'timeline' });
+    expect(JSON.parse(feed.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'total_engagement' });
   });
 });

@@ -350,12 +350,28 @@ export function useSearchResourceQuery({
     : null;
 
   // The kinds of the whole search: the same search of every type, one row, read once per search. Its
-  // counts do not depend on the order, the rows or the kind picked, so neither changes its key (the
-  // panel and the tab share it, and the Kind list stays put while they change). In no date range
-  // either: every kind stays offered whatever the order (Upcoming's counts include past events).
+  // counts use a catalogue-including order (Relevance for text, Popular otherwise, Trending with its
+  // window when Trending is picked, or Recent when Recent is picked) so unreferenced catalogue items
+  // stay counted in Kind facets, and stay steady across Upcoming/Nearest, the rows or the kind
+  // picked. In no date range either: every kind stays offered (Upcoming's counts include past events).
   const needsFacets = filters.types.length > 0;
+  const kindsSort: TResourceSearchSort =
+    base?.sort === 'trending'
+      ? 'trending'
+      : base?.sort === 'recent'
+        ? 'recent'
+        : base?.input.kind === 'text'
+          ? 'relevance'
+          : 'activity';
   const kindsQuery: TResourceQuery | null =
-    base && (withKinds || needsFacets) ? { ...base, sort: 'recent', window: undefined, collapse: false } : null;
+    base && (withKinds || needsFacets)
+      ? {
+          ...base,
+          sort: kindsSort,
+          window: kindsSort === 'trending' ? base.window : undefined,
+          collapse: false,
+        }
+      : null;
   // (the stream counts no types: nothing is read for them without Pinakes)
   const kinds = useResourceSearch(isStreamOnly ? null : kindsQuery, { limit: 1, facets: true });
   const types = resolveTypes(filters, kinds.typeFacets, !kinds.loading);
