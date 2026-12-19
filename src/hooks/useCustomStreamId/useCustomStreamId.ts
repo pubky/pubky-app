@@ -3,11 +3,13 @@
 import { feedReaches, feedSorts, postKinds } from 'pubky-social-specs';
 import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
 import { buildFeedStreamId } from '@/models/feed/feed.helpers';
+import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
-export function useCustomStreamId(): PostStreamId | undefined {
-  const customFeed = useCustomFeed();
+export function useCustomStreamId(customFeedOverride?: FeedModelSchema): PostStreamId | undefined {
+  const ownCustomFeed = useCustomFeed(customFeedOverride === undefined);
+  const customFeed = customFeedOverride ?? ownCustomFeed;
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
 
   if (!customFeed || !currentUserPubky) return;

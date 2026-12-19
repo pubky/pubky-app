@@ -8,7 +8,10 @@ import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { isPinakesConfigured, isPinakesReachSetServed } from '@/config/pinakes';
 import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
 import { useCustomResourceFeed } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
-import { useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
+import {
+  ResourceSearchParamsProvider,
+  useResourceSearchFilters,
+} from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { FilterContent } from '@/molecules/Filters/FilterContent/FilterContent';
 import { FilterLayout } from '@/molecules/Filters/FilterLayout/FilterLayout';
 import { FilterRadioGroup } from '@/molecules/Filters/FilterRadioGroup/FilterRadioGroup';
@@ -68,7 +71,7 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
   const typeWords = useTranslations('ResourceTypeWords');
   const customFeed = useCustomFeed();
   const { feed: resourceFeed, isReady: isResourceFeedReady } = useCustomResourceFeed(customFeed);
-  const { filters: resourceFilters } = useResourceSearchFilters();
+  const { filters: resourceFilters } = useResourceSearchFilters(resourceFeed?.retainedSearch);
   const reach: ReachFilterValue | undefined =
     customFeed?.reach === 'wot' && customFeed.domain_tags.length > 0
       ? TAGGED_AS_FILTER_KEY
@@ -144,7 +147,11 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
           testId="custom-feed-resource-types"
         />
       )}
-      {resourceFeed && isResourceFeedReady && isPinakesConfigured() && <SearchResourceFilters feed={resourceFeed} />}
+      {resourceFeed && isResourceFeedReady && isPinakesConfigured() && (
+        <ResourceSearchParamsProvider search={resourceFeed.retainedSearch ?? null}>
+          <SearchResourceFilters feed={resourceFeed} />
+        </ResourceSearchParamsProvider>
+      )}
 
       {customFeed?.domain_tags.length ? (
         <Container overrideDefaults className="flex flex-col gap-2" data-testid="custom-feed-profile-tags">

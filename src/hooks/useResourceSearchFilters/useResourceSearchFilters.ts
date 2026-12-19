@@ -1,5 +1,6 @@
 'use client';
 
+import { createContext, createElement, type ReactNode, useContext, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { limits } from 'pubky-social-specs';
 import { APP_ROUTES } from '@/app/routes';
@@ -415,6 +416,14 @@ export function clearResourceSearchFilters(
  * way to keep `useSearchParams` in step (it adds its own state); passing its state back would mark the
  * call as Next's own and leave the page unaware of the change.
  */
+const ResourceSearchOverrideContext = createContext<URLSearchParams | null>(null);
+
+/** Overrides `useSearchParams` for `useResourceSearchFilters` inside a mounted custom feed under a post overlay. */
+export function ResourceSearchParamsProvider({ search, children }: { search: string | null; children: ReactNode }) {
+  const value = useMemo(() => (search === null ? null : new URLSearchParams(search)), [search]);
+  return createElement(ResourceSearchOverrideContext.Provider, { value }, children);
+}
+
 function replaceSearch(params: URLSearchParams) {
   const search = params.toString();
   const { pathname, hash } = window.location;
@@ -425,7 +434,7 @@ function replaceSearch(params: URLSearchParams) {
  * The External resources filters of `/search`, kept in its URL so a search can be shared and survives a
  * reload. Changing one replaces the current history entry (flipping filters adds no Back steps).
  */
-export function useResourceSearchFilters(): {
+export function useResourceSearchFilters(overrideSearch?: string | null): {
   filters: TResourceSearchFilters;
   hasFilters: boolean;
   /** The filters alone are a search (`isResourceFiltersSearch`). */
@@ -433,8 +442,18 @@ export function useResourceSearchFilters(): {
   setFilters: (patch: Partial<TResourceSearchFilters>) => void;
   clearFilters: () => void;
 } {
-  const searchParams = useSearchParams();
+  const overrideContext = useContext(ResourceSearchOverrideContext);
+  const liveParams = useSearchParams();
+  const searchParams =
+    overrideSearch !== undefined && overrideSearch !== null
+      ? new URLSearchParams(overrideSearch)
+      : (overrideContext ?? liveParams);
   const filters = parseResourceSearchFilters(searchParams);
+  const apply = (next: URLSearchParams) => {
+    replaceSearch(next);
+    const store = useCustomResourceFeedStore.getState();
+    if (store.readyFeedId !== null) store.setActiveSearch(next.toString());
+  };
   return {
     filters,
     hasFilters: hasResourceSearchFilters(searchParams),
@@ -442,13 +461,13 @@ export function useResourceSearchFilters(): {
     // The live URL, not the render's copy: two changes in one event both stay. On a custom feed's
     // page, a filter the feed saved stays as empty once cleared, so a reload does not seed it again
     setFilters: (patch) =>
-      replaceSearch(
+      apply(
         writeResourceSearchFilters(new URLSearchParams(window.location.search), patch, {
           keepEmpty: useCustomResourceFeedStore.getState().savedParams,
         }),
       ),
     clearFilters: () =>
-      replaceSearch(
+      apply(
         clearResourceSearchFilters(new URLSearchParams(window.location.search), {
           keepEmpty: useCustomResourceFeedStore.getState().savedParams,
         }),

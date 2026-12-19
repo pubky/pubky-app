@@ -234,3 +234,24 @@ describe('saved custom feed layout', () => {
     expect(useHomeStore.getState().layout).toBe(LAYOUT.WIDE);
   });
 });
+
+describe('customFeedOverride avoids duplicate useCustomFeed read', () => {
+  it('skips useCustomFeed when given a customFeedOverride', () => {
+    const { result } = renderHook(() =>
+      useFeedLayoutResolution(TIMELINE_FEED_VARIANT.CUSTOM, undefined, {
+        id: 'f1',
+        name: 'F1',
+        tags: ['dev'],
+        domain_tags: [],
+        reach: 'all',
+        sort: 'recent',
+        content: null,
+        layout: 'columns',
+        created_at: 0,
+        updated_at: 0,
+      }),
+    );
+    expect(result.current.effectiveLayout).toBe('columns');
+    expect(useCustomFeed).toHaveBeenCalledWith(false);
+  });
+});

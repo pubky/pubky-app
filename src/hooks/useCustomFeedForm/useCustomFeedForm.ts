@@ -14,6 +14,7 @@ import {
   hasResourceFeedFilters,
   parseResourceSearchFilters,
 } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
+import { resolveSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
@@ -21,7 +22,7 @@ import { toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import type { TReadyFeedSource } from '@/stores/customResourceFeed/customResourceFeed.types';
 import { useHomeStore } from '@/stores/home/home.store';
-import { CONTENT, REACH } from '@/stores/home/home.types';
+import { CONTENT } from '@/stores/home/home.types';
 import { homeReachToPubkyReach, homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
 import {
   createCustomFeedFormSchema,
@@ -164,7 +165,13 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   // lists everyone's, `useHomeResourceFeed`), or the reach of the feed on screen. Without Pinakes the
   // stream lists everyone's
   const homeReach = useHomeStore((state) =>
-    state.taggedAsActive && state.profileTags.length > 0 && state.reach === REACH.NETWORK ? REACH.ALL : state.reach,
+    resolveSelectedReachFilter({
+      reach: state.reach,
+      taggedAsActive: state.taggedAsActive,
+      profileTags: state.profileTags,
+      isAuthenticated: true,
+      resources: true,
+    }),
   );
   const readyFeedSource = useCustomResourceFeedStore((state) => state.readyFeedSource);
   // What the feed on screen saved besides (`TReadyFeedSource`); without Pinakes none of it applies
@@ -172,7 +179,9 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   const pageReach = !canFilter
     ? null
     : pathname === APP_ROUTES.HOME
-      ? toResourceFeedReach(homeReachToPubkyReach(homeReach))
+      ? homeReach === TAGGED_AS_FILTER_KEY
+        ? 'all'
+        : toResourceFeedReach(homeReachToPubkyReach(homeReach))
       : toResourceFeedReach(pageSource?.reach);
 
   // A feed of external resources edited can be saved again in the reach it was saved with, also one its

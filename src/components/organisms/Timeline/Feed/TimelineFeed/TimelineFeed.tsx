@@ -14,6 +14,7 @@ import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResource
 import { useHotStreamId } from '@/hooks/useHotStreamId/useHotStreamId';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useProfilePostsFilter } from '@/hooks/useProfilePostsFilter/useProfilePostsFilter';
+import { ResourceSearchParamsProvider } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { useSearchReach } from '@/hooks/useSearchReach/useSearchReach';
 import { useSearchStreamId } from '@/hooks/useSearchStreamId/useSearchStreamId';
@@ -167,8 +168,8 @@ function HomeTimelineFeed({
 
 function CustomTimelineFeed({ children }: { children?: TimelineFeedProps['children'] }) {
   const customFeed = useCustomFeed();
-  const streamId = useCustomStreamId();
-  const layoutResolution = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.CUSTOM);
+  const streamId = useCustomStreamId(customFeed);
+  const layoutResolution = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.CUSTOM, undefined, customFeed);
   const tagsLayout = getTagsLayoutForSurfaceLayout(layoutResolution.effectiveLayout);
 
   // A feed of external resources has no post stream: its filter runs as a resource search
@@ -425,7 +426,13 @@ function CustomResourceTimelineFeed({
   // of its own there, where the list of links would hold the calendar once
   return (
     <ResourceFeedStack header={children}>
-      {isReady && search ? <SearchResourceResults layout={layout} feed={search} agenda /> : <ResourceFeedFallback />}
+      {isReady && search ? (
+        <ResourceSearchParamsProvider search={search.retainedSearch ?? null}>
+          <SearchResourceResults layout={layout} feed={search} agenda />
+        </ResourceSearchParamsProvider>
+      ) : (
+        <ResourceFeedFallback />
+      )}
     </ResourceFeedStack>
   );
 }

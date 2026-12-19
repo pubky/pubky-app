@@ -90,13 +90,18 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
   feed: TResourceFeedSearch | null;
   isReady: boolean;
 } {
+  const pathname = usePathname();
   const seeded = useCustomResourceFeedStore((state) => state.readyFeedId);
   const isDropped = useIsFeedSearchDropped(customFeed?.id);
   const source = useCustomResourceFeedStore((state) => state.readyFeedSource);
+  const activeSearch = useCustomResourceFeedStore((state) => state.activeSearch);
   const searchParams = useSearchParams();
-  const isEveryKindPicked = searchParams.get(RESOURCE_SEARCH_PARAMS.kind) === '';
   if (customFeed?.target !== 'resources') return { feed: null, isReady: false };
   const isReady = seeded === customFeed.id && !isDropped;
+  const isOnFeedPage = pathname === `${APP_ROUTES.FEED}/${customFeed.id}`;
+  const retainedSearch = isReady && !isOnFeedPage ? activeSearch : null;
+  const effectiveParams = retainedSearch !== null ? new URLSearchParams(retainedSearch) : searchParams;
+  const isEveryKindPicked = effectiveParams.get(RESOURCE_SEARCH_PARAMS.kind) === '';
   const { types, ...search } = toCustomResourceFeedSearch(customFeed);
   // What the feed saved that the panel has no control for, while the page's Kind and Type are the
   // feed's; only Pinakes applies any of it
@@ -107,7 +112,7 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
             customFeed.resource_types,
             customFeed.resource_filters,
             new URLSearchParams(source.search),
-            searchParams,
+            effectiveParams,
           ),
           new Date(),
         )
@@ -117,6 +122,7 @@ export function useCustomResourceFeed(customFeed: FeedModelSchema | undefined): 
       ...search,
       ...(types && !isEveryKindPicked ? { types } : {}),
       ...(Object.keys(kept).length > 0 ? { kept } : {}),
+      ...(retainedSearch !== null ? { retainedSearch } : {}),
     },
     isReady,
   };
@@ -166,10 +172,12 @@ export function useResourceTypesKind(
  */
 export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const searchParams = useSearchParams();
+  const liveSearch = searchParams.toString();
   const id = useCustomResourceFeedStore((state) => state.readyFeedId);
   const pending = useCustomResourceFeedStore((state) => state.pending);
   const write = useCustomResourceFeedStore((state) => state.write);
   const ready = useCustomResourceFeedStore((state) => state.ready);
+  const setActiveSearch = useCustomResourceFeedStore((state) => state.setActiveSearch);
   const reset = useCustomResourceFeedStore((state) => state.reset);
   const resourceTypes = feed.resource_types;
   const resourceFilters = feed.resource_filters;
@@ -191,7 +199,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if (id === feed.id || pending?.feedId === feed.id) return;
     // Without Pinakes none of them applies (`useSearchResourceQuery` reads none): none is written, ready at once
     if (!isPinakesConfigured()) {
-      ready(feed.id, [], sort, { ...stored, search: '' });
+      ready(feed.id, [], sort, { ...stored, search: '' }, liveSearch);
       return;
     }
     // Nothing is written until the index said the kind of the types it is asked for, nor while a post
@@ -206,7 +214,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     // Ready at once only when Next already reports them (a link with every one, a remount)
     const written = merged.toString();
     if (holdsParams(searchParams, written)) {
-      ready(feed.id, [...saved.keys()], sort, { ...stored, search: saved.toString() });
+      ready(feed.id, [...saved.keys()], sort, { ...stored, search: saved.toString() }, liveSearch);
     } else write(feed.id, written, [...saved.keys()]);
   }, [
     id,
@@ -221,6 +229,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     isOnFeedPage,
     indexKind,
     searchParams,
+    liveSearch,
     write,
     ready,
     reset,
@@ -233,9 +242,15 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if (id !== feed.id && isWritten) {
       const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind, sort);
       const stored = { reach, types: resourceTypes ?? null, filters: resourceFilters ?? null };
-      ready(feed.id, [...saved.keys()], sort, { ...stored, search: saved.toString() });
+      ready(feed.id, [...saved.keys()], sort, { ...stored, search: saved.toString() }, liveSearch);
     }
-  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, reach, indexKind, ready]);
+  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, reach, indexKind, liveSearch, ready]);
+
+  useEffect(() => {
+    if (id === feed.id && isOnFeedPage && !isDropped) {
+      setActiveSearch(liveSearch);
+    }
+  }, [id, feed.id, isOnFeedPage, isDropped, liveSearch, setActiveSearch]);
 
   useEffect(() => reset, [feed.id, reset]);
 }

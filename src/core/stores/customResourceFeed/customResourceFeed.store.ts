@@ -20,17 +20,39 @@ export const useCustomResourceFeedStore = create<CustomResourceFeedStore>()(
 
       write: (feedId, search, savedParams = []) => {
         set(
-          { readyFeedId: null, pending: { feedId, search }, savedParams, readyFeedSort: null, readyFeedSource: null },
+          {
+            readyFeedId: null,
+            pending: { feedId, search },
+            savedParams,
+            readyFeedSort: null,
+            readyFeedSource: null,
+            activeSearch: null,
+          },
           false,
           CustomResourceFeedActionTypes.WRITE,
         );
       },
 
-      ready: (feedId, savedParams = [], sort = null, source = null) => {
+      ready: (feedId, savedParams = [], sort = null, source = null, activeSearch = null) => {
         set(
-          { readyFeedId: feedId, pending: null, savedParams, readyFeedSort: sort, readyFeedSource: source },
+          (state) => ({
+            readyFeedId: feedId,
+            pending: null,
+            savedParams,
+            readyFeedSort: sort,
+            readyFeedSource: source,
+            activeSearch: activeSearch ?? state.activeSearch,
+          }),
           false,
           CustomResourceFeedActionTypes.READY,
+        );
+      },
+
+      setActiveSearch: (search) => {
+        set(
+          (state) => (state.activeSearch === search ? state : { activeSearch: search }),
+          false,
+          CustomResourceFeedActionTypes.SET_ACTIVE_SEARCH,
         );
       },
 

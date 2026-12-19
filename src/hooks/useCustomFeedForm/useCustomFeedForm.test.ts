@@ -283,6 +283,45 @@ describe('useCustomFeedForm', () => {
       expect(elsewhere.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('recent');
     });
 
+    it('seeds All when Home Tagged as is active with profile tags regardless of underlying reach, keeping plain Following and Friends', async () => {
+      mocks.pathname = APP_ROUTES.HOME;
+      mocks.search = '';
+      mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'Reach test' });
+      useHomeStore.setState({
+        content: CONTENT.RESOURCES,
+        sort: SORT.TIMELINE,
+        taggedAsActive: true,
+        profileTags: ['dev'],
+      });
+      for (const reach of [REACH.FOLLOWING, REACH.FRIENDS, REACH.NETWORK]) {
+        mocks.commitCreate.mockClear();
+        useHomeStore.setState({ reach, taggedAsActive: true, profileTags: ['dev'] });
+        const { result, unmount } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+        await fillValidForm(result.current.form);
+        await act(async () => {
+          expect(await result.current.submit()).toBe(true);
+        });
+        const call = mocks.commitCreate.mock.calls[0]?.[0] as TFeedCreateParams;
+        expect(call.reach).toBe('all');
+        unmount();
+      }
+
+      for (const [reach, expected] of [
+        [REACH.FOLLOWING, 'following'],
+        [REACH.FRIENDS, 'friends'],
+      ] as const) {
+        mocks.commitCreate.mockClear();
+        useHomeStore.setState({ reach, taggedAsActive: false, profileTags: [] });
+        const { result, unmount } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+        await fillValidForm(result.current.form);
+        await act(async () => {
+          expect(await result.current.submit()).toBe(true);
+        });
+        const call = mocks.commitCreate.mock.calls[0]?.[0] as TFeedCreateParams;
+        expect(call.reach).toBe(expected);
+        unmount();
+      }
+    });
     it('starts a feed created on Home’s External resources in the reach Home lists them in', () => {
       useHomeStore.setState({ content: CONTENT.RESOURCES, sort: SORT.ENGAGEMENT, reach: REACH.FOLLOWING });
       const following = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
@@ -566,16 +605,47 @@ describe('useCustomFeedForm', () => {
       });
     });
 
+    it('saves the resolved Upcoming order when clearing Where invalidates Nearest on an Events feed', async () => {
+      const feed = createFeed({
+        target: 'resources',
+        sort: 'recent',
+        resource_types: ['Event'],
+        resource_filters: { near: '47.37,8.54', sort: 'nearest' },
+        tags: ['music'],
+      });
+      mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+      mocks.search = 'kind=event&sort=nearest&near=';
+      useCustomResourceFeedStore.getState().ready(feed.id, ['kind', 'near', 'sort'], 'recent');
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+      await act(async () => {
+        expect(await result.current.submit()).toBe(true);
+      });
+      const call = mocks.commitUpdate.mock.calls[0]?.[0] as TFeedUpdateParams;
+      expect(call.changes.sort).toBe('recent');
+      expect(call.changes.resource_filters).toEqual({ sort: 'upcoming' });
+      // Reopening the saved feed writes Upcoming, not the base Recent order
+      const { toFeedResourceParams } = await import('@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils');
+      const reopened = toFeedResourceParams(
+        call.changes.resource_types,
+        call.changes.resource_filters,
+        null,
+        call.changes.sort,
+      );
+      expect(reopened.get('kind')).toBe('event');
+      expect(reopened.get('sort')).toBe('upcoming');
+    });
+
     it('saves none of the filters the Kind on screen does not apply (a Home link with When, no Kind)', () => {
       mocks.search = 'when=week';
       const noKind = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       expect(noKind.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toBeNull();
 
-      // Upcoming picked on Events, then Places
+      // Upcoming picked on Events, then Places around a point: resolves to Places' own Nearest order
       mocks.search = 'kind=place&sort=upcoming&near=47.37,8.54';
       const places = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       expect(places.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS)).toEqual({
         near: '47.37,8.54',
+        sort: 'nearest',
       });
     });
 

@@ -427,3 +427,13 @@ describe('useCustomStreamId', () => {
     expect(result.current).toBeUndefined();
   });
 });
+
+describe('useCustomStreamId with provided feed row', () => {
+  it('passes a provided feed row without enabling a second useCustomFeed subscription', () => {
+    const feed = createMockFeed({ tags: ['dev'], reach: 'all', sort: 'recent', content: null });
+    useAuthStore.setState({ currentUserPubky: 'user-1' });
+    const { result } = renderHook(() => useCustomStreamId(feed));
+    expect(result.current).toBe('timeline:all:all:dev');
+    expect(mockUseCustomFeed).toHaveBeenCalledWith(false);
+  });
+});

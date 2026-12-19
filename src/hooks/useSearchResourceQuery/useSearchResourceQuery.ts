@@ -86,6 +86,8 @@ export type TResourceFeedSearch = {
    * (`useCustomResourceFeed`): only Pinakes applies them, as it does the feed's types.
    */
   kept?: TResourceFeedKept;
+  /** The open feed's retained query string while a post overlay is mounted over it. */
+  retainedSearch?: string | null;
 };
 
 interface UseSearchResourceQueryOptions {
@@ -284,7 +286,7 @@ export function useSearchResourceQuery({
   const { reach: searchReach } = useSearchReach();
   const reach = feed ? feed.reach : searchReach;
   const viewer = useAuthStore((state) => state.currentUserPubky);
-  const { filters: urlFilters } = useResourceSearchFilters();
+  const { filters: urlFilters } = useResourceSearchFilters(feed?.retainedSearch);
   const isStreamOnly = !isPinakesConfigured();
   const askedFilters = withFilters
     ? feed
