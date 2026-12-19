@@ -497,7 +497,7 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   resource page on any Nexus. An accepted write is applied to that shared Nexus answer, since Nexus indexes it
   with a delay, and every card of the link follows that answer (`subscribeResourceTags`). The card that wrote reads
   the link again 5 s and 15 s after the write; this, the re-reads of a card Pinakes has not read yet and the retry
-  of a reply page read across a restored session are the scheduled reads ADR-0031 allows in these hooks.
+  of a reply page read across a restored session are the scheduled reads ADR-0032 allows in these hooks.
 - Bookmark: `BookmarkController.commitCreateResource` / `commitDeleteResource` → `buildBookmark(viewer, link)`;
   the viewer's state comes from one listing of their bookmarks, shared by every reader in the tab
   (`useResourceBookmarks`), read each time a card's save picker opens (another tab or device may have changed them

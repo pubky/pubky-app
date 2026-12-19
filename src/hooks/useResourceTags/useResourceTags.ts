@@ -57,7 +57,7 @@ export function useResourceTags(
   const pending = useRef(new Set<string>());
   const [reread, setReread] = useState<{ key: string; round: number; writtenAt: number } | null>(null);
 
-  // After a write, read the link again once Nexus has had time to index it (a scheduled read, ADR-0031:
+  // After a write, read the link again once Nexus has had time to index it (a scheduled read, ADR-0032:
   // `RESOURCE_TAG_REREADS_MS` rounds, cleared on unmount). The answer reaches this
   // card, and every other card of the link, through the subscription; the viewer's writes Nexus does
   // not show yet stay in it until the last read.

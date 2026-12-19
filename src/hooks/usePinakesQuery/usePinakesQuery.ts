@@ -17,7 +17,7 @@ type TSettled<T> = { key: string; data: T | null; isError: boolean; rechecks: nu
  * With `recheck`, an answer that may still change (a link Pinakes is about to read) is read again
  * after `recheck.delay` while `recheck.active`; the answer shown stays until the next one arrives,
  * so the caller never falls back to a loading state. A failed re-read keeps it too. The timer is one of
- * the bounded, scheduled reads ADR-0031 allows outside the local-first path: its rounds are the caller's
+ * the bounded, scheduled reads ADR-0032 allows outside the local-first path: its rounds are the caller's
  * (`recheck.delay` is `null` past them) and it is cleared on unmount.
  */
 export function usePinakesQuery<T>({
