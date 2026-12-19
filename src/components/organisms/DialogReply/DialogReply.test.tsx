@@ -129,7 +129,16 @@ vi.mock('../PostInput/PostInput', async () => {
   const { useImperativeHandle } = await import('react');
   return {
     PostInput: vi.fn(
-      ({ onSuccess, onContentChange, variant, postId, parentUri, showThreadConnector, layoutOverride, draftActionsRef }) => {
+      ({
+        onSuccess,
+        onContentChange,
+        variant,
+        postId,
+        parentUri,
+        showThreadConnector,
+        layoutOverride,
+        draftActionsRef,
+      }) => {
         useImperativeHandle(draftActionsRef, () => mockDraftActions);
         return (
           <div
