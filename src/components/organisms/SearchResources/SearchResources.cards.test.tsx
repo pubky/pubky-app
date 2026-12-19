@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/search' }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),

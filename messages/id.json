@@ -3808,5 +3808,9 @@
     "loadingMoreDates": "Memuat tanggal lainnya",
     "showMoreDates": "Tampilkan tanggal lainnya",
     "moreDatesCouldNotBeLoadedTryAgain": "Tanggal lainnya tidak dapat dimuat. Coba lagi."
+  },
+  "ResourceMediaBlurred": {
+    "contentModerated": "Konten dimoderasi.",
+    "showModeratedContent": "Tampilkan konten yang dimoderasi"
   }
 }

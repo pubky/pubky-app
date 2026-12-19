@@ -98,6 +98,11 @@ interface HostedPlayer {
   slot: HTMLElement | null;
   /** The resource and the service: another card's slot for the same takes the frame while it plays. */
   match: string;
+  /**
+   * The resource whose moderation its card reads: its own, or the show an episode's row is listed by.
+   * A blurred card of that resource closes it, and so does one of the resource it plays (`useCloseElsewhere`).
+   */
+  moderatedBy: string;
   /** The page's player it is (`useResourcePlayer`): it plays while that one is the page's. */
   owner: string;
   provider: PlayerProviderName;
@@ -222,6 +227,39 @@ export function usePlaysElsewhere(match: string, owner: string): boolean {
     },
     () => false,
   );
+}
+
+/**
+ * Unloads the page's player the host keeps while it plays `match`, once `held`: a card that would be
+ * given its frame (`usePlaysElsewhere`) but shows nothing of its resource (blurred and not revealed)
+ * closes it, as the dock's Close does, so it plays neither in that card's slot nor in the dock.
+ *
+ * `moderatedBy` is the resource the card's moderation is read for. The player is closed when that is
+ * the moderation that let it play (another card of the show closes what the show's row started), or
+ * the playing resource's own (an episode's blurred card closes the episode, whichever card started
+ * it, once that card is gone or hidden). What a blurred show's row leaves alone is an episode playing
+ * from the episode's own, unmoderated card (the row takes no frame, and shows nothing of it before a
+ * reveal).
+ *
+ * `held` is the caller's, and only a card that would be given the frame is ever held, which needs the
+ * card that started the player gone or hidden (`usePlaysElsewhere`). While that card is still laid
+ * out on the page (an unlabelled show's row scrolled away, its episode in the dock) the frame stays
+ * its own: the episode's own blurred card on the same page closes nothing, and the episode plays on
+ * in the dock until that row is gone, or Close.
+ */
+export function useCloseElsewhere(match: string, held: boolean, moderatedBy: string): void {
+  const store = usePlayerHost();
+  useEffect(() => {
+    if (!store || !held) return;
+    const playing = findPlaying(store.players, getPagePlayer());
+    const player = playing ? store.get(playing) : undefined;
+    if (!playing || player?.match !== match) return;
+    const isOwnModeration = match === `${moderatedBy}|${player.provider}`;
+    if (player.moderatedBy !== moderatedBy && !isOwnModeration) return;
+    const frame = document.getElementById(frameId(playing));
+    if (frame) pauseMedia(frame);
+    player.onClose();
+  }, [store, match, held, moderatedBy]);
 }
 
 const isPlaying = (player: HostedPlayer, active: ActivePlayer) =>
@@ -555,6 +593,8 @@ interface PlayerSlotProps {
   owner: string;
   /** The card's own link (`uri`): a card of the same with the same service takes the frame. */
   resource: string;
+  /** The resource whose moderation the card reads, when it is not `resource` (a show's, for an episode's row). */
+  moderatedBy?: string;
   target: PlayerTarget;
   title: string;
   onClose: () => void;
@@ -567,7 +607,15 @@ interface PlayerSlotProps {
  * frame's height, and the host lays the frame over it. While the frame is in the dock, the slot
  * keeps its height with a way back to it. Only below a `PlayerHost` (`usePlayerHost`).
  */
-export function PlayerSlot({ owner, resource, target, title, onClose, children }: PlayerSlotProps) {
+export function PlayerSlot({
+  owner,
+  resource,
+  moderatedBy = resource,
+  target,
+  title,
+  onClose,
+  children,
+}: PlayerSlotProps) {
   const ui = useTranslations('PlayerHost');
   const store = usePlayerHost();
   const id = useId();
@@ -583,6 +631,7 @@ export function PlayerSlot({ owner, resource, target, title, onClose, children }
     store?.set(id, {
       slot: slotRef.current,
       match: `${resource}|${target.provider}`,
+      moderatedBy,
       owner,
       provider: target.provider,
       target,

@@ -1,0 +1,36 @@
+import type { UseResourceTagsResult } from '@/hooks/useResourceTags/useResourceTags.types';
+
+/**
+ * Whether a resource's media may load:
+ * - `pending`: its tags or its stored record are not read yet (moderation on), so nothing of its media
+ *   is asked for
+ * - `clear`: not moderated, revealed by the viewer, blur switched off, or no moderation configured
+ * - `blurred`: the moderator tagged it and the viewer has not revealed it (both read); its media waits
+ *   for a tap
+ */
+export type TResourceModerationStatus = 'pending' | 'clear' | 'blurred';
+
+/**
+ * The resource's tags as the footer reads them (`useResourceTags`);
+ * `isAtReadLimit`: the answer was cut at Nexus' label limit, so a label missing from it may still be set.
+ */
+export type TResourceModerationTags = Pick<UseResourceTagsResult, 'tags' | 'isLoading' | 'isError' | 'isAtReadLimit'>;
+
+/** What the tags' read covers besides the link itself, as `useResourceTags` was asked. */
+export interface TResourceModerationRead {
+  /** The other spellings read along (`getResourceTarget`'s `spellings`). */
+  spellings?: readonly string[];
+  /** The spellings are read by link on a Nexus without `by_ids` too (the resource page). */
+  spellingsByUri?: boolean;
+  /**
+   * The resource's own link, the one its page reads its tags on (`getResourceOwnLink`), where the card
+   * reads another (the link as a post wrote it): a reveal is kept and read there too.
+   */
+  own?: string | null;
+}
+
+export interface UseResourceModerationResult {
+  status: TResourceModerationStatus;
+  /** Show the media: the record, and the one of the resource's own link, keep `is_blurred: false` (`ModerationController.revealResource`). */
+  reveal: () => void;
+}

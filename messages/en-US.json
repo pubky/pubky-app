@@ -3808,5 +3808,9 @@
     "loadingMoreDates": "Loading more dates",
     "showMoreDates": "Show more dates",
     "moreDatesCouldNotBeLoadedTryAgain": "More dates could not be loaded. Try again."
+  },
+  "ResourceMediaBlurred": {
+    "contentModerated": "Content moderated.",
+    "showModeratedContent": "Show moderated content"
   }
 }

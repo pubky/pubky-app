@@ -8,6 +8,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { isPlayable } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
@@ -77,6 +78,9 @@ function EmbedOnPressCardBody({
   platformRemoved = false,
 }: EmbedOnPressCardProps) {
   const [failed, setFailed] = useState(false);
+  // Moderated, or its tags still read (`EmbedOnPressChoice`'s `ResourceModerationProvider`): nothing plays.
+  const moderation = useResourceMediaModeration();
+  const held = moderation.status !== 'clear';
   const navigable = useIsPostPreviewNavigable();
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
   const isVideo = kind === 'video';
@@ -85,6 +89,7 @@ function EmbedOnPressCardBody({
   const player = useCardPlayer(isVideo && isPlayable(card, link) ? card : null, link, surface, {
     preview: isComposing || !navigable,
     previewImage: postPreview.image,
+    held,
   });
   // The post as a post from the card, its press inside the card, or the pill: never beside a card
   // player's own controls, nor for a platform the viewer removed.
@@ -96,6 +101,7 @@ function EmbedOnPressCardBody({
     failed,
     onFailed: () => setFailed(true),
     surface,
+    moderation,
     renderEmbed,
   });
   if (player.embed) {

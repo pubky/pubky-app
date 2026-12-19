@@ -8,11 +8,12 @@ import { getResourcePost, hasPostVideo, showsPostFromCard } from '@/molecules/Re
 import { isLocationRow } from '@/molecules/ResourceMap/ResourceLocation';
 import { useResourceLocationVariant } from '@/molecules/ResourceMap/ResourceLocationContext';
 import { getMapsDestination } from '@/molecules/ResourceMap/ResourceMap.utils';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { PinakesStatus, type TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { CARD_PLAYER, getCategoryPlayers } from './playerCategories';
-import { usePlayerHost, usePlaysElsewhere } from './PlayerHost';
+import { useCloseElsewhere, usePlayerHost, usePlaysElsewhere } from './PlayerHost';
 import {
   getOwnPlayer,
   getPlayerCategory,
@@ -73,6 +74,14 @@ export interface CardPlayerOptions {
    * rules (`showsPostFromCard`, `hasPostVideo`) see an X video still too, as the card's surfaces do.
    */
   previewImage?: string | null;
+  /**
+   * The resource is moderated and not revealed, or its tags are still read (`useResourceModeration`): no
+   * player loads, not on a pick in the switch either (the pick only selects the service, whose drawing
+   * shows blurred, `ResourcePlayerFacade`); its press loads it once revealed. A player loaded before the
+   * moderator's tag was known is unloaded once the resource is blurred (`EmbedPlayer`), another card's
+   * playing one of the same resource rather than shown here (`DrawnOrPlaying`).
+   */
+  held?: boolean;
 }
 
 /**
@@ -122,7 +131,7 @@ export function useCardPlayer(
   card: TPinakesCardView | null,
   href?: string | null,
   surface?: PostActionSurface,
-  { preview = false, previewImage = null }: CardPlayerOptions = {},
+  { preview = false, previewImage = null, held = false }: CardPlayerOptions = {},
 ): CardPlayer {
   // The card's place on the page and the resource in it: another resource in the same place is
   // another player, so it never inherits the page's player (`useResourcePlayer` lets the old one go).
@@ -234,6 +243,7 @@ export function useCardPlayer(
   // Loads the service's player in the drawing's place: it starts as the page's player; a post, map or
   // document frame is shown, not played; a preview shows it paused.
   const open = (target: PlayerTarget) => {
+    if (held) return;
     // A press on the drawing moves the focus into the player that replaces it (`takeFocus`).
     pressed.current = true;
     setOptedIn(card.uri);
@@ -294,6 +304,7 @@ export function useCardPlayer(
             player={player}
             preview={preview}
             holdsVideo={hasPostVideo(card, previewImage)}
+            onLetGo={() => setOptedIn(null)}
           />
         </ResourcePostPress>
       ),
@@ -338,6 +349,7 @@ export function useCardPlayer(
       <DrawnOrPlaying
         key={`${card.uri}|${selected.provider}`}
         match={`${pagePlayer.resource}|${selected.provider}`}
+        resource={pagePlayer.resource}
         owner={owner}
         playing={() => embedPlayer(true)}
       >
@@ -362,7 +374,10 @@ interface EmbedPlayerProps {
   pagePlayer?: PagePlayer;
   /** Loaded by the viewer's press on its drawing or pick: it starts on load. */
   startsOnLoad?: boolean;
-  /** The player was let go (other media started, the dock closed it): its drawing comes back. */
+  /**
+   * The player was let go (other media started, the dock closed it, the resource was blurred while it was
+   * loaded): its drawing, or its press, comes back.
+   */
   onLetGo?: () => void;
   /** A post frame that holds a video: a press inside it is a start (`ResourcePlayerFrame`'s `holdsVideo`). */
   holdsVideo?: boolean;
@@ -378,26 +393,39 @@ interface EmbedPlayerProps {
 /**
  * A card's player as the app draws it (`children`), or, while the same resource on the same service
  * plays from another card (a song played in the feed, its post opened), the slot the app's player host
- * lays that playing frame over (`playing`).
+ * lays that playing frame over (`playing`). A card whose resource is blurred and not revealed
+ * (`useResourceMediaModeration`) takes no frame: the page's player of it is unloaded instead
+ * (`useCloseElsewhere`), in the dock too, and the drawing stays, blurred. While its tags and record are
+ * read (pending) the slot shows as for any card, so a revealed resource plays on.
  */
 function DrawnOrPlaying({
   match,
+  resource,
   owner,
   playing,
   children,
 }: {
   match: string;
+  /** The card's resource, the one its moderation is read for. */
+  resource: string;
   owner: string;
   playing: () => ReactNode;
   children: ReactNode;
 }) {
-  return usePlaysElsewhere(match, owner) ? playing() : children;
+  const playsElsewhere = usePlaysElsewhere(match, owner);
+  const isBlurred = useResourceMediaModeration().status === 'blurred';
+  const isHeld = playsElsewhere && isBlurred;
+  useCloseElsewhere(match, isHeld, resource);
+  return playsElsewhere && !isHeld ? playing() : children;
 }
 
 /**
  * A card's player, loaded by a press on its drawing or a pick: started on load (`startsOnLoad`), else
  * (a preview, a post, map or document frame, a slot) shown paused (`getUpFrontTarget`). Its playing
  * makes it the page's player, which then docks (never in a preview) until other media starts or Close.
+ * A moderator's tag that reaches the card while its player is loaded (`useResourceMediaModeration`:
+ * blurred) unloads it, as a post that becomes blurred loses its content: the drawing comes back, blurred
+ * until the reveal. Tags or a record that are only read (pending) unload nothing.
  */
 function EmbedPlayer({
   title,
@@ -438,6 +466,14 @@ function EmbedPlayer({
     if (wasPlaying.current && !isActive) onLetGo?.();
     wasPlaying.current = isActive;
   }, [isActive, onLetGo]);
+  // The resource was blurred while its player was loaded: the player is let go. A slot shows another
+  // card's player, which `DrawnOrPlaying` unloads.
+  const isBlurred = useResourceMediaModeration().status === 'blurred';
+  useEffect(() => {
+    if (!isBlurred || slotOnly) return;
+    player.close();
+    onLetGo?.();
+  }, [isBlurred, slotOnly, player, onLetGo]);
 
   // A post, map or document frame stays in its card, not in the player host: hidden with the card
   // (a feed behind an open post), it is let go until the card shows again, as the host's frames are.

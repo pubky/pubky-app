@@ -3808,5 +3808,9 @@
     "loadingMoreDates": "Cargando más fechas",
     "showMoreDates": "Mostrar más fechas",
     "moreDatesCouldNotBeLoadedTryAgain": "No se pudieron cargar más fechas. Inténtalo de nuevo."
+  },
+  "ResourceMediaBlurred": {
+    "contentModerated": "Contenido moderado.",
+    "showModeratedContent": "Mostrar contenido moderado"
   }
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { VisualLinkVideo, VisualRowCell, VisualTile } from './TimelineFeedVisual.types';
 
 export interface VisualTimelinePostsProps {
@@ -35,6 +35,12 @@ export interface VisualTileVideoProps {
 export interface VisualTileLinkVideoProps {
   tile: VisualTile;
   linkVideo: VisualLinkVideo;
+  /** The tile is near the screen: the link's tags are read from then on. */
+  isOnScreen: boolean;
+  /** The tile's hover overlay (the post's text and actions), left out while the link is blurred. */
+  overlay: ReactNode;
+  /** The tile: where the focus goes after a reveal from the link's blurred place. */
+  focusTarget: RefObject<HTMLElement | null>;
 }
 
 export interface VisualTileLinkVideoFileProps {

@@ -1,5 +1,9 @@
 import type { EnrichedPostDetails, EnrichedUserDetails } from '@/application/moderation/moderation.types';
-import { type ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
+import {
+  type ModerationModelSchema,
+  type ModerationResourceScope,
+  ModerationType,
+} from '@/models/moderation/moderation.schema';
 import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { UserDetailsModelSchema } from '@/models/user/details/userDetails.schema';
 import { LocalModerationService } from '@/services/local/moderation/moderation';
@@ -13,6 +17,32 @@ export class ModerationApplication {
    */
   static async setUnBlur(id: string): Promise<void> {
     return LocalModerationService.setUnBlur(id);
+  }
+
+  /**
+   * Keeps a resource's moderation record in step with its tags as last read (`LocalModerationService.syncResource`).
+   */
+  static async syncResource(uri: string, isModerated: boolean, scope: ModerationResourceScope): Promise<void> {
+    return LocalModerationService.syncResource(uri, isModerated, scope);
+  }
+
+  /** A resource's moderation record as stored (its blur and the read that found the tag), or `null`. */
+  static async getResourceRecord(uri: string): Promise<ModerationModelSchema | null> {
+    return LocalModerationService.getModerationRecord(uri, ModerationType.RESOURCE);
+  }
+
+  /**
+   * The viewer's reveal of a resource, kept also before its record was first written, and under the
+   * resource's own link (`LocalModerationService.revealResource`); with `isModerated` false, only while
+   * its record is still stored.
+   */
+  static async revealResource(uri: string, own?: string | null, isModerated?: boolean): Promise<void> {
+    return LocalModerationService.revealResource(uri, own, isModerated);
+  }
+
+  /** The reveal under `from` kept under `to` while `from` is revealed (`LocalModerationService.copyResourceReveal`). */
+  static async copyResourceReveal(from: string, to: string): Promise<void> {
+    return LocalModerationService.copyResourceReveal(from, to);
   }
 
   /**
