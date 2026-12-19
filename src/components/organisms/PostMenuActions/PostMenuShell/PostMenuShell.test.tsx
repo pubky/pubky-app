@@ -6,7 +6,7 @@ import { PostMenuShell } from './PostMenuShell';
 const mocks = vi.hoisted(() => ({ isMobile: false }));
 vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({ useIsMobile: () => mocks.isMobile }));
 
-const renderShell = (open: boolean, onOpenChange = vi.fn()) => {
+const renderShell = (open: boolean, onOpenChange = vi.fn(), scrollable?: boolean) => {
   const variants: MenuVariant[] = [];
   render(
     <PostMenuShell
@@ -14,6 +14,7 @@ const renderShell = (open: boolean, onOpenChange = vi.fn()) => {
       onOpenChange={onOpenChange}
       trigger={<button type="button">More</button>}
       title="Post Actions"
+      scrollable={scrollable}
     >
       {(variant) => {
         variants.push(variant);
@@ -61,5 +62,30 @@ describe('PostMenuShell', () => {
     expect(onOpenChange).toHaveBeenCalledWith(true);
     // The owner decides (a post's menu asks to sign in first): nothing opens on its own.
     expect(screen.queryByTestId('rows')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { isMobile: false, role: 'menu' },
+    { isMobile: true, role: 'dialog' },
+  ])("leaves a post's menu, which never asks to scroll, unscrolled and uncapped ($role)", ({ isMobile, role }) => {
+    mocks.isMobile = isMobile;
+    renderShell(true);
+
+    const shell = screen.getByRole(role);
+    expect(shell).not.toHaveClass('overflow-y-auto');
+    expect(shell.className).not.toMatch(/(^|\s)max-h-/);
+  });
+
+  it.each([
+    { isMobile: false, role: 'menu', maxHeight: 'max-h-[var(--radix-dropdown-menu-content-available-height)]' },
+    { isMobile: true, role: 'dialog', maxHeight: 'max-h-dvh' },
+  ])('scrolls a menu that asks to, capped at the room it has ($role)', ({ isMobile, role, maxHeight }) => {
+    mocks.isMobile = isMobile;
+    renderShell(true, vi.fn(), true);
+
+    const shell = screen.getByRole(role);
+    expect(shell).toHaveClass(maxHeight, 'overflow-y-auto');
+    // The dropdown keeps its own layout next to the scroll classes.
+    if (!isMobile) expect(shell).toHaveClass('flex', 'w-56', 'flex-col', 'gap-2.5');
   });
 });

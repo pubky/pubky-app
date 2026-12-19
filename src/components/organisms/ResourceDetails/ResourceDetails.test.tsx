@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
+import { usePinakesRelated } from '@/hooks/usePinakesRelated/usePinakesRelated';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
 import mbGroupEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-group.enriched.json';
@@ -10,7 +11,8 @@ import missingFixture from '@/services/pinakes/fixtures/by-uri.missing.json';
 import placeFixture from '@/services/pinakes/fixtures/by-uri.place.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import groupFixture from '@/services/pinakes/fixtures/group.video.json';
-import type { TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import relatedFixture from '@/services/pinakes/fixtures/search.related.json';
+import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { ResourceDetails } from './ResourceDetails';
 
 const mocks = vi.hoisted(() => ({
@@ -28,8 +30,9 @@ vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => mocks.configured }));
+vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => mocks.configured, PINAKES_RELATED_LIMIT: 5 }));
 vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({ usePinakesGroup: vi.fn() }));
+vi.mock('@/hooks/usePinakesRelated/usePinakesRelated', () => ({ usePinakesRelated: vi.fn() }));
 // A link Pinakes has no card for shows its own preview: here it has none (the link is its title).
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
   useOgMetadata: vi.fn(() => ({ metadata: null, isLoading: false, error: null })),
@@ -45,6 +48,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     tagsLabel,
     linkUrl,
     title,
+    extraMenuContent,
     otherTagList,
     size,
     replyCount,
@@ -59,6 +63,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     tagsLabel: string;
     linkUrl?: string | null;
     title?: string | null;
+    extraMenuContent?: unknown;
     otherTagList?: readonly { label: string }[];
     size?: string;
     replyCount?: number;
@@ -76,6 +81,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-tags-label={tagsLabel}
       data-link-url={linkUrl === undefined ? 'default' : (linkUrl ?? 'none')}
       data-title={title ?? 'none'}
+      data-extra-menu={extraMenuContent ? 'yes' : 'no'}
       data-size={size}
     >
       <div data-testid="resource-other-tag-list" data-labels={otherTagList?.map((tag) => tag.label).join(',')} />
@@ -157,6 +163,7 @@ const ORDINARY_VIDEO: TPinakesResourceDetail = {
   also_on: VIDEO.also_on.filter((entry) => !['Spotify', 'Deezer', 'TIDAL'].includes(entry.site ?? '')),
 };
 const GROUP: TPinakesGroupDetail = groupFixture;
+const RELATED: TPinakesCard[] = relatedFixture.items;
 const NOT_KNOWN = 'https://example.com/pinakes-does-not-know-this-link-1104';
 const settled = <T,>(data: T) => ({ data, isLoading: false, isError: false });
 const otherLinks = (): { uri: string; name: string }[] => mocks.otherLinks ?? [];
@@ -182,6 +189,7 @@ const renderDetails = (uri: string | null) =>
 
 describe('ResourceDetails', () => {
   const mockGroup = vi.mocked(usePinakesGroup);
+  const mockRelated = vi.mocked(usePinakesRelated);
 
   beforeEach(() => {
     mocks.otherLinks = null;
@@ -190,6 +198,7 @@ describe('ResourceDetails', () => {
     mocks.replyCount = 2;
     read = settled(VIDEO);
     mockGroup.mockReturnValue(settled(GROUP));
+    mockRelated.mockReturnValue(settled(RELATED));
   });
 
   describe('when the link is known', () => {
@@ -205,6 +214,9 @@ describe('ResourceDetails', () => {
       expect(screen.getByTestId('resource-card-source').textContent).toBe('OpenStreetMap');
       expect(screen.getByTestId('resource-card-source')).toHaveAccessibleName('Open in OpenStreetMap');
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('External resource');
+      // The lists are the page's sidebar cards (`ResourceSidebar`), not part of the body.
+      expect(screen.queryByTestId('resource-also-on-list')).not.toBeInTheDocument();
+      expect(mockRelated).not.toHaveBeenCalled();
     });
 
     it('puts the thread of the posts replying to the acted-on link under the card, as a post page does', () => {
@@ -237,6 +249,8 @@ describe('ResourceDetails', () => {
       expect(actions).toHaveAttribute('data-collections', '8');
       expect(actions).toHaveAttribute('data-tags-label', 'Tags on this video');
       expect(actions).toHaveAttribute('data-size', 'large');
+      // The full lists are the page's sidebar cards: the large card's ⋯ has no Also on section.
+      expect(actions).toHaveAttribute('data-extra-menu', 'no');
     });
 
     it('gives the ⋯ menu the acted-on web link and the title to copy', () => {
@@ -449,6 +463,7 @@ describe('ResourceDetails', () => {
     expect(actions).toHaveAttribute('data-tags-label', 'Tags on the external resource');
     expect(actions).toHaveAttribute('data-size', 'large');
     expect(actions).toHaveAttribute('data-reply-count', '2');
+    expect(mockRelated).not.toHaveBeenCalled();
   });
 
   it('keeps the header skeleton for a link that is not web, and its scheme in the title', () => {

@@ -18,6 +18,9 @@ export function isPinakesConfigured(): boolean {
  */
 export const PINAKES_URI_MAX_BYTES = 2048;
 
+/** Results asked for in one "Similar" (`GET /v1/search?related=`) read. */
+export const PINAKES_RELATED_LIMIT = 5;
+
 /**
  * Deadline for one Pinakes request. A card is optional, so a stalled connection must end in the
  * plain link preview instead of a skeleton that never resolves.

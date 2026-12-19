@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import kindOfBlueEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-release-group.enriched.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import groupFixture from '@/services/pinakes/fixtures/group.video.json';
+import relatedFixture from '@/services/pinakes/fixtures/search.related.json';
 import { PinakesService } from '@/services/pinakes/pinakes';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { asInvalid } from '@/test-utils/type-assertions';
@@ -10,6 +11,7 @@ import { PinakesApplication } from './pinakes';
 vi.mock('@/services/pinakes/pinakes', () => ({
   PinakesService: {
     fetchCardByUri: vi.fn(),
+    fetchRelated: vi.fn(),
     fetchGroup: vi.fn(),
     getCachedGroup: vi.fn(),
     resolveCard: vi.fn(),
@@ -56,6 +58,19 @@ describe('PinakesApplication', () => {
     vi.mocked(PinakesService.fetchCardByUri).mockResolvedValue(null);
 
     await expect(PinakesApplication.fetchCardByUri('https://example.com/a')).resolves.toBeNull();
+  });
+
+  it('returns the related cards the service reads, with their credits validated', async () => {
+    vi.mocked(PinakesService.fetchRelated).mockResolvedValue([
+      ...relatedFixture.items,
+      { ...kindOfBlueEnrichedFixture, credits: MALFORMED_CREDITS },
+    ]);
+
+    const cards = await PinakesApplication.fetchRelated(videoFixture.id, 5);
+
+    expect(cards.slice(0, -1)).toEqual(relatedFixture.items);
+    expect(cards.at(-1)?.credits).toEqual(kindOfBlueEnrichedFixture.credits);
+    expect(PinakesService.fetchRelated).toHaveBeenCalledWith(videoFixture.id, 5);
   });
 
   it('returns the group the service reads, with its members’ credits validated', async () => {

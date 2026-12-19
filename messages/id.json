@@ -13,7 +13,8 @@
     "privacySafety": "Privasi dan keamanan",
     "mutedUsers": "Pengguna yang dibisukan",
     "help": "Bantuan",
-    "language": "Bahasa"
+    "language": "Bahasa",
+    "media": "Tautan dan media"
   },
   "RouteError": {
     "somethingWentWrong": "Terjadi kesalahan",
@@ -3000,7 +3001,18 @@
     "more": "Lebih banyak",
     "playTitle": "Putar {title}",
     "preview": "Pratinjau",
-    "archived": "Diarsipkan"
+    "archived": "Diarsipkan",
+    "matchedByTitleAndLength": "Dicocokkan berdasarkan judul dan durasi",
+    "archivedDate": "Diarsipkan {date}",
+    "foundViaSource": "Ditemukan melalui {source}",
+    "foundAutomatically": "Ditemukan secara otomatis",
+    "qualifierFoundViaSource": "{qualifier} · ditemukan melalui {source}",
+    "qualifierFoundAutomatically": "{qualifier} · ditemukan secara otomatis",
+    "submitted": "Diajukan",
+    "accepted": "Diterima",
+    "published": "Diterbitkan",
+    "work": "Karya",
+    "source": "Sumber"
   },
   "ResourceCardFrame": {
     "openInName": "Buka di {name}"
@@ -3372,5 +3384,58 @@
   "CollectionReorderResource": {
     "profile": "Profil",
     "profileKey": "Profil · {key}"
+  },
+  "ResourceAlsoOn": {
+    "alsoOn": "Juga di"
+  },
+  "ResourceAlsoOnLanguages": {
+    "changeNameLanguage": "Ubah bahasa {name}",
+    "nameLanguage": "Bahasa {name}"
+  },
+  "ResourceListRow": {
+    "textTags": "{count, plural, other {{text} tag}}",
+    "textComments": "{count, plural, other {{text} komentar}}",
+    "textPosts": "{count, plural, other {{text} postingan}}",
+    "openInName": "Buka di {name}"
+  },
+  "ResourceAlsoOnLanguagesRow": {
+    "nameLanguageLanguage": "Bahasa {name}: {language}"
+  },
+  "ResourceAlsoOnList": {
+    "alsoOn": "Juga di",
+    "theSameThingOnOtherServices": "Hal yang sama di layanan lain",
+    "showLess": "Tampilkan lebih sedikit",
+    "showCountMore": "Tampilkan {count, number} lainnya",
+    "sharedOnPubky": "Dibagikan di Pubky",
+    "foundViaSource": "Ditemukan melalui {source}",
+    "foundAutomatically": "Ditemukan secara otomatis"
+  },
+  "ResourceSection": {
+    "titleCount": "{title} · {count}"
+  },
+  "ResourceSimilarBecause": {
+    "peopleWhoTaggedThisAlsoTaggedName": "{count, plural, other {# orang}} yang memberi tag pada ini juga memberi tag pada {name}. Tampilkan siapa saja",
+    "peopleWhoTaggedThisAlsoTaggedNameTopTags": "{count, plural, other {# orang}} yang memberi tag pada ini juga memberi tag pada {name}. Tag teratasnya: {tags}. Tampilkan siapa saja",
+    "whoTaggedThisAndName": "Yang memberi tag pada ini dan {name}"
+  },
+  "ResourceSimilarList": {
+    "similar": "Serupa",
+    "peopleWhoTaggedThisAlsoTagged": "Orang yang memberi tag pada ini juga memberi tag pada",
+    "similarLinksCouldNotBeLoaded": "Tautan serupa tidak dapat dimuat"
+  },
+  "Media": {
+    "linksAndMedia": "Tautan dan media",
+    "linkCardsAreNotAvailableHereSoThere": "Kartu tautan tidak tersedia di sini, jadi tidak ada yang perlu diatur.",
+    "chooseHowTheLinksPeopleShareShowOnPubky": "Pilih cara tautan yang dibagikan orang ditampilkan di Pubky."
+  },
+  "MediaLanguageList": {
+    "wikipediaLanguages": "Bahasa Wikipedia",
+    "wikipediaAndOtherWikisOpenInTheFirst": "Wikipedia dan wiki lainnya dibuka dalam bahasa pertama dari daftar ini yang tersedia. Sampai Anda menambahkan satu bahasa, bahasa browser Anda yang digunakan.",
+    "addAWikipediaLanguage": "Tambahkan bahasa Wikipedia"
+  },
+  "MediaRankedList": {
+    "add": "Tambahkan",
+    "moveName": "Pindahkan {name}",
+    "removeName": "Hapus {name}"
   }
 }
