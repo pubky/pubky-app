@@ -1,4 +1,4 @@
-# ADR 0032: One App-Level Player Host
+# ADR 0033: One App-Level Player Host
 
 ## Status
 
@@ -100,7 +100,7 @@ can move to a store if a second consumer needs it.
 
 ## Related Decisions
 
-- ADR-0031: Pinakes reads as optional enrichment (the cards the players belong to).
+- ADR-0032: Pinakes reads as optional enrichment (the cards the players belong to).
 
 ## References
 
