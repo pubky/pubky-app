@@ -53,7 +53,7 @@ export function ResourceTimelineFeed({ search, layout, children, leadingItem, em
     onLoadMore: loadMore,
     hasMore,
     isLoading: loadingMore,
-    threshold: 3000,
+    threshold: 800,
     debounceMs: 20,
     itemCount: uris.length,
     maxUnproductiveLoads: TIMELINE_MAX_UNPRODUCTIVE_AUTO_LOADS,

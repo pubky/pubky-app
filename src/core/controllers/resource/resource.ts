@@ -13,6 +13,7 @@ import {
   isNexusRepresentable,
   isResourceSearchRowUri,
   type TResourceQuery,
+  type TResourceSearchFacets,
 } from '@/pipes/resource/resource.search';
 import type { TResourceCounts } from '@/services/nexus/resource/resource.types';
 import type {
@@ -134,7 +135,7 @@ export class ResourceController {
     limit: number;
     /** Let the stream answer in its own order (Recent) when Pinakes fails. */
     latestOnFailure?: boolean;
-    facets?: boolean;
+    facets?: TResourceSearchFacets;
     /** Ask Pinakes again whatever its cache holds (a search started over). */
     fresh?: boolean;
   }): Promise<TResourceSearchPage> {
@@ -147,6 +148,11 @@ export class ResourceController {
         operation: 'searchResources',
         cause,
       });
+    const asksFacets = facets === true || typeof facets === 'string' || (Array.isArray(facets) && facets.length > 0);
+    const wantsFacet = (name: 'type' | 'tags' | 'host' | 'category') =>
+      facets === true
+        ? name === 'type' || name === 'tags' || Boolean(query.extraFacets?.includes(name as 'host' | 'category'))
+        : facets === name || (Array.isArray(facets) && facets.includes(name));
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
     let uris: string[] = [];
     let relatedTags: string[] = [];
@@ -155,10 +161,13 @@ export class ResourceController {
       // Each row, tag and facet is read here: a page with one that is not as specified (a row without
       // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler
       uris = page ? page.items.map(getResourceSearchRowUri) : [];
-      if (!uris.every(isResourceSearchRowUri) || (page && facets && !areResourceSearchFacetsReadable(page.facets))) {
+      if (
+        !uris.every(isResourceSearchRowUri) ||
+        (page && asksFacets && !areResourceSearchFacetsReadable(page.facets))
+      ) {
         throw searchFailure();
       }
-      relatedTags = page && facets ? getRelatedResourceTags(page.facets?.tags ?? [], searched) : [];
+      relatedTags = page && wantsFacet('tags') ? getRelatedResourceTags(page.facets?.tags ?? [], searched) : [];
     } catch (error) {
       // An AppError was reported by its factory; anything else (a body that is no search page, a row
       // that is no card) is reported here, once, before the stream may stand in. Its own message is
@@ -185,12 +194,12 @@ export class ResourceController {
       cardsByUri,
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
-      ...(facets
+      ...(asksFacets
         ? {
-            typeFacets: page.facets?.type ?? [],
-            relatedTags,
-            ...(query.extraFacets?.includes('host') ? { hostFacets: page.facets?.host ?? [] } : {}),
-            ...(query.extraFacets?.includes('category') ? { categoryFacets: page.facets?.category ?? [] } : {}),
+            ...(wantsFacet('type') ? { typeFacets: page.facets?.type ?? [] } : {}),
+            ...(wantsFacet('tags') ? { relatedTags } : {}),
+            ...(wantsFacet('host') ? { hostFacets: page.facets?.host ?? [] } : {}),
+            ...(wantsFacet('category') ? { categoryFacets: page.facets?.category ?? [] } : {}),
           }
         : {}),
     };

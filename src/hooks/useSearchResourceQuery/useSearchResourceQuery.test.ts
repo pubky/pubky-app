@@ -102,7 +102,7 @@ describe('useSearchResourceQuery', () => {
     expect(current).toMatchObject({ url: null, isPending: false, sort: 'activity' });
     expect(current.sorts).toEqual(['activity', 'trending', 'recent']);
     // No kind picked and no kinds asked for: no extra read
-    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
   });
 
   it('applies the Search reach signed in, and narrows a tag search with every picked tag', () => {
@@ -249,14 +249,14 @@ describe('useSearchResourceQuery', () => {
 
         expect(mocks.card).toHaveBeenLastCalledWith(null);
         expect(current).toMatchObject({ query: null, url: null, isPending: false, sorts: [], sections: [] });
-        expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+        expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
         expect(mocks.card.mock.calls.flat()).not.toContain(url);
       }
 
       // Nor in a text
       mocks.criteria.mockReturnValue({ mode: 'content', query: `listen ${url}` });
       expect(run()).toMatchObject({ query: null, url: null });
-      expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+      expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
     },
   );
 
@@ -267,7 +267,7 @@ describe('useSearchResourceQuery', () => {
   ])('never sends %s, an identifier holding a link with credentials, as key=', (query) => {
     mocks.criteria.mockReturnValue({ mode: 'content', query });
     expect(run({ withKinds: true })).toMatchObject({ query: null, url: null });
-    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
   });
 
   it('never reads the card of a link holding another link with credentials', () => {
@@ -281,7 +281,7 @@ describe('useSearchResourceQuery', () => {
     const tag = 'https://user:secret@example.com';
     mocks.criteria.mockReturnValue({ mode: 'tags', tags: ['music', tag] });
     expect(run({ withKinds: true }).query).toBeNull();
-    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
 
     mocks.criteria.mockReturnValue({ mode: 'tags', tags: ['music'] });
     withFilters(`and=${encodeURIComponent(tag)}`);
@@ -347,7 +347,7 @@ describe('useSearchResourceQuery', () => {
       collapse: false,
     });
     expect(mocks.kinds.mock.lastCall?.[0]).not.toHaveProperty('types');
-    expect(mocks.kinds.mock.lastCall?.[1]).toEqual({ limit: 1, facets: true });
+    expect(mocks.kinds.mock.lastCall?.[1]).toEqual({ limit: 1, facets: 'type' });
 
     mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
     expect(run().query?.types).toEqual(['Restaurant']);
@@ -375,7 +375,7 @@ describe('useSearchResourceQuery', () => {
       expect(current.query).not.toHaveProperty('types');
     }
     // Nothing waits on the kinds read for it
-    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: 'type' });
   });
 
   it('searches a picked More kinds type as itself, and More kinds whole when the index has none of it', () => {
@@ -394,15 +394,49 @@ describe('useSearchResourceQuery', () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it('skips kindsQuery and shares query facets when unfiltered in kindsSort, and omits boost + tags when filtered', () => {
+    useAuthStore.setState({ currentUserPubky: 'viewer' });
+    mocks.criteria.mockReturnValue({ mode: 'none' });
+    mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
+    const feed = { tags: [], reach: 'all', sort: 'popularity' } as const;
+
+    // Unfiltered feed in activity: shares query (no separate collapse:false / limit:1 kindsQuery)
+    const unfiltered = run({ withKinds: true, feed });
+    expect(unfiltered.typeFacets).toBe(FACETS);
+    expect(mocks.kinds).toHaveBeenLastCalledWith(unfiltered.query, { facets: true });
+    expect(unfiltered.query?.collapse).toBe(true);
+
+    // Filtered by kind: kindsQuery runs with limit=1, facets='type', and viewer=null (no boost on reach=all)
+    withFilters('kind=book');
+    const filtered = run({ withKinds: true, feed });
+    expect(mocks.kinds).toHaveBeenLastCalledWith(
+      expect.objectContaining({ collapse: false, sort: 'activity', viewer: null }),
+      { limit: 1, facets: 'type' },
+    );
+    expect(filtered.query?.types).toEqual(['Book']);
+  });
+
   it('reads the kinds once per search across rows, kinds and default orders, and follows Trending window or Recent', () => {
     mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
     const current = run({ withKinds: true });
     expect(current.typeFacets).toBe(FACETS);
     expect(current.query).not.toHaveProperty('types');
+    // Unfiltered in activity: skips separate kindsQuery and shares main query facets
+    expect(mocks.kinds.mock.lastCall).toEqual([current.query, { facets: true }]);
+
+    withFilters('rows=links');
+    run({ withKinds: true });
+    expect(mocks.kinds.mock.lastCall).toEqual([
+      expect.objectContaining({ sort: 'activity', collapse: false }),
+      { facets: true },
+    ]);
+
+    withFilters('kind=music');
+    run({ withKinds: true });
     const first = mocks.kinds.mock.lastCall;
-    expect(first?.[0]).toMatchObject({ sort: 'activity', window: undefined, collapse: false });
-    expect(first?.[1]).toEqual({ limit: 1, facets: true });
-    for (const search of ['rows=links', 'kind=music', 'kind=place&type=Restaurant', 'kind=event&sort=upcoming']) {
+    expect(first?.[0]).toMatchObject({ sort: 'activity', window: undefined, collapse: false, viewer: null });
+    expect(first?.[1]).toEqual({ limit: 1, facets: 'type' });
+    for (const search of ['kind=place&type=Restaurant', 'kind=event&sort=upcoming']) {
       withFilters(search);
       run({ withKinds: true });
       expect(mocks.kinds.mock.lastCall).toEqual(first);
@@ -410,21 +444,22 @@ describe('useSearchResourceQuery', () => {
 
     withFilters('sort=trending&window=24h');
     run({ withKinds: true });
-    expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({ sort: 'trending', window: '24h', collapse: false });
+    expect(mocks.kinds.mock.lastCall).toEqual([
+      expect.objectContaining({ sort: 'trending', window: '24h' }),
+      { facets: true },
+    ]);
 
     withFilters('sort=recent');
     run({ withKinds: true });
-    expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({ sort: 'recent', window: undefined, collapse: false });
+    expect(mocks.kinds.mock.lastCall).toEqual([expect.objectContaining({ sort: 'recent' }), { facets: true }]);
 
     withFilters('');
     mocks.criteria.mockReturnValue({ mode: 'content', query: 'london' });
     run({ withKinds: true });
-    expect(mocks.kinds.mock.lastCall?.[0]).toMatchObject({
-      input: { kind: 'text', text: 'london' },
-      sort: 'relevance',
-      window: undefined,
-      collapse: false,
-    });
+    expect(mocks.kinds.mock.lastCall).toEqual([
+      expect.objectContaining({ input: { kind: 'text', text: 'london' }, sort: 'relevance', collapse: true }),
+      { facets: true },
+    ]);
   });
 
   it('leaves the URL filters out for the All tab’s section', () => {
@@ -693,7 +728,7 @@ describe('useSearchResourceQuery without Pinakes', () => {
     expect(current.query && isNexusRepresentable(current.query)).toBe(true);
     // Nothing to pick, and the index's types are not read
     expect(current).toMatchObject({ sorts: [], sort: 'recent', defaultSort: 'recent', sections: [] });
-    expect(mocks.kinds).toHaveBeenCalledWith(null, { limit: 1, facets: true });
+    expect(mocks.kinds).toHaveBeenCalledWith(null, { limit: 1, facets: 'type' });
   });
 
   it('leaves out every filter a URL still carries, on a feed and on a tag search alike', () => {

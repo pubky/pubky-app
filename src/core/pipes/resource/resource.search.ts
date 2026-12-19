@@ -219,13 +219,22 @@ export function hasCredentialLink(text: string): boolean {
   });
 }
 
+/** A Pinakes `/v1/search` `facet=` field. */
+export type TPinakesSearchFacetField = 'type' | 'tags' | 'host' | 'category';
+
+/**
+ * Which facets `buildResourceSearchParams` asks Pinakes for: `true` for the main search facets
+ * (`type,tags` plus any `query.extraFacets`), `'type'` / a single field, or an explicit list.
+ */
+export type TResourceSearchFacets = boolean | TPinakesSearchFacetField | readonly TPinakesSearchFacetField[];
+
 /**
  * The `GET /v1/search` parameters of `query`: only what Pinakes applies, so a control the query
- * cannot carry is never sent. Facets (type and tags) come in the same request as the rows.
+ * cannot carry is never sent. Facets come in the same request as the rows.
  */
 export function buildResourceSearchParams(
   query: TResourceQuery,
-  { limit, cursor, facets = false }: { limit: number; cursor?: string | null; facets?: boolean },
+  { limit, cursor, facets = false }: { limit: number; cursor?: string | null; facets?: TResourceSearchFacets },
 ): Record<string, string> {
   const params: Record<string, string> = {};
   const { input } = query;
@@ -292,7 +301,15 @@ export function buildResourceSearchParams(
   if (isRanked && query.author) params.author = query.author;
   if (isRanked && query.inCollection) params.in_collection = query.inCollection;
   if (query.collapse) params.collapse = 'group';
-  if (facets) params.facet = ['type', 'tags', ...new Set(query.extraFacets ?? [])].join(',');
+  const facetFields =
+    facets === true
+      ? ['type', 'tags', ...new Set(query.extraFacets ?? [])]
+      : typeof facets === 'string'
+        ? [facets]
+        : Array.isArray(facets)
+          ? [...new Set(facets)]
+          : [];
+  if (facetFields.length > 0) params.facet = facetFields.join(',');
   params.limit = String(limit);
   if (cursor) params.cursor = cursor;
   return params;

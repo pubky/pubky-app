@@ -6,7 +6,11 @@ import {
 } from '@/config/pinakes';
 import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
-import { buildResourceSearchParams, type TResourceQuery } from '@/pipes/resource/resource.search';
+import {
+  buildResourceSearchParams,
+  type TResourceQuery,
+  type TResourceSearchFacets,
+} from '@/pipes/resource/resource.search';
 import { isPinakesBusy, PinakesService, type TPinakesBusy } from '@/services/pinakes/pinakes';
 import type {
   TPinakesCard,
@@ -164,7 +168,7 @@ export class PinakesApplication {
    */
   static async searchResources(
     query: TResourceQuery,
-    { fresh, ...options }: { limit: number; cursor?: string | null; facets?: boolean; fresh?: boolean },
+    { fresh, ...options }: { limit: number; cursor?: string | null; facets?: TResourceSearchFacets; fresh?: boolean },
   ): Promise<TPinakesSearchResponse | null> {
     const page = await PinakesService.search(buildResourceSearchParams(query, options), { fresh });
     return page ? { ...page, items: page.items.map(withNormalizedCredits) } : null;
