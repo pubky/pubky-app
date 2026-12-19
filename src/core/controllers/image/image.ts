@@ -23,9 +23,9 @@ export class ImageController {
   private constructor() {}
 
   /**
-   * One image: of one card (`uri`, with `og` its own preview's: its `image` or a show's episode art), of
-   * one link's own preview with no card (`link`), or a YouTube video's thumbnail (`youtube` + `variant`);
-   * exactly one of `uri`, `link`, `youtube`.
+   * One image: of one card (`uri`, with `og` its own preview's: its `image`, a show's episode art, or an
+   * image its social post names), of one link's own preview with no card (`link`), or a YouTube video's
+   * thumbnail (`youtube` + `variant`); exactly one of `uri`, `link`, `youtube`.
    *
    * @param params.uri - Raw `uri` (may be null): the link of the Pinakes card the image is on
    * @param params.link - Raw `link` (may be null): a link with no card whose preview (`og:image`) names the image

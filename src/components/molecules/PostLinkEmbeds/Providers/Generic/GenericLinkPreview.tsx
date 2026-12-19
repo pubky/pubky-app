@@ -12,7 +12,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
-import { getNativeEmbedCard } from '../Native/nativeEmbed.utils';
+import { getNativeEmbedCard } from '../Native/nativeEmbedCard.utils';
 import { GenericPreviewContent } from './GenericPreview';
 import { useSlowRead } from './useSlowRead';
 
@@ -77,5 +77,14 @@ function BarePreviewRead({ url, isComposing, og, isOnScreen }: BarePreviewProps 
       </ResourceEmbedFrame>
     );
   }
-  return <ResourceCard card={card} href={url} headerControl={player.switcher} player={player.player} asPost />;
+  return (
+    <ResourceCard
+      card={card}
+      href={url}
+      headerControl={player.switcher}
+      player={player.player}
+      asPost
+      renderPostEmbed={player.renderPostEmbed}
+    />
+  );
 }
