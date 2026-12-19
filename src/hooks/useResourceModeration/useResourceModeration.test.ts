@@ -788,6 +788,43 @@ describe('useResourceModeration', () => {
 
       expect(await ModerationModel.table.count()).toBe(0);
     });
+
+    it('forgets a share link’s reveal when the resource page removes the record, so a fresh blur stays after remount', async () => {
+      // 1. Reveal card A with { spellings: [B], own: B } and unmount it: both links store the reveal.
+      const card = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      await waitFor(() => expect(card.result.current.status).toBe('blurred'));
+      act(() => card.result.current.reveal());
+      await waitFor(async () => expect(await revealed(WRITTEN)).toBe(true));
+      await waitFor(async () => expect(await revealed(URI)).toBe(true));
+      card.unmount();
+
+      // 2. Page B reads the label, then an empty result covering both links.
+      let pageTags = MODERATED;
+      const page = renderHook(() =>
+        useResourceModeration(URI, pageTags, { spellings: [WRITTEN], spellingsByUri: true }),
+      );
+      await waitFor(async () =>
+        expect((await ModerationModel.table.get(URI))?.scope).toEqual(toModerationResourceScope(URI, [WRITTEN], true)),
+      );
+      pageTags = read([]);
+      page.rerender();
+      await waitFor(async () => expect(await ModerationModel.table.get(URI)).toBeUndefined());
+      await settle();
+
+      // 3. Reapply the label: B becomes blurred, and remounting A keeps both blurred without undoing it.
+      pageTags = MODERATED;
+      page.rerender();
+      await waitFor(() => expect(page.result.current.status).toBe('blurred'));
+
+      const reopened = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      await waitFor(() => expect(reopened.result.current.status).toBe('blurred'));
+      await settle();
+
+      expect(page.result.current.status).toBe('blurred');
+      expect(reopened.result.current.status).toBe('blurred');
+      expect(await ModerationModel.table.get(WRITTEN)).toMatchObject({ is_blurred: true });
+      expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: true });
+    });
   });
 
   describe('a settled answer while the link’s tags are read again', () => {

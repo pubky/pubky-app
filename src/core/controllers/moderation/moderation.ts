@@ -25,8 +25,8 @@ export class ModerationController {
 
   /**
    * Record whether a resource's tags, as one read just gave them, carry the moderator's tag: a record is
-   * written (blurred) when they do and there is none, an earlier reveal kept; removed when they no longer
-   * do and the read covers the one that found the tag (`LocalModerationService.syncResource`).
+   * written (blurred) when they do and there is none, an earlier reveal kept; removed with any linked
+   * records in `scope` it covers when they no longer do (`LocalModerationService.syncResource`).
    *
    * @param uri - The resource URI its tags were read on, the record's id
    * @param isModerated - `detectModerationFromTags` of those tags

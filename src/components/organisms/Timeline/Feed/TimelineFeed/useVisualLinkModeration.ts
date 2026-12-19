@@ -7,7 +7,7 @@ import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useReso
 import { isResourceModerationConfigured } from '@/hooks/useResourceModeration/useResourceModeration';
 import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { useSlowRead } from '@/molecules/PostLinkEmbeds/Providers/Generic/useSlowRead';
-import { getNativeEmbedCard } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { getNativeEmbedCandidate } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
 import { getResourceOwnLink, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import type { VisualLinkVideo } from './TimelineFeedVisual.types';
 
@@ -42,7 +42,7 @@ export function useVisualLinkModeration(
   const lookup = link && linkVideo?.provider === 'youtube' && wasOnScreen ? link : null;
   const { data, isLoading } = usePinakesCard(lookup);
   const isSlow = useSlowRead(lookup, isLoading, PINAKES_SLOW_READ_MS);
-  const card = getNativeEmbedCard(data);
+  const card = getNativeEmbedCandidate(data);
   const target = link ? getResourceTarget(card, link) : null;
   return useResourceLinkModeration(target?.uri ?? null, {
     spellings: target?.spellings ?? [],

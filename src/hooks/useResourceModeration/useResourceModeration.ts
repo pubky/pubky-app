@@ -49,7 +49,8 @@ export function isResourceModerationConfigured(): boolean {
  * (`own`, the link its page reads) and read from both, so a card on the link as a post wrote it and the
  * resource page show the same. A reveal found on `own` is kept on `uri` too, for the cards that read
  * `uri` alone. No other link read along carries a reveal: two links that only share a spelling keep
- * their own. The reveal under `own` is removed with the record, where the read that removes it covers it.
+ * their own. Any linked reveals in the removing read's `scope` (such as `own`, or a share link when
+ * the resource's own page removes the record) are removed together where that read covers them.
  *
  * Cards of one resource read its tags on different links: a card with the card's other links, a link in
  * a post's text on the written link alone, the resource page by link on any Nexus. The record keeps the
@@ -148,16 +149,20 @@ export function useResourceModeration(
   }, [uri, needsRecord, scopeKey]);
   // Without the label, on a read that covers the record's: removed, asked once while this read stays
   // without it. A card whose older answer still has the label may write it again; this read then leaves it.
-  // The reveal kept under the resource's own link goes with it, so a label set again later blurs again;
-  // a record a wider read wrote there (the page's, by link) is that read's to remove.
+  // Any linked reveals in this read's `scope` (and `ownLink`, where not already in `scope.links`)
+  // go with it when covered, so a label set again later blurs again; a record a wider read wrote
+  // there (the page's, by link) is that read's to remove.
   const needsRemoval = isCleared && isCovered;
   const removedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!isCleared) removedFor.current = null;
     if (!uri || !needsRemoval || removedFor.current === scopeKey) return;
     removedFor.current = scopeKey;
-    ModerationController.syncResource(uri, false, parseScope(scopeKey)).catch(() => {});
-    if (ownLink) ModerationController.syncResource(ownLink, false, parseScope(scopeKey)).catch(() => {});
+    const removalScope = parseScope(scopeKey);
+    ModerationController.syncResource(uri, false, removalScope).catch(() => {});
+    if (ownLink && !removalScope.links.includes(ownLink)) {
+      ModerationController.syncResource(ownLink, false, removalScope).catch(() => {});
+    }
   }, [uri, ownLink, isCleared, needsRemoval, scopeKey]);
 
   // A reveal made on the resource's own link is kept on this one too: a card that reads this link
