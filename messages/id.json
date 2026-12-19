@@ -3019,7 +3019,9 @@
     "accepted": "Diterima",
     "published": "Diterbitkan",
     "work": "Karya",
-    "source": "Sumber"
+    "source": "Sumber",
+    "otherDatesCount": "Tanggal lain · {count}",
+    "otherDatesCountNextDay": "Tanggal lain · {count} · berikutnya: {day}"
   },
   "ResourceCardFrame": {
     "openInName": "Buka di {name}",
@@ -3239,7 +3241,9 @@
     "replyToThisExternalResourceNotAvailableWhileWriting": "Balas sumber daya eksternal ini: tidak tersedia saat menulis postingan",
     "replyToThisExternalResourceCount": "Balas sumber daya eksternal ini ({count, plural, other {# balasan}})",
     "replyToThisExternalResourceNotAvailableWhileWritingCount": "Balas sumber daya eksternal ini: tidak tersedia saat menulis postingan ({count, plural, other {# balasan}})",
-    "labelCount": "{label} ({count})"
+    "labelCount": "{label} ({count})",
+    "thisDate": "Tanggal ini",
+    "allDates": "Semua tanggal"
   },
   "ResourceMoreMenu": {
     "titleCopied": "Judul disalin",
@@ -3269,7 +3273,25 @@
     "taggedHereAndOnServices": "Memberi tag di sini dan di {services}",
     "taggedOnServices": "Memberi tag di {services}",
     "labelSuggestedTagAddItHere": "{label}, tag yang disarankan, tambahkan di sini",
-    "suggestedTags": "Tag yang disarankan"
+    "suggestedTags": "Tag yang disarankan",
+    "zeroHereTotalOnThisDate": "{label}, 0 di sini, {total, number} pada tanggal ini, tambahkan di sini",
+    "zeroHereAtLeastTotalOnThisDate": "{label}, 0 di sini, setidaknya {total, number} pada tanggal ini, tambahkan di sini",
+    "zeroHereTotalOnAllDates": "{label}, 0 di sini, {total, number} pada semua tanggal, tambahkan di sini",
+    "zeroHereAtLeastTotalOnAllDates": "{label}, 0 di sini, setidaknya {total, number} pada semua tanggal, tambahkan di sini",
+    "zeroHereTotalOnThisDateAndOtherServices": "{label}, 0 di sini, {total, number} pada tanggal ini dan di layanan lain, tambahkan di sini",
+    "zeroHereAtLeastTotalOnThisDateAndOtherServices": "{label}, 0 di sini, setidaknya {total, number} pada tanggal ini dan di layanan lain, tambahkan di sini",
+    "zeroHereTotalOnAllDatesAndOtherServices": "{label}, 0 di sini, {total, number} pada semua tanggal dan di layanan lain, tambahkan di sini",
+    "zeroHereAtLeastTotalOnAllDatesAndOtherServices": "{label}, 0 di sini, setidaknya {total, number} pada semua tanggal dan di layanan lain, tambahkan di sini",
+    "countHereTotalWithThoseOnThisDate": "{label}, {count, number} di sini, {total, number} termasuk tanggal ini",
+    "countHereAtLeastTotalWithThoseOnThisDate": "{label}, {count, number} di sini, setidaknya {total, number} termasuk tanggal ini",
+    "countHereTotalWithThoseOnAllDates": "{label}, {count, number} di sini, {total, number} termasuk semua tanggal",
+    "countHereAtLeastTotalWithThoseOnAllDates": "{label}, {count, number} di sini, setidaknya {total, number} termasuk semua tanggal",
+    "countHereTotalAcrossServicesAndOnThisDate": "{label}, {count, number} di sini, {total, number} di semua layanan dan pada tanggal ini",
+    "countHereAtLeastTotalAcrossServicesAndOnThisDate": "{label}, {count, number} di sini, setidaknya {total, number} di semua layanan dan pada tanggal ini",
+    "countHereTotalAcrossServicesAndOnAllDates": "{label}, {count, number} di sini, {total, number} di semua layanan dan pada semua tanggal",
+    "countHereAtLeastTotalAcrossServicesAndOnAllDates": "{label}, {count, number} di sini, setidaknya {total, number} di semua layanan dan pada semua tanggal",
+    "onThisDate": "Pada tanggal ini",
+    "onAllDates": "Pada semua tanggal"
   },
   "ResourceDetails": {
     "externalResource": "Sumber daya eksternal",
@@ -3682,7 +3704,11 @@
     "removeInACollection": "Hapus filter: Dalam koleksi",
     "removeTag": "Hapus {tag}",
     "yourNetworkIsLarge": "Jaringan Anda besar: hasil ini berasal dari sebagian jaringan Anda.",
-    "searchIsUnavailableRightNow": "Pencarian sedang tidak tersedia: menampilkan sumber daya yang terakhir diberi tag."
+    "searchIsUnavailableRightNow": "Pencarian sedang tidak tersedia: menampilkan sumber daya yang terakhir diberi tag.",
+    "agenda": "Agenda",
+    "list": "Daftar",
+    "view": "Tampilan",
+    "map": "Peta"
   },
   "SearchResources": {
     "externalResources": "Sumber daya eksternal",
@@ -3696,5 +3722,91 @@
     "tryAgain": "Coba lagi",
     "noExternalResourcesFound": "Sumber daya eksternal tidak ditemukan",
     "externalResources": "Sumber daya eksternal"
+  },
+  "MapAttribution": {
+    "dataFromOpenStreetMap": "Data dari OpenStreetMap"
+  },
+  "SearchResourceMap": {
+    "placesHere": "{count, plural, other {# tempat di sini}}",
+    "eventsHere": "{count, plural, other {# acara di sini}}",
+    "noneOfThePlacesHasALocation": "{count, plural, other {Tidak satu pun dari # tempat yang dimuat sejauh ini memiliki lokasi.}}",
+    "noneOfTheEventsHasALocation": "{count, plural, other {Tidak satu pun dari # acara yang dimuat sejauh ini memiliki lokasi.}}",
+    "mapOfPlaces": "{count, plural, other {Peta # tempat}}",
+    "mapOfEvents": "{count, plural, other {Peta # acara}}",
+    "showingTheFirstPlaces": "{count, plural, other {Menampilkan # tempat pertama. Persempit pencarian untuk melihat yang lain di peta.}}",
+    "showingTheFirstEvents": "{count, plural, other {Menampilkan # acara pertama. Persempit pencarian untuk melihat yang lain di peta.}}",
+    "showingAllPlaces": "{count, plural, other {Menampilkan semua # tempat.}}",
+    "showingAllEvents": "{count, plural, other {Menampilkan semua # acara.}}",
+    "showingThePlacesLoadedSoFar": "{count, plural, other {Menampilkan # tempat yang dimuat sejauh ini.}}",
+    "showingTheEventsLoadedSoFar": "{count, plural, other {Menampilkan # acara yang dimuat sejauh ini.}}",
+    "countHaveNoLocation": "{count, plural, other {# tidak memiliki lokasi dan tidak ada di peta.}}",
+    "placesSelected": "{count, plural, other {# tempat dipilih}}",
+    "eventsSelected": "{count, plural, other {# acara dipilih}}",
+    "pubkyMapsIsComing": "Pubky Maps akan segera hadir.",
+    "eventsOnPubkyAreComing": "Acara di Pubky akan segera hadir.",
+    "loadMoreResults": "Muat lebih banyak hasil",
+    "loadingMoreResults": "Memuat lebih banyak hasil",
+    "tryAgain": "Coba lagi",
+    "selectedOnTheMap": "Dipilih di peta",
+    "selectAPinToSeeItsCard": "Pilih pin untuk melihat kartunya."
+  },
+  "SearchEventAgenda": {
+    "tryAgain": "Coba lagi",
+    "events": "Acara",
+    "eventsOnPubkyAreComing": "Acara di Pubky akan segera hadir.",
+    "dateNotKnown": "Tanggal tidak diketahui",
+    "repeats": "Berulang",
+    "moreFromThisFeed": "Lainnya dari feed ini"
+  },
+  "ResourceMap": {
+    "mapUnavailable": "Peta tidak tersedia",
+    "interactWithTheMap": "Berinteraksi dengan peta",
+    "map": "Peta",
+    "useCtrlScrollToZoomTheMap": "Gunakan Ctrl + gulir untuk memperbesar atau memperkecil peta",
+    "useCommandScrollToZoomTheMap": "Gunakan ⌘ + gulir untuk memperbesar atau memperkecil peta",
+    "useTwoFingersToMoveTheMap": "Gunakan dua jari untuk menggeser peta"
+  },
+  "ResourceLocation": {
+    "mapOfName": "Peta {name}"
+  },
+  "ResourceMapsMenu": {
+    "openInMaps": "Buka di Peta",
+    "defaultMapsApp": "Aplikasi peta default",
+    "copyCoordinates": "Salin koordinat",
+    "copyAddress": "Salin alamat",
+    "coordinatesCopied": "Koordinat disalin",
+    "addressCopied": "Alamat disalin"
+  },
+  "ResourceTagScope": {
+    "thisDate": "Tanggal ini",
+    "allDates": "Semua tanggal",
+    "showTagsForThisDate": "Tampilkan tag untuk tanggal ini",
+    "showTagsForAllDates": "Tampilkan tag untuk semua tanggal",
+    "tagsForThisDateOrForAllDatesCurrent": "Tag untuk tanggal ini atau semua tanggal: {current}",
+    "labelShown": "{label} (ditampilkan)"
+  },
+  "ResourceNearby": {
+    "nearbyPlacesCouldNotBeLoaded": "Tempat di sekitar tidak dapat dimuat.",
+    "noOtherPlacesNearbyYet": "Belum ada tempat lain di sekitar.",
+    "nearby": "Di sekitar",
+    "pubkyMapsIsComing": "Pubky Maps segera hadir."
+  },
+  "ResourceOccurrencesList": {
+    "datesCouldNotBeLoaded": "Tanggal tidak dapat dimuat",
+    "noUpcomingDates": "Tidak ada tanggal mendatang",
+    "loadingMoreDates": "Memuat tanggal lainnya",
+    "showMoreDates": "Tampilkan tanggal lainnya",
+    "upcomingDates": "Tanggal mendatang",
+    "tryAgain": "Coba lagi",
+    "moreDatesCouldNotBeLoadedTryAgain": "Tanggal lainnya tidak dapat dimuat. Coba lagi."
+  },
+  "ResourceOtherDatesList": {
+    "otherDates": "Tanggal lain",
+    "otherDatesCouldNotBeLoaded": "Tanggal lain tidak dapat dimuat",
+    "moreFromName": "Lainnya dari {name}",
+    "tryAgain": "Coba lagi",
+    "loadingMoreDates": "Memuat tanggal lainnya",
+    "showMoreDates": "Tampilkan tanggal lainnya",
+    "moreDatesCouldNotBeLoadedTryAgain": "Tanggal lainnya tidak dapat dimuat. Coba lagi."
   }
 }

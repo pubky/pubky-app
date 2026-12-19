@@ -61,6 +61,7 @@ export function ClickableTagsList({
   onAddButtonClick,
   getTagProps,
   renderTagPopover,
+  leadingContent,
   trailingContent,
 }: ClickableTagsListProps) {
   // State for add mode input visibility
@@ -155,6 +156,8 @@ export function ClickableTagsList({
         data-cy="clickable-tags-list"
         className={cn('flex flex-wrap items-center gap-2', className)}
       >
+        {leadingContent}
+
         {/* Render existing tags with hover popover for tagger avatars */}
         {visibleTags.map((tag, index) => (
           <PostTagPopoverWrapper

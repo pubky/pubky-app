@@ -4,7 +4,9 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
+import { mergeResourceInstances } from '@/pipes/resource/resource.events';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
+import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ResourceController } from './resource';
 
@@ -177,6 +179,21 @@ describe('ResourceController.fetchSearchPage', () => {
     expect(page.relatedTags).toEqual(['science-fiction', 'humourist']);
   });
 
+  it('gives the rows’ own cards when asked, every one of a page: a calendar’s occurrences share one link', async () => {
+    const occurrence = (uid: string) => ({
+      ...card('https://example.com/feed.ics'),
+      start: `2026-11-${uid}T00:00:00Z`,
+      occurrence: { feed_id: 'feed', feed_uri: 'https://example.com/feed.ics', uid, status: 'scheduled' },
+    });
+    const items = [occurrence('15'), card('https://example.com/concert'), occurrence('18')];
+    mocks.search.mockResolvedValue({ items, cursor: null, reach_truncated: false });
+
+    const page = await ResourceController.fetchSearchPage({ query: recentTags(), limit: 10, withCards: true });
+
+    expect(page.cards).toEqual(items);
+    expect(page.uris).toHaveLength(3);
+  });
+
   it('falls back to the resource stream for a first page the stream can answer as asked', async () => {
     mocks.search.mockRejectedValue(failure());
     mocks.stream.mockResolvedValue({ uris: ['https://example.com/a'], reachedEnd: false });
@@ -311,6 +328,74 @@ describe('ResourceController.fetchSearchPage', () => {
     },
   );
 
+  const event = (extra: object = {}) => ({ ...card('https://example.com/concert'), name: 'Concert', ...extra });
+  const feedDate = (occurrence: object) =>
+    event({ occurrence: { feed_id: 'feed', feed_uri: 'https://example.com/feed.ics', uid: 'u1', ...occurrence } });
+
+  it.each([
+    ['a row that is no card', [event(), { id: 'b', refs: ['https://example.com/b'] }]],
+    ['a name that is no text', [event({ name: 5 })]],
+    ['a start that is no text', [event({ start: { at: 'noon' } })]],
+    ['a link people wrote that is no text', [event({ refs: ['https://example.com/concert', 5] })]],
+    ['a type path that is no list', [event({ type_path: 'Event' })]],
+    ['a group without its id', [event({ group: { size: 2 } })]],
+    ['a calendar’s date without its calendar’s link', [feedDate({ feed_uri: undefined })]],
+    ['a calendar’s date whose lifecycle is no text', [feedDate({ status: 1 })]],
+    ['a site that is no text', [event({ site: 5 })]],
+    ['a description that is no text', [event({ description: 5 })]],
+    ['a point whose latitude is text', [event({ point: { lat: '47.37', lon: 8.54 } })]],
+  ])(
+    'takes a page asked with its cards that has %s as a failed read: the list of events and the map read them',
+    async (_name, items) => {
+      const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+      mocks.search.mockResolvedValue({ items, cursor: null, reach_truncated: false });
+      mocks.stream.mockResolvedValue({ uris: ['https://example.com/latest'], reachedEnd: true });
+
+      await expect(
+        ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10, withCards: true }),
+      ).rejects.toMatchObject({
+        service: ErrorService.Pinakes,
+        operation: 'searchResources',
+        message: 'Failed to search external resources',
+      });
+      expect(report).toHaveBeenCalledTimes(1);
+      report.mockRestore();
+    },
+  );
+
+  it('reads a row’s card only for a page asked with its cards: a list of links shows the same page', async () => {
+    mocks.search.mockResolvedValue({ items: [event({ name: 5 })], cursor: null, reach_truncated: false });
+
+    await expect(
+      ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10 }),
+    ).resolves.toMatchObject({ source: 'pinakes', uris: ['https://example.com/concert'] });
+  });
+
+  it('gives a page asked with its cards whose rows are as specified, a calendar’s dates too', async () => {
+    const items = [
+      event({ start: '2026-11-15T19:00:00Z', end: null, group: { id: 'g', size: 2 } }),
+      feedDate({ recurrence_id: null, status: 'cancelled' }),
+    ];
+    mocks.search.mockResolvedValue({ items, cursor: null, reach_truncated: false });
+
+    await expect(
+      ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10, withCards: true }),
+    ).resolves.toMatchObject({ source: 'pinakes', cards: items });
+  });
+
+  it('drops a row’s other spellings that are no list of texts, so the list merging a calendar’s dates shows every row', async () => {
+    const items = eventsFixture.items.map((item) =>
+      item.uri === 'https://luma.com/example-meetup' ? { ...item, aliases: {} } : item,
+    );
+    mocks.search.mockResolvedValue({ items, cursor: null, reach_truncated: false });
+
+    const page = await ResourceController.fetchSearchPage({ query: recentTags(), limit: 10, withCards: true });
+
+    expect(page.cards).toHaveLength(items.length);
+    expect(mergeResourceInstances([], page.cards ?? []).map((row) => row.uri)).toEqual(items.map((item) => item.uri));
+    expect(page.cards?.find((row) => row.uri === 'https://luma.com/example-meetup')).not.toHaveProperty('aliases');
+  });
+
   it('gives the list a fixed sentence for a failure that is no AppError, never the thrown message', async () => {
     const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
     mocks.search.mockRejectedValue(new TypeError("Cannot read properties of undefined (reading 'map')"));
@@ -405,5 +490,64 @@ describe('ResourceController.fetchSearchPage', () => {
       'https://openlibrary.org/books/OL1M': byRef,
       'https://example.com/a': direct,
     });
+  });
+});
+
+describe('ResourceController.fetchNearbyPlaces', () => {
+  const point = { lat: 47.3708689, lon: 8.5418241 };
+  const place = (id: string, extra: object = {}) => ({
+    ...card(`https://www.openstreetmap.org/node/${id}`),
+    id,
+    point: { lat: 47.37, lon: 8.54 },
+    ...extra,
+  });
+
+  beforeEach(() => mocks.search.mockReset());
+
+  it('asks for the 7 nearest places around the point and gives the links of 6, without the place itself', async () => {
+    mocks.search.mockResolvedValue({
+      items: ['self', 'a', 'b', 'c', 'd', 'e', 'f'].map((id) => place(id)),
+      cursor: 'more',
+      reach_truncated: false,
+    });
+
+    const uris = await ResourceController.fetchNearbyPlaces({ point, self: { id: 'self' } });
+
+    const [query, options] = mocks.search.mock.calls[0];
+    expect(query).toMatchObject({ types: ['Place'], sort: 'distance', near: point, radiusKm: 2, viewer: null });
+    expect(options).toEqual({ limit: 7 });
+    expect(uris).toEqual(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => `https://www.openstreetmap.org/node/${id}`));
+  });
+
+  it('leaves out a row without a link to show, which takes none of the six places', async () => {
+    mocks.search.mockResolvedValue({
+      items: [
+        place('self'),
+        { id: 'no-link', refs: [], point: { lat: 47.37, lon: 8.54 } },
+        { id: 'no-refs', uri: 'https://www.openstreetmap.org/node/no-refs', point: { lat: 47.37, lon: 8.54 } },
+        { ...place('blank'), uri: ' ', refs: [] },
+        null,
+        ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => place(id)),
+      ],
+      cursor: null,
+      reach_truncated: false,
+    });
+
+    await expect(ResourceController.fetchNearbyPlaces({ point, self: { id: 'self' } })).resolves.toEqual(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => `https://www.openstreetmap.org/node/${id}`),
+    );
+  });
+
+  it('gives each place by the link people wrote for it, and none without Pinakes', async () => {
+    mocks.search.mockResolvedValue({
+      items: [place('a', { uri: 'osm:node/1', refs: ['https://www.openstreetmap.org/node/1'] })],
+      reach_truncated: false,
+    });
+    await expect(ResourceController.fetchNearbyPlaces({ point, self: { id: 'self' } })).resolves.toEqual([
+      'https://www.openstreetmap.org/node/1',
+    ]);
+
+    mocks.search.mockResolvedValue(null);
+    await expect(ResourceController.fetchNearbyPlaces({ point, self: { id: 'self' } })).resolves.toEqual([]);
   });
 });

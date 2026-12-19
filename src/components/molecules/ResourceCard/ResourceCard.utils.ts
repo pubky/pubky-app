@@ -426,9 +426,40 @@ export function formatResourceDates(
   return format.formatRange(start, end);
 }
 
+/** The id of a date page's Other dates section: an event card's "Other dates · N" opens the page there. */
+export const OTHER_DATES_ANCHOR = 'other-dates';
+
+/**
+ * What an event card says of its series' other coming dates (`useEventDates`, by start): how many,
+ * `N+` when the feed has more than one read (`hasMore`), and the day of the next one after the card's
+ * own date (`after`, its start), in that date's time zone (`Other dates · 9 · next Wed, Dec 23`); the
+ * count alone when none comes after it. `null` with no other date.
+ */
+export function formatOtherDates(
+  dates: readonly Pick<TPinakesResourceDetail, 'start' | 'tz' | 'all_day'>[],
+  hasMore: boolean,
+  after: string | null | undefined,
+  locale: string,
+  ui: TResourceCardTranslator,
+): string | null {
+  if (dates.length === 0) return null;
+  const count = `${dates.length}${hasMore ? '+' : ''}`;
+  const own = parseDate(after)?.getTime() ?? -Infinity;
+  const next = dates.find((date) => (parseDate(date.start)?.getTime() ?? -Infinity) > own);
+  const start = parseDate(next?.start);
+  if (!next || !start) return ui('otherDatesCount', { count });
+  const day = createDateFormat(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: next.all_day ? 'UTC' : next.tz || 'UTC',
+  }).format(start);
+  return ui('otherDatesCountNextDay', { count, day });
+}
+
 /**
  * The note for an event that is not going ahead as planned: a lifecycle Pinakes names in words
- * (`Cancelled`, `Moved online`: `getEventLifecycleLabel`),
+ * (`Cancelled`, `Moved online`: `getEventLifecycleLabel`, as a calendar's list of dates says it),
  * any other `event_status` as written. `null` for `scheduled` or no status.
  */
 export function getEventStatusNote(

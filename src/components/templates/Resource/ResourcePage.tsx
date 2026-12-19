@@ -54,7 +54,7 @@ function ResourcePageRead({ uri, onRetry }: ResourcePageProps & { onRetry: () =>
   // The thread is on the link to act on; the replies to its other spellings are its own too.
   const spellings = uri ? getResourceTarget(card, uri).spellings : undefined;
   const replies = useResourceReplies(threadUri, { spellings });
-  // The right column's copy has the Feedback card
+  // The right column's copy has the Feedback card and the page's one `#other-dates` anchor
   const sidebar = (isRightColumn: boolean) => (
     <ResourceSidebar
       card={card}
@@ -62,6 +62,7 @@ function ResourcePageRead({ uri, onRetry }: ResourcePageProps & { onRetry: () =>
       spellings={spellings}
       replyIds={replies.replyIds}
       showFeedback={isRightColumn}
+      hasDatesAnchor={isRightColumn}
     />
   );
 
