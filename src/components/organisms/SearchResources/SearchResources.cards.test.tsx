@@ -57,9 +57,37 @@ const QUERY: TResourceQuery = {
   collapse: true,
 };
 
-const ARTICLE_CARD: TPinakesCard = { ...articleFixture, name: 'London Guide', site: 'Example' };
-const BOOK_CARD: TPinakesCard = {
-  ...articleFixture,
+function toSearchCard(detail: TPinakesCard & Record<string, unknown>, overrides: Partial<TPinakesCard>): TPinakesCard {
+  return {
+    id: detail.id,
+    uri: detail.uri,
+    status: detail.status,
+    type: detail.type ?? null,
+    type_path: detail.type_path,
+    name: detail.name ?? null,
+    description: detail.description ?? null,
+    image: detail.image ?? null,
+    site: detail.site ?? null,
+    point: detail.point ?? null,
+    start: detail.start ?? null,
+    end: detail.end ?? null,
+    attribution: detail.attribution ?? null,
+    group: detail.group ?? null,
+    also_on: detail.also_on,
+    embed: detail.embed ?? null,
+    post: detail.post ?? null,
+    open_in: detail.open_in,
+    because: detail.because ?? null,
+    labels: detail.labels ?? null,
+    refs: detail.refs,
+    collections: detail.collections,
+    credits: detail.credits ?? null,
+    ...overrides,
+  };
+}
+
+const ARTICLE_CARD: TPinakesCard = toSearchCard(articleFixture, { name: 'London Guide', site: 'Example' });
+const BOOK_CARD: TPinakesCard = toSearchCard(articleFixture, {
   id: 'book-1',
   uri: 'isbn:9780140328721',
   type: 'Book',
@@ -69,15 +97,14 @@ const BOOK_CARD: TPinakesCard = {
   refs: [],
   also_on: [],
   open_in: [{ client: 'Open Library', url: 'https://openlibrary.org/isbn/9780140328721' }],
-};
-const YOUTUBE_CARD: TPinakesCard = {
-  ...videoFixture,
+});
+const YOUTUBE_CARD: TPinakesCard = toSearchCard(videoFixture, {
   id: 'yt-1',
   uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   name: 'London Walk',
   site: 'YouTube',
   refs: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
-};
+});
 
 const searchResult = (): UseResourceSearchResult => ({
   uris: [ARTICLE_CARD.uri, BOOK_CARD.uri, YOUTUBE_CARD.uri],
