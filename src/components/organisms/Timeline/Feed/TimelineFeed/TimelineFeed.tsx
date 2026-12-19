@@ -41,7 +41,7 @@ import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT, LAYOUT, type LayoutType, REACH } from '@/stores/home/home.types';
 import { TimelineFeedWithStream } from '../TimelineFeedContent/TimelineFeedContent';
 import type { HomeTimelineFeedProps, TimelineFeedProps } from './TimelineFeed.types';
-import { resolveVisualFeedContent } from './TimelineFeedVisual.helpers';
+import { isHomeResourcesContent, resolveVisualFeedContent } from './TimelineFeedVisual.helpers';
 
 export { useTimelineFeedContext } from './TimelineFeedContext';
 
@@ -128,7 +128,7 @@ function HomeTimelineFeed({
   // External resources have no post stream. The feed keeps its frame for them (over the All stream's id,
   // never paginated) and lists them in place of posts: the composer in it is mounted once, so what is typed
   // stays when the Content switches between a post type and External resources.
-  const isResources = resolvedContent === CONTENT.RESOURCES;
+  const isResources = isHomeResourcesContent(content, layoutResolution.isVisualActive);
   const streamId = useStreamIdFromFilters(isResources ? CONTENT.ALL : resolvedContent);
   const tagsLayout = getTagsLayoutForSurfaceLayout(layoutResolution.effectiveLayout);
 

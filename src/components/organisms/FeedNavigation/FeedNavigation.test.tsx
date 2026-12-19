@@ -2,7 +2,7 @@ import { forwardRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
-import { CONTENT, type ContentType, REACH } from '@/stores/home/home.types';
+import { CONTENT, type ContentType, LAYOUT, type LayoutType, REACH } from '@/stores/home/home.types';
 import { FeedNavigation } from './FeedNavigation';
 
 // Mock next/navigation
@@ -39,6 +39,7 @@ const mockHomeState = {
   taggedAsActive: false,
   profileTags: [] as string[],
   content: CONTENT.ALL as ContentType,
+  layout: LAYOUT.COLUMNS as LayoutType,
 };
 vi.mock('@/stores/home/home.store', () => ({
   useHomeStore: (selector?: (state: typeof mockHomeState) => unknown) =>
@@ -198,6 +199,11 @@ vi.mock('@/hooks/useHideOnScroll/useHideOnScroll', () => ({
   useHideOnScroll: () => mockIsHiddenOnScroll,
 }));
 
+let mockIsPhoneViewport = false;
+vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({
+  useIsMobile: () => mockIsPhoneViewport,
+}));
+
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
   useRequireAuth: () => ({
     isAuthenticated: mockIsAuthenticated,
@@ -253,6 +259,8 @@ describe('FeedNavigation', () => {
     mockHomeState.taggedAsActive = false;
     mockHomeState.profileTags = [];
     mockHomeState.content = CONTENT.ALL;
+    mockHomeState.layout = LAYOUT.COLUMNS;
+    mockIsPhoneViewport = false;
     pinakes.configured = true;
     pinakes.reachSetServed = true;
     mockRequireAuth.mockImplementation((action: () => unknown) => action());
@@ -858,6 +866,26 @@ describe('FeedNavigation', () => {
     expect(homeLink?.querySelector('svg')).toHaveClass('lucide-radio');
     expect(homeLink?.querySelector('.lucide-pencil')).not.toBeInTheDocument();
     expect(screen.getByTestId('custom-feed-dialog-create').querySelector('.lucide-pencil')).not.toBeInTheDocument();
+  });
+
+  it('shows the stored post reach on Home under Visual layout even when Content is External resources', () => {
+    mockHomeState.content = CONTENT.RESOURCES;
+    mockHomeState.reach = REACH.ME;
+    mockHomeState.layout = LAYOUT.VISUAL;
+
+    const { rerender } = render(<FeedNavigation />);
+    // Desktop Visual turns External resources into All posts, so the Home tab keeps Me like the sidebar and feed
+    expect(getLink('/home')).toHaveTextContent('Me');
+
+    // Columns (or phone where Visual falls back) runs External resources, which falls back to All for Me
+    mockHomeState.layout = LAYOUT.COLUMNS;
+    rerender(<FeedNavigation />);
+    expect(getLink('/home')).toHaveTextContent('All');
+
+    mockHomeState.layout = LAYOUT.VISUAL;
+    mockIsPhoneViewport = true;
+    rerender(<FeedNavigation />);
+    expect(getLink('/home')).toHaveTextContent('All');
   });
 });
 
