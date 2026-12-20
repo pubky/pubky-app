@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { EmbeddedTweet, TweetNotFound, TweetSkeleton, useTweet } from 'react-tweet';
 import type { Tweet, TweetEntities } from 'react-tweet/api';
 import { Container } from '@/atoms/Container/Container';
+import { getTweetRouteUrl } from '@/pipes/tweet/tweet';
 import type { EmbedData, EmbedProvider } from '../Provider.types';
 
 /**
@@ -91,7 +92,8 @@ const normalizeTweet = (tweet: Tweet): Tweet => ({
  * states. Part of the TEMPORARY WORKAROUND above.
  */
 const NormalizedTweet = ({ tweetId }: { tweetId: string }) => {
-  const { data, error, isLoading } = useTweet(tweetId);
+  // The app's own route, not react-tweet's hosted default, which X now refuses (#3399).
+  const { data, error, isLoading } = useTweet(tweetId, getTweetRouteUrl(tweetId));
 
   if (isLoading) return <TweetSkeleton />;
   if (error || !data) return <TweetNotFound error={error} />;
