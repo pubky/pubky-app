@@ -7,7 +7,7 @@ import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { readResponseBody } from '../nextjs.utils';
 
 /** The whole read of one post, until the headers arrive. The body read has its own deadline. */
-export const TWEET_TIMEOUT_MS = 6_000;
+const TWEET_TIMEOUT_MS = 6_000;
 
 const OPERATION = 'fetchTweet';
 const SYNDICATION_URL = 'https://cdn.syndication.twimg.com/tweet-result';

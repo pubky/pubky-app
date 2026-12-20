@@ -3,7 +3,7 @@ import { TweetApplication } from '@/application/tweet/tweet';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { isTweetId } from '@/pipes/tweet/tweet';
 
-export type TTweetControllerResult =
+type TTweetControllerResult =
   | { ok: true; tweet: Tweet }
   | { ok: false; message: string; statusCode: HttpStatusCode.BAD_REQUEST | HttpStatusCode.NOT_FOUND };
 

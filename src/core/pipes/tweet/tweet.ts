@@ -4,7 +4,7 @@
  */
 
 /** The app's own route that reads one X post from X's syndication API. */
-export const TWEET_ROUTE = '/api/tweet';
+const TWEET_ROUTE = '/api/tweet';
 
 /** An X post ID as X writes it: digits, no leading zero, at most 19 of them (a signed 64-bit number). */
 export function isTweetId(value: string | null | undefined): value is string {
