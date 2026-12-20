@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { EmbeddedTweet, TweetNotFound, TweetSkeleton, useTweet } from 'react-tweet';
 import type { Tweet, TweetEntities } from 'react-tweet/api';
 import { Container } from '@/atoms/Container/Container';
+import { getTweetRouteUrl } from '@/pipes/tweet/tweet';
 import type { EmbedData, EmbedProvider } from '../Provider.types';
 
 /**
@@ -48,24 +49,20 @@ const TWITTER_DOMAINS = [
  *
  * The Twitter syndication API sometimes returns `entities` containing only
  * `media`, omitting `hashtags` / `user_mentions` / `urls` / `symbols`.
- * react-tweet's `getEntities` iterates those four arrays with no guard, so a
- * missing one throws `TypeError: <x> is not iterable` and crashes the page.
+ * Older react-tweet versions iterated those arrays without a guard.
+ * The installed version tolerates omissions, but its types require the arrays.
  *
  * This fills the missing arrays with `[]` (for the tweet and any quoted tweet)
  * before the data reaches `EmbeddedTweet`.
  *
- * Remove this entire workaround — `withEntityDefaults`, `normalizeTweet`,
- * `NormalizedTweet` — and go back to react-tweet's `<Tweet id={...} />` once
- * https://github.com/vercel/react-tweet/issues/218 is fixed and released.
+ * When retiring this workaround for https://github.com/vercel/react-tweet/issues/218,
+ * remove `withEntityDefaults`, `normalizeTweet` and `NormalizedTweet`. Keep the
+ * local route with `<Tweet id={tweetId} apiUrl={getTweetRouteUrl(tweetId)} />`.
  */
 // `entities` is typed as a complete `TweetEntities`, but the syndication API
 // can omit fields at runtime — hence `Partial` so the defaults below survive.
 //
-// Only the four arrays that `getEntities` iterates unguarded are defaulted.
-// `media` is deliberately NOT defaulted: react-tweet guards it with
-// `if (tweet.entities.media)` and `fixRange` reads `media[0].indices`, so an
-// empty `[]` would pass the truthy check and then crash on `media[0]`. A
-// missing `media` must stay missing.
+// Only default the four required arrays. Leave optional media as supplied.
 const withEntityDefaults = (entities: Partial<TweetEntities> | undefined): TweetEntities => ({
   hashtags: [],
   urls: [],
@@ -91,7 +88,8 @@ const normalizeTweet = (tweet: Tweet): Tweet => ({
  * states. Part of the TEMPORARY WORKAROUND above.
  */
 const NormalizedTweet = ({ tweetId }: { tweetId: string }) => {
-  const { data, error, isLoading } = useTweet(tweetId);
+  // Use the app's route to avoid the hosted demo endpoint (#3399).
+  const { data, error, isLoading } = useTweet(tweetId, getTweetRouteUrl(tweetId));
 
   if (isLoading) return <TweetSkeleton />;
   if (error || !data) return <TweetNotFound error={error} />;
