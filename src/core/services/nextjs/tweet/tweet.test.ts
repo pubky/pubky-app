@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import { TWEET } from '@/test-utils/tweet';
 import { getTweetSignature, getTweetSource, NextJsTweetService } from './tweet';
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const TWEET = { __typename: 'Tweet', id_str: '20', text: 'just setting up my twttr' };
 const ENDPOINT = 'https://cdn.syndication.twimg.com/tweet-result';
 
 describe('getTweetSignature', () => {
@@ -46,7 +46,10 @@ describe('NextJsTweetService.fetch', () => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('reads the post with the embed Origin and nothing of the viewer’s', async () => {
     fetchMock.mockResolvedValueOnce(json(TWEET));
@@ -58,6 +61,84 @@ describe('NextJsTweetService.fetch', () => {
     expect(init.headers).toEqual({ Origin: 'https://platform.twitter.com', Accept: 'application/json' });
     expect(init).toMatchObject({ redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('stops the header timeout when the body starts streaming', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementationOnce(async (_, { signal }: RequestInit) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+          setTimeout(() => {
+            if (signal?.aborted) return;
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(TWEET)));
+            controller.close();
+          }, 6_500);
+        },
+      });
+      return new Response(stream);
+    });
+
+    const result = expect(NextJsTweetService.fetch('20')).resolves.toEqual(TWEET);
+    await vi.advanceTimersByTimeAsync(6_500);
+    await result;
+  });
+
+  it('still aborts a request waiting for headers', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementationOnce(
+      (_, { signal }: RequestInit) =>
+        new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason), { once: true })),
+    );
+
+    const result = expect(NextJsTweetService.fetch('20')).rejects.toMatchObject({ operation: 'fetchTweet' });
+    await vi.advanceTimersByTimeAsync(6_000);
+    await result;
+  });
+
+  it('preserves optional fields and accepts missing entity arrays in posts and quotes', async () => {
+    const photo = {
+      type: 'photo',
+      media_url_https: 'https://example.org/post.jpg',
+      original_info: { width: 10, height: 10 },
+    };
+    const tweet = {
+      ...TWEET,
+      entities: { media: [] },
+      quoted_tweet: { ...TWEET, id_str: '21', mediaDetails: [photo] },
+    };
+    fetchMock.mockResolvedValueOnce(json(tweet));
+
+    await expect(NextJsTweetService.fetch('20')).resolves.toEqual(tweet);
+  });
+
+  it.each([
+    ['missing author', { user: undefined }],
+    ['missing text', { text: undefined }],
+    ['invalid text range', { display_text_range: [0] }],
+    ['invalid date', { created_at: 'not a date' }],
+    ['missing count', { favorite_count: undefined }],
+    ['invalid reply author', { in_reply_to_status_id_str: '19', in_reply_to_screen_name: {} }],
+    ['broken mention', { entities: { user_mentions: [{}] } }],
+    ['broken photo', { mediaDetails: [{ type: 'photo', media_url_https: 'invalid' }] }],
+    [
+      'video without an MP4 source',
+      {
+        mediaDetails: [
+          {
+            type: 'video',
+            media_url_https: 'https://example.org/post.jpg',
+            original_info: { width: 10, height: 10 },
+            video_info: { variants: [] },
+          },
+        ],
+      },
+    ],
+    ['broken quoted author', { quoted_tweet: { ...TWEET, user: {} } }],
+  ])('rejects a post with %s', async (_, fields) => {
+    fetchMock.mockResolvedValueOnce(json({ ...TWEET, ...fields }));
+
+    await expect(NextJsTweetService.fetch('20')).rejects.toMatchObject({ code: ServerErrorCode.INVALID_RESPONSE });
   });
 
   it.each([

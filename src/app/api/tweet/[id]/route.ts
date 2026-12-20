@@ -7,10 +7,9 @@ import { HttpStatusCode } from '@/libs/http/http.types';
 /**
  * One X post, read by the app's server for `react-tweet`'s `useTweet` (`ProviderTwitter`).
  *
- * X's syndication API refuses a read without the `Origin` of its embed widget, which a browser cannot
- * set, and `react-tweet`'s hosted default (`react-tweet.vercel.app`) has answered every post with 403
- * since December 2026. The body is `{ data }`, the shape `useTweet` reads. A post is cached for an
- * hour in the browser and a day at the CDN; X having none, five minutes; an ID that is not one, a day.
+ * X returned 403 without its widget's Origin and query parameters. The hosted demo returned 400
+ * to the browser (#3399). This route returns `{ data }`, the shape `useTweet` reads. Cache a post
+ * for an hour in the browser and a day at the CDN, a missing post for five minutes and an invalid ID for a day.
  */
 const TWEET_CACHE = 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400';
 const FAILURE_CACHE = {
@@ -32,8 +31,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     return NextResponse.json({ data: result.tweet }, { headers: { 'Cache-Control': TWEET_CACHE } });
   } catch (error) {
-    // X refusing, limiting or failing the read (already reported by `Err.*`) is a bad gateway to the
-    // browser, never X's own status, and never cached: the next view tries again.
+    // Keep upstream failures out of HTTP caches so a subsequent request can retry.
     if (error instanceof AppError) {
       return NextResponse.json(
         { error: 'Tweet unavailable' },

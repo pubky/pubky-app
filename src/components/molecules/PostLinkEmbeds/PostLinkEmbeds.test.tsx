@@ -490,10 +490,9 @@ describe('PostLinkEmbeds', () => {
       expect(tweet).toHaveAttribute('data-tweet-id', '20');
     });
 
-    // react-tweet's hosted default (react-tweet.vercel.app) answers every post with 403 since X began
-    // requiring the embed Origin, which only a server can send (#3399).
+    // The hosted demo returned 400 when X rejected its upstream request with 403 (#3399).
     it('reads the tweet from the app’s own /api/tweet route, not react-tweet’s hosted default', () => {
-      render(<PostLinkEmbeds content="https://x.com/ChrisMasterjohn/status/2134303361801277697" />);
+      render(<PostLinkEmbeds content="https://x.com/AliceExample/status/2134303361801277697" />);
 
       expect(mockUseTweet).toHaveBeenCalledWith('2134303361801277697', '/api/tweet/2134303361801277697');
     });

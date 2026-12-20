@@ -5,9 +5,10 @@ import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { readResponseBody } from '../nextjs.utils';
+import { isRenderableTweet } from './tweet.schema';
 
-/** The whole read of one post, until the headers arrive. The body read has its own deadline. */
-const TWEET_TIMEOUT_MS = 6_000;
+/** Time to receive the response headers. The body read has its own deadline. */
+const TWEET_HEADER_TIMEOUT_MS = 6_000;
 
 const OPERATION = 'fetchTweet';
 const SYNDICATION_URL = 'https://cdn.syndication.twimg.com/tweet-result';
@@ -44,8 +45,8 @@ function getToken(id: string): string {
 /**
  * The extra id-derived query parameters X's syndication API has required since December 2026, generated
  * the way X's embed widget does. Taken from the fix proposed upstream in
- * https://github.com/vercel/react-tweet/pull/229; drop this, and the route, once a `react-tweet` release
- * reads posts again on its own.
+ * https://github.com/vercel/react-tweet/pull/229. Once the library can read posts again, replace
+ * the custom fetch here and keep the app's route so embeds stay independent of the hosted demo.
  */
 export function getTweetSignature(id: string): Record<string, string> {
   let seed = 9;
@@ -103,23 +104,30 @@ export class NextJsTweetService {
    * The post `id` as X answers it, or `null` when X has no such post (a 404, an empty answer, a tombstone
    * or any answer that is no post).
    *
-   * @throws AppError when X cannot be reached, refuses the read (403, 429, 5xx) or answers with no JSON
+   * @throws AppError when X cannot be reached, refuses the read (403, 429, 5xx) or returns an unreadable post
    */
   static async fetch(id: string): Promise<Tweet | null> {
-    const response = await safeFetch(
-      getTweetSource(id),
-      {
-        method: HttpMethod.GET,
-        headers: { Origin: EMBED_ORIGIN, Accept: 'application/json' },
-        redirect: 'error',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(TWEET_TIMEOUT_MS),
-      },
-      ErrorService.NextJsServer,
-      OPERATION,
-    );
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), TWEET_HEADER_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await safeFetch(
+        getTweetSource(id),
+        {
+          method: HttpMethod.GET,
+          headers: { Origin: EMBED_ORIGIN, Accept: 'application/json' },
+          redirect: 'error',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: 'no-store',
+          signal: controller.signal,
+        },
+        ErrorService.NextJsServer,
+        OPERATION,
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
@@ -139,6 +147,8 @@ export class NextJsTweetService {
     if (typeof data !== 'object' || data === null || Array.isArray(data)) {
       throw unreadableAnswer(response.status, 'not an object');
     }
-    return '__typename' in data && data.__typename === 'Tweet' ? (data as Tweet) : null;
+    if (!('__typename' in data) || data.__typename !== 'Tweet') return null;
+    if (!isRenderableTweet(data)) throw unreadableAnswer(response.status, 'invalid tweet');
+    return data;
   }
 }
