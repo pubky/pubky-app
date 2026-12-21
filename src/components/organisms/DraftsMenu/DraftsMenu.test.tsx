@@ -110,6 +110,29 @@ describe('DraftsMenu', () => {
     expect(imageOnly.textContent).toBe('No text');
   });
 
+  it('keeps the autosaved card the same height contract as saved cards and truncates its subtitle', () => {
+    mockUseDrafts.mockReturnValue([
+      draft({ id: 'autosave', isAutosave: true, content: 'still typing' }),
+      draft({ id: 'b', content: 'saved draft' }),
+    ]);
+    render(<DraftsMenu onSelect={vi.fn()} onDelete={vi.fn()} />);
+    openMenu();
+
+    const autosaveButton = screen.getByRole('button', { name: /still typing/ });
+    const savedButton = screen.getByRole('button', { name: 'saved draft' });
+
+    for (const button of [autosaveButton, savedButton]) {
+      expect(button).toHaveClass('h-full', 'min-h-18', 'px-6', 'py-3', 'justify-center');
+      expect(button).not.toHaveClass('p-6');
+    }
+    expect(autosaveButton).not.toHaveClass('pr-20');
+    expect(savedButton).toHaveClass('pr-20');
+
+    const subtitle = screen.getByText('Autosaved on this device');
+    expect(subtitle).toHaveClass('w-full', 'truncate');
+    expect(subtitle).not.toHaveClass('whitespace-normal');
+  });
+
   it('deletes a saved draft from its trash button, and offers none for the autosave', () => {
     mockUseDrafts.mockReturnValue([
       draft({ id: 'autosave', isAutosave: true, content: 'typing' }),
