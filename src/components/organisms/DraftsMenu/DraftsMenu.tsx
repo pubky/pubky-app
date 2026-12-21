@@ -52,7 +52,7 @@ function DraftsList({ onSelect, onDelete }: Pick<DraftsMenuProps, 'onDelete'> & 
   if (!drafts) return null;
   if (drafts.length === 0) return <Typography className="text-muted-foreground">{ui('noDrafts')}</Typography>;
   return (
-    <ul className={cn('grid min-w-0 grid-cols-1 gap-3', drafts.length > 1 && 'sm:grid-cols-2')}>
+    <ul className="grid min-w-0 grid-cols-1 gap-3">
       {drafts.map((draft) => (
         // The hover sits on the card, so it stays while the pointer is on the trash button
         <li
