@@ -220,7 +220,7 @@ function MediaDialogForm({
     >
       {/* Nested inside the composer dialog like DialogConfirmDiscard to avoid
           mobile touch event issues with sibling portals */}
-      <DialogContent className="w-lg" hiddenTitle={title}>
+      <DialogContent className="w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>

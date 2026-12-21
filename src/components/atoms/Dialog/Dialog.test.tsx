@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UseDialogKeyboardOrchestratorResult } from '@/hooks/useDialogKeyboardOrchestrator/useDialogKeyboardOrchestrator.types';
-import { Dialog, DialogContent } from './Dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './Dialog';
 
 const mockUseDialogKeyboardOrchestrator = vi.hoisted(() =>
   vi.fn<() => UseDialogKeyboardOrchestratorResult>(() => ({
@@ -158,5 +158,37 @@ describe('Dialog', () => {
     expect(dialogContent.parentElement).toHaveClass('items-center');
     expect(dialogContent).toHaveClass('m-6', 'sm:m-4', 'data-[state=open]:zoom-in-95');
     expect(dialogContent).not.toHaveClass('rounded-xl', 'bg-background');
+  });
+
+  it('renders a single heading with a unique id when using DialogTitle', () => {
+    render(
+      <Dialog open={true}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle id="custom-dialog-title">Custom Title</DialogTitle>
+          </DialogHeader>
+          <div>Dialog Content</div>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    expect(document.querySelectorAll('#custom-dialog-title')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Custom Title' })).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Custom Title' })).toBeInTheDocument();
+  });
+
+  it('renders a single visually hidden heading when hiddenTitle is passed without DialogTitle', () => {
+    render(
+      <Dialog open={true}>
+        <DialogContent hiddenTitle="Hidden Title">
+          <div>Dialog Content</div>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const headings = screen.getAllByRole('heading', { name: 'Hidden Title' });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveClass('sr-only');
+    expect(screen.getByRole('dialog', { name: 'Hidden Title' })).toBeInTheDocument();
   });
 });

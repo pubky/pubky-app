@@ -55,7 +55,7 @@ export function DialogConfirmDelete({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-xl" hiddenTitle={title}>
+      <DialogContent className="w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

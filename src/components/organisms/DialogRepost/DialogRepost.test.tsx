@@ -254,7 +254,6 @@ describe('DialogRepost', () => {
     );
 
     expect(screen.getByTestId('dialog-title')).toHaveTextContent('Share Collection');
-    expect(screen.getByTestId('dialog-content')).toHaveAttribute('aria-label', 'Share Collection');
     expect(PostInput).toHaveBeenCalledWith(
       expect.objectContaining({
         submitLabel: 'Share',

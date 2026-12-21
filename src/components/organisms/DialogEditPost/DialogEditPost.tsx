@@ -41,7 +41,7 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* Articles get a wider dialog so the editor toolbar fits on one row on large displays */}
-      <DialogContent avoidKeyboard className={isArticle ? 'w-4xl' : 'w-3xl'} hiddenTitle={title}>
+      <DialogContent avoidKeyboard className={isArticle ? 'w-4xl' : 'w-3xl'}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
 

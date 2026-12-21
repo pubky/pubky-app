@@ -72,7 +72,7 @@ export function DialogBackup({ open, onOpenChange }: DialogBackupProps = {}) {
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-sm p-6 md:max-w-xl md:p-8" hiddenTitle={ui('backUpYourPubky')}>
+      <DialogContent className="max-w-sm p-6 md:max-w-xl md:p-8">
         <DialogHeader>
           <DialogTitle id="backup-dialog-title" className="text-xl md:text-2xl">
             {ui('backUpYourPubky')}

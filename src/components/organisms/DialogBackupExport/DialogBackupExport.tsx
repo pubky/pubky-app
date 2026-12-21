@@ -63,14 +63,17 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
           <Button>{ui('continue')}</Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-md" hiddenTitle={dialogTitle}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{dialogTitle}</DialogTitle>
+          <DialogDescription>
+            <span className="hidden lg:inline">{descriptionContent}</span>
+            <span className="lg:hidden">{mobileDescription}</span>
+          </DialogDescription>
+        </DialogHeader>
+
         {/* Desktop version - hidden on mobile, shown on desktop */}
         <div className="hidden flex-col gap-6 lg:flex">
-          <DialogHeader>
-            <DialogTitle>{dialogTitle}</DialogTitle>
-            <DialogDescription>{descriptionContent}</DialogDescription>
-          </DialogHeader>
-
           <Container className="items-start justify-between">
             <Container className="flex-row gap-8">
               <Container>
@@ -103,11 +106,6 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
 
         {/* Mobile version - shown on mobile, hidden on desktop */}
         <div className="flex flex-col gap-6 lg:hidden">
-          <DialogHeader>
-            <DialogTitle>{dialogTitle}</DialogTitle>
-            <DialogDescription>{mobileDescription}</DialogDescription>
-          </DialogHeader>
-
           <Container className="gap-3">
             <Button onClick={handleMobileButtonClick} className="w-full">
               {ui('importToPubkyRing')}

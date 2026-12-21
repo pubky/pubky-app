@@ -236,7 +236,7 @@ export function DialogBackupEncrypted({ children }: DialogBackupEncryptedProps) 
           <Button id="backup-encrypted-file-btn">{ui('continue')}</Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle={ui('backupAsEncryptedFile')}>
+      <DialogContent className="max-w-md sm:max-w-lg">
         {step === 1 && <RecoveryStep1 setStep={setStep} />}
         {step === 2 && <RecoveryStep2 handleClose={handleClose} />}
       </DialogContent>

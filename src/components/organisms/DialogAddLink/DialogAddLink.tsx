@@ -80,7 +80,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
           <span>{ui('addLink')}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent avoidKeyboard className="w-xl max-w-xl" hiddenTitle={ui('addLink')}>
+      <DialogContent avoidKeyboard className="w-xl max-w-xl">
         <DialogHeader className="pr-6">
           <DialogTitle>{ui('addLink')}</DialogTitle>
         </DialogHeader>

@@ -11,7 +11,7 @@ export function DialogAge({ children }: { children?: React.ReactNode }) {
       <DialogTrigger asChild>
         <DialogInlineTrigger>{children ?? ui('over18YearsOld')}</DialogInlineTrigger>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-xl" hiddenTitle={ui('ageMinimum18')}>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader className="pr-6">
           <DialogTitle>{ui('ageMinimum18')}</DialogTitle>
         </DialogHeader>

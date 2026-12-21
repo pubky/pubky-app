@@ -3,52 +3,6 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogWelcome } from './DialogWelcome';
 
-vi.mock('@/atoms/Dialog/Dialog', () => {
-  return {
-    Dialog: ({
-      children,
-      open,
-      onOpenChange,
-    }: {
-      children: React.ReactNode;
-      open?: boolean;
-      onOpenChange?: (open: boolean) => void;
-    }) => (
-      <div data-testid="dialog" data-open={open} onClick={() => onOpenChange?.(false)}>
-        {children}
-      </div>
-    ),
-    DialogContent: ({
-      children,
-      className,
-      hiddenTitle,
-    }: {
-      children: React.ReactNode;
-      className?: string;
-      hiddenTitle?: string;
-    }) => (
-      <div data-testid="dialog-content" className={className} data-hidden-title={hiddenTitle}>
-        {children}
-      </div>
-    ),
-    DialogHeader: ({ children, className }: { children: React.ReactNode; className?: string }) => (
-      <div data-testid="dialog-header" className={className}>
-        {children}
-      </div>
-    ),
-    DialogTitle: ({ children, id }: { children: React.ReactNode; id?: string }) => (
-      <h2 data-testid="dialog-title" id={id}>
-        {children}
-      </h2>
-    ),
-    DialogDescription: ({ children, className }: { children: React.ReactNode; className?: string }) => (
-      <div data-testid="dialog-description" className={className}>
-        {children}
-      </div>
-    ),
-  };
-});
-
 const { mockGetAvatarUrl, mockCopyToClipboard, mockSetShowWelcomeDialog } = vi.hoisted(() => ({
   mockGetAvatarUrl: vi.fn((pubky: string) => `https://mocked.avatar/${pubky}`),
   mockCopyToClipboard: vi.fn(),
@@ -213,7 +167,7 @@ describe('DialogWelcome', () => {
   it('renders with user data from hooks', () => {
     render(<DialogWelcome />);
 
-    const dialog = screen.getByTestId('dialog');
+    const dialog = screen.getByRole('dialog', { name: 'Welcome to Pubky!' });
     const content = screen.getByTestId('dialog-content');
     const header = screen.getByTestId('dialog-header');
     const title = screen.getByTestId('dialog-title');
@@ -222,6 +176,8 @@ describe('DialogWelcome', () => {
     expect(content).toBeInTheDocument();
     expect(header).toBeInTheDocument();
     expect(title).toBeInTheDocument();
+    expect(document.querySelectorAll('#welcome-title')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Welcome to Pubky!' })).toHaveLength(1);
     expect(screen.getByText('Test User')).toBeInTheDocument();
     expect(screen.getByText('Test bio')).toBeInTheDocument();
   });

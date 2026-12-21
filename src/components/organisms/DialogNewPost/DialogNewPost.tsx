@@ -53,7 +53,7 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* Articles get a wider dialog so the editor toolbar fits on one row on large displays */}
-      <DialogContent avoidKeyboard className={isArticle ? 'w-4xl' : 'w-3xl'} hiddenTitle={title}>
+      <DialogContent avoidKeyboard className={isArticle ? 'w-4xl' : 'w-3xl'}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>
