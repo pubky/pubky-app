@@ -76,6 +76,18 @@ export function useResourceReplies(
   const [showAllKey, setShowAllKey] = useState<string | null>(null);
   const [expandingKey, setExpandingKey] = useState<string | null>(null);
   const expanding = useRef<string | null>(null);
+  // The link and viewer whose every page is shown: a set that grows is read whole again.
+  const expandedKey = useRef<string | null>(null);
+  // What is shown now, for a "show all" whose pages come back after the link or its resources changed.
+  // Its resources are not known (`isCounted`) while the counts of a set that just grew are read.
+  const isCounted = counts !== undefined;
+  const shown = useRef({ key, resourceKey, isCounted });
+  const onShown = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    shown.current = { key, resourceKey, isCounted };
+    onShown.current?.();
+    onShown.current = null;
+  }, [key, resourceKey, isCounted]);
 
   useEffect(() => {
     if (!resourceKey || !hasReplies) return;
@@ -84,11 +96,16 @@ export function useResourceReplies(
     // "Show all" read every page of these resources while this read was out: what it read stays.
     const keepExpanded = (next: TLoaded) => (state: TLoaded | null) =>
       state?.key === key && state.expandedFrom === resourceKey ? state : next;
-    readFirstPages(resourceKey.split(' '), maxReplies).then(
+    const isExpanded = expandedKey.current === key;
+    const resourceIds = resourceKey.split(' ');
+    (isExpanded ? readEveryPage(resourceIds) : readFirstPages(resourceIds, maxReplies)).then(
       (page) => {
         if (cancelled) return;
         if (page) {
-          setLoaded(keepExpanded({ key, ids: page.replyIds, reachedEnd: page.reachedEnd }));
+          const next = { key, ids: page.replyIds, reachedEnd: page.reachedEnd };
+          setLoaded(
+            keepExpanded(isExpanded ? { ...next, isCapped: !page.reachedEnd, expandedFrom: resourceKey } : next),
+          );
           return;
         }
         // The session changed meanwhile (another viewer: the key changes and this runs again; the same
@@ -97,9 +114,12 @@ export function useResourceReplies(
           retryTimer = setTimeout(() => setStaleRetry({ key: retryKey, count: retries + 1 }), STALE_PAGE_RETRY_MS);
         }
       },
-      // The service reported the failure through Err.*: the thread shows the composer only.
+      // The service reported the failure through Err.*: the thread shows the composer only, or after
+      // "show all" what it read, with the button to read the rest.
       () => {
-        if (!cancelled) setLoaded(keepExpanded({ key, ids: [], reachedEnd: true }));
+        if (cancelled) return;
+        if (isExpanded) setLoaded((state) => state && { ...state, reachedEnd: false, isCapped: false });
+        else setLoaded(keepExpanded({ key, ids: [], reachedEnd: true }));
       },
     );
     return () => {
@@ -136,36 +156,33 @@ export function useResourceReplies(
   async function expandAll() {
     if (!resourceKey || expanding.current === key) return;
     const expandKey = key;
-    const expandedFrom = resourceKey;
     expanding.current = expandKey;
     setExpandingKey(expandKey);
     setShowAllKey(expandKey);
     try {
-      const lists: string[][] = [];
-      let isEveryEndReached = true;
-      for (const resourceId of expandedFrom.split(' ')) {
-        const ids: string[] = [];
-        let skip = 0;
-        let reachedEnd = false;
-        for (let page = 0; page < MAX_EXPAND_PAGES && !reachedEnd; page++) {
-          const result = await ResourceController.fetchReplies({ resourceId, skip, limit: NEXUS_POSTS_PER_PAGE });
-          // The viewer changed meanwhile: what was read is not theirs.
-          if (!result) return;
-          ids.push(...result.replyIds);
-          // Pages follow what Nexus sent, kept or not (a reply whose files could not be read is left out).
-          skip += result.fetched;
-          reachedEnd = result.reachedEnd || result.fetched === 0;
+      let expandedFrom = resourceKey;
+      while (expandedFrom) {
+        const read = await readEveryPage(expandedFrom.split(' '));
+        // A spelling's counts are being read: which replies are the thread's is known once they are in.
+        while (shown.current.key === expandKey && !shown.current.isCounted) {
+          await new Promise<void>((resolve) => (onShown.current = resolve));
         }
-        lists.push(ids);
-        isEveryEndReached &&= reachedEnd;
+        // The viewer or the link changed meanwhile: what was read is not theirs.
+        if (!read || shown.current.key !== expandKey) return;
+        if (shown.current.resourceKey === expandedFrom) {
+          expandedKey.current = expandKey;
+          setLoaded({
+            key: expandKey,
+            ids: read.replyIds,
+            reachedEnd: read.reachedEnd,
+            isCapped: !read.reachedEnd,
+            expandedFrom,
+          });
+          return;
+        }
+        // A spelling joined (or left) meanwhile: these pages miss its replies, so the new set is read.
+        expandedFrom = shown.current.resourceKey;
       }
-      setLoaded({
-        key: expandKey,
-        ids: [...new Set(mergeNewestFirst(lists))],
-        reachedEnd: isEveryEndReached,
-        isCapped: !isEveryEndReached,
-        expandedFrom,
-      });
     } catch {
       // The service reported the failure through Err.*: what was read stays.
     } finally {
@@ -213,6 +230,31 @@ async function readFirstPages(
     replyIds: mergeNewestFirst(read.map((page) => page.replyIds)),
     reachedEnd: read.every((page) => page.reachedEnd),
   };
+}
+
+/**
+ * Every page of each resource's replies (at most `MAX_EXPAND_PAGES` each), merged newest first;
+ * `null` when one came back for a viewer who is no longer signed in. Rejects when a page fails.
+ */
+async function readEveryPage(resourceIds: string[]): Promise<{ replyIds: string[]; reachedEnd: boolean } | null> {
+  const lists: string[][] = [];
+  let isEveryEndReached = true;
+  for (const resourceId of resourceIds) {
+    const ids: string[] = [];
+    let skip = 0;
+    let reachedEnd = false;
+    for (let page = 0; page < MAX_EXPAND_PAGES && !reachedEnd; page++) {
+      const result = await ResourceController.fetchReplies({ resourceId, skip, limit: NEXUS_POSTS_PER_PAGE });
+      if (!result) return null;
+      ids.push(...result.replyIds);
+      // Pages follow what Nexus sent, kept or not (a reply whose files could not be read is left out).
+      skip += result.fetched;
+      reachedEnd = result.reachedEnd || result.fetched === 0;
+    }
+    lists.push(ids);
+    isEveryEndReached &&= reachedEnd;
+  }
+  return { replyIds: [...new Set(mergeNewestFirst(lists))], reachedEnd: isEveryEndReached };
 }
 
 /**

@@ -291,6 +291,186 @@ describe('useResourceReplies', () => {
     await waitFor(() => expect(mocks.fetchReplies).toHaveBeenCalledTimes(2));
     expect(result.current.replyIds).not.toContain('me:6');
   });
+  describe('the links change while "show all" reads', () => {
+    type TAnswer = { replyIds: string[]; fetched: number; reachedEnd: boolean };
+    const FIRST_PAGE = 3;
+    const PAGES: Record<string, string[]> = {
+      r1: ['a:0000000000006', 'a:0000000000005', 'a:0000000000003', 'a:0000000000002', 'a:0000000000001'],
+      r2: ['b:0000000000004'],
+    };
+    const answerOf = (resourceId: string, limit: number): TAnswer => {
+      const replyIds = PAGES[resourceId].slice(0, limit);
+      return { replyIds, fetched: replyIds.length, reachedEnd: replyIds.length === PAGES[resourceId].length };
+    };
+
+    /** Every read answers at once but the first "show all" page of `r1`, which the test settles. */
+    const holdFirstExpand = () => {
+      const held = Promise.withResolvers<TAnswer>();
+      let isHeld = false;
+      mocks.fetchReplies.mockImplementation(({ resourceId, limit }: { resourceId: string; limit: number }) => {
+        if (limit === FIRST_PAGE || isHeld) return Promise.resolve(answerOf(resourceId, limit));
+        isHeld = true;
+        return held.promise;
+      });
+      return held;
+    };
+    const addSpelling = () => {
+      mocks.counts = { resourceId: 'r1', resourceIds: ['r1', 'r2'], replies: 6 };
+    };
+
+    it('shows every reply of the new set, not only those of the links it started with', async () => {
+      const held = holdFirstExpand();
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      let expansion = Promise.resolve();
+      act(() => {
+        expansion = result.current.expandAll();
+      });
+
+      addSpelling();
+      rerender();
+      await waitFor(() => expect(result.current.replyIds).toContain('b:0000000000004'));
+      await act(async () => {
+        held.resolve(answerOf('r1', 50));
+        await expansion;
+      });
+
+      expect(result.current.replyIds).toEqual([
+        'a:0000000000001',
+        'a:0000000000002',
+        'a:0000000000003',
+        'b:0000000000004',
+        'a:0000000000005',
+        'a:0000000000006',
+      ]);
+      expect(result.current.hasMore).toBe(false);
+      expect(result.current.isExpandingAll).toBe(false);
+    });
+
+    it.each([
+      ['a spelling with replies of its own', () => addSpelling(), 6],
+      ['one Nexus does not know', () => (mocks.counts = { resourceId: 'r1', replies: 5 }), 5],
+    ])('waits for the counts of the new set when its pages come back before them: %s', async (_, settle, count) => {
+      const held = holdFirstExpand();
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      let expansion = Promise.resolve();
+      act(() => {
+        expansion = result.current.expandAll();
+      });
+
+      // The link's card names another spelling: nothing is known until Nexus answers for both.
+      mocks.counts = undefined;
+      rerender();
+      await act(async () => held.resolve(answerOf('r1', 50)));
+      expect(result.current.isExpandingAll).toBe(true);
+
+      await act(async () => {
+        settle();
+        rerender();
+      });
+      await act(() => expansion);
+      expect(result.current.replyIds).toHaveLength(count);
+      expect(result.current.hasMore).toBe(false);
+      expect(result.current.isExpandingAll).toBe(false);
+    });
+
+    it('keeps every reply shown when a spelling joins after "show all" is done, and reads all of its replies', async () => {
+      mocks.fetchReplies.mockImplementation(async ({ resourceId, limit }: { resourceId: string; limit: number }) =>
+        answerOf(resourceId, limit),
+      );
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      await act(() => result.current.expandAll());
+      expect(result.current.replyIds).toHaveLength(5);
+
+      addSpelling();
+      rerender();
+      expect(result.current.replyIds).toHaveLength(5);
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(6));
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('keeps every reply shown, with "more", when the read of the joined set fails', async () => {
+      mocks.fetchReplies.mockImplementation(async ({ resourceId, limit }: { resourceId: string; limit: number }) =>
+        answerOf(resourceId, limit),
+      );
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      await act(() => result.current.expandAll());
+
+      const reads = mocks.fetchReplies.mock.calls.length;
+      mocks.fetchReplies.mockRejectedValue(new Error('nexus down'));
+      addSpelling();
+      rerender();
+      await waitFor(() => expect(mocks.fetchReplies.mock.calls.length).toBeGreaterThan(reads));
+      await waitFor(() => expect(result.current.hasMore).toBe(true));
+      expect(result.current.replyIds).toHaveLength(5);
+    });
+
+    it('stops waiting for the counts when another link is shown', async () => {
+      const held = holdFirstExpand();
+      const { result, rerender } = renderHook(({ uri }) => useResourceReplies(uri), { initialProps: { uri: URI } });
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      let expansion = Promise.resolve();
+      act(() => {
+        expansion = result.current.expandAll();
+      });
+      mocks.counts = undefined;
+      rerender({ uri: URI });
+      await act(async () => held.resolve(answerOf('r1', 50)));
+
+      mocks.counts = { resourceId: 'r2', replies: 1 };
+      rerender({ uri: 'https://example.com/other' });
+      await act(() => expansion);
+      await waitFor(() => expect(result.current.replyIds).toEqual(['b:0000000000004']));
+      expect(result.current.isExpandingAll).toBe(false);
+    });
+
+    it('keeps "more" when the read it started with fails', async () => {
+      const held = holdFirstExpand();
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      let expansion = Promise.resolve();
+      act(() => {
+        expansion = result.current.expandAll();
+      });
+
+      addSpelling();
+      rerender();
+      await waitFor(() => expect(result.current.replyIds).toContain('b:0000000000004'));
+      await act(async () => {
+        held.reject(new Error('nexus down'));
+        await expansion;
+      });
+      expect(result.current.hasMore).toBe(true);
+
+      await act(() => result.current.expandAll());
+      expect(result.current.replyIds).toHaveLength(6);
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('leaves the replies of another link alone', async () => {
+      const held = holdFirstExpand();
+      const { result, rerender } = renderHook(({ uri }) => useResourceReplies(uri), { initialProps: { uri: URI } });
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      let expansion = Promise.resolve();
+      act(() => {
+        expansion = result.current.expandAll();
+      });
+
+      mocks.counts = { resourceId: 'r2', replies: 1 };
+      rerender({ uri: 'https://example.com/other' });
+      await waitFor(() => expect(result.current.replyIds).toEqual(['b:0000000000004']));
+      await act(async () => {
+        held.resolve(answerOf('r1', 50));
+        await expansion;
+      });
+
+      expect(result.current.replyIds).toEqual(['b:0000000000004']);
+    });
+  });
+
   describe('a first page that comes back after "show all"', () => {
     type Page = { replyIds: string[]; fetched: number; reachedEnd: boolean };
     const firstPage: Page = { replyIds: ['u:5', 'u:4', 'u:3'], fetched: 3, reachedEnd: false };
