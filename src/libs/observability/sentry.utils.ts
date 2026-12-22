@@ -4,7 +4,7 @@ import { AppError, hasAppErrorInCauseChain } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
-import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
+import { isFacebookInjectedError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
   EMAIL_REDACTED,
@@ -184,7 +184,7 @@ export function shouldDropAppErrorFromSentry(error: AppError): boolean {
  * Both sinks also receive the original Error for a browser-injected throw.
  */
 export function shouldDropCapturedExceptionFromSentry(originalException: unknown): boolean {
-  if (!(originalException instanceof AppError)) return isFacebookNavigationBridgeError(originalException);
+  if (!(originalException instanceof AppError)) return isFacebookInjectedError(originalException);
   return shouldDropAppErrorFromSentry(originalException) || hasAppErrorInCauseChain(originalException.cause);
 }
 

@@ -3,7 +3,10 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import { getErrorMessage } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
-import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
+import {
+  isFacebookInjectedError,
+  isFacebookNavigationBridgeError,
+} from '@/libs/observability/facebook-navigation-error';
 import {
   BROWSER_INJECTED_ERROR_PATTERNS,
   WEBASSEMBLY_MISSING_ERROR_PATTERN,
@@ -30,6 +33,8 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
       // Err.* factory would emit a second event with a different fingerprint (the wrapper
       // stack frames replace the original's), creating duplicate Sentry issues.
       // This provider owns the UX side-effect (toast + log) only.
+      // Facebook's in-app browser scripts throw from their own frames; the user did nothing wrong.
+      if (isFacebookInjectedError(error)) return;
       const message = getErrorMessage(error);
       // Only suppress known injected-script noise. The broader telemetry
       // ignore list also contains real app failures that still need a toast.

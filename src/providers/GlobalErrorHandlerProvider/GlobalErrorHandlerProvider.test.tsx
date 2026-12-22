@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import { Logger } from '@/libs/logger/logger';
+import { appInvalidAccessError, facebookLoginBridgeError } from '@/libs/observability/facebook-login-bridge.fixture';
 import { toast } from '@/molecules/Toaster/toast';
 import { GlobalErrorHandlerProvider } from './GlobalErrorHandlerProvider';
 
@@ -97,6 +98,29 @@ describe('GlobalErrorHandlerProvider', () => {
     });
     expect(toast).toHaveBeenCalledWith({ variant: 'error', description: message });
     expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Another bridge error' });
+  });
+
+  // PUBKY-APP-GR: the Facebook iOS in-app browser's injected login-field logger throws while the user types.
+  it('does not toast or log the Facebook iOS login-field logger throw, but still toasts the same error from app code', () => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+    const reject = (reason: unknown) => {
+      const event = new Event('unhandledrejection', { cancelable: true });
+      Object.defineProperty(event, 'reason', { value: reason });
+      window.dispatchEvent(event);
+    };
+
+    act(() => {
+      reject(facebookLoginBridgeError());
+      window.dispatchEvent(new ErrorEvent('error', { error: facebookLoginBridgeError() }));
+    });
+    expect(Logger.error).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+
+    act(() => {
+      reject(appInvalidAccessError());
+    });
+    expect(Logger.error).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 
   // The SDK chunk fails to evaluate without WebAssembly; `ErrorFallback` shows the notice for it.
