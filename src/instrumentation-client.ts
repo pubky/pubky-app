@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { AUTH_ROUTES, isAccountLaunch } from '@/app/routes';
 import { initializePulseConsent } from '@/libs/observability/pulse';
 import { getSentryInitBase, shouldEnableSentry } from '@/libs/observability/sentry';
 import {
@@ -18,9 +19,20 @@ if (window[RUNTIME_CONFIG_WINDOW_KEY] === undefined) {
   );
 }
 
-initializePulseConsent();
+// Keep the SDK out of the startup bundle. On the callback it takes the fragment
+// synchronously before either telemetry client can record the page URL.
+if (location.pathname === AUTH_ROUTES.ACCOUNTS_CALLBACK && !isAccountLaunch(location)) {
+  void import('@/controllers/auth/auth').then(({ AuthController }) => {
+    AuthController.captureRedirectAuthFlow();
+    if (!location.hash) initializeTelemetry();
+  });
+} else {
+  initializeTelemetry();
+}
 
-if (shouldEnableSentry()) {
+function initializeTelemetry() {
+  initializePulseConsent();
+  if (!shouldEnableSentry()) return;
   Sentry.init({
     ...getSentryInitBase(),
     replaysSessionSampleRate: getSentryReplaysSessionSampleRate(),

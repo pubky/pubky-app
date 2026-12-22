@@ -8,7 +8,7 @@ The loaded iframe and initial loading skeleton fill the space available below th
 
 Deploy compatible App and Shop builds, the proxy, and Shop's BFF together. Shop validates embedded BFF configuration at startup, and deployment verification must check its readiness endpoint before promotion. `PUBKY_RUNTIME_AUTH_CLIENT_ID` remains the App identity; do not relabel saved grants as Shop grants.
 
-The App pins `@synonymdev/pubky` `0.18.0`; the Shop repository's `master` branch pins `0.16.2` (checked 2026-11-19; the deployed Shop build was not). The SDK's browser session store, which both read and write on the shared origin (the `pubky-auth` database, its record format and the session Web Locks), is the same code in 0.16.2, 0.17.1 and 0.18.0. Coordinate SDK upgrades across both releases and repeat exact-record restore, pending-flow cleanup and logout verification before promoting an updated pair on a shared origin.
+Pair App with a Shop build using `@synonymdev/pubky` `0.20.0` before deploying on a shared origin. The SDK upgrades its `pubky-auth` IndexedDB database to version 2 and stores child grants as `pubky-session-v3`. Shop builds on `0.16.2` open database version 1 and cannot restore these records. This SDK upgrade applies even with Pubky Account disabled. Verify exact-record restore, pending-flow cleanup and logout together before promoting the pair.
 
 App: set the existing `PUBKY_RUNTIME_DEFAULT_URL` to the App's public origin, such as `https://staging.pubky.app`. Outer `/shop` listing previews read Shop's published metadata through that origin's `/shop-embed` mount. This server request sends no browser credentials; if staging access protection blocks it, the outer page uses a generic Shop preview until the public metadata is reachable.
 
@@ -52,6 +52,27 @@ location / {
 Do not cache Shop HTML or auth/API responses at the CDN/proxy. Preserve `Set-Cookie`, request bodies, query strings, and backend cache headers; cache immutable Shop assets only according to their headers. The Shop BFF uses `__Host-` cookies with `Secure`, `HttpOnly`, `SameSite=Strict` and `Path=/`; keep their names distinct and do not clear another application's cookies. Permit self framing at every proxy layer (no conflicting `X-Frame-Options: DENY` or CSP). Deploy updated App service worker and activate it before testing mounted offline behavior.
 
 Configure the App origin in marketplace CORS/trusted issuers, Shop BFF/service trust, Paykit setup, Locks return origins, Nexus and fiat verifier as applicable. Initial shared homeserver approval does not replace marketplace service approval or seller Locks connection. Ring/Bitkit and Passport request the App/Locks/Shop scope union, including Chat's public/private paths. Root grants (`/:rw`) saved by the former recovery-key sign-in still restore and cover them. Existing grants need only Shop's core storage scopes to open Shop. The replacement Chat consumer and permission upgrades are separate work in Shop #209; the App's scopes and cleanup entries provide compatibility preparation, not verification that Chat works.
+
+## Pubky Account preview
+
+The PR preview sets `PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL=https://pubky-accounts.vercel.app/authorize`. Use the HTTPS preview origin in place of `<origin>` below, for example `https://pubky-app-pr-<PR>.preview.pubky.app`.
+
+| Catalog entry   | Value                                              |
+| --------------- | -------------------------------------------------- |
+| App client ID   | `staging.pubky.app`                                |
+| Shared callback | `<origin>/auth/callback`                           |
+| Pubky launcher  | `<origin>/auth/callback?launch=1`                  |
+| Shop launcher   | `<origin>/auth/callback?launch=1&returnTo=%2Fshop` |
+
+Register one client in Pubky Account with the exact callback and the SDK's canonical permissions from `validateCapabilities(getHomeserverCapabilities())`. Both launcher links use that client. Only the launcher links carry `launch=1`. The SDK returns to the same route without a query. The initiating tab keeps the destination across the redirect and migration gate. Only a validated `/shop` path can override the default feed destination. The App’s sign-in and sign-up screens keep their existing methods.
+
+To test a local Pubky Account against the same preview, register the same callback in its catalog and append `&account=local` to either launcher link. For example, `<origin>/auth/callback?launch=1&account=local&returnTo=%2Fshop` opens Shop through `https://localhost:5173/authorize`. This override requires staging with the authorization URL configured. Use a signed-out App session to test a new grant. An existing session opens the destination directly.
+
+The child covers homeserver access. [SDK 0.20.0](https://github.com/pubky/pubky-homeserver/blob/v0.20.0/docs/delegated-grants.md#sign-in-an-app) supports `createCustomPop()` only for direct grants. Keep Shop's separate marketplace approval available and test inbox access separately.
+
+1. With preview access, check `<origin>/shop-embed/api/marketplace/health` for HTTP 200 and `{"service":"pubky-shop-bff","status":"ready"}`. Confirm `/shop-embed/marketplace` and its assets stay on the same origin. The preview proxy is managed outside App.
+2. Use a disposable staging identity with a profile. Sign in to [Pubky Account](https://pubky-accounts.vercel.app) with Ring, launch Pubky, then launch Shop. In a fresh App session also try Shop first. Reload both destinations and check the same identity without another homeserver approval. Shop's separate marketplace approval still applies.
+3. Cancel a launcher request and try a stale callback. Neither should activate a session. Retry an interrupted exchange with the same signer to finish it. Switching signers starts a new request. After a 401, the next sign-in with the same signer requests a fresh Ring approval with `prompt=login`.
 
 ## Region check
 

@@ -227,6 +227,10 @@ If deployed runtime config is missing or invalid, the server exits at boot with 
 
 ### Grant authentication identity
 
+PR previews set `PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL=https://pubky-accounts.vercel.app/authorize`.
+The Pubky Account launcher requires a staging deployment and HTTPS. Leave the variable unset to disable it.
+See [Pubky Account preview setup](shop-embedding.md#pubky-account-preview) for the callback and launcher URLs.
+
 `PUBKY_RUNTIME_AUTH_CLIENT_ID` overrides the stable application identity shown to signers.
 It defaults to `pubky.app` for `PUBKY_RUNTIME_ENV=production` and `staging.pubky.app` for staging.
 Preview hostnames do not change this identity. The runtime schema injects the same value into the browser.

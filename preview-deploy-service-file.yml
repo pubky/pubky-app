@@ -82,6 +82,8 @@ spec:
               value: "https://passport.staging.pubky.app"
             - name: PUBKY_RUNTIME_PASSPORT_APPLE
               value: "true"
+            - name: PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL
+              value: "https://pubky-accounts.vercel.app/authorize"
             # PUBKY_RUNTIME_MARKETPLACE_URL is deliberately unset: the staging marketplace service's CORS
             # allowlist does not include preview origins, so a sign-out revocation from a preview would be
             # blocked by the browser. Unset, sign-out only warns in the console and the Shop's marketplace

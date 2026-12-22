@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthCoordinator } from '@/coordinators/auth/auth';
+import { ACCOUNTS_REQUEST_KEY } from '@/libs/auth/accounts';
 import { AuthErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -197,6 +198,20 @@ describe('RouteGuardProvider — migration resync', () => {
           <div>Sign in</div>
         </RouteGuardProvider>,
       );
+      expect(mocks.mockRouterPush).toHaveBeenCalledWith(destination);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it.each([
+    ['?launch=1', '/feed'],
+    ['?launch=1&returnTo=%2Fshop', '/shop'],
+  ])('uses the launcher destination for an existing session at /auth/callback%s', (query, destination) => {
+    mocks.pathname = '/auth/callback';
+    window.history.replaceState(null, '', mocks.pathname + query);
+    try {
+      render(<RouteGuardProvider>Redirect</RouteGuardProvider>);
       expect(mocks.mockRouterPush).toHaveBeenCalledWith(destination);
     } finally {
       window.history.replaceState(null, '', '/');
@@ -743,11 +758,24 @@ describe('RouteGuardProvider — social v1 migration gate (ADR-0026)', () => {
 
   // SF-1: every fresh sign-in is gated, so a Shop sign-in reaches /migration before the session is placed; the
   // return must survive that detour the way it survives staying on /sign-in.
-  it('carries a Shop sign-in return through the gate and honours it once the account is ready', () => {
+  it.each(['/sign-in', '/auth/callback'])('keeps the Shop return from %s through migration', (path) => {
     const returnTo = '/shop/marketplace/listing/abc?checkout=1';
-    const search = new URLSearchParams({ returnTo, shopReauth: 'initial' }).toString();
-    window.history.replaceState(null, '', `/sign-in?${search}`);
-    mocks.pathname = '/sign-in';
+    const params = new URLSearchParams({ returnTo });
+    if (path === '/sign-in') params.set('shopReauth', 'initial');
+    const search = params.toString();
+    if (path === '/auth/callback') {
+      sessionStorage.setItem(
+        ACCOUNTS_REQUEST_KEY,
+        JSON.stringify({
+          state: 'nonce',
+          returnTo,
+          generation: 'initial',
+          parentAppUrl: 'https://accounts.example/authorize',
+        }),
+      );
+    }
+    window.history.replaceState(null, '', path === '/sign-in' ? `/sign-in?${search}` : path);
+    mocks.pathname = path;
     try {
       const { rerender } = render(
         <RouteGuardProvider>
@@ -769,6 +797,7 @@ describe('RouteGuardProvider — social v1 migration gate (ADR-0026)', () => {
       );
       expect(mocks.mockRouterPush).toHaveBeenLastCalledWith(returnTo);
     } finally {
+      sessionStorage.removeItem(ACCOUNTS_REQUEST_KEY);
       window.history.replaceState(null, '', '/');
     }
   });

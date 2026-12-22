@@ -79,7 +79,7 @@ class HomegateService {
 
 Differentiate transient errors (`SERVICE_UNAVAILABLE`, `NETWORK_ERROR`) from fatal ones for smarter retries.
 
-Pubky SDK (`@synonymdev/pubky`) errors are mapped by their `name` in `src/core/services/homeserver/error.utils.ts`: `InvalidInput` → Validation, `AuthenticationError` (or HTTP 401) → Auth `SESSION_EXPIRED`, `PkarrError` (PKARR lookup failed, absence not proven) → Network `CONNECTION_FAILED` (retryable). For a `RequestError` with no HTTP status, the browser SDK can report a rejected fetch with the nonspecific reason `Other`. The SDK's structured `Connection` reason or its exact 0.18.0 browser send-error message maps to Network `CONNECTION_FAILED` without an HTTP status. This says nothing about whether the device is offline or whether a write reached the server. The real-SDK storage contract covers both an unanswered write and a received 500. Other errors fall through to `httpStatusCodeToError`.
+Pubky SDK (`@synonymdev/pubky`) errors are mapped by their `name` in `src/core/services/homeserver/error.utils.ts`: `InvalidInput` → Validation, `AuthenticationError` (or HTTP 401) → Auth `SESSION_EXPIRED`, `PkarrError` (PKARR lookup failed, absence not proven) → Network `CONNECTION_FAILED` (retryable). For a `RequestError` with no HTTP status, the browser SDK can report a rejected fetch with the nonspecific reason `Other`. The SDK's structured `Connection` reason or its exact 0.20.0 browser send-error message maps to Network `CONNECTION_FAILED` without an HTTP status. This says nothing about whether the device is offline or whether a write reached the server. The real-SDK storage contract covers both an unanswered write and a received 500. Other errors fall through to `httpStatusCodeToError`.
 
 #### Non-reporting availability probes
 
@@ -238,27 +238,27 @@ When handling errors:
 - [ ] Checking `category`/`code` instead of parsing messages?
 - [ ] Using decision helpers (`isRetryable`, `requiresLogin`, `isNotFound`)?
 
-### SDK 0.18 session-store classification exception
+### SDK 0.20 session-store classification exception
 
 `HomeserverService.isMissingSessionRecord` is a narrow boundary exception to message-free error classification. The pinned Pubky SDK exposes both missing records and IndexedDB failures as `ClientStateError`, without a structured reason. Its exact `Stored Pubky session not found: <id>` message is emitted only after a successful read finds no record. `browserSessionStore.list()` cannot establish absence: it catches storage failures and returns an empty list.
 
 Keep this check restricted to the SDK boundary, match the full message and requested ID, and retain the real-SDK contract tests in `session-store.contract.test.ts` when updating the SDK. Replace it with a structured discriminator when the SDK provides one. Downstream code continues to use `AppError` code/context (`SESSION_EXPIRED` with `missing_local_grant`). Unrecognized `ClientStateError` values during restore map to `Database/QUERY_FAILED` and preserve credentials; this does not imply the underlying condition is transient. Database errors do not enter the automatic network-retry loop.
 
-SDK 0.18 also uses exact terminal messages `Browser session was signed out.` (restore completed pending logout) and
+SDK 0.20 also uses exact terminal messages `Browser session was signed out.` (restore completed pending logout) and
 `Browser session is no longer valid.` (failed revalidation). The homeserver adapter maps these to `SESSION_EXPIRED`
 with public reason codes. Keep message matching at this pinned SDK boundary, alongside focused tests
 (`homeserver.storage.contract.test.ts` has the installed SDK produce both, and the `Browser session was removed`
 `AuthenticationError` a live session gets once another tab removed its record); do not map all `ClientStateError`
 values to reauthorization or use `list()` to infer missing credentials.
 
-The same boundary recognizes `Delegated grant key not found: <keyId>` only for `ClientStateError`. SDK 0.18 emits
+The same boundary recognizes `Delegated grant key not found: <keyId>` only for `ClientStateError`. SDK 0.20 emits
 this after successfully reading a delegated session whose signing-key record is absent. It maps to
 `missing_local_grant`, requiring sign-in again. The key ID is SDK-owned and differs from the session
 record ID; do not expose it in app errors. `GrantFlowService` uses the same SDK error name and anchored message pattern
 when a pending delegated approval can no longer resume, so it can start a fresh approval. Other storage failures preserve
 the pending flow. Keep the real-SDK missing-key test alongside the pending-flow regression tests.
 
-SDK 0.18 `Unsupported stored session version.` is terminal for restoration by this build; map it to
+SDK 0.20 `Unsupported stored session version.` is terminal for restoration by this build; map it to
 `unsupported_stored_session` without deleting or regenerating the record. Legacy cookie revocation separately
 recognizes the exact `AuthenticationError` message `Authentication error: The provided auth request has expired or
 was cancelled.` from `restoreSession(export)`. This means no live cookie was found; it is not a generic network-error
@@ -266,16 +266,16 @@ exception. Keep both contracts covered by the real-SDK tests in `session-store.c
 
 ### Device time during grant approval
 
-During `awaitApproval`, SDK 0.18.0 returns a `RequestError` with HTTP 401 when the homeserver rejects a proof.
+During `awaitApproval`, SDK 0.20.0 returns a `RequestError` with HTTP 401 when the homeserver rejects a proof.
 Only its full message identifies a rejected proof timestamp. The app maps that exact rejection to
 `Auth/DEVICE_CLOCK_SKEW` so the user can enable automatic date and time and request a fresh link.
 Other proof rejections keep their existing classification. The two responses are pinned in
 `grant-flow.recovery.contract.test.ts`.
 
-### SDK 0.18.0 wrong-signer approval exception
+### SDK 0.20.0 wrong-signer approval exception
 
 A grant request that names the signed-in key (`expectedSigner`, sent as `spk` on the link) can be approved by another
-key when the signer ignores `spk`. SDK 0.18.0 refuses that approval inside `tryPollOnce`, before the exchange, with
+key when the signer ignores `spk`. SDK 0.20.0 refuses that approval inside `tryPollOnce`, before the exchange, with
 an `AuthenticationError` whose full message is `Authentication error: General authentication error: approved grant
 was issued by a different key than the request expected`. The SDK has no distinct error name for it.
 `isWrongSignerApproval` in `src/core/services/homeserver/homeserver.utils.ts` matches the name and the full message

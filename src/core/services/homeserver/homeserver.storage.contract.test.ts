@@ -211,10 +211,10 @@ afterEach(() => {
 const url = (path: string) => `pubky://${USER}${path}`;
 const sent = (method: string) => storage.filter((request) => request.method === method);
 
-describe('pinned SDK 0.18.0 storage path contract', () => {
+describe('pinned SDK 0.20.0 storage path contract', () => {
   // One path of every tree the app reads and writes: the v1 objects as `pubky-social-specs` builds them, the
   // app's own files, the reader's Locks files, the creator's guarded content and the 0.x files still read or
-  // deleted. Every character is unreserved (`A-Za-z0-9-_.~`), so SDK 0.18.0 sends each as written, as 0.17.1
+  // deleted. Every character is unreserved (`A-Za-z0-9-_.~`), so SDK 0.20.0 sends each as written, as 0.17.1
   // did, and a file written before the bump is found at the same name after it.
   const other = fakeOwner(1);
   // Known ids, so the test names are the same on every run.
@@ -351,7 +351,7 @@ describe('pinned SDK 0.18.0 storage path contract', () => {
   });
 });
 
-describe('pinned SDK 0.18.0 transport error contract', () => {
+describe('pinned SDK 0.20.0 transport error contract', () => {
   it('reports an unanswered unfenced PUT as a connection failure after one request', async () => {
     answer = () => {
       throw new TypeError('Failed to fetch');
@@ -425,11 +425,9 @@ describe('pinned SDK 0.18.0 transport error contract', () => {
   });
 });
 
-describe('pinned SDK 0.18.0 stored session contract', () => {
-  // The SDK's browser store (`pubky-sdk/bindings/js/src/actors/session_store.rs` upstream) is the same code from
-  // 0.16.2 through 0.18.0 and writes the fields of this fixture's records, which 0.15 saved, so a session saved
-  // before an SDK bump restores after it. Every other test in this file starts from the `local` record; this is
-  // the `delegated` one, whose proof key is a non-extractable WebCrypto key.
+describe('pinned SDK 0.20.0 stored session contract', () => {
+  // SDK 0.20 adds redirect storage and child records. The original 0.15 delegated
+  // session and its non-extractable WebCrypto key must still restore after that upgrade.
   it('restores a delegated session saved by an older SDK to a working session', async () => {
     const delegated = grantAuth015.delegated;
     const key = delegated.key;
@@ -476,7 +474,7 @@ describe('pinned SDK 0.18.0 stored session contract', () => {
   });
 });
 
-describe('pinned SDK 0.18.0 session end contract', () => {
+describe('pinned SDK 0.20.0 session end contract', () => {
   // `HomeserverService.unusableGrantReason` tells these outcomes apart by the SDK's exact `ClientStateError`
   // message (`docs/error-handling.md`); each is produced here by the installed SDK, not by a hand-built error.
   const restore = () => HomeserverService.restoreReference(reference);
@@ -531,7 +529,7 @@ describe('pinned SDK 0.18.0 session end contract', () => {
   });
 });
 
-describe('pinned SDK 0.18.0 rejected bearer contract', () => {
+describe('pinned SDK 0.20.0 rejected bearer contract', () => {
   const profile = url('/pub/social/v1/profile.json');
   const put = (options: { fence?: ReturnType<typeof HomeserverService.createWriteFence> } = {}) =>
     HomeserverService.request({ method: HttpMethod.PUT, url: profile, bodyJson: { name: 'Ada' }, ...options });
@@ -665,7 +663,7 @@ describe('pinned SDK 0.18.0 rejected bearer contract', () => {
   });
 });
 
-describe('pinned SDK 0.18.0 publish conflict contract', () => {
+describe('pinned SDK 0.20.0 publish conflict contract', () => {
   const tag = url('/pub/social/v1/tags/0034A0X7NJ52G.json');
   // The body of the homeserver's publish conflict, as `pubky-homeserver/src/shared/http_error.rs` (v0.18.0)
   // spells it. Written out here, not imported, so a drift in the app's copy fails this test.
@@ -693,7 +691,7 @@ describe('pinned SDK 0.18.0 publish conflict contract', () => {
   });
 });
 
-describe('pubky-social-migrator port on the pinned SDK 0.18.0', () => {
+describe('pubky-social-migrator port on the pinned SDK 0.20.0', () => {
   const legacyPosts = `pubky://${USER}/pub/pubky.app/posts/`;
 
   it('lists entries in the spelling of the prefix it was given', async () => {

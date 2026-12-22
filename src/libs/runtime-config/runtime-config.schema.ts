@@ -287,6 +287,13 @@ export type NetworkRuntimeConfig = z.infer<typeof networkConfigValueSchema>;
  */
 export const runtimeConfigValueSchema = networkConfigValueSchema.extend({
   authClientId: z.string().trim().min(1).optional(),
+  accountsAuthorizationUrl: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => {
+      const url = URL.parse(value);
+      return url !== null && !url.username && !url.password && !value.includes('#');
+    })
+    .optional(),
   /** Optional browser telemetry. Only a client key is needed; endpoint overrides the SDK default. */
   pulseClientKey: z.string().startsWith('pulse_client_').optional(),
   pulseEndpoint: urlValue.optional(),
@@ -386,6 +393,7 @@ export const runtimeEnvInputSchema = z
     testnet: testnetFromString,
     deployEnv: deployEnvValue,
     authClientId: optionalTrimmedString,
+    accountsAuthorizationUrl: optionalUrlFromString,
     lockServer: optionalTrimmedString,
     paykitServerUrl: optionalUrlFromString,
     regionModes: optionalTrimmedString,
@@ -491,6 +499,7 @@ export const runtimeEnvInputSchemaWithDefaults = z
     testnet: z.string().default(String(NETWORK_RUNTIME_DEFAULTS.testnet)).pipe(testnetFromString),
     deployEnv: deployEnvValue.default(NETWORK_RUNTIME_DEFAULTS.deployEnv),
     authClientId: optionalTrimmedString,
+    accountsAuthorizationUrl: optionalUrlFromString,
     lockServer: optionalTrimmedString,
     paykitServerUrl: optionalUrlFromString,
     regionModes: optionalTrimmedString,
@@ -582,6 +591,7 @@ const NETWORK_RUNTIME_ENV_NAMES: Record<keyof NetworkRuntimeConfig, string> = {
 export const PUBKY_RUNTIME_ENV_NAMES: Record<keyof RuntimeConfig, string> = {
   ...NETWORK_RUNTIME_ENV_NAMES,
   authClientId: 'PUBKY_RUNTIME_AUTH_CLIENT_ID',
+  accountsAuthorizationUrl: 'PUBKY_RUNTIME_ACCOUNTS_AUTHORIZATION_URL',
   lockServer: 'PUBKY_RUNTIME_LOCK_SERVER',
   paykitServerUrl: 'PUBKY_RUNTIME_PAYKIT_SERVER_URL',
   regionModes: 'PUBKY_RUNTIME_REGION_MODES',

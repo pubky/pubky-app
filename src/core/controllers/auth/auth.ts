@@ -682,12 +682,14 @@ export class AuthController {
     {
       epoch = this.epoch,
       expectedPubky,
+      storedId,
       required = [APP_CAPABILITIES],
       preserveContext = false,
       entry = preserveContext ? 'upgrade' : 'signin',
     }: {
       epoch?: number;
       expectedPubky?: string;
+      storedId?: string;
       required?: readonly string[];
       preserveContext?: boolean;
       /** How the migration gate treats the session; a signup runs inline on its empty tree. */
@@ -697,12 +699,14 @@ export class AuthController {
     const previous = useAuthStore.getState();
     const pubky = Identity.z32FromSession({ session });
     const wrongAccount = Boolean(expectedPubky) && pubky !== expectedPubky;
-    const missingCapabilities = !hasCapabilities(session.info.capabilities, required);
-    if (wrongAccount || missingCapabilities || !session.grant) {
-      await AuthApplication.retainUnusedSession(session);
-      throw createAuthApprovalMismatchError(!wrongAccount && missingCapabilities ? 'capabilities' : 'identity');
+    const invalidCapabilities =
+      !hasCapabilities(session.info.capabilities, required) ||
+      (storedId && !hasCapabilities(required, session.info.capabilities));
+    if (wrongAccount || invalidCapabilities || !session.grant) {
+      if (!storedId) await AuthApplication.retainUnusedSession(session);
+      throw createAuthApprovalMismatchError(!wrongAccount && invalidCapabilities ? 'capabilities' : 'identity');
     }
-    const persistence = AuthApplication.saveSession(session);
+    const persistence = AuthApplication.saveSession(session, storedId);
     let reference;
     try {
       reference = await persistence;
@@ -1088,6 +1092,47 @@ export class AuthController {
       generation: state.generation,
       fresh,
     });
+  }
+
+  static async startRedirectAuthFlow(returnTo: string | null) {
+    this.cancelActiveAuthFlow();
+    const epoch = this.epoch;
+    const { generation } = useAuthStore.getState();
+    const url = await AuthApplication.startRedirectAuthFlow(generation, returnTo);
+    if (!this.isCurrentAdoption(epoch, generation)) throw createCanceledError();
+    return url;
+  }
+
+  private static redirectApproval: ReturnType<typeof AuthApplication.completeRedirectAuthFlow> | null = null;
+  private static redirectAdoption: Promise<void> | null = null;
+
+  /** Capture once at page startup, before telemetry. Adoption waits for the normal auth and database gates. */
+  static captureRedirectAuthFlow(): void {
+    if (this.redirectAdoption) return;
+    this.redirectApproval ??= AuthApplication.completeRedirectAuthFlow();
+    void this.redirectApproval.catch(() => {});
+  }
+
+  // The migration gate can unmount and remount the callback during bootstrap.
+  static completeRedirectAuthFlow() {
+    this.redirectAdoption ??= this.adoptRedirect().finally(() => {
+      this.redirectAdoption = null;
+    });
+    return this.redirectAdoption;
+  }
+
+  private static async adoptRedirect() {
+    const epoch = this.epoch;
+    const approval = this.redirectApproval ?? AuthApplication.completeRedirectAuthFlow();
+    this.redirectApproval = null;
+    const { session, storedId, generation } = await approval;
+    if (!this.isCurrentAdoption(epoch, generation)) throw createCanceledError();
+    await AuthApplication.assertUserHomeserverAllowed({ publicKey: session.info.publicKey });
+    if (!this.isCurrentAdoption(epoch, generation)) throw createCanceledError();
+    await this.completeAuthenticatedSession(
+      { session },
+      { epoch, storedId, required: getHomeserverCapabilities().split(',') },
+    );
   }
 
   static async getSignupAuthUrl(inviteCode: string, fresh = false): Promise<TGenerateAuthUrlResult> {

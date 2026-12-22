@@ -301,6 +301,7 @@ describe('social v1 migration gate routes (ADR-0026)', () => {
       '/terms-of-use',
       '/privacy-policy',
       '/sign-in',
+      '/auth/callback',
     ]);
     for (const route of SOCIAL_MIGRATION_SIGNED_OUT_ROUTES)
       expect(UNAUTHENTICATED_ROUTES.allowedRoutes.includes(route) || PUBLIC_ROUTES.includes(route)).toBe(true);
