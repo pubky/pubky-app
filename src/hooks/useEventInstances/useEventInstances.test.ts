@@ -4,7 +4,7 @@ import { type TEventInstance, toEventInstance } from '@/pipes/resource/resource.
 import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
 import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
 import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
-import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCard, TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { useEventInstances } from './useEventInstances';
 
 const mocks = vi.hoisted(() => ({ fetchEventInstances: vi.fn() }));
@@ -19,6 +19,23 @@ const withDetails = (cards: readonly TPinakesCard[]): TEventInstance[] =>
   cards.map((card) => (card.occurrence ? toEventInstance(card, null) : { ...card, tz: 'Europe/Zurich' }));
 
 describe('useEventInstances', () => {
+  it('keeps the rows shown, and says so, when a later page brings that the calendar cancelled one', async () => {
+    const concert = ROWS.find((card) => !card.occurrence)!;
+    const next = ROWS.find((card) => card !== concert)!;
+    const { result, rerender } = renderHook(({ cards }) => useEventInstances(cards), {
+      initialProps: { cards: [concert, next] as TPinakesCardView[] },
+    });
+    await waitFor(() => expect(result.current.instances).toHaveLength(2));
+    const reads = mocks.fetchEventInstances.mock.calls.length;
+
+    rerender({ cards: [{ ...concert, event_status: 'cancelled' }, next] });
+
+    expect(result.current.instances.map((instance) => instance.id)).toEqual([concert.id, next.id]);
+    expect(result.current.instances[0].event_status).toBe('cancelled');
+    expect(result.current.isLoading).toBe(false);
+    expect(mocks.fetchEventInstances).toHaveBeenCalledTimes(reads);
+  });
+
   beforeEach(() => {
     mocks.fetchEventInstances
       .mockReset()

@@ -3,20 +3,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
 import {
+  getDateStatus,
   getResourceInstanceKey,
   isSameEventDate,
   type TEventInstance,
   toEventInstance,
+  withDateStatus,
   withoutCalendarLinks,
 } from '@/pipes/resource/resource.events';
-import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 
 /**
  * What a row says, whole. A row that comes again with the same id (`getResourceInstanceKey`) and
  * another start, place, name or status is another version of it: what was read for the earlier one
- * is not its own.
+ * is not its own. Not what the row says of the date's status (`getDateStatus`): a later page of results may
+ * bring that its calendar cancelled it, which is said at once, with nothing read again.
  */
-const getRowVersion = (card: TPinakesCard) => JSON.stringify(card);
+const getRowVersion = (card: TPinakesCardView) => JSON.stringify({ ...card, event_status: undefined });
 
 /**
  * The rows of an event search as events to list (`PinakesController.fetchEventInstances`): each
@@ -40,7 +43,7 @@ const getRowVersion = (card: TPinakesCard) => JSON.stringify(card);
  *   event's other links, also when a calendar becomes known only after the event is read
  */
 export function useEventInstances(
-  cards: readonly TPinakesCard[],
+  cards: readonly TPinakesCardView[],
   calendars: readonly string[] = [],
 ): { instances: TEventInstance[]; isLoading: boolean } {
   // What is read, by the version of the row it was read for
@@ -89,11 +92,11 @@ export function useEventInstances(
   }, [versionsText]);
 
   const instances: TEventInstance[] = [];
-  for (const version of versions) {
+  for (const [index, version] of versions.entries()) {
     const instance = read.get(version);
     // In order only: an event is not shown before the ones listed above it
     if (!instance) break;
-    instances.push(withoutCalendarLinks(instance, calendars));
+    instances.push(withDateStatus(withoutCalendarLinks(instance, calendars), getDateStatus(cards[index])));
   }
   return { instances, isLoading: instances.length < versions.length };
 }

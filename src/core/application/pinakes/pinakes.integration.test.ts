@@ -195,6 +195,32 @@ describe('PinakesApplication.fetchEventInstances of a series’ dates (live Meet
     expect(dec9?.aliases).toEqual(['https://www.meetup.com/bitcoin-meetup-switzerland/events/316908442/']);
   });
 
+  it.each([
+    ['grouped', 'no status', null, 'cancelled'],
+    ['grouped', 'the status it had', 'scheduled', 'cancelled'],
+    ['grouped', 'another change', 'postponed', 'postponed'],
+    ['ungrouped', 'no status', null, 'cancelled'],
+    ['ungrouped', 'the status it had', 'scheduled', 'cancelled'],
+    ['ungrouped', 'another change', 'postponed', 'postponed'],
+  ])('says that the calendar cancelled a date (%s search) whose page names %s', async (mode, _name, status, shown) => {
+    const found: TPinakesCard[] = mode === 'grouped' ? meetupCollapsedFixture.items : meetupSearchFixture.items;
+    const rows = found.map((row) =>
+      row.occurrence && row.start === DEC9.start
+        ? { ...row, occurrence: { ...row.occurrence, status: 'cancelled' } }
+        : row,
+    );
+    PAGES[DEC9.uri] = { ...DEC9, event_status: status };
+
+    const instances = await PinakesApplication.fetchEventInstances(mergeResourceInstances([], rows));
+    PAGES[DEC9.uri] = DEC9;
+
+    const dec9 = instances.find((instance) => instance.id === DEC9.id);
+    expect(dec9).toMatchObject({ event_status: shown, tz: 'Europe/Zurich' });
+    expect(instances.filter((instance) => instance.event_status === 'cancelled')).toHaveLength(
+      shown === 'cancelled' ? 1 : 0,
+    );
+  });
+
   it('keeps a feed’s row when its group has no page, or cannot be read', async () => {
     const [, dec9] = meetupCollapsedFixture.items as TPinakesCard[];
     GROUPS[DEC9_GROUP.id] = { ...DEC9_GROUP, members: DEC9_GROUP.members.filter((member) => member.occurrence) };

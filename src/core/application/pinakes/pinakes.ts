@@ -6,7 +6,14 @@ import {
 } from '@/config/pinakes';
 import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
-import { getGroupPage, hasSameSummary, type TEventInstance, toEventInstance } from '@/pipes/resource/resource.events';
+import {
+  getDateStatus,
+  getGroupPage,
+  hasSameSummary,
+  type TEventInstance,
+  toEventInstance,
+  withDateStatus,
+} from '@/pipes/resource/resource.events';
 import {
   buildResourceSearchParams,
   type TResourceQuery,
@@ -229,6 +236,8 @@ export class PinakesApplication {
    * hit, and asking again would say the same), so the row never shows the venue, zone or status
    * of the event as it was. What the row itself says (name, times, point) is always the row's.
    *
+   * A date its calendar says is off (cancelled) still says so with its page's details (`withDateStatus`).
+   *
    * The details' other links of the event (`aliases`) come along, never the link of a calendar whose
    * dates are among `cards`.
    */
@@ -241,7 +250,8 @@ export class PinakesApplication {
         const read = (options?: { maxAge: number }) => this.fetchCardByUri(card.uri, options).catch(() => null);
         const details = await read();
         const isEarlier = details?.id === card.id && !hasSameSummary(card, details);
-        return toEventInstance(card, isEarlier ? await read({ maxAge: JUST_READ_MS }) : details, cards);
+        const instance = toEventInstance(card, isEarlier ? await read({ maxAge: JUST_READ_MS }) : details, cards);
+        return withDateStatus(instance, getDateStatus(row));
       }),
     );
   }

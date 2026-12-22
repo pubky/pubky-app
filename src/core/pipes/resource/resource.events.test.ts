@@ -332,6 +332,33 @@ describe('mergeResourceInstances', () => {
     expect(merged[1]).toBe(MEETUP_DATE);
   });
 
+  it.each([
+    ['before it', (date: TPinakesCard) => mergeResourceInstances([date], [MEETUP_DATE])],
+    ['after it', (date: TPinakesCard) => mergeResourceInstances([MEETUP_DATE], [date])],
+    ['beside it', (date: TPinakesCard) => mergeResourceInstances([], [MEETUP_DATE, date])],
+  ])('says on the page that the calendar cancelled the date, whose row came %s', (_name, merge) => {
+    const [, dec9] = MEETUP_DATES;
+    const cancelled = { ...dec9, occurrence: { ...dec9.occurrence!, status: 'cancelled' } };
+
+    const merged = merge(cancelled);
+    expect(merged).toEqual([{ ...MEETUP_DATE, event_status: 'cancelled' }]);
+    // The next page of results leaves it
+    expect(mergeResourceInstances(merged, [MEETUP_DATE])).toEqual(merged);
+  });
+
+  it('takes the status of the date at the page’s own start, of two its calendar cancelled', () => {
+    const [nov25, dec9] = MEETUP_DATES.map((row) => ({
+      ...row,
+      group: MEETUP_DATE.group,
+      occurrence: { ...row.occurrence!, status: 'cancelled' },
+    }));
+
+    expect(mergeResourceInstances([], [nov25, dec9, MEETUP_DATE])).toContainEqual({
+      ...MEETUP_DATE,
+      event_status: 'cancelled',
+    });
+  });
+
   it('puts the page where the feed’s date stood when the page comes on a later page', () => {
     const [nov25, dec9, dec23] = MEETUP_DATES;
 

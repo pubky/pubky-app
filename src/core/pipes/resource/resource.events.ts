@@ -31,6 +31,11 @@ function isOffPlan(status: string | null | undefined): status is string {
   return Boolean(value) && value !== SCHEDULED;
 }
 
+/** Whether two rows start at the same moment, however spelled; never one without a start. */
+function hasSameStart(a: Pick<TPinakesCard, 'start'>, b: Pick<TPinakesCard, 'start'>): boolean {
+  return Date.parse(a.start ?? '') === Date.parse(b.start ?? '');
+}
+
 /**
  * A date's page as its row in a list shows it: a row that says the date is off (its calendar's word,
  * `getResourceSearchRow`: cancelled) still says so when the page, of the same start, names no such status
@@ -40,10 +45,14 @@ export function withDateStatus<T extends Pick<TPinakesCardView, 'start' | 'event
   page: T,
   row: Pick<TPinakesCardView, 'start' | 'event_status'>,
 ): T {
-  const isSameStart = Date.parse(page.start ?? '') === Date.parse(row.start ?? '');
-  return isSameStart && isOffPlan(row.event_status) && !isOffPlan(page.event_status)
+  return hasSameStart(page, row) && isOffPlan(row.event_status) && !isOffPlan(page.event_status)
     ? { ...page, event_status: row.event_status }
     : page;
+}
+
+/** What a search row says of its date (`withDateStatus`): a feed's date its own lifecycle, a page what it carries. */
+export function getDateStatus(row: TPinakesCardView): Pick<TPinakesCardView, 'start' | 'event_status'> {
+  return { start: row.start, event_status: row.occurrence ? row.occurrence.status : row.event_status };
 }
 
 /** A message of the `EventLifecycle` catalog namespace: one lifecycle value in words. */
@@ -267,7 +276,8 @@ export function withResourceSearchCardAliases(card: TPinakesCard): TPinakesCard 
 /**
  * The rows read so far with the next page's after them, each instance once (`getResourceInstanceKey`).
  * A date page and the feed's date of it (`isSameEventDate`) are one row: the page's, where the first
- * of the two stood, so the list keeps its order by start.
+ * of the two stood, so the list keeps its order by start. It says so when the feed says the date is off
+ * (`withDateStatus`): the feed's row, which said it, is gone.
  */
 export function mergeResourceInstances(read: readonly TPinakesCard[], page: readonly TPinakesCard[]): TPinakesCard[] {
   const seen = new Set<string>();
@@ -278,12 +288,18 @@ export function mergeResourceInstances(read: readonly TPinakesCard[], page: read
     return true;
   });
   const pages = rows.filter((card) => !card.occurrence);
+  const getShown = (card: TPinakesCard) =>
+    card.occurrence ? (pages.find((other) => isSameEventDate(other, card)) ?? card) : card;
+  const offDates = rows.filter((card) => isOffPlan(card.occurrence?.status));
   const placed = new Set<TPinakesCard>();
   return rows.flatMap((card) => {
-    const shown = card.occurrence ? (pages.find((other) => isSameEventDate(other, card)) ?? card) : card;
+    const shown = getShown(card);
     if (placed.has(shown)) return [];
     placed.add(shown);
-    return [shown];
+    const offDate = shown.occurrence
+      ? undefined
+      : offDates.find((date) => getShown(date) === shown && hasSameStart(date, shown));
+    return [offDate ? withDateStatus<TPinakesCardView>(shown, getDateStatus(offDate)) : shown];
   });
 }
 
