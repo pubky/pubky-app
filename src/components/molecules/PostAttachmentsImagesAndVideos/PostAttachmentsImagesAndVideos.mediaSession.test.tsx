@@ -131,6 +131,25 @@ describe('PostAttachmentsImagesAndVideos - the media session', () => {
     expect(session.metadata).toMatchObject({ title: 'attachment-1' });
   });
 
+  it.each(['default', 'list'] as const)(
+    'gives the video that takes a removed one’s place neither its media session nor its player in the %s variant',
+    (variant) => {
+      const { rerender } = render(
+        <PostAttachmentsImagesAndVideos imagesAndVideos={[video(1), video(2)]} variant={variant} />,
+      );
+      const removed = screen.getAllByTestId('video')[0];
+      fireEvent.play(removed);
+      expect(getMediaSessionOwner()).toBe(removed);
+
+      // An edit removes the playing video: the other one takes its slot.
+      rerender(<PostAttachmentsImagesAndVideos imagesAndVideos={[video(2)]} variant={variant} />);
+
+      expect(screen.getByTestId('video')).not.toBe(removed);
+      expect(getMediaSessionOwner()).toBeNull();
+      expect(session.metadata).toBeNull();
+    },
+  );
+
   it('names the lightbox’s video by its file too', async () => {
     const user = userEvent.setup();
     render(<PostAttachmentsImagesAndVideos imagesAndVideos={[image(1), video(1)]} />);

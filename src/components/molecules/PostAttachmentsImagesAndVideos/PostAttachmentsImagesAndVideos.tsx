@@ -209,8 +209,10 @@ export const PostAttachmentsImagesAndVideos = ({
                   </Button>
                 </DialogTrigger>
               ) : isListVariant ? (
+                // Keyed by the video too, as the lightbox's slides: another one taking this slot after an edit gets
+                // a fresh player, without the removed one's media session or picture-in-picture.
                 <Container
-                  key={i}
+                  key={`${i}-${media.urls.main}`}
                   overrideDefaults
                   className={cn(LIST_TILE_CLASS, LIST_TILE_FRAME_CLASS, 'only:max-h-[theme(spacing.27)]')}
                 >
@@ -229,7 +231,7 @@ export const PostAttachmentsImagesAndVideos = ({
                 </Container>
               ) : (
                 <VideoWithPictureInPicture
-                  key={i}
+                  key={`${i}-${media.urls.main}`}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}

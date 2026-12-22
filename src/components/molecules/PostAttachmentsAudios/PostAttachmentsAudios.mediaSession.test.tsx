@@ -60,6 +60,20 @@ describe('PostAttachmentsAudios - the media session', () => {
     expect(session.metadata).toBeNull();
   });
 
+  it('gives the audio that takes a removed one’s place neither its media session nor its player', () => {
+    const { rerender } = render(<PostAttachmentsAudios audios={[audio('interview.mp3'), audio('jingle.mp3')]} />);
+    const removed = screen.getAllByTestId('audio')[0];
+    fireEvent.play(removed);
+    expect(getMediaSessionOwner()).toBe(removed);
+
+    // An edit removes the playing audio: the other one takes its slot.
+    rerender(<PostAttachmentsAudios audios={[audio('jingle.mp3')]} />);
+
+    expect(screen.getByTestId('audio')).not.toBe(removed);
+    expect(getMediaSessionOwner()).toBeNull();
+    expect(session.metadata).toBeNull();
+  });
+
   it('keeps the name of a file that is named as an unlocked one is', () => {
     render(<PostAttachmentsAudios audios={[audio('attachment-0')]} />);
 

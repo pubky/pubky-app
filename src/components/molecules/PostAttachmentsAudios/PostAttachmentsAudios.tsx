@@ -12,7 +12,8 @@ export const PostAttachmentsAudios = ({ audios }: PostAttachmentsAudiosProps) =>
     <Container className="gap-3">
       {audios.map((a, i) => (
         <Audio
-          key={i}
+          // Keyed by the file too: another one taking this slot after an edit gets a player of its own.
+          key={`${i}-${a.urls.main}`}
           onClick={(e) => {
             e.stopPropagation();
           }}
