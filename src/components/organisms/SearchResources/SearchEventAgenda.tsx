@@ -154,7 +154,9 @@ export function SearchEventAgenda({ search, byDay, children }: SearchEventAgenda
             </Container>
           )}
 
-          {!loading && !hasMore && !loadingMore && hasItems && <TimelineEndMessage />}
+          {/* A failed page stops paging (`hasMore` false), and the last page's events show once their details are
+              read: until then the list has not ended */}
+          {!loading && !hasMore && !loadingMore && !isReadingDetails && !error && hasItems && <TimelineEndMessage />}
 
           {hasMore && isStalled && !loadingMore && <TimelineLoadMore onLoadMore={resumeAutoLoad} />}
 

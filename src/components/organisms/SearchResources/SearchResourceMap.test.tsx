@@ -9,7 +9,13 @@ import nearbyFixture from '@/services/pinakes/fixtures/search.places-nearby.json
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { SearchResourceMap } from './SearchResourceMap';
 
-const mocks = vi.hoisted(() => ({ map: null as unknown, detailsLoading: false, instancesAsked: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({
+  map: null as unknown,
+  detailsLoading: false,
+  /** How many of the first rows have their details while the others' are read. */
+  detailsRead: 0,
+  instancesAsked: [] as unknown[],
+}));
 
 // The map itself is tested in ResourceMap.test: here its pins are plain buttons
 vi.mock('@/molecules/ResourceMap/ResourceMap', () => ({
@@ -36,7 +42,10 @@ vi.mock('@/molecules/ResourceMap/ResourceMap', () => ({
 vi.mock('@/hooks/useEventInstances/useEventInstances', () => ({
   useEventInstances: (cards: TPinakesCard[]) => {
     mocks.instancesAsked.push(cards);
-    return { instances: mocks.detailsLoading ? [] : cards, isLoading: mocks.detailsLoading };
+    return {
+      instances: mocks.detailsLoading ? cards.slice(0, mocks.detailsRead) : cards,
+      isLoading: mocks.detailsLoading,
+    };
   },
 }));
 vi.mock('@/molecules/ResourceCard/ResourceItem', () => ({
@@ -90,6 +99,7 @@ describe('SearchResourceMap', () => {
   beforeEach(() => {
     mocks.map = null;
     mocks.detailsLoading = false;
+    mocks.detailsRead = 0;
     mocks.instancesAsked.length = 0;
   });
 
@@ -283,6 +293,20 @@ describe('SearchResourceMap', () => {
     const scope = screen.getByTestId('search-map-scope');
     expect(scope).toHaveTextContent('Showing all 2 events');
     expect(scope).toHaveTextContent('1 has no location and is not on the map');
+  });
+
+  it('says it shows every event only once the last page’s events are on it, not while their details are read', () => {
+    mocks.detailsLoading = true;
+    mocks.detailsRead = 3;
+    const { rerender } = render(
+      <SearchResourceMap searchKey="events" kind="event" search={search({ cards: EVENTS })} />,
+    );
+    expect(screen.getByTestId('search-map-scope')).toHaveTextContent('Showing the 3 events loaded so far');
+    expect(screen.getByTestId('search-map-scope')).not.toHaveTextContent('all');
+
+    mocks.detailsLoading = false;
+    rerender(<SearchResourceMap searchKey="events" kind="event" search={search({ cards: EVENTS })} />);
+    expect(screen.getByTestId('search-map-scope')).toHaveTextContent('Showing all 6 events');
   });
 
   it('keeps a calendar’s occurrences apart on the map too: each with a place is its own result', () => {

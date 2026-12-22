@@ -154,8 +154,9 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
       {ui('tryAgain')}
     </Button>
   );
-  // A next page that failed leaves the rows read and nothing more to ask for: that is not "all"
-  const isComplete = !hasMore && !error;
+  // A next page that failed leaves the rows read and nothing more to ask for, and the last page's events
+  // show once their details are read: neither is "all" yet
+  const isComplete = !hasMore && !error && !events.isLoading;
 
   // More results could not be read: the ones read stay, with a way to try again
   const moreError = error && rows.length > 0 && (

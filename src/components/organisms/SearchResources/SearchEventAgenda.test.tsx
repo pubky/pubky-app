@@ -45,6 +45,7 @@ vi.mock('@/organisms/ResourceInstanceCard/ResourceInstanceCard', () => ({
 }));
 
 const ROWS: TPinakesCard[] = eventsFixture.items;
+const END = "You've reached the end! 🎉";
 
 const search = (overrides: Partial<UseResourceSearchResult> = {}): UseResourceSearchResult => ({
   uris: [],
@@ -261,6 +262,40 @@ describe('SearchEventAgenda', () => {
     expect(days().length).toBeGreaterThan(0);
     expect(screen.getByRole('feed', { name: 'Events' })).toBeInTheDocument();
     expect(screen.getByTestId('agenda-loading-more')).toBeInTheDocument();
+  });
+
+  it('says the end is reached only once the last page’s events are shown, not while their details are read', () => {
+    const { rerender } = render(
+      <SearchEventAgenda byDay search={search({ cards: ROWS.slice(0, 2), hasMore: true })} />,
+    );
+    expect(screen.queryByText(END)).toBeNull();
+
+    // The last page is in, its events' details are not
+    mocks.instances = ROWS.slice(0, 2).map((card) => toEventInstance(card, null));
+    mocks.isLoading = true;
+    rerender(<SearchEventAgenda byDay search={search()} />);
+    expect(screen.getAllByTestId('event-card')).toHaveLength(2);
+    expect(screen.getByTestId('agenda-loading-more')).toBeInTheDocument();
+    expect(screen.queryByText(END)).toBeNull();
+
+    mocks.instances = null;
+    mocks.isLoading = false;
+    rerender(<SearchEventAgenda byDay search={search()} />);
+    expect(screen.getAllByTestId('event-card')).toHaveLength(ROWS.length);
+    expect(screen.queryByTestId('agenda-loading-more')).toBeNull();
+    expect(screen.getByText(END)).toBeInTheDocument();
+  });
+
+  it('says a next page failed under the events it has, with a way to try again, and not that the end is reached', () => {
+    const retry = vi.fn();
+    // As the search hook leaves it after a failed next page: the rows read, no more to ask for, the error
+    render(<SearchEventAgenda byDay search={search({ error: 'Pinakes is down', retry })} />);
+
+    expect(screen.getAllByTestId('event-card')).toHaveLength(ROWS.length);
+    expect(screen.getByText(/Pinakes is down/)).toBeInTheDocument();
+    expect(screen.queryByText(END)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it('puts what it is given above the list (the search’s controls)', () => {
