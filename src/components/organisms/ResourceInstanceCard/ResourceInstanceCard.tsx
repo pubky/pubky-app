@@ -64,7 +64,8 @@ export function ResourceInstanceCard({ card, 'data-testid': testId }: ResourceIn
               uri={target.uri}
               spellings={target.spellings}
               postUri={getHttpUrl(written)}
-              collectionsCount={card.collections}
+              // A date's row carries the calendar's count
+              collectionsCount={isOwnDate ? 0 : card.collections}
               tagsLabel={getResourceTagsLabel(card, typeWords, cardText)}
               linkUrl={getResourceLinks(card, written).linkUrl}
               title={card.name}

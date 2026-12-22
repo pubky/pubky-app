@@ -102,10 +102,12 @@ describe('ResourceInstanceCard', () => {
   it('closes a Meetup date with a page of its own on that page, the feed’s links left to the calendar', () => {
     // The footer leaves the feed's link out of this date's tags (ResourceActions' scope tests)
     const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
-    render(<ResourceInstanceCard card={toEventInstance(nov25, null)} />);
+    render(<ResourceInstanceCard card={toEventInstance({ ...nov25, collections: 3 }, null)} />);
 
     const actions = screen.getByTestId('resource-actions');
     expect(actions).toHaveAttribute('data-uri', nov25.uri);
+    // How many collections hold the calendar
+    expect(actions).toHaveAttribute('data-collections', '0');
     // The calendar's link is a resource of its own: never a spelling of one of its dates
     expect(actions).toHaveAttribute('data-spellings', '');
     // Post about this, Copy link and the source link share the date, not the whole calendar
