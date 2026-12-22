@@ -662,6 +662,55 @@ describe('useResourceModeration', () => {
       expect(seen).not.toContain('blurred');
     });
 
+    describe('a blur stored on the own link', () => {
+      const CLEARED = read([tag('art', ['someone'])]);
+      const storeOwn = (byUri = false) =>
+        ModerationModel.upsert({
+          id: URI,
+          type: ModerationType.RESOURCE,
+          is_blurred: true,
+          created_at: 1,
+          scope: toModerationResourceScope(URI, [], byUri),
+        });
+
+      it('is never clear, not for a moment, where the own link arrives with the tags already answered', async () => {
+        await storeOwn();
+        const records = vi.spyOn(ModerationController, 'getResourceRecord');
+        const seen: string[] = [];
+        const { result, rerender } = renderHook(
+          ({ own }: { own: string | null }) => {
+            // As a Nexus without `by_ids` answers: the own link is not asked for.
+            const tags: TResourceModerationTags = own ? { ...CLEARED, partial: 'settled' } : LOADING;
+            const moderation = useResourceModeration(WRITTEN, tags, own ? { spellings: [own], own } : {});
+            seen.push(moderation.status);
+            return moderation;
+          },
+          { initialProps: { own: null as string | null } },
+        );
+        // The link's own record is read (there is none), and that answer is in the card
+        await waitFor(() => expect(records).toHaveBeenCalledWith(WRITTEN));
+        await act(async () => {
+          await records.mock.results[0].value;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(result.current.status).toBe('pending');
+
+        rerender({ own: URI });
+        await waitFor(() => expect(result.current.status).toBe('blurred'));
+        expect(seen).not.toContain('clear');
+      });
+
+      it('ends with a full answer of both links without the label, also where the page found it by link', async () => {
+        await storeOwn(true);
+        const { result } = renderHook(() => useResourceModeration(WRITTEN, CLEARED, { spellings: [URI], own: URI }));
+        await waitFor(() => expect(result.current.status).toBe('clear'));
+        await settle();
+        expect(result.current.status).toBe('clear');
+        // The page's own read removes its record, as for every narrower read
+        expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: true });
+      });
+    });
+
     it('forgets the reveal kept under the own link with the record once the label is gone', async () => {
       let tags = MODERATED;
       const card = renderHook(() => useResourceModeration(WRITTEN, tags, { spellings: [URI], own: URI }));

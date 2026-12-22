@@ -98,14 +98,18 @@ export class LocalModerationService {
    * that link, is revealed too. No other link is written: a link a card only reads along keeps its own.
    *
    * `isModerated` is whether the revealing card's own tags carry the moderator's tag. Without it the card
-   * was blurred by the stored record alone, and the reveal is of that record: once a read that covers it
-   * has removed it (the tag gone, between the tap and this write) nothing is left to reveal and nothing is
-   * written, so a tag set again later is not met by a reveal of the one before.
+   * was blurred by a stored record alone, and the reveal is of that record (with none under `id`, `own`'s alone:
+   * one written under `id` would outlive the tag, which the own link's reads remove there only): once a read
+   * that covers it has removed it (the tag gone, between the tap and this write) nothing is left to reveal and
+   * nothing is written, so a tag set again later is not met by a reveal of the one before.
    */
   static async revealResource(id: string, own?: string | null, isModerated = true): Promise<void> {
     try {
       await db.transaction('rw', [ModerationModel.table], async () => {
-        if (!isModerated && !(await ModerationModel.findById(id))) return;
+        if (!isModerated && !(await ModerationModel.findById(id))) {
+          if (own && (await ModerationModel.findById(own))) await LocalModerationService.writeReveal(own);
+          return;
+        }
         for (const link of new Set(own ? [id, own] : [id])) await LocalModerationService.writeReveal(link);
       });
     } catch (error) {

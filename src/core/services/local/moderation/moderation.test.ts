@@ -409,6 +409,16 @@ describe('LocalModerationService', () => {
       expect(await ModerationModel.table.count()).toBe(2);
     });
 
+    it('reveals the own link’s record alone when the card was blurred by it, and writes none under the link', async () => {
+      const own = `${uri}/own`;
+      await LocalModerationService.syncResource(own, true, { links: [own], by_uri: false });
+
+      await LocalModerationService.revealResource(uri, own, false);
+
+      expect(await ModerationModel.findById(own)).toMatchObject({ is_blurred: false, scope: { links: [own] } });
+      expect(await ModerationModel.findById(uri)).toBeFalsy();
+    });
+
     it('should write no reveal of a record alone once a read removed that record', async () => {
       const own = 'https://example.com/a';
       await LocalModerationService.syncResource(uri, true, scope);

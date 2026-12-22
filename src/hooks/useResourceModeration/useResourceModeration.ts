@@ -50,7 +50,9 @@ export function isResourceModerationConfigured(): boolean {
  * (`own`, the link its page reads) and read from both, so a card on the link as a post wrote it and the
  * resource page show the same. A reveal found on `own` is kept on `uri` too, for the cards that read
  * `uri` alone. No other link read along carries a reveal: two links that only share a spelling keep
- * their own. Any linked reveals in the removing read's `scope` (such as `own`, or a share link when
+ * their own. A blur found on `own` counts here too until every link it was found on answers without the label: a card
+ * on a new share link may get no answer for `own` (a Nexus without `by_ids`), and is revealed by a tap as
+ * any other. Any linked reveals in the removing read's `scope` (such as `own`, or a share link when
  * the resource's own page removes the record) are removed together where that read covers them.
  *
  * Cards of one resource read its tags on different links: a card with the card's other links, a link in
@@ -65,7 +67,7 @@ export function isResourceModerationConfigured(): boolean {
  * "blur censored" off (`shouldBlur`), it is `clear` at once. A failed tag read is `clear` unless a
  * record says otherwise, and so is one that is over without an answer for every link; while a link is still
  * being read, the others' answers without the label leave it `pending`.
- * `pending` too while the record, or the reveal under `own`, is not read yet,
+ * `pending` too while the record, or the one under `own`, is not read yet,
  * whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
  * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
  *
@@ -108,40 +110,52 @@ export function useResourceModeration(
   // for, or with a moderated label some of whose taggers are not listed).
   const isCleared = detected === false && !tags.isAtReadLimit && !tags.partial;
 
-  // The stored record, tagged with its `uri`, and whether the resource was revealed on its own link
-  // (tagged with it): Dexie keeps the last answer while the next one is read.
+  // The stored record, tagged with its `uri`, and the one of the resource's own link (tagged with it):
+  // Dexie keeps the last answer while the next one is read.
   const stored = useLiveQuery(async () => {
-    if (!isOn || !uri) return { uri, own: ownLink, record: null, isRevealedOnOwn: false };
+    if (!isOn || !uri) return { uri, own: ownLink, record: null, ownRecord: null };
     try {
       // Both reads are issued at once, in the live query's own turn: a read issued after another has come
       // back may not be observed (docs/local-first.md, "a dependent read"), and the reveal would not follow.
-      const [record, onOwn] = await Promise.all([
+      const [record, ownRecord] = await Promise.all([
         ModerationController.getResourceRecord(uri),
         ownLink ? ModerationController.getResourceRecord(ownLink) : null,
       ]);
-      return { uri, own: ownLink, record, isRevealedOnOwn: onOwn?.is_blurred === false };
+      return { uri, own: ownLink, record, ownRecord };
     } catch {
       // Reported by the service (`Err.*`): read as no record.
-      return { uri, own: ownLink, record: null, isRevealedOnOwn: false };
+      return { uri, own: ownLink, record: null, ownRecord: null };
     }
   }, [isOn, uri, ownLink]);
   // `undefined` until the record of this `uri` was read.
   const record = stored?.uri === uri ? stored.record : undefined;
-  const isRevealedOnOwn = stored?.uri === uri && stored.own === ownLink && stored.isRevealedOnOwn;
-  // The record and the reveal under the own link are both read: only then is a blur known.
+  // The record and the one under the own link are both read: only then is a blur known.
   const isStored = stored?.uri === uri && stored.own === ownLink;
+  const ownRecord = isStored ? stored.ownRecord : undefined;
+  const isRevealedOnOwn = ownRecord?.is_blurred === false;
   // This read covers the one that found the label: without the label here, it is gone.
   const isCovered = Boolean(record && scope && coversModerationResourceScope(scope, record.scope));
+  // The label was found on the own link (its page, another card), and this read does not say it is gone: not
+  // where it has no answer for a link it was found on, as a feed card on a Nexus without `by_ids`. A full answer
+  // of those links does, also where the page read them by link; that record is then the page's to remove.
+  const isOwnBlurGone = Boolean(
+    isCleared &&
+    scope &&
+    ownRecord?.is_blurred &&
+    coversModerationResourceScope({ ...scope, by_uri: true }, ownRecord.scope),
+  );
+  const isBlurredOnOwn = ownRecord?.is_blurred === true && !isOwnBlurGone;
   // The tap's answer ends with the label it revealed: once this read is without it and no record of a
   // wider read's finding is left (covered here, or already removed), the record alone decides again, so
   // a label set again later blurs this card as it does every other. So does the removal of a record it
   // showed, where this read is answered without the label (cut) or failed: another card's covering read
   // found it gone. A read still loading waits for its answer, and a record not written yet at the tap is
   // no removal: the tap holds until its write is read back.
-  const isRemoved = revealed?.held === true && record === null && (detected === false || tags.isError);
-  if (isTapped && ((isCleared && (isCovered || record === null)) || isRemoved)) {
+  const isRemoved =
+    revealed?.held === true && record === null && ownRecord === null && (detected === false || tags.isError);
+  if (isTapped && ((isCleared && !isBlurredOnOwn && (isCovered || record === null)) || isRemoved)) {
     setRevealed(null);
-  } else if (isTapped && !revealed.held && record) setRevealed({ uri: revealed.uri, held: true });
+  } else if (isTapped && !revealed.held && (record || ownRecord)) setRevealed({ uri: revealed.uri, held: true });
 
   // The record follows the tags as last read, written only where the two disagree. With the label: written
   // when there is none, or to keep the narrowest read that found it (a failed write was reported and is
@@ -160,7 +174,7 @@ export function useResourceModeration(
   // Any linked reveals in this read's `scope` (and `ownLink`, where not already in `scope.links`)
   // go with it when covered, so a label set again later blurs again; a record a wider read wrote
   // there (the page's, by link) is that read's to remove.
-  const needsRemoval = isCleared && isCovered;
+  const needsRemoval = (isCleared && isCovered) || isOwnBlurGone;
   const removedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!isCleared) removedFor.current = null;
@@ -192,8 +206,8 @@ export function useResourceModeration(
   const reveal = () => {
     if (!uri) return;
     setRevealed({ uri, held: false });
-    // Blurred by the stored record alone (this read without the label, cut or not answered): the reveal is
-    // written only while that record is stored, not after a covering read removed it with its label.
+    // Blurred by a stored record alone, this link's or the own link's (this read without the label, cut or not
+    // answered): the reveal is written only while one is stored, not after a covering read removed it.
     ModerationController.revealResource(uri, ownLink, detected === true).catch(() => {});
   };
 
@@ -202,13 +216,15 @@ export function useResourceModeration(
     if (!isOn || isTapped || isRevealedOnOwn) return 'clear';
     // Blurred once the stored answers are read: until then a reveal may still be found.
     const blurred = isStored ? 'blurred' : 'pending';
-    if (detected) return record && !record.is_blurred ? 'clear' : blurred;
+    if (record && !record.is_blurred) return 'clear';
+    if (detected || isBlurredOnOwn) return blurred;
+    // Either stored answer may still say it is moderated, also with the tags read.
+    if (!isStored) return 'pending';
     // Read without the label on at least the links it was found on: gone, whatever the record still says.
     if (isCleared && isCovered) return 'clear';
     // The tags are not read (yet, or the read failed), cut without the label, or read on fewer links than
     // the label was found on: the record says what is known.
-    if (record) return record.is_blurred ? blurred : 'clear';
-    if (record === undefined) return 'pending';
+    if (record) return blurred;
     return (isRead && tags.partial !== 'reading') || tags.isError ? 'clear' : 'pending';
   })();
   // A link found clear stays clear while its tags or its stored answers are read again (the card's other

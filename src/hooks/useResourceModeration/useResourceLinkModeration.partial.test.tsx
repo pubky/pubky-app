@@ -80,9 +80,9 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     }, []);
     return <span data-testid="media" />;
   }
-  const card = (spellingsByUri = true) =>
+  const card = (spellingsByUri = true, own: string | null = null) =>
     render(
-      <ResourceModerationScope uri={URI} spellings={[ALIAS]} spellingsByUri={spellingsByUri}>
+      <ResourceModerationScope uri={URI} spellings={[ALIAS]} spellingsByUri={spellingsByUri} own={own}>
         <ResourceMediaGate>
           <Media />
         </ResourceMediaGate>
@@ -477,6 +477,84 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     expect(overlay()).toBeInTheDocument();
     expect(onMedia).not.toHaveBeenCalled();
     expect(await stored()).toMatchObject({ is_blurred: true });
+  });
+
+  describe('a share link whose resource was found moderated on its own link, before a reload', () => {
+    /** The record the resource's page, or a card on its own link, kept. */
+    const storeOwn = () =>
+      ModerationModel.table.put({
+        id: ALIAS,
+        type: ModerationType.RESOURCE,
+        is_blurred: true,
+        created_at: 1,
+        scope: toModerationResourceScope(ALIAS),
+      });
+    const storedOwn = () => ModerationModel.table.get(ALIAS);
+
+    it('stays blurred where its own link is not asked for (no batch), until a tap, which lasts', async () => {
+      await storeOwn();
+      const first = card(false, ALIAS);
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(await storedOwn()).toMatchObject({ is_blurred: true });
+
+      await act(async () => overlay()!.click());
+      await settle();
+      expect(media()).toBeInTheDocument();
+      expect(await storedOwn()).toMatchObject({ is_blurred: false });
+
+      // After another reload: nothing read is left, the records are
+      first.unmount();
+      nexusQueryClient.clear();
+      expectReads();
+      card(false, ALIAS);
+      await settle();
+      expect(media()).toBeInTheDocument();
+      await answer[URI]([]);
+      expect(media()).toBeInTheDocument();
+      expect(overlay()).toBeNull();
+    });
+
+    it('is blurred again when the label a tap revealed was removed and is set again', async () => {
+      await storeOwn();
+      card(false, ALIAS);
+      await answer[URI]([]);
+      await act(async () => overlay()!.click());
+      await settle();
+      expect(media()).toBeInTheDocument();
+
+      // The resource's page reads its own link without the label, then with it.
+      await act(async () => ModerationModel.table.delete(ALIAS));
+      await settle();
+      expect(media()).toBeInTheDocument();
+      await act(async () => void (await storeOwn()));
+      await settle();
+      expect(media()).toBeNull();
+      expect(overlay()).toBeInTheDocument();
+    });
+
+    it.each(['still read', 'failed'])('stays blurred while the read of its own link is %s', async (state) => {
+      await storeOwn();
+      card(true, ALIAS);
+      await answer[URI]([]);
+      if (state === 'failed') await answer[ALIAS]('fails');
+
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it('shows, and drops that record, once both links have answered without the label', async () => {
+      await storeOwn();
+      card(true, ALIAS);
+      await answer[URI]([]);
+      await answer[ALIAS]([]);
+
+      await waitFor(() => expect(media()).toBeInTheDocument());
+      await settle();
+      expect(overlay()).toBeNull();
+      expect(await storedOwn()).toBeUndefined();
+    });
   });
 
   it('keeps a stored blur when the batch failed and a feed card read its own link alone', async () => {
