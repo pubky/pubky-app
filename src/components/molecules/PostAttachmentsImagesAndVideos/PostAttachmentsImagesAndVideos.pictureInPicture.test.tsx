@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
@@ -93,6 +93,59 @@ describe('PostAttachmentsImagesAndVideos - picture-in-picture in the list varian
     delete (HTMLVideoElement.prototype as { requestPictureInPicture?: unknown }).requestPictureInPicture;
     delete (document as { pictureInPictureEnabled?: unknown }).pictureInPictureEnabled;
     delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+  });
+
+  describe('asked for while an edit removes the video', () => {
+    const exit = vi.fn(() => Promise.resolve());
+    beforeEach(() => Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit }));
+    afterEach(() => {
+      delete (document as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+    });
+
+    /** Asks for the second video's window, removes the video, then lets the browser answer with `getOwner`'s in it. */
+    const removeWhilePending = async (
+      variant: 'default' | 'list',
+      getOwner: (kept: HTMLVideoElement, removed: HTMLVideoElement) => HTMLVideoElement,
+    ) => {
+      let open: (window: PictureInPictureWindow) => void = () => {};
+      request.mockReturnValueOnce(new Promise((resolve) => (open = resolve)));
+      const { rerender } = render(
+        <PostAttachmentsImagesAndVideos imagesAndVideos={[video(1), video(2)]} variant={variant} />,
+      );
+      const [kept, removed] = screen.getAllByTestId('video') as HTMLVideoElement[];
+      const pauses = [kept, removed].map((each) => vi.spyOn(each, 'pause').mockImplementation(() => {}));
+      fireEvent.play(removed);
+      fireEvent.click(screen.getByRole('button', { name: 'Picture in picture' }));
+      expect(request).toHaveBeenCalledTimes(1);
+
+      rerender(<PostAttachmentsImagesAndVideos imagesAndVideos={[video(1)]} variant={variant} />);
+      expect(removed.isConnected).toBe(false);
+      pauses.forEach((pause) => pause.mockClear());
+
+      Object.defineProperty(document, 'pictureInPictureElement', {
+        configurable: true,
+        writable: true,
+        value: getOwner(kept, removed),
+      });
+      await act(async () => open({} as PictureInPictureWindow));
+      return pauses;
+    };
+
+    it.each(['default', 'list'] as const)('pauses it and closes its window, in the %s variant', async (variant) => {
+      const [pauseKept, pauseRemoved] = await removeWhilePending(variant, (_kept, removed) => removed);
+
+      expect(pauseRemoved).toHaveBeenCalledTimes(1);
+      expect(exit).toHaveBeenCalledTimes(1);
+      expect(pauseKept).not.toHaveBeenCalled();
+    });
+
+    it.each(['default', 'list'] as const)('leaves another video’s window alone, in the %s variant', async (variant) => {
+      const [pauseKept, pauseRemoved] = await removeWhilePending(variant, (kept) => kept);
+
+      expect(pauseRemoved).not.toHaveBeenCalled();
+      expect(pauseKept).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+    });
   });
 
   it('shows the control on a played video in its tile, and a press on it opens only the window', async () => {

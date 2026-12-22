@@ -46,6 +46,28 @@ describe('Video: the media session and the browser’s picture-in-picture', () =
     expect(exit).toHaveBeenCalledTimes(1);
   });
 
+  it('pauses and closes a window that opens after it unmounted (asked for by the browser’s own control)', () => {
+    const exit = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+    const { unmount } = render(<Video src="/v.mp4" data-testid="v" />);
+    const video = screen.getByTestId('v') as HTMLVideoElement;
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    const enter = () => {
+      Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+      video.dispatchEvent(new Event('enterpictureinpicture'));
+    };
+
+    enter();
+    expect(exit).not.toHaveBeenCalled();
+    delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+
+    unmount();
+    expect(exit).not.toHaveBeenCalled();
+    enter();
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves another video’s picture-in-picture window alone when it unmounts', () => {
     const exit = vi.fn(() => Promise.resolve());
     Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });

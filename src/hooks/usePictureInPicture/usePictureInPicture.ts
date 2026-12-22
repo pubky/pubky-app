@@ -29,11 +29,24 @@ function canPictureInPicture(video: HTMLVideoElement | null | undefined): video 
 }
 
 /**
+ * Pauses `video` and closes its picture-in-picture window where its element has left the page: the browser plays
+ * on there, out of reach of the page's other players (`stopOtherMedia` looks in the page). Another video's window,
+ * and one whose video is still on the page, stay.
+ */
+export function closeLeftWindow(video: HTMLVideoElement): void {
+  const doc = video.ownerDocument as PictureInPictureDocument;
+  if (video.isConnected || doc.pictureInPictureElement !== video) return;
+  video.pause();
+  void doc.exitPictureInPicture?.()?.catch(() => undefined);
+}
+
+/**
  * The app's picture-in-picture control for one of its own videos (`video`, also one in a same-origin frame;
  * `null` while there is none to offer, e.g. before it has played): `shown` where the browser offers it
  * (`canPictureInPicture`; Firefox, which has its own toggle, and browsers without the API show none).
  * `toggle` asks for the window on the viewer's press and brings the video back from it; the window's own
- * close, or its pause, leave it as the browser does. The browser's own picture-in-picture (its controls'
+ * close, or its pause, leave it as the browser does. A window that opens once the video has left the page is
+ * closed again (`closeLeftWindow`). The browser's own picture-in-picture (its controls'
  * button, Safari's) is never turned off.
  */
 export function usePictureInPicture(video: HTMLVideoElement | null): PictureInPictureState {
@@ -59,7 +72,12 @@ export function usePictureInPicture(video: HTMLVideoElement | null): PictureInPi
     if (!canPictureInPicture(video)) return;
     const doc = video.ownerDocument as PictureInPictureDocument;
     if (doc.pictureInPictureElement === video) void doc.exitPictureInPicture?.()?.catch(() => undefined);
-    else void video.requestPictureInPicture()?.catch(() => undefined);
+    // The video may leave the page while the browser opens the window.
+    else
+      void video.requestPictureInPicture()?.then(
+        () => closeLeftWindow(video),
+        () => undefined,
+      );
   };
 
   return { shown: supported, active: supported && inWindow === video, toggle };

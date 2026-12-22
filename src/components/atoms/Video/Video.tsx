@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
+import { closeLeftWindow } from '@/hooks/usePictureInPicture/usePictureInPicture';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { cn } from '@/libs/utils/utils';
 import type { VideoProps } from './Video.types';
@@ -10,7 +11,6 @@ const INITIAL_LOAD_RETRY_DELAYS_MS = [1_000, 2_000];
 
 type PictureInPictureDocument = Document & {
   pictureInPictureElement?: Element | null;
-  exitPictureInPicture?: () => Promise<void>;
 };
 
 /** Whether `video` is in its picture-in-picture window now. */
@@ -19,8 +19,8 @@ const isInWindow = (video: HTMLVideoElement) =>
 
 /**
  * The browser's own video player. It takes the browser's media session when it plays, showing `mediaSession`
- * there, and lets it go when it unmounts (`useMediaSession`); in its picture-in-picture window then, it is
- * paused and the window closed.
+ * there, and lets it go when it unmounts (`useMediaSession`); in its picture-in-picture window then, or once the
+ * window it asked for opens, it is paused and the window closed.
  */
 export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   {
@@ -79,16 +79,13 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
     return () => videoElement.removeEventListener('leavepictureinpicture', pause);
   }, [pauseVideo]);
 
-  // The browser plays on a video in its window after its element has left the page, where no other player can
-  // stop it (`stopOtherMedia` looks in the page).
+  // In its window when it leaves the page, or opening it then (the browser's own control asks for it too).
   useEffect(() => {
     const videoElement = internalRef.current;
     if (!videoElement) return;
-    return () => {
-      if (!isInWindow(videoElement)) return;
-      videoElement.pause();
-      void (videoElement.ownerDocument as PictureInPictureDocument).exitPictureInPicture?.()?.catch(() => undefined);
-    };
+    const closeWindow = () => closeLeftWindow(videoElement);
+    videoElement.addEventListener('enterpictureinpicture', closeWindow);
+    return closeWindow;
   }, []);
 
   return (
