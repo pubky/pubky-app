@@ -71,7 +71,8 @@ export function isResourceModerationConfigured(): boolean {
  *
  * A settled `clear` stays while the same link's tags or stored answers are read again (the card's
  * spellings or own link arrived, the viewer signed in or out): what a clear link loaded is never held
- * again for a re-read, and only a read that finds the label, or a record of it, moves it to `blurred`.
+ * again for a re-read, and only a read that finds the label, or a record of it, moves it to `blurred`
+ * (through `pending` while a reveal on the own link is still read).
  * The kept answer is the link's: media of it that first shows during the re-read (a card that arrives
  * after the link's own card showed) shows under it too, until the read settles, and is blurred then if
  * the label is found. Another `uri` starts again, `pending`; so does a `blurred` link whose own link
@@ -212,9 +213,10 @@ export function useResourceModeration(
   })();
   // A link found clear stays clear while its tags or its stored answers are read again (the card's other
   // links arrived, the viewer signed in or out), so what it loaded is not taken away and put back: only a
-  // read that finds the label, or a record of it, blurs it. Another link starts again, pending.
+  // read that finds the label, or a record of it, blurs it. With the label found it is not kept, also while
+  // the reveal on the own link is still read. Another link starts again, pending.
   const [clearUri, setClearUri] = useState<string | null>(null);
-  const known = found === 'pending' && clearUri === uri ? 'clear' : found;
+  const known = found === 'pending' && clearUri === uri && !detected ? 'clear' : found;
   const nextClearUri = isOn && known === 'clear' ? uri : null;
   if (clearUri !== nextClearUri) setClearUri(nextClearUri);
 

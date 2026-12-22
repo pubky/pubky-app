@@ -353,11 +353,14 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     expect(onMedia).not.toHaveBeenCalled();
   });
 
-  it('blurs a clear link at once when a link that arrives has the label in an answer already read', async () => {
+  it.each([
+    ['another link', false],
+    ['the card’s own link, whose reveal is read first', true],
+  ])('blurs a clear link at once when %s arrives with the label in an answer already read', async (_name, isOwn) => {
     void NexusResourceService.fetchTagsByUri({ uri: ALIAS, viewerId: null });
     await answer[ALIAS](['nudity']);
     const link = (spellings: string[]) => (
-      <ResourceModerationScope uri={URI} spellings={spellings} spellingsByUri>
+      <ResourceModerationScope uri={URI} spellings={spellings} spellingsByUri own={isOwn ? spellings[0] : null}>
         <ResourceMediaGate key={spellings.length}>
           <Media />
         </ResourceMediaGate>
