@@ -4,10 +4,12 @@ import { AuthErrorCode, TimeoutErrorCode, ValidationErrorCode } from '@/libs/err
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
+import { parseJsonBytesOrUndefined } from '@/libs/http/response.utils';
+import { base64UrlDecode } from '@/libs/passkey/envelope';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useLocksAuthStore } from '@/stores/locksAuth/locksAuth.store';
 import type { TLocksReads } from './locks.e2eStub';
-import type { TLocksPollReport } from './locks.types';
+import { dispatchIdentitySchema, dispatchSignedDocumentSchema, type TLocksPollReport } from './locks.types';
 
 /** How long one Locks SDK request may take before the app stops waiting for it. */
 export const LOCKS_REQUEST_TIMEOUT_MS = 30_000;
@@ -237,4 +239,17 @@ export function getLocksReads(): TLocksReads {
     readContentLock: (resource) => Locks.readContentLockWithOptions(resource, buildLocksOptions()),
     hasPaykitData: (user) => Locks.hasPaykitDataWithOptions(user, buildLocksOptions()),
   };
+}
+
+/** Reads a published Dispatch identity document. The signature is not verified: only presence is read from it. */
+export function parseDispatchIdentity(bytes: Uint8Array) {
+  const signed = dispatchSignedDocumentSchema.safeParse(parseJsonBytesOrUndefined(bytes));
+  if (!signed.success) return signed;
+  let body: unknown;
+  try {
+    body = parseJsonBytesOrUndefined(base64UrlDecode(signed.data.body));
+  } catch {
+    // Not base64url: the schema below rejects the missing body.
+  }
+  return dispatchIdentitySchema.safeParse(body);
 }

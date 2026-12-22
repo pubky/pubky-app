@@ -388,6 +388,16 @@ export type TPaykitConnectionState = z.infer<typeof paykitConnectionStateSchema>
 /** Connection-state lookup response. Bound to an existing task, so it says nothing about payment. */
 export const paykitConnectionStateResponseSchema = z.object({ state: paykitConnectionStateSchema });
 
+/** The signed form a Dispatch document is published in: `body` is the base64url of the document's JSON bytes. */
+export const dispatchSignedDocumentSchema = z.object({ body: z.string() });
+
+/** The part of a Dispatch identity document the app reads: the apps connected to the identity. */
+export const dispatchIdentitySchema = z.object({
+  kind: z.literal('pubky-dispatch.identity'),
+  v: z.literal(1),
+  apps: z.array(z.object({ app_id: z.string(), cert: z.string() })),
+});
+
 /** Task lookup response fields the app reads. The notice and deadline are absent on a Lock Server older than 0.1.0-rc9. */
 export const verificationTaskResponseSchema = z.object({
   status: verificationStatusSchema,
