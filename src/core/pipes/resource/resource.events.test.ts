@@ -16,6 +16,7 @@ import {
   getEventDayKey,
   getEventFeed,
   getEventLifecycleLabel,
+  getEventOwnLinks,
   getGroupPage,
   getOccurrencesWindowStart,
   getResourceInstanceKey,
@@ -27,9 +28,13 @@ import {
   hasSameSummary,
   isResourceSearchCard,
   isSameEventDate,
+  joinSearchCards,
   mergeResourceInstances,
   splitFeedDates,
   toEventInstance,
+  withKnownCalendars,
+  withListedCalendars,
+  withoutCalendarLinks,
 } from './resource.events';
 
 const lifecycleText = englishTranslations('EventLifecycle');
@@ -490,6 +495,139 @@ describe('getEventFeed', () => {
   });
 });
 
+describe('the calendars a date is in', () => {
+  const OTHER = 'https://other.example/events/?ical=1';
+  const OTHER_REF = 'https://other.example/whats-on';
+  const ELSEWHERE: TPinakesCard = {
+    ...MEETUP_DATES[1],
+    id: 'b'.repeat(32),
+    refs: [OTHER_REF],
+    occurrence: { ...MEETUP_DATES[1].occurrence!, feed_id: 'b'.repeat(32), feed_uri: OTHER },
+  };
+  const NUMBER = MEETUP_DATE.aliases[0];
+  const GROUP = { id: 'g'.repeat(32), size: 3 };
+
+  it.each([
+    ['first', [...MEETUP_MEMBERS, ELSEWHERE]],
+    ['last', [ELSEWHERE, ...MEETUP_MEMBERS]],
+  ])('are all told by its group, whichever comes first (%s)', (_name, members) => {
+    const feed = getEventFeed(MEETUP_DATE, members)!;
+    const links = [feed.uri, ...(feed.refs ?? []), ...(feed.others ?? []).flat()];
+
+    expect(new Set(links)).toEqual(new Set([FEED.uri, OTHER, OTHER_REF]));
+    expect(feed.others).toHaveLength(1);
+    expect(getEventDateLinks([MEETUP_DATE.uri, NUMBER, OTHER, FEED.uri, OTHER_REF], feed)).toEqual([
+      MEETUP_DATE.uri,
+      NUMBER,
+    ]);
+  });
+
+  it('are the date’s own first, for a feed’s date', () => {
+    expect(getEventFeed(ELSEWHERE, MEETUP_MEMBERS)).toEqual({
+      id: ELSEWHERE.id,
+      uri: OTHER,
+      refs: [OTHER_REF],
+      others: [[FEED.uri]],
+    });
+  });
+
+  describe('and the links that are the same thing as one of them', () => {
+    const feed = { ...FEED, refs: ['https://cal.example/zurich'], others: [[OTHER, OTHER_REF]] };
+    const LINKS = [NUMBER, FEED.uri, 'https://cal.example/zurich', OTHER, OTHER_REF];
+
+    it.each([
+      ['the date’s: those of no calendar', MEETUP_DATE.uri, { feed, isUnknown: false }, [NUMBER]],
+      ['the date’s, while its group may name more: none', MEETUP_DATE.uri, { feed, isUnknown: true }, []],
+      [
+        'the date’s, with nothing known and nothing to ask: all',
+        MEETUP_DATE.uri,
+        { feed: null, isUnknown: false },
+        LINKS,
+      ],
+      [
+        'the date’s, a calendar known by a list’s rows alone: the others',
+        MEETUP_DATE.uri,
+        { feed: null, calendarLinks: [OTHER, OTHER_REF], isUnknown: false },
+        [NUMBER, FEED.uri, 'https://cal.example/zurich'],
+      ],
+      [
+        'the date’s, with nothing known but that it is an event: those of no calendar’s form',
+        MEETUP_DATE.uri,
+        { feed: null, isUnknown: false, isDate: true },
+        [NUMBER, 'https://cal.example/zurich', OTHER, OTHER_REF],
+      ],
+      [
+        'an event’s that is a file: all',
+        'https://cal.example/date.ics',
+        { feed: null, isUnknown: false, isDate: true },
+        LINKS,
+      ],
+      ['the calendar’s: its own, never the other calendar’s', FEED.uri, { feed, isUnknown: false }, LINKS.slice(1, 3)],
+      ['the other calendar’s: its own', OTHER, { feed, isUnknown: false }, [OTHER, OTHER_REF]],
+      [
+        'the calendar’s, while the group is not read: its own',
+        OTHER_REF,
+        { feed, isUnknown: true },
+        [OTHER, OTHER_REF],
+      ],
+    ])('are, for %s', (_name, uri, calendars, own) => {
+      expect(getEventOwnLinks(uri, LINKS, calendars)).toEqual(own);
+    });
+  });
+
+  it('are kept from the answer that names them: the larger group, and the links a row has', () => {
+    const page = { ...MEETUP_DATE, group: null };
+    const row = { ...ELSEWHERE, group: GROUP };
+
+    expect(withKnownCalendars(page, [row])).toEqual({ ...page, group: GROUP, calendar_links: [OTHER, OTHER_REF] });
+    expect(
+      withKnownCalendars({ ...page, group: GROUP }, [{ ...MEETUP_DATE, group: { id: 'old', size: 2 } }]).group,
+    ).toBe(GROUP);
+    // Nothing more known: the same card
+    expect(withKnownCalendars(MEETUP_DATE, [{ ...MEETUP_DATE, group: null }])).toBe(MEETUP_DATE);
+    // A list's row gives up the calendar's `refs`, and still says whose they are
+    expect(getResourceSearchRow(ELSEWHERE).card).toMatchObject({ refs: [], calendar_links: [OTHER_REF] });
+  });
+
+  it('are kept on the page a list folds a calendar’s row into, and with details that name the group', () => {
+    const page = { ...MEETUP_DATE, group: null };
+    const [, dec9] = MEETUP_DATES;
+
+    expect(mergeResourceInstances([], [{ ...dec9, group: GROUP }, page])).toEqual([{ ...page, group: GROUP }]);
+    expect(toEventInstance(page, { ...MEETUP_DATE, group: GROUP }).group).toEqual(GROUP);
+    expect(toEventInstance({ ...page, group: GROUP }, page).group).toEqual(GROUP);
+  });
+
+  it.each([
+    ['on one page', (page: TPinakesCard, row: TPinakesCard) => joinSearchCards({}, { page, row })],
+    ['on two, the page first', (page: TPinakesCard, row: TPinakesCard) => joinSearchCards({ page }, { row })],
+    ['on two, the calendar’s row first', (page: TPinakesCard, row: TPinakesCard) => joinSearchCards({ row }, { page })],
+  ])('are known to both items of a date in a list of links, read %s', (_name, join) => {
+    const [, dec9] = MEETUP_DATES;
+    const row = { ...dec9, group: GROUP };
+    const page = { ...MEETUP_DATE, group: null };
+
+    expect(join(page, row).page).toMatchObject({ group: GROUP, calendar_links: [FEED.uri] });
+    expect(join({ ...page, group: GROUP }, { ...row, group: null }).row).toMatchObject({ group: GROUP });
+  });
+
+  it('are the list’s for any event in it, and for nothing else', () => {
+    const video = { ...CONCERT, start: null };
+
+    expect(withListedCalendars(CONCERT, [OTHER])).toEqual({ ...CONCERT, calendar_links: [OTHER] });
+    expect(withListedCalendars(video, [OTHER])).toBe(video);
+    expect(withListedCalendars(CONCERT, [])).toBe(CONCERT);
+    expect(withListedCalendars(undefined, [OTHER])).toBeUndefined();
+  });
+
+  it('are never among an event’s links, those people wrote too, but for a calendar’s own date', () => {
+    const page = { ...MEETUP_DATE, refs: [NUMBER, OTHER_REF], aliases: [OTHER] };
+
+    expect(withoutCalendarLinks(page, [OTHER, OTHER_REF])).toEqual({ ...page, refs: [NUMBER], aliases: [] });
+    expect(withoutCalendarLinks(ELSEWHERE, [OTHER, OTHER_REF])).toBe(ELSEWHERE);
+  });
+});
+
 describe('getEventDateLinks', () => {
   const HOLIDAY = HOLIDAYS[0];
   const HOLIDAY_FEED = getEventFeed(HOLIDAY, null)!;
@@ -507,9 +645,24 @@ describe('getEventDateLinks', () => {
     expect(getEventDateLinks([nov25.uri, ...nov25.refs], FEED, nov25)).toEqual([nov25.uri]);
   });
 
+  it('keeps the link acted on where it is the event’s own file, and leaves out others of a calendar’s form', () => {
+    const [nov25] = MEETUP_DATES;
+    const page = { ...nov25, occurrence: undefined, refs: [] };
+    const file = 'https://cal.example/date.ics';
+    const ical = 'https://other.example/events/ical/';
+
+    expect(getEventDateLinks([file, page.uri, ical], FEED, page)).toEqual([file, page.uri]);
+    expect(getEventDateLinks([page.uri, ical], FEED, null, true)).toEqual([page.uri]);
+  });
+
   it('keeps a date link that differs from the feed’s only by a reserved escape: `%2F` is not `/`', () => {
     const feed = { id: 'f', uri: 'https://cal.example/a%2Fb' };
-    const row = { refs: [feed.uri], occurrence: { ...HOLIDAY.occurrence!, feed_uri: feed.uri } };
+    const row = {
+      ...HOLIDAY,
+      uri: 'https://cal.example/a/b',
+      refs: [feed.uri],
+      occurrence: { ...HOLIDAY.occurrence!, feed_uri: feed.uri },
+    };
 
     expect(getEventDateLinks(['https://cal.example/a/b', feed.uri], feed, row)).toEqual(['https://cal.example/a/b']);
     for (const escape of ['%3F', '%23', '%25', '%2f']) {

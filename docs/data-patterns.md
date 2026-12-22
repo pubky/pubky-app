@@ -1029,9 +1029,13 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   `refs`) as on an ungrouped one; a value that is no list of texts is left out (`toEventInstance`),
   and so is every calendar's link (`withoutCalendarLinks`): of the calendars any row read so far is a date of
   (`useResourceSearch`'s `calendars`), and, for an event with a page, any link of a calendar's form. What neither
-  tells, the date's group does: every event card's footer (`ResourceActions`) keeps Save and the counts off the feed
-  of its group (`TEventFeed`, its link and `refs`), and, with the tags, on the link acted on alone until that group is
-  read. An event in no group has only the form to go by.
+  tells, the date's group does: every event card's footer (`ResourceActions`) keeps Save, the counts and the tags to the
+  links that are surely the date's (`getEventOwnLinks`): none of any calendar in its group (`TEventFeed`: the feed's
+  link and `refs`, and the `others`, as a date may be in more than one calendar), and the link acted on alone until that
+  group is read. The row, the page's own read and the calendar's row of the date are answers cached apart, so what one
+  of them says of the group or a calendar is kept where they are joined (`withKnownCalendars`: in the agenda, in a list
+  of links as the card's `calendar_links`). An event no answer names a group or a calendar for has only the form to go
+  by, on its page and in a list of links too: a calendar's link with no such form is taken for the event's own there.
 - `GET /v1/resources/{id}/occurrences` takes RFC 3339 times only (`getOccurrencesWindowStart`; the search's `now` is a
   400 there), and every page of one list is asked with the first page's `from` (`useResourceOccurrences`). A next
   page Pinakes refuses (an expired cursor, a 400) starts the list over from a fresh first page, once. That page is

@@ -51,6 +51,30 @@ describe('useEventFeed', () => {
     expect(mocks.fetchGroup).not.toHaveBeenCalled();
   });
 
+  it('asks again where the group another reader read is older than the card says', async () => {
+    const joined = { ...GROUP, members: [...GROUP.members, { ...NOV25, id: 'c'.repeat(32) }] };
+    mocks.getCachedGroup.mockReturnValue(GROUP);
+    mocks.fetchGroup.mockResolvedValue(joined);
+
+    const { result } = renderHook(() =>
+      useEventFeed({ ...DATE, group: { id: GROUP.id, size: joined.members.length } }),
+    );
+
+    await waitFor(() => expect(result.current).toMatchObject({ feed: FEED, isUnknown: false }));
+    expect(mocks.fetchGroup).toHaveBeenCalledExactlyOnceWith({ id: GROUP.id });
+  });
+
+  it('keeps the feed the older group names where the new read fails', async () => {
+    mocks.getCachedGroup.mockReturnValue(GROUP);
+    mocks.fetchGroup.mockRejectedValue(new Error('429'));
+
+    const { result } = renderHook(() =>
+      useEventFeed({ ...DATE, group: { id: GROUP.id, size: GROUP.members.length + 1 } }),
+    );
+
+    await waitFor(() => expect(result.current).toEqual({ feed: FEED, isLoading: false, isUnknown: true }));
+  });
+
   it('is none for a group without a feed’s date', async () => {
     mocks.fetchGroup.mockResolvedValue({ ...GROUP, members: GROUP.members.map((m) => ({ ...m, occurrence: null })) });
 
@@ -69,6 +93,32 @@ describe('useEventFeed', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current).toEqual({ feed: null, isLoading: false, isUnknown: true });
+  });
+
+  it.each([
+    ['before another member joined it', { ...DATE, group: { ...DATE.group!, size: 3 } }],
+    ['before the date joined it', { ...DATE, id: 'd'.repeat(32) }],
+  ])('says more of its calendars may be unknown where the group was read %s', async (_name, card) => {
+    const { result } = renderHook(() => useEventFeed(card));
+
+    await waitFor(() => expect(result.current.feed).toEqual(FEED));
+    expect(result.current.isUnknown).toBe(true);
+  });
+
+  it('reads the group of a feed’s date that has other links: they may be another calendar’s', async () => {
+    const other = {
+      ...NOV25,
+      id: 'b'.repeat(32),
+      occurrence: { ...NOV25.occurrence!, feed_id: 'b'.repeat(32), feed_uri: 'https://other.example/?ical=1' },
+    };
+    mocks.fetchGroup.mockResolvedValue({ ...GROUP, members: [other, NOV25] });
+
+    const { result } = renderHook(() =>
+      useEventFeed({ ...NOV25, group: { id: GROUP.id, size: 2 }, aliases: [other.occurrence.feed_uri] }),
+    );
+    expect(result.current).toEqual({ feed: FEED, isLoading: false, isUnknown: true });
+    await waitFor(() => expect(result.current.isUnknown).toBe(false));
+    expect(result.current.feed).toEqual({ ...FEED, others: [[other.occurrence.feed_uri]] });
   });
 
   it('asks nothing for an event outside a group, a feed’s own date, while disabled or without Pinakes', () => {

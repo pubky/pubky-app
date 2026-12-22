@@ -1,16 +1,19 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { ResourceController } from '@/controllers/resource/resource';
 import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
+import { ResourceTimelineFeed } from '@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
 import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
 import meetupSearchFixture from '@/services/pinakes/fixtures/search.meetup.json';
 import { pinakesQueryClient } from '@/services/pinakes/pinakes.query-client';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { LAYOUT } from '@/stores/home/home.types';
 import { SearchEventAgenda } from './SearchEventAgenda';
 
 /**
@@ -20,7 +23,8 @@ import { SearchEventAgenda } from './SearchEventAgenda';
  */
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/search' }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
   getPinakesUrl: () => 'https://pinakes.example.test',
@@ -108,20 +112,37 @@ type TGroupAnswer = 'answers' | 'fails' | 'is still read' | Promise<void>;
  * Pinakes: a search in `pages`, the date's page, whose other links have the calendar's among them, and its
  * group, where the feed's date names the calendar.
  */
-const serve = (pages: TPinakesCard[][], aliases: string[], group: TGroupAnswer) =>
+const serve = (
+  pages: TPinakesCard[][],
+  aliases: string[],
+  group: TGroupAnswer,
+  { members = [DATE, PAGE], page = {} }: { members?: TPinakesCard[]; page?: Partial<TPinakesCard> } = {},
+) =>
   mocks.fetch.mockImplementation(async (request: string) => {
     const url = new URL(String(request));
     if (url.pathname.startsWith('/v1/groups/')) {
       if (group === 'is still read') return new Promise(() => {});
       if (typeof group === 'object') await group;
       if (group === 'fails') return new Response('', { status: 400 });
-      return json({ id: PAGE.group!.id, curated: false, keys: [], members: [DATE, PAGE] });
+      return json({ id: PAGE.group!.id, curated: false, keys: [], members });
     }
-    if (url.pathname !== '/v1/search') return json({ ...meetupDateFixture, aliases: [...aliases, NUMBER_LINK] });
+    if (url.pathname !== '/v1/search')
+      return json({ ...meetupDateFixture, ...page, aliases: [...aliases, NUMBER_LINK] });
     const index = Number(url.searchParams.get('cursor') ?? 0);
     const cursor = index + 1 < pages.length ? String(index + 1) : null;
     return json({ items: pages[index], cursor, reach_truncated: false, facets: { type: [], tags: [] } });
   });
+
+/** The same rows as a list of links (External resources in a feed, All in search). */
+function List() {
+  const search = useResourceSearch(QUERY);
+  return (
+    <>
+      <ResourceTimelineFeed search={search} layout={LAYOUT.LIST} />
+      {search.hasMore && !search.loading && <button onClick={() => void search.loadMore()}>More</button>}
+    </>
+  );
+}
 
 function Agenda() {
   const search = useResourceSearch(QUERY, { cards: true });
@@ -256,4 +277,104 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
       expect(vi.mocked(BookmarkController.commitCreateResource).mock.calls).toMatchObject([[{ uri: PAGE_LINK }]]);
     },
   );
+
+  // A second calendar that has the date too, on a link that says nothing of a calendar, as `/events/?ical=1`
+  const OTHER_CALENDAR = 'https://other.example/events/?ical=1';
+  const OTHER_REF = 'https://other.example/whats-on';
+  const DATE_ELSEWHERE: TPinakesCard = {
+    ...DATE,
+    id: 'b'.repeat(32),
+    refs: [OTHER_REF],
+    occurrence: { ...DATE.occurrence!, feed_id: 'b'.repeat(32), feed_uri: OTHER_CALENDAR },
+  };
+  const FIRST = [CALENDAR, WRITTEN, REF];
+  const SECOND = [OTHER_CALENDAR, OTHER_REF];
+
+  /** Which calendars the date's group has, in the order it lists them, and their links. */
+  const FEEDS: [string, TPinakesCard[], string[]][] = [
+    ['one calendar', [DATE], FIRST],
+    ['two calendars', [DATE, DATE_ELSEWHERE], [...FIRST, ...SECOND]],
+    ['two calendars, the other first', [DATE_ELSEWHERE, DATE], [...FIRST, ...SECOND]],
+  ];
+  /** Which answers name the group: the search's rows and the page's own read are cached apart. */
+  const NAMED: [string, (size: number) => { rows: TPinakesCard[]; page: Partial<TPinakesCard> }][] = [
+    ['the row and the page', (size) => ({ rows: [row(size)], page: { group: group(size) } })],
+    ['the row alone', (size) => ({ rows: [row(size)], page: { group: null } })],
+    ['the page alone', (size) => ({ rows: [row(0)], page: { group: group(size) } })],
+    ['the row, before the last calendar joined', (size) => ({ rows: [row(size - 1)], page: { group: group(size) } })],
+    ['the calendar’s row alone', (size) => ({ rows: [row(0), dateRow(size)], page: { group: null } })],
+    ['the calendar’s row alone, listed first', (size) => ({ rows: [dateRow(size), row(0)], page: { group: null } })],
+  ];
+  const group = (size: number) => (size > 1 ? { id: PAGE.group!.id, size } : null);
+  const row = (size: number): TPinakesCard => ({ ...PAGE, group: group(size) });
+  const dateRow = (size: number): TPinakesCard => ({ ...DATE, group: group(size) });
+  /** Where the date is shown, the link its actions are on there, and its other link. */
+  const SURFACES: [string, () => ReactNode, string, string][] = [
+    ['the agenda', () => <Agenda />, PAGE_LINK, NUMBER_LINK],
+    ['a list of links', () => <List />, NUMBER_LINK, PAGE_LINK],
+  ];
+
+  describe.each(SURFACES)('in %s', (_surface, show, own, other) => {
+    const date = () => screen.getAllByTestId('resource-bookmark').find((button) => button.dataset.uri === own)!;
+
+    describe.each(FEEDS)('with %s in its group', (_feeds, dates, calendarLinks) => {
+      describe.each(NAMED)('which %s name', (_named, answers) => {
+        const openDate = async (answer: TGroupAnswer) => {
+          const { rows, page } = answers(dates.length + 1);
+          serve([rows], calendarLinks, answer, { members: [...dates, PAGE], page });
+          render(show());
+          await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+        };
+
+        it('is not saved, and deletes nothing when pressed, with only the calendars saved', async () => {
+          saved = [...calendarLinks];
+          await openDate('answers');
+          await waitFor(() => expect(date()).toHaveAttribute('data-spellings', other));
+          await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+          expect(date()).toHaveAttribute('data-count', '1');
+          expect(date()).toHaveAttribute('data-bookmarked', 'false');
+
+          await act(async () => date().click());
+          expect(saved).toEqual(calendarLinks);
+        });
+
+        it('is removed alone with all saved', async () => {
+          saved = [...calendarLinks, other];
+          await openDate('answers');
+          await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+
+          await act(async () => date().click());
+          expect(saved).toEqual(calendarLinks);
+        });
+
+        it.each(['is still read', 'fails'] as const)('takes no other link while the group %s', async (answer) => {
+          saved = [...calendarLinks, other];
+          await openDate(answer);
+          await waitFor(() =>
+            expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes('/v1/groups/'))).toBe(true),
+          );
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          });
+          expect(date()).toHaveAttribute('data-spellings', '');
+
+          await act(async () => date().click());
+          expect(saved).toEqual([...calendarLinks, other]);
+        });
+      });
+    });
+
+    it('knows the calendar by any row of it where no answer names a group', async () => {
+      saved = [CALENDAR, WRITTEN, REF];
+      serve([[row(0)], [{ ...OTHER_DATE, group: null }]], FIRST, 'fails', { page: { group: null } });
+      render(show());
+      const more = await screen.findByRole('button', { name: 'More' });
+      await act(async () => more.click());
+      await waitFor(() => expect(date()).toHaveAttribute('data-spellings', other));
+      await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+
+      await act(async () => date().click());
+      expect(saved).toEqual([CALENDAR, WRITTEN, REF]);
+    });
+  });
 });

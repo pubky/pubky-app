@@ -84,6 +84,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     labels,
     isOtherTagListLoading,
     eventFeed,
+    isEventDate,
     playOn,
     size,
     replyCount,
@@ -103,6 +104,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     labels?: readonly string[] | null;
     isOtherTagListLoading?: boolean;
     eventFeed?: { uri: string } | null;
+    isEventDate?: boolean;
     playOn?: React.ReactNode;
     size?: string;
     replyCount?: number;
@@ -122,6 +124,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-title={title ?? 'none'}
       data-extra-menu={extraMenuContent ? 'yes' : 'no'}
       data-size={size}
+      data-event-date={String(isEventDate)}
       data-event-feed={eventFeed === undefined ? 'none' : (eventFeed?.uri ?? 'null')}
       data-labels={labels?.join(',') ?? 'none'}
       data-other-tags-loading={String(Boolean(isOtherTagListLoading))}
@@ -311,6 +314,7 @@ describe('ResourceDetails', () => {
 
       expect(mocks.feedAsked).toContain(date);
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-feed', feed.uri);
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-date', 'true');
     });
 
     it('opens a catalogue card nobody shared like any card, its labels handed to the footer as suggested tags', () => {
@@ -359,6 +363,7 @@ describe('ResourceDetails', () => {
       renderDetails(VIDEO.uri);
 
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-feed', 'null');
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-date', 'false');
     });
 
     it('reads the card for the page’s link and shows it large, under the page’s heading, opened by its header alone', () => {

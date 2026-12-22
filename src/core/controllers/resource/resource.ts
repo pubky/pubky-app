@@ -7,9 +7,11 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
 import {
+  getCalendarLinks,
   getResourceSearchRow,
   isResourceSearchCard,
   type TResourceSearchRow,
+  withKnownCalendars,
   withResourceSearchCardAliases,
 } from '@/pipes/resource/resource.events';
 import { getNearbyPlacesQuery, pickNearbyPlaces, RESOURCE_NEARBY_LIMIT } from '@/pipes/resource/resource.places';
@@ -69,6 +71,8 @@ export type TResourceSearchPage = {
    * apart; a list of events or a map of places reads the rows here.
    */
   cards?: TPinakesCard[];
+  /** The links of every calendar a row is a date of (`getCalendarLinks`), where there are any. */
+  calendars?: string[];
 };
 
 /** A place Pinakes knows, with its point: what a search's Where can be around. */
@@ -209,12 +213,17 @@ export class ResourceController {
     }
     const cardsByUri: Record<string, TPinakesCard> = {};
     for (const { uri, card } of rows) {
-      if (card && !Object.hasOwn(cardsByUri, uri)) cardsByUri[uri] = card;
+      if (!card) continue;
+      // Two rows of one link (a date's page and its calendar's row of it): the first, with what both know
+      cardsByUri[uri] = Object.hasOwn(cardsByUri, uri) ? withKnownCalendars(cardsByUri[uri], [card]) : card;
     }
+    // Checked here: without `withCards` a row whose card is not as specified stays
+    const calendars = getCalendarLinks(page.items.filter((item) => item.occurrence && isResourceSearchCard(item)));
     return {
       source: 'pinakes',
       uris: rows.map((row) => row.uri),
       cardsByUri,
+      ...(calendars.length > 0 && { calendars }),
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
       ...(withCards ? { cards: page.items.map(withResourceSearchCardAliases) } : {}),

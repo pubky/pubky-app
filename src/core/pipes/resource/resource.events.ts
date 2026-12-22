@@ -277,7 +277,7 @@ export function withResourceSearchCardAliases(card: TPinakesCard): TPinakesCard 
  * The rows read so far with the next page's after them, each instance once (`getResourceInstanceKey`).
  * A date page and the feed's date of it (`isSameEventDate`) are one row: the page's, where the first
  * of the two stood, so the list keeps its order by start. It says so when the feed says the date is off
- * (`withDateStatus`): the feed's row, which said it, is gone.
+ * (`withDateStatus`), and is in the group the date is in (`getKnownGroup`): the feed's row, which said both, is gone.
  */
 export function mergeResourceInstances(read: readonly TPinakesCard[], page: readonly TPinakesCard[]): TPinakesCard[] {
   const seen = new Set<string>();
@@ -290,16 +290,22 @@ export function mergeResourceInstances(read: readonly TPinakesCard[], page: read
   const pages = rows.filter((card) => !card.occurrence);
   const getShown = (card: TPinakesCard) =>
     card.occurrence ? (pages.find((other) => isSameEventDate(other, card)) ?? card) : card;
-  const offDates = rows.filter((card) => isOffPlan(card.occurrence?.status));
+  // The calendars' rows of a date, by the page they are shown as
+  const foldedInto = new Map<TPinakesCard, TPinakesCard[]>();
+  for (const date of rows.filter((card) => card.occurrence)) {
+    const shown = getShown(date);
+    if (shown !== date) foldedInto.set(shown, [...(foldedInto.get(shown) ?? []), date]);
+  }
   const placed = new Set<TPinakesCard>();
   return rows.flatMap((card) => {
     const shown = getShown(card);
     if (placed.has(shown)) return [];
     placed.add(shown);
-    const offDate = shown.occurrence
-      ? undefined
-      : offDates.find((date) => getShown(date) === shown && hasSameStart(date, shown));
-    return [offDate ? withDateStatus<TPinakesCardView>(shown, getDateStatus(offDate)) : shown];
+    const folded = foldedInto.get(shown) ?? [];
+    const offDate = folded.find((date) => isOffPlan(date.occurrence?.status) && hasSameStart(date, shown));
+    const group = getKnownGroup(shown, ...folded);
+    const known: TPinakesCardView = group === shown.group ? shown : { ...shown, group };
+    return [offDate ? withDateStatus(known, getDateStatus(offDate)) : known];
   });
 }
 
@@ -311,12 +317,77 @@ export interface TEventFeed {
   uri: string;
   /** The links people wrote for the feed (a feed's date's `refs`), where there are others. */
   refs?: string[];
+  /** The links of each other calendar that has the date too: none is the date's, nor this feed's. */
+  others?: string[][];
+}
+
+/**
+ * The cards of a list of links, one per link (`read`, then the next `page`'s): of a link both have, the one read
+ * first. An event's page and the calendars' rows of its date, items of their own here, each have what the others know
+ * of the date's calendars (`withKnownCalendars`).
+ */
+export function joinSearchCards(
+  read: Readonly<Record<string, TPinakesCard>>,
+  page: Readonly<Record<string, TPinakesCard>> = {},
+): Record<string, TPinakesCard> {
+  const joined = { ...page, ...read };
+  const events = [...Object.values(read), ...Object.values(page)].filter((card) => card.start);
+  if (!events.some((card) => card.occurrence)) return joined;
+  // A page with the calendars' rows of its date, and such a row with the page
+  const getRowsOf = (card: TPinakesCard) =>
+    events.filter((row) => {
+      const [page, date] = card.occurrence ? [row, card] : [card, row];
+      return !page.occurrence && date.occurrence && isSameEventDate(page, date);
+    });
+  return Object.fromEntries(
+    Object.entries(joined).map(([uri, card]) => [uri, card.start ? withKnownCalendars(card, getRowsOf(card)) : card]),
+  );
+}
+
+/**
+ * A row's card in a list with the links of the calendars the list has dates of (`calendars`): the row may be the page
+ * of a date of one of them, which its own answers need not say. Only an event may be; any other card stays as it is.
+ */
+export function withListedCalendars<T extends TPinakesCardView | null | undefined>(
+  card: T,
+  calendars: readonly string[] = [],
+): T {
+  if (!card?.start || calendars.length === 0) return card;
+  return withKnownCalendars(card, [{ refs: [], calendar_links: calendars }]);
+}
+
+/**
+ * The group of a card that more than one answer tells (a list's row, the page's own read, the feed's date folded
+ * into it): the largest, as another was read before all its members joined, or names none.
+ */
+function getKnownGroup(...cards: readonly Partial<Pick<TPinakesCard, 'group'>>[]): TPinakesCard['group'] {
+  return cards
+    .map((card) => card.group)
+    .reduce((known, group) => ((group?.size ?? 0) > (known?.size ?? 0) ? group : known));
+}
+
+/**
+ * An event with what a list's `rows` say of its calendars where its own answer does not: the group it is in
+ * (`getKnownGroup`) and the calendars' links (`getCalendarLinks`). The answers are cached apart, so either may know
+ * more than the other, and what neither names is taken for a link of the event (`getEventOwnLinks`).
+ */
+export function withKnownCalendars<T extends Pick<TPinakesCardView, 'group' | 'calendar_links'>>(
+  event: T,
+  rows: readonly Pick<TPinakesCardView, 'group' | 'refs' | 'occurrence' | 'calendar_links'>[],
+): T {
+  const group = getKnownGroup(event, ...rows);
+  const known = event.calendar_links ?? [];
+  const links = [...new Set([...known, ...getCalendarLinks(rows)])];
+  if (group === event.group && links.length === known.length) return event;
+  return { ...event, group, ...(links.length > 0 && { calendar_links: links }) };
 }
 
 /**
  * The feed an event's date is part of: a feed's date (a search row) names its own; a date page's
  * group (`GET /v1/groups/{id}`) has the feed's date of it as a member. `null` for an event outside a
- * group, a group read not yet or no longer there, or a group with no feed's date.
+ * group, a group read not yet or no longer there, or a group with no feed's date. A date may be in more
+ * than one calendar, each a member: the first is the feed (a feed's date's own always), the links of the
+ * others are `others`.
  *
  * @param members - The card's group members; absent while read, or for a card outside a group
  */
@@ -324,11 +395,20 @@ export function getEventFeed(
   card: Pick<TPinakesCard, 'occurrence'> & Partial<Pick<TPinakesCard, 'refs'>>,
   members: readonly (Pick<TPinakesCard, 'occurrence'> & Partial<Pick<TPinakesCard, 'refs'>>)[] | null | undefined,
 ): TEventFeed | null {
-  const date = card.occurrence ? card : members?.find((member) => member.occurrence);
-  if (!date?.occurrence) return null;
-  const { feed_id: id, feed_uri: uri } = date.occurrence;
-  const refs = (date.refs ?? []).filter((link) => link !== uri);
-  return { id, uri, ...(refs.length > 0 && { refs }) };
+  const calendars = new Map<string, { uri: string; links: Set<string> }>();
+  for (const { occurrence, refs } of [card, ...(members ?? [])]) {
+    if (!occurrence) continue;
+    const { feed_id: id, feed_uri: uri } = occurrence;
+    const calendar = calendars.get(id) ?? { uri, links: new Set<string>() };
+    for (const link of [uri, ...(refs ?? [])]) calendar.links.add(link);
+    calendars.set(id, calendar);
+  }
+  const [feed, ...rest] = calendars;
+  if (!feed) return null;
+  const [id, { uri, links }] = feed;
+  const refs = [...links].filter((link) => link !== uri);
+  const others = rest.map(([, calendar]) => [...calendar.links]);
+  return { id, uri, ...(refs.length > 0 && { refs }), ...(others.length > 0 && { others }) };
 }
 
 /** Characters whose escape means the character itself (RFC 3986 unreserved), and `@`, as Google spells it. */
@@ -355,21 +435,68 @@ function normalizeLink(link: string): string {
 /**
  * The links of a series date that are the date's own, for its tags on this date: `links` (its link and
  * spellings) without the feed's (`feed.uri` and `feed.refs`, and a feed's date's `refs`, which are the feed's:
- * every occurrence carries them), compared exactly but for plain escapes (`normalizeLink`). Empty for a
- * feed's date whose link is the calendar itself (a holiday calendar's dates): such a date has no tags
+ * every occurrence carries them) and any other calendar's (`feed.others`, the card's `calendar_links`, a link of a
+ * calendar's form beside a page), compared exactly but for plain escapes (`normalizeLink`). Empty for a feed's date whose link is the calendar itself (a holiday calendar's dates): such a date has no tags
  * of its own to tell apart.
  *
+ * @param links - The link acted on first, which its own form never leaves out
  * @param card - The row the links are of, when known (a feed's date carries the feed's `refs`)
+ * @param isDate - Whether it is an event with a date, not a calendar itself (`TEventCalendars`)
  */
 export function getEventDateLinks(
   links: readonly string[],
   feed: TEventFeed,
-  card?: Pick<TPinakesCard, 'refs' | 'occurrence'> | null,
+  card?: Pick<TPinakesCardView, 'uri' | 'refs' | 'occurrence' | 'start' | 'calendar_links'> | null,
+  isDate = Boolean(card?.start),
 ): string[] {
-  const feedLinks = new Set(
-    [feed.uri, ...(feed.refs ?? []), ...(card?.occurrence ? card.refs : [])].map(normalizeLink),
+  const calendarLinks = new Set(
+    [
+      feed.uri,
+      ...(feed.refs ?? []),
+      ...(feed.others ?? []).flat(),
+      ...(card?.occurrence ? card.refs : []),
+      ...(card?.calendar_links ?? []),
+    ].map(normalizeLink),
   );
-  return links.filter((link) => !feedLinks.has(normalizeLink(link)));
+  const [uri] = links;
+  const isOwn = (link: string) => link === uri || !isDate || !isCalendarBeside(link, card?.uri ?? uri);
+  return links.filter((link) => !calendarLinks.has(normalizeLink(link)) && isOwn(link));
+}
+
+/** What is known of the calendars an event may be part of (`getEventOwnLinks`). */
+export interface TEventCalendars {
+  /** The feed of its group, with the group's other calendars (`getEventFeed`). */
+  feed: TEventFeed | null;
+  /** Links that rows read with it name as a calendar's (`calendar_links`). */
+  calendarLinks?: readonly string[];
+  /** Its group is named and not read: any other link may be a calendar's. */
+  isUnknown: boolean;
+  /** An event with a date (`start`), not a calendar itself: a link of a calendar's form is not its own then. */
+  isDate?: boolean;
+}
+
+/**
+ * The links among `links` (an event's other links) that are surely the same thing as `uri`, the only ones saved,
+ * removed, counted and tagged as one with it: a calendar is a resource of its own. For an event's link, the ones no
+ * answer names as a calendar's, and none while its group may still name more; for a calendar's link (a date with no
+ * link of its own), the ones of that calendar.
+ */
+export function getEventOwnLinks(
+  uri: string,
+  links: readonly string[],
+  { feed, calendarLinks = [], isUnknown, isDate = false }: TEventCalendars,
+): readonly string[] {
+  const calendars = [
+    ...(feed ? [[feed.uri, ...(feed.refs ?? [])], ...(feed.others ?? [])] : []),
+    ...calendarLinks.map((link) => [link]),
+  ].map((calendar) => new Set(calendar.map(normalizeLink)));
+  const own = calendars.find((calendar) => calendar.has(normalizeLink(uri)));
+  if (own) return links.filter((link) => own.has(normalizeLink(link)));
+  if (isUnknown) return [];
+  return links.filter(
+    (link) =>
+      !calendars.some((calendar) => calendar.has(normalizeLink(link))) && !(isDate && isCalendarBeside(link, uri)),
+  );
 }
 
 /** A search row as a list of links shows it: the row's link, and the card already returned for it. */
@@ -391,7 +518,8 @@ const dateIdentity = searchCard
  * The link a list shows for a search row (`getResourceSearchRowUri`) and the card it shows there. A
  * calendar's date is kept apart from its calendar, whose `refs` and `collections` it carries: a date
  * with a link of its own (a Meetup date's page) is a row on that link, without them, so what is done
- * on the row (save, remove, reply, a tag on this date) never reaches the calendar. Its status is the
+ * on the row (save, remove, reply, a tag on this date) never reaches the calendar; the `refs` stay known as the
+ * calendar's (`calendar_links`). Its status is the
  * date's own (`occurrence.status`: cancelled), as its page may be unknown to Pinakes. A date with none
  * (a holiday calendar's) is a row of the calendar, without the date's card: the row's actions are the
  * calendar's, so it never shows as the date.
@@ -412,7 +540,16 @@ export function getResourceSearchRow(row: TPinakesCard): TResourceSearchRow {
   const feed = getEventFeed(card, null);
   if (!feed) return { uri: getResourceSearchRowUri(card), card };
   return getEventDateLinks([card.uri], feed, card).length > 0
-    ? { uri: card.uri, card: { ...card, refs: [], collections: 0, event_status: card.occurrence?.status } }
+    ? {
+        uri: card.uri,
+        card: {
+          ...card,
+          refs: [],
+          collections: 0,
+          event_status: card.occurrence?.status,
+          ...(feed.refs && { calendar_links: feed.refs }),
+        },
+      }
     : { uri: getResourceSearchRowUri(card), card: null };
 }
 
@@ -460,7 +597,8 @@ export function splitFeedDates<T extends Pick<TPinakesCard, 'id' | 'uri' | 'name
  * With the details come the event's other links (`aliases`: a Meetup date has a number and a token
  * link), so a bookmark or tag on one of them is the event's in a grouped search too, whose page has
  * no `refs`. They are taken only as a list of texts, and without the links of the calendars in
- * `listed` (`withoutCalendarLinks`): a calendar is a resource of its own.
+ * `listed` (`withoutCalendarLinks`): a calendar is a resource of its own. So does the event's group, where the row
+ * names none (`getKnownGroup`), as it tells which of those links are a calendar's.
  *
  * @param listed - The search rows the event is listed with, the feed's date it stands for among them
  */
@@ -474,7 +612,20 @@ export function toEventInstance(
   }
   if (!details || details.id !== card.id) return card;
   const { tz, all_day, venue, event_status, organizer, attendance, address, category, facts } = details;
-  const instance = { ...card, tz, all_day, venue, event_status, organizer, attendance, address, category, facts };
+  const group = getKnownGroup(card, details);
+  const instance = {
+    ...card,
+    group,
+    tz,
+    all_day,
+    venue,
+    event_status,
+    organizer,
+    attendance,
+    address,
+    category,
+    facts,
+  };
   const aliases = textList.safeParse(details.aliases);
   if (!aliases.success) return instance;
   return withoutCalendarLinks({ ...instance, aliases: aliases.data }, getCalendarLinks(listed));
@@ -485,8 +636,13 @@ export function toEventInstance(
  * the links people wrote for it (a feed's date's `refs`). Taken from the rows as the search gave them, before a
  * date is folded into its page (`mergeResourceInstances`), which says nothing of its calendar.
  */
-export function getCalendarLinks(rows: readonly Pick<TPinakesCard, 'refs' | 'occurrence'>[]): string[] {
-  return rows.flatMap((row) => (row.occurrence ? [row.occurrence.feed_uri, ...(row.refs ?? [])] : []));
+export function getCalendarLinks(
+  rows: readonly Pick<TPinakesCardView, 'refs' | 'occurrence' | 'calendar_links'>[],
+): string[] {
+  return rows.flatMap((row) => [
+    ...(row.occurrence ? [row.occurrence.feed_uri, ...(row.refs ?? [])] : []),
+    ...(row.calendar_links ?? []),
+  ]);
 }
 
 /**
@@ -499,18 +655,23 @@ const hasCalendarForm = (link: string) => {
   return CALENDAR_LINK.test(address) || SHARED_CALENDAR.test(address);
 };
 
+/** Whether `link` has a calendar's form where the event is on `uri`, a page: an event that is a file keeps its files. */
+const isCalendarBeside = (link: string, uri: string) => hasCalendarForm(link) && !hasCalendarForm(uri);
+
 /**
- * An event with no calendar's link among its other links (`aliases`): not one of `calendars` in any spelling
- * (`normalizeLink`), nor, for an event with a page, one of a calendar's form, as the event's calendar may be in
- * no row. A calendar is a resource of its own: saving, removing or counting the event is never the calendar's.
+ * An event with no calendar's link among its other links (`refs`, `aliases`): not one of `calendars` in any spelling
+ * (`normalizeLink`), nor, for an event with a page, an alias of a calendar's form, as the event's calendar may be in
+ * no row. A feed's date keeps its `refs`, which are its calendar's. A calendar is a resource of its own: saving, removing or counting the event is never the calendar's.
  * What neither says, the event's group does, read by its card's footer (`useEventFeed`).
  */
 export function withoutCalendarLinks(event: TEventInstance, calendars: readonly string[]): TEventInstance {
-  if (!event.aliases?.length) return event;
   const links = new Set(calendars.map(normalizeLink));
   const isFile = hasCalendarForm(event.uri);
-  const aliases = event.aliases.filter((link) => !links.has(normalizeLink(link)) && (isFile || !hasCalendarForm(link)));
-  return aliases.length === event.aliases.length ? event : { ...event, aliases };
+  const isOwn = (link: string) => !links.has(normalizeLink(link));
+  const refs = event.occurrence ? event.refs : event.refs.filter(isOwn);
+  const aliases = event.aliases?.filter((link) => isOwn(link) && (isFile || !hasCalendarForm(link)));
+  if (refs.length === event.refs.length && aliases?.length === event.aliases?.length) return event;
+  return { ...event, refs, ...(aliases && { aliases }) };
 }
 
 /**

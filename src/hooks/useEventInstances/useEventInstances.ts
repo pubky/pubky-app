@@ -9,6 +9,7 @@ import {
   type TEventInstance,
   toEventInstance,
   withDateStatus,
+  withKnownCalendars,
   withoutCalendarLinks,
 } from '@/pipes/resource/resource.events';
 import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
@@ -17,9 +18,11 @@ import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
  * What a row says, whole. A row that comes again with the same id (`getResourceInstanceKey`) and
  * another start, place, name or status is another version of it: what was read for the earlier one
  * is not its own. Not what the row says of the date's status (`getDateStatus`): a later page of results may
- * bring that its calendar cancelled it, which is said at once, with nothing read again.
+ * bring that its calendar cancelled it, which is said at once, with nothing read again. Nor an event's group, which
+ * that page may bring too (`mergeResourceInstances`); a feed's date is read by its group, so there it counts.
  */
-const getRowVersion = (card: TPinakesCardView) => JSON.stringify({ ...card, event_status: undefined });
+const getRowVersion = (card: TPinakesCardView) =>
+  JSON.stringify({ ...card, event_status: undefined, ...(!card.occurrence && { group: undefined }) });
 
 /**
  * The rows of an event search as events to list (`PinakesController.fetchEventInstances`): each
@@ -96,7 +99,9 @@ export function useEventInstances(
     const instance = read.get(version);
     // In order only: an event is not shown before the ones listed above it
     if (!instance) break;
-    instances.push(withDateStatus(withoutCalendarLinks(instance, calendars), getDateStatus(cards[index])));
+    const { group } = cards[index];
+    const event = instance.occurrence ? instance : withKnownCalendars(instance, [{ group, refs: [] }]);
+    instances.push(withDateStatus(withoutCalendarLinks(event, calendars), getDateStatus(cards[index])));
   }
   return { instances, isLoading: instances.length < versions.length };
 }

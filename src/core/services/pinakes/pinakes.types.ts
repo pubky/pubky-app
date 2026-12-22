@@ -413,7 +413,14 @@ export interface TPinakesRelated {
  * missing `tz`/`all_day` enrich via `by-uri` once on screen and `/resource?uri=` and selected map
  * pins read full `Details`.
  */
-export type TPinakesCardView = TPinakesCard & Partial<TPinakesResourceDetail>;
+export type TPinakesCardView = TPinakesCard &
+  Partial<TPinakesResourceDetail> & {
+    /**
+     * Set by the app, never by Pinakes: links that the rows read with this event name as a calendar's
+     * (`withKnownCalendars`), so none is taken for a link of the event itself.
+     */
+    calendar_links?: readonly string[];
+  };
 
 /** `ResourceDetail`: a resource read (`by-uri`, `resources/{id}`), the card plus `Details`. */
 export interface TPinakesResourceDetail extends TPinakesCard {

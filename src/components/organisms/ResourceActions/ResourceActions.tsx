@@ -29,7 +29,7 @@ import {
   joinMergedTags,
   mergeOtherLinkTags,
 } from '@/organisms/ResourceDetails/ResourceOtherTags.utils';
-import { getEventDateLinks, type TEventFeed } from '@/pipes/resource/resource.events';
+import { getEventDateLinks, getEventOwnLinks, type TEventFeed } from '@/pipes/resource/resource.events';
 import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { type ResourceExtraMenuContent, ResourceMoreMenu } from './ResourceMoreMenu';
 import { ResourcePostButton } from './ResourcePostButton';
@@ -104,6 +104,11 @@ interface ResourceActionsProps extends ResourceActionDialogProps {
   /** Whether the page could not tell `eventFeed` yet (`useEventFeed`'s `isUnknown`). */
   isEventFeedUnknown?: boolean;
   /**
+   * Whether the resource is an event with a date, whose link of a calendar's form is not its own; a card's footer
+   * tells it by its `card`.
+   */
+  isEventDate?: boolean;
+  /**
    * A pill that shows the platform's own embed (an X post's "Show on <site>"): on its own line above
    * the footer, so the footer's tags and buttons are the post's, never squeezed by it. A service's
    * player is picked in the card's header switch instead.
@@ -162,6 +167,7 @@ export function ResourceActions({
   labels = card?.labels,
   eventFeed,
   isEventFeedUnknown = false,
+  isEventDate = Boolean(card?.start) && getResourceFamily(card!) === ResourceFamily.EVENT,
   playOn,
   size = 'default',
   replyCount,
@@ -186,18 +192,22 @@ export function ResourceActions({
   // with none of its own (its link is the calendar's) has no scope: its tags stay on its target as
   // before, which then holds the feed's links alone, never a date link beside them.
   const knownFeed = eventFeed ?? cardFeed;
-  const dateLinks = knownFeed ? getEventDateLinks([uri, ...(spellings ?? [])], knownFeed, card) : [];
+  const isFeedUnknown = isEventFeedUnknown || isCardFeedUnknown;
+  const dateLinks = knownFeed
+    ? getEventDateLinks(isFeedUnknown ? [uri] : [uri, ...(spellings ?? [])], knownFeed, card, isEventDate)
+    : [];
   const feed = dateLinks.length > 0 ? knownFeed : null;
-  // What Save, the counts and the tags are on besides `uri`: the links on its side alone, as the calendar is a
+  // What Save, the counts and the tags are on besides `uri`: the links on its side alone, as a calendar is a
   // resource of its own, never saved, counted or removed as its date. None until the event's group tells which
-  // links are the calendar's.
-  const isDateLink = new Set(dateLinks);
+  // links are a calendar's.
   const ownSpellings =
-    isEventFeedUnknown || isCardFeedUnknown
-      ? []
-      : feed
-        ? spellings?.filter((link) => isDateLink.has(link) === isDateLink.has(uri))
-        : spellings;
+    spellings &&
+    getEventOwnLinks(uri, spellings, {
+      feed: knownFeed,
+      calendarLinks: card?.calendar_links,
+      isUnknown: isFeedUnknown,
+      isDate: isEventDate,
+    });
   const [tagScope, setTagScope] = useState<TTagScope>('date');
   const isAllDates = feed !== null && tagScope === 'all';
   // The tag bar's own link: the date's (with its spellings), or the feed's on all dates; never a link

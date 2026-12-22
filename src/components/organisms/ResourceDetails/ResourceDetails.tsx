@@ -289,6 +289,7 @@ function ResourceKnown({
       labels={card.labels}
       eventFeed={feed}
       isEventFeedUnknown={isFeedUnknown}
+      isEventDate={Boolean(card.start) && getResourceFamily(card) === ResourceFamily.EVENT}
       playOn={postEmbed?.showPost}
       size="large"
       replyCount={replies.replyCount}

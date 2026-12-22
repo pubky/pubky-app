@@ -1325,6 +1325,62 @@ describe('ResourceActions', () => {
         expect(savedLinks()).toEqual([DATE.uri]);
       });
 
+      describe('and those of a second calendar the date is in', () => {
+        const OTHER = 'https://other.example/events/?ical=1';
+        const OTHER_REF = 'https://other.example/whats-on';
+        const LINKS = [...SPELLINGS, OTHER, OTHER_REF];
+        const BOTH = { ...FEED, refs: [REF], others: [[OTHER, OTHER_REF]] };
+
+        it.each([
+          ['a card', () => ({ spellings: LINKS })],
+          ['its page', () => ({ spellings: LINKS, card: undefined, eventFeed: BOTH })],
+        ])('are on the date’s own links, with its tags, on %s', (_name, props) => {
+          mocks.feed = { feed: BOTH, isLoading: false };
+          renderDate(props());
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.countsSpellings).toEqual(DATE.aliases);
+          expect(mocks.tagsUri).toBe(DATE.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+
+          // All dates is one calendar's: its tags are never written on the other
+          pickScope('All dates');
+          expect(mocks.tagsUri).toBe(FEED.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual([REF]);
+        });
+
+        it('are on one calendar’s links where the link acted on is that calendar’s', () => {
+          mocks.feed = { feed: BOTH, isLoading: false };
+          renderDate({ uri: OTHER, spellings: [DATE.uri, FEED.uri, OTHER_REF, REF] });
+          expect(savedLinks()).toEqual([OTHER, OTHER_REF]);
+        });
+
+        it.each([
+          ['no feed', null],
+          ['the first calendar as its feed', FEED],
+        ])('leave out a calendar only the rows of its list name, with %s, for the tags too', (_name, feed) => {
+          mocks.feed = { feed, isLoading: false };
+          renderDate({ spellings: [OTHER, ...DATE.aliases], card: { ...DATE, calendar_links: [OTHER] } });
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.tagsUri).toBe(DATE.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+        });
+
+        it.each([
+          ['a card', () => ({ card: { ...DATE, group: null } })],
+          ['its page', () => ({ card: undefined, eventFeed: null, isEventDate: true })],
+          [
+            'its page, in another calendar',
+            () => ({ card: undefined, eventFeed: { ...FEED, uri: OTHER }, isEventDate: true }),
+          ],
+        ])('leave out a link of a calendar’s form that no answer names, on %s', (_name, props) => {
+          mocks.feed = { feed: null, isLoading: false };
+          renderDate({ spellings: [FEED.uri, ...DATE.aliases], ...props() });
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.countsSpellings).toEqual(DATE.aliases);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+        });
+      });
+
       it('are on the calendar’s links alone where the link acted on is the calendar’s', () => {
         renderDate({ uri: FEED.uri, spellings: [DATE.uri, ...DATE.aliases, ESCAPED] });
         expect(savedLinks()).toEqual([FEED.uri, ESCAPED]);

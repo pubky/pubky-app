@@ -8,7 +8,7 @@ import { RateLimitErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
-import { getCalendarLinks, mergeResourceInstances } from '@/pipes/resource/resource.events';
+import { joinSearchCards, mergeResourceInstances } from '@/pipes/resource/resource.events';
 import type { TResourceQuery, TResourceSearchFacets } from '@/pipes/resource/resource.search';
 import type {
   TPinakesCard,
@@ -44,8 +44,8 @@ export interface UseResourceSearchResult {
    */
   cards: TPinakesCard[];
   /**
-   * With `cards`: the links of every calendar a row read so far is a date of (`getCalendarLinks`), also of a
-   * date `cards` shows as its page.
+   * The links of every calendar a row read so far is a date of (`getCalendarLinks`), also of a date `cards` shows
+   * as its page.
    */
   calendars?: string[];
   /** The types of the whole result with their paths and counts, with `facets`, once the first page is read. */
@@ -210,9 +210,9 @@ export function useResourceSearch(
           setState({
             ...initialState(key, true),
             uris: [...new Set(page.uris)],
-            cardsByUri: page.cardsByUri ?? {},
+            cardsByUri: joinSearchCards({}, page.cardsByUri),
             cards: mergeResourceInstances([], page.cards ?? []),
-            calendars: [...new Set(getCalendarLinks(page.cards ?? []))],
+            calendars: [...new Set(page.calendars)],
             typeFacets: page.typeFacets ?? null,
             relatedTags: page.relatedTags ?? [],
             hostFacets: page.hostFacets ?? null,
@@ -271,9 +271,9 @@ export function useResourceSearch(
           ? {
               ...prev,
               uris: [...new Set([...prev.uris, ...page.uris])],
-              cardsByUri: { ...(page.cardsByUri ?? {}), ...prev.cardsByUri },
+              cardsByUri: joinSearchCards(prev.cardsByUri, page.cardsByUri),
               cards: mergeResourceInstances(prev.cards, page.cards ?? []),
-              calendars: [...new Set([...prev.calendars, ...getCalendarLinks(page.cards ?? [])])],
+              calendars: [...new Set([...prev.calendars, ...(page.calendars ?? [])])],
               hasMore: page.next !== null,
               failure: null,
               loadingMore: false,
