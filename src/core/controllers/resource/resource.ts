@@ -6,10 +6,10 @@ import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
+import { getResourceSearchRow, type TResourceSearchRow } from '@/pipes/resource/resource.events';
 import {
   areResourceSearchFacetsReadable,
   getRelatedResourceTags,
-  getResourceSearchRowUri,
   isNexusRepresentable,
   isResourceSearchRowUri,
   type TResourceQuery,
@@ -35,9 +35,15 @@ export type TResourceSearchPage = {
    * `unavailable` when Pinakes is not configured and the stream cannot answer the query.
    */
   source: 'pinakes' | 'nexus' | 'unavailable';
-  /** The rows' links, in order (the first web link people wrote for each, else its own). */
+  /**
+   * The rows' links, in order (the first web link people wrote for each, else its own; a calendar's
+   * date its own first, `getResourceSearchRow`).
+   */
   uris: string[];
-  /** Each row's returned Pinakes card keyed by its row URI, so search rows skip `by-uri` reads. */
+  /**
+   * Each row's returned Pinakes card keyed by its row URI, so search rows skip `by-uri` reads; none
+   * for a row whose card is not its link's (`getResourceSearchRow`), which reads its own.
+   */
   cardsByUri?: Record<string, TPinakesCard>;
   next: TResourceSearchCursor | null;
   /** Pinakes' type facet as it came (each type, its path and links), on a page asked with `facets`. */
@@ -154,15 +160,15 @@ export class ResourceController {
         ? name === 'type' || name === 'tags' || Boolean(query.extraFacets?.includes(name as 'host' | 'category'))
         : facets === name || (Array.isArray(facets) && facets.includes(name));
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
-    let uris: string[] = [];
+    let rows: TResourceSearchRow[] = [];
     let relatedTags: string[] = [];
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
       // Each row, tag and facet is read here: a page with one that is not as specified (a row without
       // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler
-      uris = page ? page.items.map(getResourceSearchRowUri) : [];
+      rows = page ? page.items.map(getResourceSearchRow) : [];
       if (
-        !uris.every(isResourceSearchRowUri) ||
+        !rows.every((row) => isResourceSearchRowUri(row.uri)) ||
         (page && asksFacets && !areResourceSearchFacetsReadable(page.facets))
       ) {
         throw searchFailure();
@@ -182,15 +188,12 @@ export class ResourceController {
       return canStreamAnswer ? this.fetchStreamPage(query, 0, limit) : { source: 'unavailable', uris: [], next: null };
     }
     const cardsByUri: Record<string, TPinakesCard> = {};
-    if (page) {
-      page.items.forEach((item, index) => {
-        const rowUri = uris[index];
-        if (rowUri && !Object.hasOwn(cardsByUri, rowUri)) cardsByUri[rowUri] = item;
-      });
+    for (const { uri, card } of rows) {
+      if (card && !Object.hasOwn(cardsByUri, uri)) cardsByUri[uri] = card;
     }
     return {
       source: 'pinakes',
-      uris,
+      uris: rows.map((row) => row.uri),
       cardsByUri,
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,

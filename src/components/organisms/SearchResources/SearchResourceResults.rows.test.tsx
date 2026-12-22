@@ -1,0 +1,210 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BookmarkController } from '@/controllers/bookmark/bookmark';
+import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
+import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
+import { pinakesQueryClient } from '@/services/pinakes/pinakes.query-client';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { LAYOUT } from '@/stores/home/home.types';
+import english from '../../../../messages/en-US.json';
+import { SearchResourceResults } from './SearchResourceResults';
+
+const mocks = vi.hoisted(() => ({ searchParams: new URLSearchParams(), fetch: vi.fn() }));
+
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/home',
+  useSearchParams: () => mocks.searchParams,
+}));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  getPinakesUrl: () => 'https://pinakes.example.test',
+  isPinakesConfigured: () => true,
+  PINAKES_SEARCH_DEBOUNCE_MS: 0,
+}));
+vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
+  useViewportObserver: () => ({ ref: () => {}, isVisible: true }),
+}));
+vi.mock('@/hooks/useInfiniteScroll/useInfiniteScroll', () => ({
+  useInfiniteScroll: () => ({ sentinelRef: vi.fn(), isStalled: false, resumeAutoLoad: vi.fn() }),
+}));
+vi.mock('@/hooks/useUserDetails/useUserDetails', () => ({
+  useUserDetails: () => ({ userDetails: undefined, isLoading: false }),
+}));
+vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
+  useOgMetadata: () => ({ metadata: null, isLoading: false, error: null }),
+}));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useRequireAuth: () => ({ waitForAuth: async () => true, isAuthenticated: true }),
+}));
+vi.mock('@/controllers/bookmark/bookmark', () => ({
+  BookmarkController: {
+    fetchResourceBookmarks: vi.fn(),
+    commitCreateResource: vi.fn(),
+    commitDeleteResource: vi.fn(),
+  },
+}));
+vi.mock('@/molecules/Toaster/toast');
+
+/** The save picker's bookmark, read with the real hook on the link and spellings the footer is given. */
+function BookmarkProbe({ uri, spellings }: { uri: string; spellings?: readonly string[] }) {
+  const bookmark = useResourceBookmark(uri, { spellings });
+  return (
+    <button
+      type="button"
+      data-testid="resource-bookmark"
+      data-uri={uri}
+      data-spellings={(spellings ?? []).join(' ')}
+      data-bookmarked={String(bookmark.isBookmarked)}
+      onClick={() => void bookmark.toggle()}
+    />
+  );
+}
+// The footer (tags, actions) has its own tests: here, which link a row's bookmark is on
+vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
+  ResourceActions: ({ uri, spellings }: { uri: string; spellings?: readonly string[] }) => (
+    <BookmarkProbe uri={uri} spellings={spellings} />
+  ),
+}));
+
+/** Two dates of a Meetup calendar as Pinakes answers a search (`search.meetup-collapsed.json`, trimmed). */
+const CALENDAR = 'https://www.meetup.com/bitcoin-meetup-switzerland/events/ical/';
+const NOV_25 = 'https://www.meetup.com/bitcoin-meetup-switzerland/events/316908440/';
+const DEC_23 = 'https://www.meetup.com/bitcoin-meetup-switzerland/events/316908444/';
+const meetupDate = (uri: string, start: string, end: string) => ({
+  id: '51ee469240e25fe6a378dc8d317e3f89',
+  uri,
+  status: 'ok',
+  type: 'Event',
+  type_path: ['Thing', 'Event'],
+  name: 'Bitcoin Meetup Zürich',
+  image: null,
+  site: 'www.meetup.com',
+  point: null,
+  start,
+  end,
+  group: null,
+  also_on: [],
+  refs: [CALENDAR],
+  collections: 0,
+  open_in: [],
+  credits: [],
+  occurrence: {
+    feed_id: '51ee469240e25fe6a378dc8d317e3f89',
+    feed_uri: CALENDAR,
+    uid: `event_${uri.split('/').at(-2)}@meetup.com`,
+    recurrence_id: null,
+    status: 'scheduled',
+  },
+});
+const MEETUP_ROWS = [
+  meetupDate(NOV_25, '2026-11-25T18:00:00Z', '2026-11-25T21:00:00Z'),
+  meetupDate(DEC_23, '2026-12-23T18:00:00Z', '2026-12-23T21:00:00Z'),
+];
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+/** Pinakes: a search answers `items`, a link's own card read what `byUri` says. */
+const answer = (items: unknown[], byUri: (uri: string) => Promise<Response>) =>
+  mocks.fetch.mockImplementation(async (request: string) => {
+    const url = new URL(String(request));
+    return url.pathname === '/v1/search'
+      ? json({ items, cursor: null, reach_truncated: false, facets: { type: [], tags: [] } })
+      : byUri(url.searchParams.get('uri') ?? '');
+  });
+const renderHomeEvents = () =>
+  render(
+    <NextIntlClientProvider locale="en-US" messages={english}>
+      <SearchResourceResults layout={LAYOUT.COLUMNS} feed={{ tags: [], reach: 'all', sort: 'total_engagement' }} />
+    </NextIntlClientProvider>,
+  );
+const bookmarkOf = (uri: string) =>
+  screen.getAllByTestId('resource-bookmark').find((button) => button.dataset.uri === uri)!;
+
+describe('SearchResourceResults: the rows of a feed’s External resources', () => {
+  /** The viewer's bookmarks on the homeserver, as the controller lists and deletes them. */
+  let saved: string[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pinakesQueryClient.clear();
+    invalidateResourceBookmarks();
+    mocks.searchParams = new URLSearchParams();
+    useAuthStore.setState({ currentUserPubky: 'viewer' });
+    saved = [];
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockImplementation(async () => [...saved]);
+    vi.mocked(BookmarkController.commitDeleteResource).mockImplementation(async ({ uri }) => {
+      saved = saved.filter((link) => link !== uri);
+      return true;
+    });
+    vi.stubGlobal('fetch', mocks.fetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe('Events: the dates of a calendar', () => {
+    beforeEach(() => {
+      mocks.searchParams = new URLSearchParams('kind=event');
+    });
+
+    it.each([
+      ['has not answered yet', () => new Promise<Response>(() => {})],
+      ['knows no page of the date', async () => json({ error: 'link not known' }, 404)],
+      ['fails', async () => json({ error: 'busy' }, 503)],
+      [
+        'answers the date’s page',
+        async () =>
+          json({ ...MEETUP_ROWS[0], occurrence: null, id: 'page', refs: [], aliases: [], keys: [], tz: 'UTC' }),
+      ],
+    ])('keeps a saved calendar when a date’s bookmark is removed while the date’s own read %s', async (_, byUri) => {
+      saved = [CALENDAR, NOV_25];
+      answer(MEETUP_ROWS, byUri);
+      renderHomeEvents();
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId('resource-bookmark')[0]).toHaveAttribute('data-bookmarked', 'true'),
+      );
+      await act(async () => screen.getAllByTestId('resource-bookmark')[0].click());
+
+      expect(saved).toEqual([CALENDAR]);
+      expect(vi.mocked(BookmarkController.commitDeleteResource).mock.calls).toEqual([
+        [{ uri: NOV_25, userId: 'viewer' }],
+      ]);
+      // Each date is a row of its own, on its own link, and none has the calendar's as a spelling
+      const rows = screen.getAllByTestId('resource-bookmark');
+      expect(rows.map((row) => row.dataset.uri)).toEqual([NOV_25, DEC_23]);
+      for (const row of rows) {
+        expect(row.dataset.spellings).not.toContain(CALENDAR);
+        await waitFor(() => expect(row).toHaveAttribute('data-bookmarked', 'false'));
+      }
+    });
+
+    it('shows a date with no link of its own as its calendar, never as the date with the calendar’s bookmark', async () => {
+      // Google writes the calendar's `@` as `%40` in the feed's link, not in its dates'
+      const feed =
+        'https://calendar.google.com/calendar/ical/en.ch%23holiday%40group.v.calendar.google.com/public/basic.ics';
+      const date = {
+        ...MEETUP_ROWS[0],
+        uri: feed.replace('%40', '@'),
+        refs: [feed],
+        name: 'New Year’s Day',
+        occurrence: { ...MEETUP_ROWS[0].occurrence, feed_uri: feed },
+      };
+      const calendar = { ...date, uri: feed, type: 'DataFeed', type_path: ['Thing', 'DataFeed'], name: 'Holidays' };
+      let answerCalendar = (_: Response) => {};
+      answer([date], () => new Promise<Response>((resolve) => (answerCalendar = resolve)));
+      renderHomeEvents();
+
+      await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(3));
+      expect(screen.queryByText('New Year’s Day')).not.toBeInTheDocument();
+
+      await act(async () => answerCalendar(json({ ...calendar, occurrence: null, aliases: [], keys: [] })));
+      expect(await screen.findByText('Holidays')).toBeInTheDocument();
+      expect(bookmarkOf(feed)).toBeInTheDocument();
+    });
+  });
+});
