@@ -17,6 +17,7 @@ import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { getPubchiAudience } from '@/libs/pubchi/audience';
 import { mintBotKey, phraseToBot } from '@/libs/pubchi/bot-key-custody';
+import { clearBrowserRevoked, isBrowserRevoked, markBrowserRevoked } from '@/libs/pubchi/browser-revocation';
 import { capabilitiesCoverPubchiWrite, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { parsePubchiCursor } from '@/libs/pubchi/cursor';
 import {
@@ -27,6 +28,7 @@ import {
   getDeviceKeys,
   listDeviceKeysNotOwnedBy,
   loadOrGenerateDeviceKey,
+  markDeviceKeyPublished,
   updateDeviceKeyExpiry,
 } from '@/libs/pubchi/device-key';
 import {
@@ -334,6 +336,12 @@ export class PubchiApplication {
     return readiness;
   }
 
+  /** The user asked for this browser to be set up, so an earlier revocation no longer applies. */
+  static setUpDevice(owner: string, generation: string): Promise<boolean> {
+    clearBrowserRevoked(owner);
+    return this.ensureDeviceReady(owner, generation);
+  }
+
   private static async ensureDeviceReadyOnce(owner: string): Promise<boolean> {
     const operationFence = HomeserverService.createWriteFence({ guardFirstPass: true });
     if (!isPubchiEnabled()) return false;
@@ -345,8 +353,11 @@ export class PubchiApplication {
     }
     await replaceLocalActiveBinding(binding, operationFence.assertCurrent);
     if (!sessionCanWritePubchi(owner)) return false;
+    if (isBrowserRevoked(owner)) return false;
     const device = await loadTrustedDeviceKey(owner, Math.floor(Date.now() / 1000));
     try {
+      operationFence.assertCurrent();
+      await alignConfigWithBot(owner, binding.bot);
       operationFence.assertCurrent();
       return await publishDeviceDelegation(owner, binding.bot, device);
     } catch {
@@ -784,6 +795,8 @@ export class PubchiApplication {
         operation: 'revokeDevice',
       });
     }
+    const current = await getCurrentDeviceKey(owner);
+    if (current?.signer === signer) markBrowserRevoked(owner);
     const pending = { owner, signer };
     if (!rememberPendingDelegationDeletes([pending])) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Could not persist Pubchi device revocation', {
@@ -875,6 +888,7 @@ export class PubchiApplication {
       });
     }
 
+    clearBrowserRevoked(params.owner);
     const { bot, phrase } = mintBotKey();
     const now = Math.floor(Date.now() / 1000);
     const keyGeneration = existingPointer ? existingPointer.key_generation + 1 : 1;
@@ -917,6 +931,8 @@ export class PubchiApplication {
     }
     operationFence.assertCurrent();
     await replaceLocalActiveBinding(parsedBinding.value, operationFence.assertCurrent);
+    operationFence.assertCurrent();
+    await alignConfigWithBot(params.owner, bot);
 
     operationFence.assertCurrent();
     const device = await loadTrustedDeviceKey(params.owner, now);
@@ -954,6 +970,7 @@ export class PubchiApplication {
     if (!delegationReadback.ok || !sameDelegation(delegationReadback.value, signedDelegation)) {
       throw pubchiValidationError('DELEGATION_INVALID', 'createPubchi');
     }
+    await markDeviceKeyPublished(params.owner, device.signer, now);
 
     return {
       bot,
@@ -1133,8 +1150,16 @@ export class PubchiApplication {
       });
     }
 
+    assertPubchiCapability(params.owner);
     const pointer = await readBotIfPresent(params.owner);
     const bot = pointer?.bot ?? params.bot;
+    // Everything that names this bot goes first and the pointer last, so an interrupted removal can be retried.
+    // A config left behind would name the old bot, and the service refuses a new one until it matches.
+    await deleteAndVerifyMissing(pubchiConfigUri(params.owner), 'commitDeleteBinding');
+    await deleteAndVerifyMissing(pubchiContextUri(params.owner), 'commitDeleteBinding');
+    await deleteAndVerifyMissing(pubchiCursorUri(params.owner), 'commitDeleteBinding');
+    // A delegation that cannot be deleted now is remembered and retried; without the bot it grants nothing.
+    await this.revokeAllDevices(params.owner);
     await deleteAndVerifyMissing(ownerBindingUri(params.owner, bot), 'commitDeleteBinding');
     if (pointer?.bot === bot) {
       await deleteAndVerifyMissing(botUri(params.owner), 'commitDeleteBinding');
@@ -3068,6 +3093,25 @@ function defaultPubchiConfig(owner: string, bot: string, now: number): PubchiCon
 
 const SERVED_DELEGATION_PURPOSES = ['ask', 'who-tagged-me', 'build-feed'] as const;
 
+/**
+ * A config written for another bot makes the service refuse every request (`BOT_MISMATCH`). Keep the owner's
+ * preferences, name the current bot, and drop the permission level, which was granted to the previous bot.
+ */
+async function alignConfigWithBot(owner: string, bot: string): Promise<void> {
+  const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
+  try {
+    await retryHomeserverWriteAfterReread(fence, async () => {
+      const config = await PubchiApplication.loadPubchiConfig(owner, false);
+      if (!config || config.bot === bot) return;
+      const next: PubchiConfigV1 = { ...config, bot, tier: 'read-only', updated_at: Math.floor(Date.now() / 1000) };
+      await HomeserverService.request({ fence, method: HttpMethod.PUT, url: pubchiConfigUri(owner), bodyJson: next });
+    });
+  } catch (error) {
+    // An unreadable config must not keep the browser from being set up. The next readiness check tries again.
+    Logger.warn('Pubchi config could not be aligned with the current bot', { error });
+  }
+}
+
 export async function refreshPublishedDelegation(owner: string): Promise<void> {
   if (!sessionCanWritePubchi(owner)) return;
   const binding = await LocalPubchiBindingService.readActive(owner);
@@ -3098,6 +3142,12 @@ async function publishDeviceDelegation(
       if (!current.ok) current = { ok: false, code: 'SCHEMA_INVALID' };
     } catch (error) {
       if (!hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) throw error;
+      if (device.published_at !== undefined) {
+        // Published before and gone now: another device revoked this browser. Publishing again would undo that.
+        markBrowserRevoked(owner);
+        await deleteDeviceKey(owner, device.signer);
+        return false;
+      }
       current = { ok: false, code: 'SCHEMA_INVALID' };
     }
     if (
@@ -3108,6 +3158,7 @@ async function publishDeviceDelegation(
       SERVED_DELEGATION_PURPOSES.every((purpose) => current.value.purposes.includes(purpose)) &&
       current.value.expires_at - now > DEVICE_DELEGATION_REFRESH_SECONDS
     ) {
+      if (device.published_at === undefined) await markDeviceKeyPublished(owner, device.signer, now);
       return true;
     }
     const unsigned: UnsignedDeviceDelegationV1 = {
@@ -3131,6 +3182,7 @@ async function publishDeviceDelegation(
       throw pubchiValidationError('SCHEMA_INVALID', 'refreshPublishedDelegation');
     }
     await updateDeviceKeyExpiry(owner, device.signer, signed.expires_at);
+    await markDeviceKeyPublished(owner, device.signer, now);
     return true;
   });
 }

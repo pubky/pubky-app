@@ -65,6 +65,7 @@ vi.mock('@/libs/pubchi/device-key', () => {
     getCurrentDeviceKey: get,
     loadOrGenerateDeviceKey: get,
     getDeviceKeys: async () => [],
+    markDeviceKeyPublished: async () => undefined,
     updateDeviceKeyExpiry: async () => undefined,
     listDeviceKeysNotOwnedBy: async () => [],
     wipeDeviceKeysNotOwnedBy: async () => 0,
@@ -689,19 +690,17 @@ describe('PubchiApplication', () => {
       if (method === HttpMethod.GET) throw notFoundError();
       return undefined;
     });
+    sessionIdentity.capabilities = ['/:rw'];
+    vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([]);
     const deleteSpy = vi.spyOn(LocalPubchiBindingService, 'delete');
 
     await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot: BOT });
 
-    expect(requestSpy).toHaveBeenCalledTimes(3);
-    expect(requestSpy.mock.calls[1]?.[0]).toMatchObject({
-      method: HttpMethod.DELETE,
-      url: expect.stringContaining(`/bots/${BOT}.json`),
-    });
-    expect(requestSpy.mock.calls[2]?.[0]).toMatchObject({
-      method: HttpMethod.GET,
-      url: expect.stringContaining(`/bots/${BOT}.json`),
-    });
+    const bindingCalls = requestSpy.mock.calls.map(([call]) => call).filter((call) => call.url.includes('/bots/'));
+    expect(bindingCalls).toMatchObject([
+      { method: HttpMethod.DELETE, url: ownerBindingUri(OWNER, BOT) },
+      { method: HttpMethod.GET, url: ownerBindingUri(OWNER, BOT) },
+    ]);
     expect(deleteSpy).toHaveBeenCalledWith(OWNER, BOT);
   });
 

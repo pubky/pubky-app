@@ -21,6 +21,8 @@ export type StoredDeviceKey = {
   key: CryptoKey;
   created_at: number;
   expires_at: number;
+  /** Set once the delegation was verified on the homeserver. A later 404 then means it was revoked. */
+  published_at?: number;
 };
 
 async function signerForKey(key: CryptoKey): Promise<string> {
@@ -179,6 +181,10 @@ export async function deleteDeviceKey(owner: string, signer: string): Promise<vo
 
 export async function updateDeviceKeyExpiry(owner: string, signer: string, expiresAt: number): Promise<void> {
   await getPubchiDatabase().deviceKeys.update(`${owner}:${signer}`, { expires_at: expiresAt });
+}
+
+export async function markDeviceKeyPublished(owner: string, signer: string, publishedAt: number): Promise<void> {
+  await getPubchiDatabase().deviceKeys.update(`${owner}:${signer}`, { published_at: publishedAt });
 }
 
 /**

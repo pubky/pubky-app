@@ -5,6 +5,7 @@ export type PubchiDeviceKeyRecord = {
   key: CryptoKey;
   created_at: number;
   expires_at: number;
+  published_at?: number;
 };
 
 export const pubchiDeviceKeyTableSchema = '&id, owner, signer, expires_at';

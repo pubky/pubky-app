@@ -569,11 +569,22 @@ export class PubchiController {
   }
 
   static async ensureDeviceReady(): Promise<boolean> {
+    return this.prepareDevice((owner, generation) => PubchiApplication.ensureDeviceReady(owner, generation));
+  }
+
+  /** An explicit user action. Unlike `ensureDeviceReady`, it may register a browser that was revoked. */
+  static async setUpDevice(): Promise<boolean> {
+    return this.prepareDevice((owner, generation) => PubchiApplication.setUpDevice(owner, generation));
+  }
+
+  private static async prepareDevice(
+    prepare: (owner: string, generation: string) => Promise<boolean>,
+  ): Promise<boolean> {
     if (!isPubchiEnabled()) return false;
     const auth = useAuthStore.getState();
     if (auth.isLoggingOut) return false;
     const owner = auth.selectCurrentUserPubky();
-    const ready = await PubchiApplication.ensureDeviceReady(owner, auth.generation);
+    const ready = await prepare(owner, auth.generation);
     if (!ready || !this.isSetupSessionCurrent(owner, auth.generation)) return false;
     publishPubchiSync(owner, 'devices-changed');
     return true;

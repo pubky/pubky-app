@@ -49,6 +49,7 @@ vi.mock('@/libs/pubchi/device-key', () => {
     deleteDeviceKey: vi.fn(),
     getCurrentDeviceKey: vi.fn(),
     getDeviceKeys: vi.fn(async () => []),
+    markDeviceKeyPublished: vi.fn(),
     updateDeviceKeyExpiry: vi.fn(),
     listDeviceKeysNotOwnedBy: vi.fn(async () => []),
     wipeDeviceKeysNotOwnedBy: vi.fn(async () => 0),
