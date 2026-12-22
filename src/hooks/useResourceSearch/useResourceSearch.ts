@@ -15,6 +15,7 @@ import type {
   TPinakesHostFacet,
   TPinakesTypeFacet,
 } from '@/services/pinakes/pinakes.types';
+import { useSearchStore } from '@/stores/search/search.store';
 
 interface UseResourceSearchOptions {
   /** Rows one page asks for. */
@@ -53,7 +54,10 @@ export interface UseResourceSearchResult {
   error: string | null;
   hasMore: boolean;
   loadMore: () => Promise<void>;
-  /** Reads the query again from its first page, after an error. */
+  /**
+   * Reads the query again from its first page, after an error, and with it every other search on the
+   * page that Pinakes did not answer (the filter panel's kinds and services beside a list).
+   */
   retry: () => void;
 }
 
@@ -73,6 +77,8 @@ type TLoaded = {
   reachTruncated: boolean;
   hasMore: boolean;
   failure: TFailure | null;
+  /** The page's retries (`resourceSearchRetries`) counted when this read started. */
+  retries: number;
   loading: boolean;
   loadingMore: boolean;
 };
@@ -90,6 +96,7 @@ const initialState = (key: string, isEnabled: boolean): TLoaded => ({
   reachTruncated: false,
   hasMore: isEnabled,
   failure: null,
+  retries: 0,
   loading: isEnabled,
   loadingMore: false,
 });
@@ -114,6 +121,10 @@ const isRefused = (error: unknown) => isAppError(error) && error.context?.status
  * of a query: a page that comes back for another query is dropped, and so is one of an earlier read
  * of this query (left and come back to, or started over), which would skip the pages in between.
  *
+ * A list and its filter panel each run this hook, on one query or on several of the same search. Try
+ * again in one of them (`retry`) starts over each that Pinakes did not answer, also one whose read fails
+ * only after the press: the panel's kinds come back with the list. Equal reads are one request.
+ *
  * @param query - The search; `null` reads nothing
  */
 export function useResourceSearch(
@@ -130,6 +141,9 @@ export function useResourceSearch(
   const attempt = restarts.queryKey === queryKey ? restarts.count : 0;
   const key = JSON.stringify([queryKey, attempt]);
   const [state, setState] = useState<TLoaded>(() => initialState(key, isEnabled));
+  // How often a search on this page was tried again: the search store's, so every reader sees the press
+  const retries = useSearchStore((store) => store.resourceSearchRetries);
+  const retryResourceSearches = useSearchStore((store) => store.retryResourceSearches);
   // The read going on now (one per effect run, ended by its cleanup: a query that comes back is a new
   // one), whether a next page is on its way, where it starts, and whether this query already started
   // over after a refused page. Set with each page, before any later read.
@@ -154,6 +168,7 @@ export function useResourceSearch(
     if (query === null) return;
     const run = { key };
     currentRun.current = run;
+    const readRetries = useSearchStore.getState().resourceSearchRetries;
     const timer = setTimeout(() => {
       // A search started over (after a refused cursor, or Try again) reads past the cache
       const fresh = attempt > 0;
@@ -181,12 +196,19 @@ export function useResourceSearch(
             hasMore: page.next !== null,
             // No source can answer the query (Pinakes is not configured and the stream cannot stand in)
             failure: page.source === 'unavailable' ? { unavailable: true } : null,
+            retries: readRetries,
             loading: false,
           });
         },
         (error: unknown) => {
           if (currentRun.current !== run) return;
-          setState({ ...initialState(key, true), failure: readFailed(error), hasMore: false, loading: false });
+          setState({
+            ...initialState(key, true),
+            failure: readFailed(error),
+            retries: readRetries,
+            hasMore: false,
+            loading: false,
+          });
         },
       );
     }, PINAKES_SEARCH_DEBOUNCE_MS);
@@ -199,6 +221,10 @@ export function useResourceSearch(
   }, [key]);
 
   const current = state.key === key ? state : initialState(key, isEnabled);
+  // Tried again since this read started, here or beside it: a read Pinakes did not answer (it failed, or
+  // the stream, which counts no kinds, stood in) starts over, and one it answered stays
+  const isUnanswered = current.failure !== null || current.source === 'nexus';
+  if (isUnanswered && current.retries !== retries) startOver();
 
   async function loadMore() {
     const run = currentRun.current;
@@ -246,6 +272,7 @@ export function useResourceSearch(
 
   function retry() {
     hasRestarted.current = false;
+    retryResourceSearches();
     startOver();
   }
 

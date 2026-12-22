@@ -407,4 +407,41 @@ describe('useResourceSearch', () => {
       'https://example.com/b': cardB,
     });
   });
+
+  it('starts over with Try again of another search on the page only when Pinakes did not answer it', async () => {
+    const answers: Record<string, unknown> = {
+      failed: appError(503),
+      streamed: page(['b'], null, { source: 'nexus' }),
+      answered: page(['c'], null),
+    };
+    mocks.fetchSearchPage.mockImplementation(async ({ query: { input } }: { query: TResourceQuery }) => {
+      const answer = input.kind === 'tags' ? answers[input.tags[0]] : null;
+      if (answer instanceof AppError) throw answer;
+      return answer;
+    });
+    const [list, streamed, answered] = ['failed', 'streamed', 'answered'].map((tag) => {
+      const q = query([tag]);
+      return renderHook(() => useResourceSearch(q)).result;
+    });
+    await waitFor(() =>
+      expect([list, streamed, answered].map((read) => read.current.loading)).toEqual([false, false, false]),
+    );
+    expect(list.current.error).toBe(notAvailable);
+
+    mocks.fetchSearchPage.mockClear();
+    answers.failed = page(['a'], null);
+    answers.streamed = page(['b2'], null);
+    act(() => list.current.retry());
+
+    await waitFor(() => expect(list.current.uris).toEqual(['a']));
+    await waitFor(() => expect(streamed.current.uris).toEqual(['b2']));
+    expect(answered.current).toMatchObject({ uris: ['c'], loading: false });
+    // Each once, past the cache
+    expect(
+      mocks.fetchSearchPage.mock.calls.map(([{ query: asked, fresh }]) => [asked.input.tags[0], fresh]).sort(),
+    ).toEqual([
+      ['failed', true],
+      ['streamed', true],
+    ]);
+  });
 });

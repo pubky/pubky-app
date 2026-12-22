@@ -886,7 +886,9 @@ link's card with what is related to it, and the list's own empty, failed and not
 which hides with nothing to list, would leave the page blank. What is related waits for the read of the link's card
 (`useSearchResourceQuery`'s `card`): when that read fails, the list says so under the link with Try again, which reads
 the card again for every reader of it on the page (the list, the card on top and the filter panel's kinds: the count
-is the search store's `linkCardRetries`, session-only); without Pinakes it says search is not available, with no
+is the search store's `linkCardRetries`, session-only). Try again on a failed list likewise reads again every resource
+search of the page that Pinakes did not answer, so the filter panel's kinds and services come back with the list
+(`useResourceSearch`, the store's `resourceSearchRetries`; equal reads are one request); without Pinakes it says search is not available, with no
 retry. Pinakes ranks and filters (`PinakesService.search`,
 `buildResourceSearchParams`). When it fails on a first page, Nexus' resource stream
 (`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry

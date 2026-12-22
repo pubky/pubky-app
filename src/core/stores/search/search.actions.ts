@@ -156,6 +156,14 @@ export const createSearchActions = (set: ZustandSet<SearchStore>): SearchActions
     );
   },
 
+  retryResourceSearches: () => {
+    set(
+      (state) => ({ resourceSearchRetries: state.resourceSearchRetries + 1 }),
+      false,
+      SearchActionTypes.RETRY_RESOURCE_SEARCHES,
+    );
+  },
+
   reset: () => {
     set(searchInitialState, false, SearchActionTypes.RESET);
   },

@@ -43,6 +43,11 @@ export interface SearchState {
    * (Try again), for every reader of that card on the page. Kept by `useSearchResourceQuery`.
    */
   linkCardRetries: { url: string; count: number };
+  /**
+   * Session-only: how often a search of external resources was asked for again (Try again), for every
+   * reader of one on the page (the list and its filter panel). Kept by `useResourceSearch`.
+   */
+  resourceSearchRetries: number;
 }
 
 /**
@@ -66,6 +71,8 @@ export interface SearchActions {
   removeActiveTag: (tag: string) => void;
   /** Count one more retry of a searched link's card read; another link starts at 1. */
   retryLinkCard: (url: string) => void;
+  /** Count one more retry of the page's external resource searches: each one that failed is read again. */
+  retryResourceSearches: () => void;
   /** Reset search store to initial state */
   reset: () => void;
 }
@@ -86,6 +93,7 @@ export const searchInitialState: SearchState = {
   recentQueries: [],
   activeTags: [],
   linkCardRetries: { url: '', count: 0 },
+  resourceSearchRetries: 0,
 };
 
 /**
@@ -102,5 +110,6 @@ export enum SearchActionTypes {
   ADD_ACTIVE_TAG = 'ADD_ACTIVE_TAG',
   REMOVE_ACTIVE_TAG = 'REMOVE_ACTIVE_TAG',
   RETRY_LINK_CARD = 'RETRY_LINK_CARD',
+  RETRY_RESOURCE_SEARCHES = 'RETRY_RESOURCE_SEARCHES',
   RESET = 'RESET',
 }

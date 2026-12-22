@@ -134,4 +134,18 @@ describe('SearchStore', () => {
       expect(useSearchStore.getState().linkCardRetries).toEqual({ url: '', count: 0 });
     });
   });
+
+  describe('retryResourceSearches', () => {
+    it('counts the retries for the session, never in storage', () => {
+      const store = useSearchStore.getState();
+      store.retryResourceSearches();
+      store.retryResourceSearches();
+      expect(useSearchStore.getState().resourceSearchRetries).toBe(2);
+      const stored = useSearchStore.persist.getOptions().partialize?.(useSearchStore.getState());
+      expect(stored).not.toHaveProperty('resourceSearchRetries');
+
+      store.reset();
+      expect(useSearchStore.getState().resourceSearchRetries).toBe(0);
+    });
+  });
 });
