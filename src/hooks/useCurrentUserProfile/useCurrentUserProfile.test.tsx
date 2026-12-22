@@ -14,6 +14,9 @@ const mockState = vi.hoisted(() => ({
   sessionReference: null as SessionReference | null,
   restoreStatus: 'idle' as SessionRestoreStatus,
   userDetails: undefined as unknown,
+  hasProfile: true as boolean | null,
+  // Report a settled local miss (`null`) instead of the pending default, so the fetch arm runs.
+  settledMiss: false,
 }));
 
 // Mock direct dependencies
@@ -32,6 +35,7 @@ vi.mock('@/stores/auth/auth.store', () => ({
       session: mockState.session,
       sessionReference: mockState.sessionReference,
       restoreStatus: mockState.restoreStatus,
+      hasProfile: mockState.hasProfile,
     });
     return selector ? selector(state) : state;
   }),
@@ -42,6 +46,7 @@ vi.mock('dexie-react-hooks', () => ({
   useLiveQuery: (queryFn: () => Promise<unknown>, _deps: unknown[], defaultValue: unknown) => {
     queryFn();
     const result = mockGetDetails.mock.results[mockGetDetails.mock.results.length - 1];
+    if (result && result.value === null && mockState.settledMiss) return { query: _deps[0], data: null };
     return result?.value == null ? defaultValue : { query: _deps[0], data: result.value };
   },
 }));
@@ -54,6 +59,8 @@ describe('useCurrentUserProfile', () => {
     mockState.session = mockSession();
     mockState.sessionReference = mockGrantReference();
     mockState.restoreStatus = 'ready';
+    mockState.hasProfile = true;
+    mockState.settledMiss = false;
     mockGetDetails.mockReturnValue(null);
   });
 
@@ -187,6 +194,45 @@ describe('useCurrentUserProfile', () => {
       renderHook(() => useCurrentUserProfile());
 
       expect(mockFetchDetails).not.toHaveBeenCalled();
+    });
+  });
+
+  // PUBKY-APP-18: Nexus answers 404 for an account without a profile, and every 404 is reported to Sentry.
+  describe('Nexus fetch on a local miss', () => {
+    beforeEach(() => {
+      mockState.currentUserPubky = 'test-user-pubky';
+      mockState.settledMiss = true;
+    });
+
+    it('fetches the details once the account is known to have a profile', () => {
+      mockState.hasProfile = true;
+
+      renderHook(() => useCurrentUserProfile());
+
+      expect(mockFetchDetails).toHaveBeenCalledWith({ userId: 'test-user-pubky' });
+    });
+
+    it.each([
+      ['has no profile yet (onboarding)', false],
+      ['is still being checked (sign-in)', null],
+    ])('does not ask Nexus while the account %s', (_label, hasProfile) => {
+      mockState.hasProfile = hasProfile;
+
+      renderHook(() => useCurrentUserProfile());
+
+      expect(mockGetDetails).toHaveBeenCalledWith({ userId: 'test-user-pubky' });
+      expect(mockFetchDetails).not.toHaveBeenCalled();
+    });
+
+    it('fetches when the profile check flips to true', () => {
+      mockState.hasProfile = null;
+      const { rerender } = renderHook(() => useCurrentUserProfile());
+      expect(mockFetchDetails).not.toHaveBeenCalled();
+
+      mockState.hasProfile = true;
+      rerender();
+
+      expect(mockFetchDetails).toHaveBeenCalledWith({ userId: 'test-user-pubky' });
     });
   });
 
