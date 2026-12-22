@@ -4,8 +4,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionReference } from '@/libs/auth/session.types';
 import { createCanceledError } from '@/libs/error/auth-flow-canceled';
+import { toast } from '@/molecules/Toaster/toast';
 import type { OnboardingState } from '@/stores/onboarding/onboarding.types';
 import { mockGrantReference } from '@/test-utils/pubky';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../../../messages/es.json';
 import { Logout } from './Logout';
 
 const mocks = vi.hoisted(() => {
@@ -37,6 +40,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('@/molecules/Toaster/toast');
 vi.mock('@/organisms/AlertBackup/AlertBackup', () => ({ AlertBackup: () => <div>Backup controls</div> }));
 
 vi.mock('next/navigation', () => ({
@@ -253,6 +257,31 @@ describe('Logout', () => {
     expect(screen.getByText('Signing you out...')).toBeInTheDocument();
     expect(mocks.authState.setIsLoggingOut).not.toHaveBeenCalled();
     expect(mocks.mockLogout).not.toHaveBeenCalled();
+  });
+  it('says in the interface language that Pubchi access was kept, and signs out once when the language changes', async () => {
+    let finish!: () => void;
+    mocks.mockLogout.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    const { rerender } = render(<Logout />);
+    switchTestTranslationsToSpanish();
+    rerender(<Logout />);
+    expect(screen.getByText(spanish.Logout.signingYouOut)).toBeInTheDocument();
+    expect(mocks.mockLogout).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
+
+    finish();
+    expect(await screen.findByTestId('logout-content')).toBeInTheDocument();
+    expect(mocks.mockLogout).toHaveBeenCalledOnce();
+  });
+  it('warns about kept Pubchi access after the page was left', () => {
+    switchTestTranslationsToSpanish();
+    mocks.mockLogout.mockReturnValue(new Promise(() => {}));
+    const { unmount } = render(<Logout />);
+    unmount();
+    mocks.mockLogout.mock.calls[0][0]();
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      variant: 'warning',
+      description: spanish.useSignOut.pubchiAccessKept,
+    });
   });
   it('shows cancellation when a newer account supersedes logout', async () => {
     mocks.mockLogout.mockRejectedValue(createCanceledError());

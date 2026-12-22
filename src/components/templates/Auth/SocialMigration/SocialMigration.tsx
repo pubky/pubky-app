@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -147,6 +147,7 @@ export function SocialMigration() {
   const locale = useLocale();
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('SocialMigration');
+  const signOutText = useTranslations('useSignOut');
   const router = useRouter();
   const stage = useSocialMigrationStore((state) => state.stage);
   const reason = useSocialMigrationStore((state) => state.reason);
@@ -205,18 +206,20 @@ export function SocialMigration() {
   }, [stage, hasAccount]);
 
   const signOutOfGate = () => {
-    void AuthController.logout().catch((error: unknown) => {
+    const onPubchiAccessKept = () => toast({ variant: 'warning', description: signOutText('pubchiAccessKept') });
+    void AuthController.logout(onPubchiAccessKept).catch((error: unknown) => {
       if (isAuthFlowCanceledError(error)) return;
       Logger.error('Failed to sign out from the migration gate', { error });
       setLogoutFailed(true);
     });
   };
+  const forceSignOut = useEffectEvent(signOutOfGate);
 
   useEffect(() => {
     if (!isHydrated || !isReauth || !hasAccount || isLoggingOut || needsBackup) return;
     if (logoutStartedFor.current === generation) return;
     logoutStartedFor.current = generation;
-    signOutOfGate();
+    forceSignOut();
   }, [isHydrated, isReauth, hasAccount, isLoggingOut, needsBackup, generation]);
 
   // The route guard brings a signed-out tab back here while the notice is pending: leaving settles it, as Sign in does.

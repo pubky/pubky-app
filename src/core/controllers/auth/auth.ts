@@ -46,7 +46,6 @@ import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { clearThemePreference } from '@/libs/theme/clear-theme-preference';
 import { sleep } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
-import { toast } from '@/molecules/Toaster/toast';
 import { LastReadNormalizer } from '@/pipes/lastRead/lastRead.normalizer';
 import { NotificationNormalizer } from '@/pipes/notification/notification.normalizer';
 import { SettingsNormalizer } from '@/pipes/settings/settings.normalizer';
@@ -106,6 +105,18 @@ function resetTabStore<T>(
     store.getState().reset();
   } finally {
     store.persist.setOptions({ storage });
+  }
+}
+
+/** Change this tab's auth state without writing it to the record that all tabs share. */
+function changeAuthWithoutPersisting(change: () => void): void {
+  const { storage } = useAuthStore.persist.getOptions();
+  if (!storage) return change();
+  useAuthStore.persist.setOptions({ storage: { ...storage, setItem: () => {}, removeItem: () => {} } });
+  try {
+    change();
+  } finally {
+    useAuthStore.persist.setOptions({ storage });
   }
 }
 
@@ -561,6 +572,8 @@ export class AuthController {
     const incoming = AuthApplication.readPersistedAuth();
     const previous = useAuthStore.getState();
     if (incoming?.generation === previous.generation) {
+      // Logout holds the account and session until Pubchi access is revoked, then adopts its own record.
+      if (previous.isLoggingOut && previous.session) return;
       await useAuthStore.persist.rehydrate();
       if (!useAuthStore.getState().currentUserPubky) usePubchiStore.getState().clear();
       return;
@@ -1252,8 +1265,12 @@ export class AuthController {
     }
   }
 
-  /** Logs out the current user from both the homeserver and local application state. */
-  static async logout(): Promise<void> {
+  /**
+   * Logs out the current user from both the homeserver and local application state.
+   * @param onPubchiAccessKept - Called when this browser's access to the Pubchi could not be removed, so that the page
+   * can say it in the user's language. The removal stays queued for the account's next sign-in here.
+   */
+  static async logout(onPubchiAccessKept?: () => void): Promise<void> {
     const owner = Symbol('logout');
     this.restoreVersion++;
     this.sessionRestore = null;
@@ -1283,29 +1300,6 @@ export class AuthController {
       // Inside the try: only the owner's finally clears the flag, and RouteGuardProvider hides pages while it is set.
       this.logoutOwner = owner;
       snapshot.setIsLoggingOut(true);
-
-      // Revoke browser device delegations while the outgoing session still exists.
-      // The application records pending revocations before touching the network.
-      if (snapshot.currentUserPubky) {
-        await this.bounded(
-          PubchiApplication.unpublishKnownDelegations(snapshot.currentUserPubky, { attemptRemote: true }),
-          'revokePubchiDevices',
-          LOGOUT_TIMEOUT_MS,
-          ErrorService.Pubchi,
-        )
-          .then(({ failed }) => {
-            if (failed.length)
-              toast({
-                variant: 'warning',
-                title: 'Pubchi device access could not be revoked. It will be retried the next time you sign in.',
-              });
-          })
-          .catch(() => {});
-        if (this.epoch !== epoch || useAuthStore.getState().generation !== snapshot.generation) {
-          await this.syncSessionFromStorage();
-          throw createCanceledError();
-        }
-      }
       try {
         await this.bounded(
           AuthApplication.commitPersistedAuth(
@@ -1351,21 +1345,45 @@ export class AuthController {
         // The locked commit may have recovered revocation obligations hidden by a previous tab-only logout.
         record = committed;
       }
-      // The tab-only fallback must never enqueue metadata over the retained durable credentials.
-      const { storage } = useAuthStore.persist.getOptions();
-      if (!persisted && storage)
-        useAuthStore.persist.setOptions({ storage: { ...storage, setItem: () => {}, removeItem: () => {} } });
-      try {
-        snapshot.init({ ...record, generation: localGeneration, session: null });
-      } finally {
-        if (!persisted) useAuthStore.persist.setOptions({ storage });
-      }
-      // Before the remote wait: a sign-in from another tab meanwhile would skip cleanup and inherit the preference.
-      clearThemePreference();
       const isCurrent = () =>
         this.epoch === epoch &&
         useAuthStore.getState().generation === localGeneration &&
         (!persisted || this.isCurrentGeneration(localGeneration));
+      const signedOut = { ...record, generation: localGeneration, session: null };
+      const signOutTab = () => {
+        // The tab-only fallback must never enqueue metadata over the retained durable credentials.
+        if (persisted) snapshot.init(signedOut);
+        else changeAuthWithoutPersisting(() => snapshot.init(signedOut));
+      };
+      // Before the remote waits: a sign-in from another tab meanwhile would skip cleanup and inherit the preference.
+      clearThemePreference();
+      // Only the outgoing session can revoke this browser's Pubchi access. The sign-out is stored before this wait, so
+      // closing the tab cannot undo it. The tab adopts the stored record now, so that a reaction of another tab does
+      // not look like a newer sign-in, but it holds the account and session until the homeserver answers.
+      if (snapshot.currentUserPubky) {
+        const { session, currentUserPubky, hasProfile, restoreStatus } = snapshot;
+        changeAuthWithoutPersisting(() =>
+          snapshot.init({ ...signedOut, session, currentUserPubky, hasProfile, restoreStatus }),
+        );
+        // The application records pending revocations before touching the network.
+        await this.bounded(
+          PubchiApplication.unpublishKnownDelegations(currentUserPubky, { attemptRemote: true }),
+          'revokePubchiDevices',
+          LOGOUT_TIMEOUT_MS,
+          ErrorService.Pubchi,
+        )
+          .then(({ failed }) => {
+            if (failed.length && isCurrent()) onPubchiAccessKept?.();
+          })
+          .catch(() => {});
+        if (!isCurrent()) {
+          // A canceled sign-out must not leave this tab with a session that the stored record no longer has.
+          if (useAuthStore.getState().generation === localGeneration) signOutTab();
+          await this.syncSessionFromStorage();
+          throw createCanceledError();
+        }
+      }
+      signOutTab();
       const remote = Promise.allSettled([
         ...pendingRetirements(record).map((ref) => this.retireSession(ref, snapshot.session)),
         this.retireLegacyCookieSessions(),

@@ -386,7 +386,11 @@ describe('AuthController restored session lifecycle', () => {
 
     const logout = AuthController.logout();
     try {
-      expect(PubchiApplication.unpublishKnownDelegations).toHaveBeenCalledWith(pubkyA, { attemptRemote: true });
+      // The signed-out record is stored first, so the revocation starts a moment after the call.
+      await vi.waitFor(() =>
+        expect(PubchiApplication.unpublishKnownDelegations).toHaveBeenCalledWith(pubkyA, { attemptRemote: true }),
+      );
+      expect(AuthApplication.readPersistedAuth()?.currentUserPubky).toBeNull();
       expect(useAuthStore.getState().isLoggingOut).toBe(true);
       expect(useAuthStore.getState().session).toBe(sessionA);
       expect(HomeserverService.logout).not.toHaveBeenCalled();

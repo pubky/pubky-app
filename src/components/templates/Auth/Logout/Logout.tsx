@@ -1,6 +1,6 @@
 'use client';
 
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ROOT_ROUTES } from '@/app/routes';
@@ -19,6 +19,7 @@ import { ButtonsNavigation } from '@/molecules/ButtonsNavigation/ButtonsNavigati
 import { ContentCard } from '@/molecules/Content/Content';
 import { LogoutContent, LogoutNavigation } from '@/molecules/Logout/Logout';
 import { PageTitle } from '@/molecules/Page/Page';
+import { toast } from '@/molecules/Toaster/toast';
 import { AlertBackup } from '@/organisms/AlertBackup/AlertBackup';
 import { hasAccountState } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -31,10 +32,13 @@ type LogoutViewState = 'idle' | 'loading' | 'success' | 'error' | 'canceled';
 // own bottom padding from `lg` up, otherwise the two insets stack and push the page into scroll.
 const LOGOUT_NAV_CLASSNAME = 'pb-0 lg:pb-6';
 
-async function handleRouteLogout(setViewState: Dispatch<SetStateAction<LogoutViewState>>) {
+async function handleRouteLogout(
+  setViewState: Dispatch<SetStateAction<LogoutViewState>>,
+  onPubchiAccessKept: () => void,
+) {
   setViewState('loading');
   try {
-    await AuthController.logout();
+    await AuthController.logout(onPubchiAccessKept);
     setViewState('success');
   } catch (error) {
     if (isAuthFlowCanceledError(error)) {
@@ -50,6 +54,7 @@ export function Logout() {
   const interfaceText = useTranslations('InterfaceText');
   const profilePageHeaderText = useTranslations('ProfilePageHeader');
   const ui = useTranslations('Logout');
+  const signOutText = useTranslations('useSignOut');
   const router = useRouter();
   const onboardingHasHydrated = useOnboardingStore((state) => state.hasHydrated);
   const authHasHydrated = useAuthStore((state) => state.hasHydrated);
@@ -71,6 +76,12 @@ export function Logout() {
   const isHydrated = onboardingHasHydrated && authHasHydrated;
   const isSignedOut = !hasAuthAccount && currentUserPubky === null;
 
+  const signOut = useEffectEvent(() => {
+    void handleRouteLogout(setViewState, () =>
+      toast({ variant: 'warning', description: signOutText('pubchiAccessKept') }),
+    );
+  });
+
   useEffect(() => {
     if (!isHydrated || isLoggingOut || viewState !== 'idle') return;
     if (!logoutIntent.current) logoutIntent.current = { pubky: currentUserPubky, generation };
@@ -88,7 +99,7 @@ export function Logout() {
       return;
     }
 
-    void handleRouteLogout(setViewState);
+    signOut();
   }, [isHydrated, isLoggingOut, isSignedOut, viewState, needsBackup, currentUserPubky, generation]);
 
   const onHandleHome = () => {

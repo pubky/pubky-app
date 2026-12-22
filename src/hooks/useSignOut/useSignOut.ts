@@ -23,7 +23,7 @@ export function useSignOut(): UseSignOutResult {
         router.push(AUTH_ROUTES.LOGOUT);
         return;
       }
-      await AuthController.logout();
+      await AuthController.logout(() => toast({ variant: 'warning', description: ui('pubchiAccessKept') }));
       router.push(AUTH_ROUTES.LOGOUT);
     } catch (error) {
       if (isAuthFlowCanceledError(error)) {
