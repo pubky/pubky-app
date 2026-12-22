@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceActionDialogs } from '@/hooks/useResourceActionDialogs/useResourceActionDialogs';
+import type { ResourceActionDialogProps } from '@/hooks/useResourceActionDialogs/useResourceActionDialogs.types';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
 import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
@@ -98,6 +100,9 @@ function useIsLaidOut(box: React.RefObject<HTMLElement | null>): boolean {
  * loaded again once shown, as `PlayerHost` does with the card player's frames: no live frame stays
  * behind. Loaded again it does not start: only the press does that (`autoplay`). An X post has no
  * frame of its own and stays.
+ *
+ * What is open in the footer is held here, past the cards that replace each other while the link is read
+ * (`useResourceActionDialogs`).
  */
 export function NativeEmbedResource(props: NativeEmbedResourceProps) {
   // The default margin: the box counts as near 200px before it scrolls in.
@@ -105,11 +110,12 @@ export function NativeEmbedResource(props: NativeEmbedResourceProps) {
   const box = useRef<HTMLDivElement>(null);
   const isLaidOut = useIsLaidOut(box);
   const [wasNear, setWasNear] = useState(false);
+  const { actionProps, dialogs } = useResourceActionDialogs(props.url);
   if (isVisible && !wasNear) setWasNear(true);
   // The composer's preview is on screen; elsewhere the Pinakes read and the footer's reads wait.
   const choice =
     props.isComposing || wasNear ? (
-      <NativeEmbedChoice {...props} isOnScreen={isVisible} isLaidOut={isLaidOut} />
+      <NativeEmbedChoice {...props} isOnScreen={isVisible} isLaidOut={isLaidOut} actionProps={actionProps} />
     ) : (
       <ResourceCardSkeleton withActions />
     );
@@ -125,6 +131,7 @@ export function NativeEmbedResource(props: NativeEmbedResourceProps) {
     >
       {/* The composer measures and snaps its own height; elsewhere the box grows smoothly. */}
       {props.isComposing ? choice : <AnimatedHeight>{choice}</AnimatedHeight>}
+      {dialogs}
     </div>
   );
 }
@@ -136,7 +143,8 @@ function NativeEmbedChoice({
   isComposing = false,
   isOnScreen,
   isLaidOut,
-}: NativeEmbedResourceProps & { isOnScreen: boolean; isLaidOut: boolean }) {
+  actionProps,
+}: NativeEmbedResourceProps & { isOnScreen: boolean; isLaidOut: boolean; actionProps: ResourceActionDialogProps }) {
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
   const isRecent = useIsRecentPost();
@@ -257,6 +265,7 @@ function NativeEmbedChoice({
           ? ({ variant, closeMenu }) => <ResourceAlsoOn alsoOn={alsoOn} variant={variant} closeMenu={closeMenu} />
           : undefined
       }
+      {...actionProps}
     />
   );
 

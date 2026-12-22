@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GenericResourcePreview } from '@/molecules/PostLinkEmbeds/Providers/Generic/GenericResourcePreview';
+import { NativeEmbedResource } from '@/molecules/PostLinkEmbeds/Providers/Native/NativeEmbedResource';
 import { ResourceItem } from '@/molecules/ResourceCard/ResourceItem';
 import { ResourceDetails } from '@/organisms/ResourceDetails/ResourceDetails';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
+import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
 /**
@@ -109,6 +111,7 @@ vi.mock('@/organisms/ResourceDetails/ResourceReplies', () => ({ ResourceReplies:
 
 const LINK = 'https://en.wikipedia.org/wiki/Bitcoin';
 const ARTICLE: TPinakesResourceDetail = articleFixture;
+const VIDEO: TPinakesResourceDetail = videoFixture;
 const REPLIES = {
   replyIds: [],
   totalCount: 0,
@@ -166,6 +169,15 @@ const TRANSITIONS: [string, { setUp: () => void; ui: () => React.ReactNode; sett
       ui: () => <GenericResourcePreview url={LINK} />,
       settle: () => Object.assign(mocks, { card: KNOWN }),
       shown: 'resource-card',
+    },
+  ],
+  [
+    'the player of a video’s card takes the place of its link preview',
+    {
+      setUp: () => Object.assign(mocks, { configured: true, og: PAGE, card: UNKNOWN }),
+      ui: () => <NativeEmbedResource url={VIDEO.uri} kind="video" renderEmbed={() => null} />,
+      settle: () => Object.assign(mocks, { card: { data: VIDEO, isLoading: false, isError: false } }),
+      shown: 'resource-embed-frame',
     },
   ],
   [
