@@ -65,7 +65,8 @@ const MAPPED_KINDS: Readonly<Record<string, TListView & { kind: 'event' | 'place
  * event of its own) while its order is Upcoming, soonest first, which is the order of days. In any
  * other order (past events have no Upcoming) the same cards list as the search ranks them, with no
  * days, and the view is named List: grouping by day would undo the order picked. Not the list of
- * links every other kind has: that shows a link once, and a calendar's dates share one. A search of
+ * links every other kind has: that shows a link once, and the dates of a calendar whose dates have no
+ * page of their own (a holiday calendar's) share one. A search of
  * Events or Places can be seen on a map instead
  * (`SearchResourceMap`), picked above the results and kept in the URL (`useResourceResultsView`).
  * The map's library starts loading as the pointer or the keyboard reaches Map, so the map is drawn
