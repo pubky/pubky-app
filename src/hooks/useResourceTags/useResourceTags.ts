@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isCancelledError } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { TagController } from '@/controllers/tag/tag';
@@ -166,16 +166,11 @@ export function useResourceTags(
   }, [uri, viewerId, key, enabled, spellingsKey, spellingsByUri, restarts]);
 
   const current = settled?.key === key ? settled : null;
-  // Read once per key, in the render that starts it: before the read answers, a label may be known already.
-  const kept = useMemo(
-    () =>
-      uri
-        ? [uri, ...(withSpellings(spellingsKey).spellings ?? [])].flatMap(
-            (link) => TagController.getCachedResourceTags({ uri: link, viewerId }) ?? [],
-          )
-        : NO_TAGS,
-    [uri, viewerId, spellingsKey],
-  );
+  // Only until the read answers, from the first render on: a label may be known already.
+  const kept =
+    uri && !current
+      ? [uri, ...spellings].flatMap((link) => TagController.getCachedResourceTags({ uri: link, viewerId }) ?? [])
+      : NO_TAGS;
 
   const update = (label: string, taggerId: string, isAdded: boolean, tagUri?: string | null) =>
     setSettled((state) =>
@@ -242,7 +237,7 @@ export function useResourceTags(
     isLoading: Boolean(uri) && !current,
     isAtReadLimit: current?.isTruncated ?? false,
     partial: current?.partial,
-    kept: current ? NO_TAGS : kept,
+    kept,
     isError: current?.isError ?? false,
     addTag,
     toggleTag,
