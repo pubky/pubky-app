@@ -645,7 +645,7 @@ more: a card read slower than `PINAKES_SLOW_READ_MS`, where the link's own card 
 alone, not for Pinakes (the spellings join when the card arrives), and a series date's card, whose footer reads the
 date's own links. The answer reaches the media below through `ResourceModerationProvider` (`ResourcePreview`, the card
 `GenericResourcePreview` loads; `NativeEmbedResource`; a text link's card in `EmbedOnPress` and `GenericLinkPreview`;
-`ResourceInstanceCard`; the resource page's large card and link card, and under them a show's Episodes section, in a
+`ResourceInstanceCard`; a saved file link's whole card in `ResourceItem`; the resource page's large card and link card, and under them a show's Episodes section, in a
 `ResourceModerationScope` on the card's link, spellings and own link: a second reader of the one tags read and the one
 record, so its rows are held, and revealed, with the card's); a `GenericPreview` with none above reads its
 own link once its preview is read and on screen, and nothing for a website preview with no image (it has nothing to
