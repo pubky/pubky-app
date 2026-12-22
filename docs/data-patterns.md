@@ -734,8 +734,9 @@ host lays over its card is reached from the card by a skip link (`PlayerSlot`'s 
 embed reads too, so the two share one answer in the browser's cache (`XPostPlayer`, the read starting as the viewer
 reaches for the press, pointer down or focus). In a network's look that is only when Pinakes names no file; the pill's
 player (`usePostPress`) reads either way, with a file on the card for the video's shape alone, which nothing waits for.
-`XPostVideoApplication` keeps only the MP4 and its
-shape (`toXPost`), once per page load. The browser's read of that route (`XPostVideoService`, through `safeFetch`) takes the
+`XPostVideoApplication` keeps only each video's MP4,
+its shape and its still (`toXPost`), once per page load. Of a post with several videos the one whose still the pressed
+tile shows plays (`findXPostVideo`); when none or several match, X's own post opens. The browser's read of that route (`XPostVideoService`, through `safeFetch`) takes the
 route's 404 as no video and its 502 and 503 as a read that may pass later, and builds no error for them; no answer, any
 other status and a body that is no post are thrown and reported as any read's failure is (`docs/sentry.md`), and the post
 keeps its way out to X. A video

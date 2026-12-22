@@ -6,7 +6,7 @@ export const X_POST_VIDEO_RETRY_AFTER_MS = 30_000;
 
 /**
  * The X posts' videos the viewer's browser reads from the app's own route (`XPostVideoService`), once
- * per page load, only what the player needs of each kept (`toXPost`: its MP4 and its shape): a post X has
+ * per page load, only what the player needs of each kept (`toXPost`: its videos' MP4, shape and still): a post X has
  * none of is `null` (the caller keeps its own way out to the post). A read that may pass later (X failing,
  * or a read that threw) is `null` too, and not kept: a read asked `X_POST_VIDEO_RETRY_AFTER_MS` later asks
  * once more, never again after that. Network only: nothing is written to IndexedDB.

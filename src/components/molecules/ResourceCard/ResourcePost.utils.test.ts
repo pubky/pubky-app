@@ -211,6 +211,7 @@ describe('getPostMedia', () => {
         width: null,
         height: null,
         alt: null,
+        still: 'https://pbs.twimg.com/p.jpg',
         videoUrl: null,
       },
     ]);

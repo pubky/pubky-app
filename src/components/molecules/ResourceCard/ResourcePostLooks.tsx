@@ -421,7 +421,7 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
 
 /**
  * A post's video, after the viewer's press: its file in the app's player (`XPostVideo`: a frame of its own
- * that sends no Referer), an X post's MP4 read by the app's server when Pinakes gives none (`XPostPlayer`);
+ * that sends no Referer), an X video's own MP4 read by the app's server when Pinakes gives none (`XPostPlayer`);
  * a video that cannot play shows the site's own post (`renderPostEmbed`), else a link out to it.
  */
 function PostVideoPlayer({
@@ -459,7 +459,10 @@ function PostVideoPlayer({
   if (media.videoUrl) {
     return <XPostVideo src={media.videoUrl} aspect={aspect} anyHost={network !== 'x'} fallback={fallback} />;
   }
-  if (network === 'x') return <XPostPlayer link={post.url} fallback={fallback} />;
+  if (network === 'x') {
+    const isOnly = post.media.filter((each) => each.kind !== 'photo').length === 1;
+    return <XPostPlayer link={post.url} still={media.still} isOnly={isOnly} fallback={fallback} />;
+  }
   return <>{fallback()}</>;
 }
 

@@ -1303,7 +1303,7 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
   const POST_ID = '2118000000000000000';
   const MP4 = 'https://video.twimg.com/ext_tw_video/1/pu/vid/1280x720/a.mp4';
   const STILL = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg';
-  const SERVER_POST = { id: POST_ID, video: MP4 as string | null, videoAspect: null };
+  const SERVER_POST = { id: POST_ID, videos: [{ url: MP4 as string | null, aspect: null, still: null }] };
   // Pinakes' `post` of an X video post that names no file: the app's server reads its MP4 on the press.
   const VIDEO_POST = {
     network: 'x',
@@ -1411,7 +1411,7 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
     expect(embed).not.toHaveBeenCalled();
 
     xPostRead.pending = false;
-    xPostRead.post = { ...SERVER_POST, video: null };
+    xPostRead.post = { ...SERVER_POST, videos: [] };
     rerender(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
     expect(within(screen.getByTestId('resource-card-post-video')).getByTestId('platform-embed')).toBeInTheDocument();
   });
@@ -1419,7 +1419,7 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
   it('falls back from a look’s video to X’s post, and to the link out once X cannot show the post', () => {
     mockCard({ ...POST_CARD, image: STILL, post: VIDEO_POST });
     // A video Pinakes names no file for, and the app's X read finds none either.
-    xPostRead.post = { ...SERVER_POST, video: null };
+    xPostRead.post = { ...SERVER_POST, videos: [] };
     let fail: () => void = () => {};
     const failing = vi.fn<RenderNativeEmbed>(({ onError }) => {
       fail = onError;

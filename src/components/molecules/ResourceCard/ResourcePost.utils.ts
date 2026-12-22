@@ -22,6 +22,8 @@ export interface TResourcePostMedia {
   width: number | null;
   height: number | null;
   alt: string | null;
+  /** A video's still at its own site, never asked for: it says which of a post's videos this is (`findXPostVideo`). */
+  still?: string | null;
   /** A video's file, played only after the viewer's press (`http(s)` only). */
   videoUrl: string | null;
 }
@@ -205,7 +207,15 @@ export function getPostMedia(uri: string, post: Pick<TPinakesPost, 'media'>): TR
     const size = (value: number | null | undefined) =>
       typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
     return [
-      { kind, src, width: size(media.width), height: size(media.height), alt: media.alt?.trim() || null, videoUrl },
+      {
+        kind,
+        src,
+        width: size(media.width),
+        height: size(media.height),
+        alt: media.alt?.trim() || null,
+        ...(kind === 'photo' ? {} : { still: getHttpUrl(still) }),
+        videoUrl,
+      },
     ];
   });
 }
