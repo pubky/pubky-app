@@ -270,6 +270,48 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     });
   });
 
+  it.each([
+    ['the card’s own link', URI, ALIAS],
+    ['its other link', ALIAS, URI],
+  ])('keeps the blur of a newer answer of %s when the slower link answers', async (_name, link, slowLink) => {
+    card();
+    await answer[link]([]);
+    const answerSlow = answer[slowLink];
+
+    // While the slow link is read, the other is read again (a scheduled reread, another card): now it has the label.
+    expectReads();
+    await act(async () => {
+      void NexusResourceService.fetchTagsByUri({ uri: link, viewerId: null, fresh: true });
+    });
+    await answer[link](['nudity']);
+    expect(overlay()).toBeInTheDocument();
+    expect(await stored()).toMatchObject({ is_blurred: true });
+
+    await answerSlow(['music']);
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+    expect(await stored()).toMatchObject({ is_blurred: true });
+  });
+
+  it('blurs a link read alone by the label of its older answer when its new read fails', async () => {
+    // Read without a card (a tag list): no record says it is moderated.
+    void NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: null });
+    await answer[URI](['nudity']);
+    await expire();
+
+    render(
+      <ResourceModerationScope uri={URI}>
+        <ResourceMediaGate>
+          <Media />
+        </ResourceMediaGate>
+      </ResourceModerationScope>,
+    );
+    await answer[URI]('fails');
+
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+  });
+
   it('clears a card once its links are read without the label, also when the card that read them is gone', async () => {
     card();
     await answer[URI](['nudity']);

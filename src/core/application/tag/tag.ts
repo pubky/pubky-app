@@ -124,9 +124,10 @@ export class TagApplication {
    * The tags on an external resource (a web link), `[]` when nobody tagged it. Network only. With
    * `spellings`, the link's other spellings are read in the same `by_ids` batch and their tags
    * merged into its own (`mergeResourceTags`). On a Nexus without `by_ids` they are read (one
-   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. A spelling not read, or
-   * whose read failed (the service reported it), counts with its last answer, or is left out without
-   * one (`hasUnreadResourceTags` says so of both), and the read fails only when no link has an answer.
+   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. Each link counts with the
+   * newest answer kept for it, also one another read got meanwhile; a link not read, or whose read failed
+   * (the service reported it), counts with its older one, or is left out without one
+   * (`hasUnreadResourceTags` says so of both), and the read fails only when no link has an answer.
    *
    * With `byIdsOnly` (another link of a card in a feed), the link is read only in the `by_ids` batch,
    * with the links asked at the same moment (`NexusResourceService.fetchBatchedTags`); where the batch
@@ -144,17 +145,17 @@ export class TagApplication {
     const read = (link: string) =>
       NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) });
     const own = read(uri);
-    if (spellings.length === 0) return own;
     // The link's own read finds out whether Nexus serves `by_ids`.
-    if (!spellingsByUri && !NexusResourceService.isByIdsServed()) await own.catch(() => {});
+    if (spellings.length > 0 && !spellingsByUri && !NexusResourceService.isByIdsServed()) await own.catch(() => {});
     const links = [uri, ...spellings];
     const isAsked = areSpellingsAsked(spellingsByUri);
     const reads = await Promise.allSettled([own, ...(isAsked ? spellings.map(read) : [])]);
+    // The newest answer of each link: one may have been read again, or written to, while a slower one was read.
     const answers = links.flatMap((link, index) => {
+      const newest = NexusResourceService.getCachedTags({ uri: link, viewerId });
+      if (newest) return [newest];
       const result = reads[index];
-      if (result?.status === 'fulfilled') return [result.value];
-      const last = NexusResourceService.getCachedTags({ uri: link, viewerId });
-      return last ? [last] : [];
+      return result?.status === 'fulfilled' ? [result.value] : [];
     });
     if (answers.length === 0) throw (reads[0] as PromiseRejectedResult).reason;
     return mergeResourceTags(answers);

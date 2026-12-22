@@ -188,6 +188,20 @@ describe('TagApplication, external resources', () => {
       expect(tags.map((entry) => entry.label)).toEqual(['punk', 'rock']);
     });
 
+    it('merges the newest answer of each link, not the one its own read got', async () => {
+      const newest: Record<string, ReturnType<typeof tag>[]> = { ...answers, [URI]: [tag('newer', ['c'])] };
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async ({ uri }) => answers[uri]);
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => newest[uri]);
+
+      const tags = await TagApplication.fetchResourceTags({ uri: URI, spellings: [SHARE], spellingsByUri: true });
+
+      expect(tags.map((entry) => [entry.label, entry.taggers])).toEqual([
+        ['newer', ['c']],
+        ['punk', ['b']],
+        ['rock', [VIEWER]],
+      ]);
+    });
+
     it('has an unread link while any spelling is without its last read’s answer', () => {
       const current = new Set([URI]);
       vi.mocked(NexusResourceService.hasCurrentTags).mockImplementation(({ uri }) => current.has(uri));
