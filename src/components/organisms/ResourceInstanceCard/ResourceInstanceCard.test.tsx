@@ -6,7 +6,10 @@ import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBook
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { toEventInstance } from '@/pipes/resource/resource.events';
 import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
+import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
+import meetupGroupFixture from '@/services/pinakes/fixtures/group.meetup-date.json';
 import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
+import meetupSearchFixture from '@/services/pinakes/fixtures/search.meetup.json';
 import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -129,6 +132,36 @@ describe('ResourceInstanceCard', () => {
     expect(BookmarkController.commitCreateResource).toHaveBeenCalledWith({ uri: nov25.uri, userId: 'viewer' });
     expect(BookmarkController.commitDeleteResource).not.toHaveBeenCalled();
   });
+
+  it.each([
+    // One row per group: the page is the group's member, with no links people wrote for it
+    ['grouped', meetupGroupFixture.members as TPinakesCard[], meetupCollapsedFixture.items as TPinakesCard[]],
+    ['ungrouped', meetupSearchFixture.items as TPinakesCard[], meetupSearchFixture.items as TPinakesCard[]],
+  ])(
+    'reads a date saved by its number link as saved, and removes that bookmark alone, not the calendar’s (%s search)',
+    async (_mode, cards, rows) => {
+      const numberLink = 'https://www.meetup.com/bitcoin-meetup-switzerland/events/316908442/';
+      const calendar = rows[0].occurrence!.feed_uri;
+      const page = cards.find((card) => card.id === meetupDateFixture.id)!;
+      const details = { ...meetupDateFixture, aliases: [calendar, ...meetupDateFixture.aliases] };
+      vi.mocked(BookmarkController.fetchResourceBookmarks).mockResolvedValue([calendar, numberLink]);
+      vi.mocked(BookmarkController.commitDeleteResource).mockResolvedValue(true);
+      useAuthStore.setState({ currentUserPubky: 'viewer' });
+      render(<ResourceInstanceCard card={toEventInstance(page, details, rows)} />);
+
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-uri', meetupDateFixture.uri);
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-spellings', numberLink);
+      const bookmark = screen.getByTestId('resource-bookmark');
+      await waitFor(() => expect(bookmark).toHaveAttribute('data-loading', 'false'));
+      expect(bookmark).toHaveAttribute('data-bookmarked', 'true');
+
+      await act(async () => bookmark.click());
+      expect(vi.mocked(BookmarkController.commitDeleteResource).mock.calls).toEqual([
+        [{ uri: numberLink, userId: 'viewer' }],
+      ]);
+      expect(BookmarkController.commitCreateResource).not.toHaveBeenCalled();
+    },
+  );
 
   it('hands the footer the row’s card, so its other links’ tags show as on a feed’s card', () => {
     render(<ResourceInstanceCard card={CONCERT} />);

@@ -5,7 +5,16 @@ import { getResourceSearchRowUri, isResourceSearchRowUri } from './resource.sear
 
 /** The resource read's fields an event's row shows when it has them. */
 type TEventDetailField =
-  'tz' | 'all_day' | 'venue' | 'event_status' | 'organizer' | 'attendance' | 'address' | 'category' | 'facts';
+  | 'tz'
+  | 'all_day'
+  | 'venue'
+  | 'event_status'
+  | 'organizer'
+  | 'attendance'
+  | 'address'
+  | 'category'
+  | 'facts'
+  | 'aliases';
 
 /**
  * One event as a list shows it: a search row (an event's card, or one occurrence of a calendar)
@@ -424,17 +433,32 @@ export function splitFeedDates<T extends Pick<TPinakesCard, 'id' | 'uri' | 'name
  * show as they are, in UTC (a span from one UTC midnight to the next can be a timed event too). Any other
  * event takes its own read's details (time zone, venue, status, attendance) once they are read; a
  * read of another resource is ignored.
+ *
+ * With the details come the event's other links (`aliases`: a Meetup date has a number and a token
+ * link), so a bookmark or tag on one of them is the event's in a grouped search too, whose page has
+ * no `refs`. They are taken only as a list of texts, and without the links of the calendars in
+ * `listed` (`getEventDateLinks`): a calendar is a resource of its own.
+ *
+ * @param listed - The search rows the event is listed with, the feed's date it stands for among them
  */
 export function toEventInstance(
   card: TPinakesCard,
   details: TPinakesResourceDetail | null | undefined,
+  listed: readonly Pick<TPinakesCard, 'refs' | 'occurrence'>[] = [],
 ): TEventInstance {
   if (card.occurrence) {
     return { ...card, event_status: card.occurrence.status };
   }
   if (!details || details.id !== card.id) return card;
   const { tz, all_day, venue, event_status, organizer, attendance, address, category, facts } = details;
-  return { ...card, tz, all_day, venue, event_status, organizer, attendance, address, category, facts };
+  const instance = { ...card, tz, all_day, venue, event_status, organizer, attendance, address, category, facts };
+  const aliases = textList.safeParse(details.aliases);
+  if (!aliases.success) return instance;
+  const ownLinks = listed.reduce((links, row) => {
+    const feed = getEventFeed(row, null);
+    return feed ? getEventDateLinks(links, feed, row) : links;
+  }, aliases.data);
+  return { ...instance, aliases: ownLinks };
 }
 
 /**

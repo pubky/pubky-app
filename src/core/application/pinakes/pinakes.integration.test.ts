@@ -181,6 +181,20 @@ describe('PinakesApplication.fetchEventInstances of a series’ dates (live Meet
     expect(groupReads()).toHaveLength(0);
   });
 
+  it.each([
+    ['grouped', meetupCollapsedFixture.items as TPinakesCard[]],
+    ['ungrouped', mergeResourceInstances([], meetupSearchFixture.items)],
+  ])('gives a date the other link its page is known by, never the calendar’s (%s search)', async (_mode, rows) => {
+    const calendar = rows[0].occurrence!.feed_uri;
+    PAGES[DEC9.uri] = { ...DEC9, aliases: [calendar, ...DEC9.aliases] };
+
+    const instances = await PinakesApplication.fetchEventInstances(rows);
+    PAGES[DEC9.uri] = DEC9;
+
+    const dec9 = instances.find((instance) => instance.id === DEC9.id);
+    expect(dec9?.aliases).toEqual(['https://www.meetup.com/bitcoin-meetup-switzerland/events/316908442/']);
+  });
+
   it('keeps a feed’s row when its group has no page, or cannot be read', async () => {
     const [, dec9] = meetupCollapsedFixture.items as TPinakesCard[];
     GROUPS[DEC9_GROUP.id] = { ...DEC9_GROUP, members: DEC9_GROUP.members.filter((member) => member.occurrence) };

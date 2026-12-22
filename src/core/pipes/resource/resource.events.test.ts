@@ -10,6 +10,7 @@ import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-co
 import nearbyFixture from '@/services/pinakes/fixtures/search.places-nearby.json';
 import type { TPinakesCard, TPinakesCardView, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { englishTranslations } from '@/test-utils/english-messages';
+import { asOpaque } from '@/test-utils/type-assertions';
 import {
   getEventDateLinks,
   getEventDayKey,
@@ -601,6 +602,31 @@ describe('toEventInstance', () => {
     expect(instance.venue?.name).toBe('Hilton Austin');
     expect(instance.event_status).toBe('scheduled');
     expect(instance.all_day).toBe(false);
+  });
+
+  it('takes the other links of the date from its details, never a calendar’s of the rows listed with it', () => {
+    const [nov25, dec9] = MEETUP_DATES;
+    const page = MEETUP_MEMBERS.find((card) => !card.occurrence)!;
+    const written = 'https://www.meetup.com/feeds/organiser.ics';
+    const listed = [nov25, dec9].map((row) => ({ ...row, refs: [written] }));
+    const details = { ...MEETUP_DATE, aliases: [FEED.uri, ...MEETUP_DATE.aliases, written] };
+
+    expect(toEventInstance(page, details, listed).aliases).toEqual([dec9.uri]);
+    expect(toEventInstance(page, MEETUP_DATE).aliases).toEqual([dec9.uri]);
+  });
+
+  it.each([
+    ['no list', {}],
+    ['a list with one that is no text', [MEETUP_DATE.aliases[0], 5]],
+    ['none', undefined],
+  ])('takes no other links from details whose aliases are %s, and keeps the rest of them', (_name, aliases) => {
+    const page = MEETUP_MEMBERS.find((card) => !card.occurrence)!;
+    const details = { ...MEETUP_DATE, aliases: asOpaque<string[]>(aliases) };
+
+    const instance = toEventInstance(page, details, MEETUP_DATES);
+
+    expect(instance.aliases).toBeUndefined();
+    expect(instance.tz).toBe('Europe/Zurich');
   });
 
   it('keeps the row as it is when the details read are another resource’s, or none', () => {
