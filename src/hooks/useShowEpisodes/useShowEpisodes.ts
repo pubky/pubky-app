@@ -29,6 +29,8 @@ export interface UseShowEpisodesResult {
 type TRead = {
   /** The read it belongs to: one per show, search and attempt. */
   key: string;
+  /** The run of that read it came from: a search left and come back to has the same key, and is read anew. */
+  run: symbol;
   episodes: TPinakesEpisode[];
   /** Where the next page starts, `null` after the last one. */
   nextOffset: number | null;
@@ -54,7 +56,8 @@ function nextOffsetAfter(offset: number | null, page: TPinakesEpisodePage): numb
 /**
  * A podcast show's episodes, page by page (`PinakesController.fetchEpisodes`), newest first: all
  * Pinakes keeps of them, or with `q` those whose title matches it. A new search starts the list from
- * its first page. The service reports a failed read; nothing is logged again here.
+ * its first page, also one left and come back to: a next page asked before is dropped when it answers.
+ * The service reports a failed read; nothing is logged again here.
  *
  * @param id - Pinakes resource ID of the show (`card.id`); `null` reads nothing
  * @param q - Words to search the titles for; empty lists every episode
@@ -65,16 +68,17 @@ export function useShowEpisodes(id: string | null | undefined, q = ''): UseShowE
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<TRead | null>(null);
   const key = `${id ?? ''}\n${query}\n${attempt}`;
-  // The read whose next page is on its way, if any: a page of an earlier search never blocks the
-  // next page of this one
-  const loadingMoreFor = useRef<string | null>(null);
+  // The run whose next page is on its way, if any: a page of an earlier run never blocks the next page
+  // of this one, nor lets it be asked twice
+  const loadingMoreFor = useRef<symbol | null>(null);
 
   useEffect(() => {
     if (!isEnabled || !id) return;
     const readKey = `${id}\n${query}\n${attempt}`;
+    const run = Symbol(readKey);
     let cancelled = false;
     const settle = (page: Pick<TRead, 'episodes' | 'nextOffset' | 'isTruncated' | 'isError'>) => {
-      if (!cancelled) setRead({ key: readKey, ...page, isLoadingMore: false, isMoreError: false });
+      if (!cancelled) setRead({ key: readKey, run, ...page, isLoadingMore: false, isMoreError: false });
     };
     PinakesController.fetchEpisodes({ id, limit: SHOW_EPISODES_PAGE_SIZE, q: query || null }).then(
       (page) =>
@@ -94,30 +98,31 @@ export function useShowEpisodes(id: string | null | undefined, q = ''): UseShowE
   const shown = isEnabled && read?.key === key ? read : null;
 
   async function loadMore() {
-    const readKey = key;
-    if (!id || shown?.nextOffset == null || loadingMoreFor.current === readKey) return;
-    // Only the read this page was asked in
-    const patch = (next: (prev: TRead) => TRead) => setRead((prev) => (prev?.key === readKey ? next(prev) : prev));
-    loadingMoreFor.current = readKey;
+    if (!id || shown?.nextOffset == null || loadingMoreFor.current === shown.run) return;
+    const { run, nextOffset: offset } = shown;
+    // Only the run this page was asked in, while its list still ends where the page starts
+    const patch = (next: (prev: TRead) => TRead) =>
+      setRead((prev) => (prev?.run === run && prev.nextOffset === offset ? next(prev) : prev));
+    loadingMoreFor.current = run;
     patch((prev) => ({ ...prev, isLoadingMore: true, isMoreError: false }));
     try {
       const page = await PinakesController.fetchEpisodes({
         id,
         limit: SHOW_EPISODES_PAGE_SIZE,
-        offset: shown.nextOffset,
+        offset,
         q: query || null,
       });
       patch((prev) => ({
         ...prev,
         episodes: mergeEpisodes(prev.episodes, page.items),
-        nextOffset: nextOffsetAfter(prev.nextOffset, page),
+        nextOffset: nextOffsetAfter(offset, page),
         isTruncated: prev.isTruncated || page.truncated === true,
         isLoadingMore: false,
       }));
     } catch {
       patch((prev) => ({ ...prev, isLoadingMore: false, isMoreError: true }));
     } finally {
-      if (loadingMoreFor.current === readKey) loadingMoreFor.current = null;
+      if (loadingMoreFor.current === run) loadingMoreFor.current = null;
     }
   }
 

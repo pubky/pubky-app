@@ -66,6 +66,93 @@ describe('useShowEpisodes', () => {
     expect(result.current.episodes).toHaveLength(2);
   });
 
+  describe('a next page of an earlier read of the same search', () => {
+    /** Episodes `from` to `to`, as a page of the show's list. */
+    const page = (from: number, to: number) => ({
+      items: Array.from({ length: to - from + 1 }, (_, index) => episode(from + index)),
+      next_offset: to,
+    });
+    const names = (episodes: TPinakesEpisode[]) => episodes.map((item) => item.name);
+    type TPage = ReturnType<typeof page>;
+    /** Pages that answer when the test says so, by the offset and words they were asked with. */
+    let asked: { offset?: number; q: string | null; answer: (page: TPage) => void; fail: () => void }[] = [];
+
+    beforeEach(() => {
+      asked = [];
+      mocks.fetchEpisodes.mockImplementation(
+        ({ offset, q }: { offset?: number; q: string | null }) =>
+          new Promise<TPage>((resolve, reject) =>
+            asked.push({ offset, q, answer: resolve, fail: () => reject(new Error('down')) }),
+          ),
+      );
+    });
+
+    /** Episodes 1 to 40 read and 41 to 60 asked for, then a title filter, in effect and cleared again. */
+    const comeBack = async () => {
+      const hook = renderHook(({ q }) => useShowEpisodes(SHOW, q), { initialProps: { q: '' } });
+      await act(async () => asked[0].answer(page(1, 20)));
+      act(() => void hook.result.current.loadMore());
+      await act(async () => asked[1].answer(page(21, 40)));
+      act(() => void hook.result.current.loadMore());
+      expect(asked[2]).toMatchObject({ offset: 40, q: null });
+
+      hook.rerender({ q: 'khabib' });
+      await act(async () => asked[3].answer(page(7, 7)));
+      expect(names(hook.result.current.episodes)).toEqual(names([episode(7)]));
+
+      hook.rerender({ q: '' });
+      await act(async () => asked[4].answer(page(1, 20)));
+      expect(hook.result.current.episodes).toHaveLength(20);
+      return { ...hook, late: asked[2] };
+    };
+
+    it('adds nothing to the list started again, which reads on from its own end', async () => {
+      const { result, late } = await comeBack();
+      await act(async () => late.answer(page(41, 60)));
+
+      expect(names(result.current.episodes)).toEqual(names(page(1, 20).items));
+      expect(result.current.hasMore).toBe(true);
+
+      act(() => void result.current.loadMore());
+      expect(asked[5]).toMatchObject({ offset: 20, q: null });
+      await act(async () => asked[5].answer(page(21, 40)));
+      expect(names(result.current.episodes)).toEqual(names(page(1, 40).items));
+    });
+
+    it('reports no failure of its own there', async () => {
+      const { result, late } = await comeBack();
+      await act(async () => late.fail());
+
+      expect(result.current.isMoreError).toBe(false);
+      expect(result.current.hasMore).toBe(true);
+    });
+
+    it('neither holds up the next page asked there nor lets it be asked twice', async () => {
+      const { result, late } = await comeBack();
+      act(() => void result.current.loadMore());
+      expect(asked).toHaveLength(6);
+
+      await act(async () => late.answer(page(41, 60)));
+      expect(result.current.isLoadingMore).toBe(true);
+      act(() => void result.current.loadMore());
+      expect(asked).toHaveLength(6);
+    });
+
+    it('is dropped too when it was asked again from a render before the list moved on', async () => {
+      const { result } = renderHook(() => useShowEpisodes(SHOW));
+      await act(async () => asked[0].answer(page(1, 20)));
+      const { loadMore } = result.current;
+      act(() => void loadMore());
+      await act(async () => asked[1].answer(page(21, 40)));
+
+      act(() => void loadMore());
+      await act(async () => asked[2]?.answer(page(21, 40)));
+      expect(names(result.current.episodes)).toEqual(names(page(1, 40).items));
+      expect(result.current.hasMore).toBe(true);
+      expect(result.current.isLoadingMore).toBe(false);
+    });
+  });
+
   it('lists an episode once when a page repeats one', async () => {
     mocks.fetchEpisodes
       .mockResolvedValueOnce({ items: [episode(504), episode(503)], next_offset: 2 })
