@@ -183,6 +183,18 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
       }
     });
 
+    it('says that a date is cancelled, also when Pinakes knows no page of it', async () => {
+      const cancelled = {
+        ...MEETUP_ROWS[0],
+        occurrence: { ...MEETUP_ROWS[0].occurrence, status: 'cancelled' },
+      };
+      answer([cancelled, MEETUP_ROWS[1]], async () => json({ error: 'link not known' }, 404));
+      renderHomeEvents();
+
+      expect(await screen.findAllByText(/Cancelled/)).toHaveLength(1);
+      expect(screen.getAllByTestId('resource-bookmark')).toHaveLength(2);
+    });
+
     it('shows a date with no link of its own as its calendar, never as the date with the calendar’s bookmark', async () => {
       // Google writes the calendar's `@` as `%40` in the feed's link, not in its dates'
       const feed =

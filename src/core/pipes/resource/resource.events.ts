@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCard, TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import type { EventLifecycle } from '../../../../messages/en-US.json';
 import { getResourceSearchRowUri } from './resource.search';
 
@@ -179,15 +179,20 @@ export function getEventFeed(
 
 /** Characters whose escape means the character itself (RFC 3986 unreserved), and `@`, as Google spells it. */
 const PLAIN_ESCAPED = /^[A-Za-z0-9\-._~@]$/;
+/** The link of a calendar shared from Nextcloud. */
+const SHARED_CALENDAR = /\/(?:apps\/calendar\/(?:p|embed)|remote\.php\/dav\/public-calendars)\//;
 
 /**
  * A link as compared with another: an escaped unreserved character or `@` as the character (Google
  * writes a calendar's `@` as `%40` in its feed's link and not in its dates'), other escapes with their
  * hex upper-cased. A reserved escape (`%2F`, `%3F`, `%23`, `%25`, ...) is never decoded: `a%2Fb` and
- * `a/b` are two links.
+ * `a/b` are two links. A `webcal:` link is the web's, and a shared Nextcloud calendar's is one with and
+ * without `/index.php` and its last slash: Pinakes gives such a calendar's dates the plain spelling.
  */
 function normalizeLink(link: string): string {
-  return link.replace(/%([0-9A-Fa-f]{2})/g, (escape, hex: string) => {
+  const web = link.replace(/^webcals?:/i, 'https:');
+  const plain = SHARED_CALENDAR.test(web) ? web.replace('/index.php/', '/').replace(/\/+(?=$|[?#])/, '') : web;
+  return plain.replace(/%([0-9A-Fa-f]{2})/g, (escape, hex: string) => {
     const character = String.fromCharCode(parseInt(hex, 16));
     return PLAIN_ESCAPED.test(character) ? character : escape.toUpperCase();
   });
@@ -215,16 +220,17 @@ export function getEventDateLinks(
 export interface TResourceSearchRow {
   uri: string;
   /** `null` when the row's card is not the link's own, or not as specified: the link's card is read instead. */
-  card: TPinakesCard | null;
+  card: TPinakesCardView | null;
 }
 
 /**
  * The link a list shows for a search row (`getResourceSearchRowUri`) and the card it shows there. A
  * calendar's date is kept apart from its calendar, whose `refs` and `collections` it carries: a date
  * with a link of its own (a Meetup date's page) is a row on that link, without them, so what is done
- * on the row (save, remove, tag, reply) never reaches the calendar. A date with none (a holiday
- * calendar's) is a row of the calendar, without the date's card: the row's actions are the calendar's,
- * so it never shows as the date.
+ * on the row (save, remove, reply, a tag on this date) never reaches the calendar. Its status is the
+ * date's own (`occurrence.status`: cancelled), as its page may be unknown to Pinakes. A date with none
+ * (a holiday calendar's) is a row of the calendar, without the date's card: the row's actions are the
+ * calendar's, so it never shows as the date.
  *
  * A card that is not as specified (`searchCard`: a type path that is no list, a name that is no text)
  * is not shown either: one such row neither breaks the list nor fails the page.
@@ -236,7 +242,7 @@ export function getResourceSearchRow(row: TPinakesCard): TResourceSearchRow {
   const feed = getEventFeed(card, null);
   if (!feed) return { uri: getResourceSearchRowUri(card), card };
   return getEventDateLinks([card.uri], feed, card).length > 0
-    ? { uri: card.uri, card: { ...card, refs: [], collections: 0 } }
+    ? { uri: card.uri, card: { ...card, refs: [], collections: 0, event_status: card.occurrence?.status } }
     : { uri: getResourceSearchRowUri(card), card: null };
 }
 

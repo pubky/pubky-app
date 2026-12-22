@@ -24,7 +24,29 @@ describe('getResourceSearchRow', () => {
   it('is a date’s own link, its card without what the calendar’s are: the links people wrote and the collections', () => {
     const row = date('https://cal.example/dates/1');
 
-    expect(getResourceSearchRow(row)).toEqual({ uri: row.uri, card: { ...row, refs: [], collections: 0 } });
+    expect(getResourceSearchRow(row)).toEqual({
+      uri: row.uri,
+      card: { ...row, refs: [], collections: 0, event_status: 'scheduled' },
+    });
+  });
+
+  it.each([
+    // No web link: the row is the calendar at its web spelling
+    ['webcal://cal.example/team.ics', 'https://cal.example/team.ics', 'https://cal.example/team.ics'],
+    ['https://cloud.example/index.php/apps/calendar/p/Ab12/', 'https://cloud.example/apps/calendar/p/Ab12'],
+    [
+      'https://cloud.example/remote.php/dav/public-calendars/Ab12/?export',
+      'https://cloud.example/remote.php/dav/public-calendars/Ab12?export',
+    ],
+  ])('is the calendar for a date on the link Pinakes gives a calendar written %s', (written, uri, row = written) => {
+    expect(getResourceSearchRow(date(uri, written))).toEqual({ uri: row, card: null });
+  });
+
+  it.each([
+    ['https://cal.example/index.php/a', 'https://cal.example/a'],
+    ['https://cal.example/a/', 'https://cal.example/a'],
+  ])('keeps a date apart from a calendar at another path of the site (%s)', (written, uri) => {
+    expect(getResourceSearchRow(date(uri, written)).uri).toBe(uri);
   });
 
   it.each([FEED, 'https://cal.example/~user@group/basic.ics', 'https://cal.example/%7euser%40group/basic.ics'])(
