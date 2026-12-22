@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCard, TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { englishTranslations } from '@/test-utils/english-messages';
 import { getEventLifecycleLabel, getResourceSearchRow } from './resource.events';
 
@@ -44,6 +44,72 @@ describe('getResourceSearchRow', () => {
     const book = { ...date('isbn:9780140328721', 'https://openlibrary.org/books/OL1M'), occurrence: null };
 
     expect(getResourceSearchRow(book)).toEqual({ uri: 'https://openlibrary.org/books/OL1M', card: book });
+  });
+
+  const EMBED = { provider: 'youtube', kind: 'video', src: 'https://www.youtube-nocookie.com/embed/x', allow: [] };
+  const STREAM = { url: 'https://example.com/a.mp3', type: 'audio/mpeg', preview: false, duration_s: 60 };
+  const POST = {
+    network: 'x',
+    author: { name: 'Alice Example', verified: true },
+    entities: [{ kind: 'url', start: 0, end: 3, href: 'https://example.com' }],
+    media: [{ kind: 'photo', url: 'https://example.com/a.jpg', width: 10, height: 10 }],
+    counts: { likes: 3, replies: 2 },
+    quoted: { network: 'x', text: 'quoted' },
+  };
+  const FULL: TPinakesCardView = {
+    ...date('https://example.com/a', 'https://example.com/a'),
+    occurrence: null,
+    group: { id: 'g', size: 2 },
+    point: { lat: 47.37, lon: 8.54 },
+    also_on: [{ uri: 'https://example.com/b', site: 'B', refs: ['https://example.com/c'], embed: EMBED }],
+    open_in: [{ client: 'Pubky', url: 'https://example.com/open' }],
+    embed: EMBED,
+    post: POST,
+    labels: ['music'],
+    credits: [{ field: 'image', provider: 'wikipedia', source_url: 'https://en.wikipedia.org/wiki/A' }],
+    aliases: ['https://example.com/d'],
+    tz: 'Europe/Zurich',
+    all_day: false,
+    stream: STREAM,
+    episodes: [{ uri: 'https://example.com/e', guid: '1', name: 'One', stream: STREAM, aliases: [] }],
+  };
+  const row = (fields: object) => getResourceSearchRow({ ...FULL, ...fields } as TPinakesCard);
+
+  it('keeps every field of a card as specified, a show’s episodes and a link’s other spellings too', () => {
+    expect(getResourceSearchRow(FULL)).toEqual({ uri: 'https://example.com/a', card: FULL });
+  });
+
+  it.each([
+    ['a type path that is null', { type_path: null }],
+    ['a status that is no text', { status: 1 }],
+    ['a type that is no text', { type: {} }],
+    ['a name that is no text', { name: {} }],
+    ['no also on', { also_on: undefined }],
+    ['an also on without its link', { also_on: [{ site: 'Spotify' }] }],
+    [
+      'an also on whose frame has no address',
+      { also_on: [{ uri: 'https://example.com/b', embed: { ...EMBED, src: null } }] },
+    ],
+    ['no open in', { open_in: null }],
+    ['a frame whose permissions are no list', { embed: { ...EMBED, allow: 'autoplay' } }],
+    ['a post whose media kind is no text', { post: { ...POST, media: [{ kind: 1 }] } }],
+    ['a point without its longitude', { point: { lat: 47.37 } }],
+    ['a link people wrote that is no text', { refs: ['https://example.com/a', 5] }],
+    ['a date without its calendar', { occurrence: { uid: 'u1' } }],
+  ])('gives the link of a row with %s, without its card', (_, fields) => {
+    expect(row(fields)).toEqual({ uri: 'https://example.com/a', card: null });
+  });
+
+  it.each([
+    ['aliases', {}],
+    ['aliases', [5]],
+    ['tz', 1],
+    ['all_day', 'no'],
+    ['stream', { url: 5 }],
+    ['episodes', {}],
+    ['episodes', [{ guid: '1' }]],
+  ])('leaves out only `%s` when it is %j', (name, value) => {
+    expect(row({ [name]: value }).card).toEqual({ ...FULL, [name]: undefined });
   });
 });
 

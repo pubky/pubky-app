@@ -42,7 +42,8 @@ export type TResourceSearchPage = {
   uris: string[];
   /**
    * Each row's returned Pinakes card keyed by its row URI, so search rows skip `by-uri` reads; none
-   * for a row whose card is not its link's (`getResourceSearchRow`), which reads its own.
+   * for a row whose card is not its link's or not as specified (`getResourceSearchRow`), which reads
+   * its own.
    */
   cardsByUri?: Record<string, TPinakesCard>;
   next: TResourceSearchCursor | null;
@@ -165,7 +166,8 @@ export class ResourceController {
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
       // Each row, tag and facet is read here: a page with one that is not as specified (a row without
-      // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler
+      // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler.
+      // A row with a link whose card is otherwise not as specified stays, without that card
       rows = page ? page.items.map(getResourceSearchRow) : [];
       if (
         !rows.every((row) => isResourceSearchRowUri(row.uri)) ||

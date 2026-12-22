@@ -207,4 +207,51 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
       expect(bookmarkOf(feed)).toBeInTheDocument();
     });
   });
+
+  describe('a row whose card is not as specified', () => {
+    const ARTICLE = {
+      id: 'a',
+      uri: 'https://example.com/article',
+      status: 'ok',
+      type: 'Article',
+      type_path: ['Thing', 'CreativeWork', 'Article'],
+      name: 'A good article',
+      also_on: [],
+      open_in: [],
+      refs: [],
+      collections: 0,
+    };
+    const BROKEN = 'https://example.com/broken';
+
+    it.each([
+      ['a type path that is null', { type: null, type_path: null }],
+      ['no also on', { also_on: undefined }],
+      ['a name that is no text', { name: {} }],
+    ])('reads the link’s own card instead of one with %s, the other rows as they are', async (_, fields) => {
+      const good = { ...ARTICLE, uri: BROKEN, name: 'Read again', aliases: [], keys: [] };
+      answer([{ ...ARTICLE, uri: BROKEN, ...fields }, ARTICLE], async () => json(good));
+      renderHomeEvents();
+
+      expect(await screen.findByText('A good article')).toBeInTheDocument();
+      expect(await screen.findByText('Read again')).toBeInTheDocument();
+      const read = mocks.fetch.mock.calls
+        .map(([url]) => new URL(String(url)))
+        .filter((url) => url.pathname !== '/v1/search');
+      expect(read.map((url) => url.searchParams.get('uri'))).toEqual([BROKEN]);
+    });
+
+    it.each([
+      ['aliases', { aliases: {} }],
+      ['aliases with one that is no text', { aliases: ['https://example.com/b', 5] }],
+      ['episodes', { episodes: {} }],
+      ['related objects', { related: {} }],
+    ])('shows a row that carries malformed %s without them, with no read of its own', async (_, fields) => {
+      answer([{ ...ARTICLE, ...fields }], async () => json({ error: 'link not known' }, 404));
+      renderHomeEvents();
+
+      expect(await screen.findByText('A good article')).toBeInTheDocument();
+      expect(bookmarkOf(ARTICLE.uri)).toHaveAttribute('data-spellings', '');
+      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
 });
