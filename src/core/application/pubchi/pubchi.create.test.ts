@@ -52,7 +52,6 @@ vi.mock('@/libs/pubchi/device-key', () => {
     markDeviceKeyPublished: vi.fn(),
     updateDeviceKeyExpiry: vi.fn(),
     listDeviceKeysNotOwnedBy: vi.fn(async () => []),
-    wipeDeviceKeysNotOwnedBy: vi.fn(async () => 0),
     signWithDeviceKey: async (privateKey: CryptoKey, bytes: Uint8Array) =>
       Array.from(new Uint8Array(await crypto.subtle.sign('Ed25519', privateKey, new Uint8Array(bytes))), (byte) =>
         byte.toString(16).padStart(2, '0'),
@@ -88,20 +87,14 @@ describe('PubchiApplication create protocol', () => {
     vi.spyOn(LocalPubchiBindingService, 'upsert').mockImplementation(async (value) => value);
     vi.spyOn(LocalPubchiBindingService, 'replaceActive').mockImplementation(async (value) => value);
     vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([]);
-    vi.spyOn(HomeserverService, 'request').mockImplementation(async ({ method, url, bodyJson }) => {
+    vi.spyOn(HomeserverService, 'request').mockImplementation(async ({ method, url, bodyJson, notFoundAsNull }) => {
       operations.push(`${method} ${url}`);
       if (method === HttpMethod.PUT) {
         documents.set(url, structuredClone(bodyJson));
         return undefined as never;
       }
       if (method === HttpMethod.GET) {
-        if (!documents.has(url)) {
-          throw Err.client(ClientErrorCode.NOT_FOUND, 'NOT_FOUND', {
-            service: ErrorService.Pubchi,
-            operation: 'test',
-            context: { statusCode: 404 },
-          });
-        }
+        if (!documents.has(url)) return missingDocument(notFoundAsNull);
         return structuredClone(documents.get(url)) as never;
       }
       return undefined as never;
@@ -110,8 +103,15 @@ describe('PubchiApplication create protocol', () => {
     vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockImplementation(
       () => useAuthStore.getState().selectSession?.()?.info ?? null,
     );
-    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(async (url) =>
-      JSON.stringify(await HomeserverService.request({ method: HttpMethod.GET, url })),
+    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(
+      async (url: string, options?: { notFoundAsNull?: boolean }) => {
+        const document = await HomeserverService.request<unknown>({
+          method: HttpMethod.GET,
+          url,
+          notFoundAsNull: options?.notFoundAsNull,
+        });
+        return document === null ? (null as never) : JSON.stringify(document);
+      },
     );
     vi.spyOn(HomeserverService, 'createWriteFence').mockReturnValue({
       enter: () => undefined,
@@ -280,17 +280,6 @@ describe('PubchiApplication create protocol', () => {
     expect(documents.get(delegationUri(OWNER, device.signer))).toMatchObject({ bot: OLD_BOT });
   });
 
-  it('gates legacy binding creation to the canonical bot', async () => {
-    documents.set(botUri(OWNER), botDocument(OLD_BOT, 4));
-    const loadDeviceSpy = vi.spyOn(deviceKey, 'loadOrGenerateDeviceKey');
-
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).rejects.toThrow(
-      'PUBCHI_ALREADY_EXISTS',
-    );
-
-    expect(loadDeviceSpy).not.toHaveBeenCalled();
-  });
-
   it('re-mints with a higher generation and preserves identity metadata', async () => {
     documents.set(botUri(OWNER), botDocument(OLD_BOT, 4));
     documents.set(ownerBindingUri(OWNER, OLD_BOT), bindingDocument(OLD_BOT, 'revoked', 4));
@@ -327,7 +316,7 @@ describe('PubchiApplication create protocol', () => {
     await expect(PubchiApplication.loadPubchi(OWNER)).resolves.toMatchObject({ bot: OLD_BOT, verified: false });
   });
 
-  it('tombstones an active listed orphan while loading the canonical bot', async () => {
+  it('leaves other active bindings alone while loading, because the pointer it read may be old', async () => {
     const orphan = Keypair.random().publicKey.z32();
     documents.set(botUri(OWNER), botDocument(OLD_BOT, 2));
     documents.set(ownerBindingUri(OWNER, OLD_BOT), bindingDocument(OLD_BOT, 'active', 2));
@@ -338,13 +327,14 @@ describe('PubchiApplication create protocol', () => {
     ]);
 
     await expect(PubchiApplication.loadPubchi(OWNER)).resolves.toMatchObject({ bot: OLD_BOT, verified: true });
-    expect(documents.get(ownerBindingUri(OWNER, orphan))).toMatchObject({ status: 'revoked' });
+    expect(documents.get(ownerBindingUri(OWNER, orphan))).toMatchObject({ status: 'active' });
+    expect(operations.filter((operation) => operation.startsWith('PUT '))).toEqual([]);
   });
 
   it('removes the binding before the canonical pointer and verifies both are absent', async () => {
     documents.set(botUri(OWNER), botDocument(OLD_BOT, 2));
     documents.set(ownerBindingUri(OWNER, OLD_BOT), bindingDocument(OLD_BOT, 'active', 2));
-    vi.mocked(HomeserverService.request).mockImplementation(async ({ method, url, bodyJson }) => {
+    vi.mocked(HomeserverService.request).mockImplementation(async ({ method, url, bodyJson, notFoundAsNull }) => {
       operations.push(`${method} ${url}`);
       if (method === HttpMethod.DELETE) {
         documents.delete(url);
@@ -354,13 +344,7 @@ describe('PubchiApplication create protocol', () => {
         documents.set(url, structuredClone(bodyJson));
         return undefined as never;
       }
-      if (!documents.has(url)) {
-        throw Err.client(ClientErrorCode.NOT_FOUND, 'NOT_FOUND', {
-          service: ErrorService.Pubchi,
-          operation: 'test',
-          context: { statusCode: 404 },
-        });
-      }
+      if (!documents.has(url)) return missingDocument(notFoundAsNull);
       return structuredClone(documents.get(url)) as never;
     });
 
@@ -408,7 +392,7 @@ describe('PubchiApplication create protocol', () => {
     vi.mocked(HomeserverService.listAll).mockImplementation(async () =>
       documents.has(ownerBindingUri(OWNER, BOT)) ? [ownerBindingUri(OWNER, BOT)] : [],
     );
-    vi.mocked(HomeserverService.request).mockImplementation(async ({ method, url, bodyJson }) => {
+    vi.mocked(HomeserverService.request).mockImplementation(async ({ method, url, bodyJson, notFoundAsNull }) => {
       operations.push(`${method} ${url}`);
       if (method === HttpMethod.PUT && url === botUri(OWNER) && botPutFailures-- > 0) {
         throw Err.server(ServerErrorCode.BAD_GATEWAY, 'UPSTREAM_UNAVAILABLE', {
@@ -417,13 +401,7 @@ describe('PubchiApplication create protocol', () => {
           context: { statusCode: 502 },
         });
       }
-      if (method === HttpMethod.GET && !documents.has(url)) {
-        throw Err.client(ClientErrorCode.NOT_FOUND, 'NOT_FOUND', {
-          service: ErrorService.Pubchi,
-          operation: 'test',
-          context: { statusCode: 404 },
-        });
-      }
+      if (method === HttpMethod.GET && !documents.has(url)) return missingDocument(notFoundAsNull);
       if (method === HttpMethod.PUT) {
         documents.set(url, structuredClone(bodyJson));
         return undefined as never;
@@ -446,6 +424,16 @@ describe('PubchiApplication create protocol', () => {
     expect(HomeserverService.listAll).toHaveBeenCalledWith({ baseDirectory: ownerBindingsUri(OWNER) });
   });
 });
+
+/** What the homeserver service does for a 404: an error, unless the caller said it expects one. */
+function missingDocument(notFoundAsNull: boolean | undefined): never {
+  if (notFoundAsNull) return null as never;
+  throw Err.client(ClientErrorCode.NOT_FOUND, 'NOT_FOUND', {
+    service: ErrorService.Pubchi,
+    operation: 'test',
+    context: { statusCode: 404 },
+  });
+}
 
 function botDocument(bot: string, keyGeneration: number) {
   return {

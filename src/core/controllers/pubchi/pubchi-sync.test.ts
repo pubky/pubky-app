@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Pubky } from '@/models/models.types';
 import type { PubchiSyncMessage } from './pubchi-sync';
-import { subscribeToPubchiSync } from './pubchi-sync';
+import { publishPubchiSync, subscribeToPubchiSync } from './pubchi-sync';
 
-const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
+const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo' as Pubky;
 
 class TestBroadcastChannel {
   static instance: TestBroadcastChannel | undefined;
@@ -35,6 +36,7 @@ describe('Pubchi sync subscriptions', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     TestBroadcastChannel.instance = undefined;
   });
 
@@ -61,5 +63,39 @@ describe('Pubchi sync subscriptions', () => {
 
     expect(onMessage).toHaveBeenCalledWith(message);
     unsubscribe();
+  });
+});
+
+describe('Pubchi sync between tabs', () => {
+  // The browser's own channel: it delivers a message to every other channel, those of the same tab included.
+  it('does not tell a tab about its own change, but tells it about a change in another tab', async () => {
+    const received: PubchiSyncMessage[] = [];
+    const unsubscribe = subscribeToPubchiSync((message) => received.push(message));
+    const otherTab = new BroadcastChannel('pubchi');
+    const seenByOtherTab: unknown[] = [];
+    otherTab.addEventListener('message', (event) => seenByOtherTab.push(event.data));
+    try {
+      publishPubchiSync(OWNER, 'config-saved');
+      await vi.waitFor(() => expect(seenByOtherTab).toHaveLength(1));
+
+      otherTab.postMessage({ owner: OWNER, kind: 'created', at: Date.now(), source: 'another-tab' });
+      await vi.waitFor(() => expect(received).toHaveLength(1));
+
+      expect(received).toMatchObject([{ kind: 'created' }]);
+    } finally {
+      unsubscribe();
+      otherTab.close();
+    }
+  });
+
+  it('tells the other views of the same tab that the list of browsers changed', async () => {
+    const received: PubchiSyncMessage[] = [];
+    const unsubscribe = subscribeToPubchiSync((message) => received.push(message));
+    try {
+      publishPubchiSync(OWNER, 'devices-changed');
+      await vi.waitFor(() => expect(received).toMatchObject([{ kind: 'devices-changed' }]));
+    } finally {
+      unsubscribe();
+    }
   });
 });

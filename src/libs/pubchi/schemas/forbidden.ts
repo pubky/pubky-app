@@ -1,9 +1,10 @@
 /**
  * Vendored from @pubky/pubchi-schemas (pubky-ai-bot-pubchi).
- * Source commit: bbf8a73
- * Do not redefine these contracts.
+ * Same rules as the service at `cbca398` (packages/pubchi-schemas/src/forbidden.ts).
+ * A difference here lets the App save text the service then drops.
  */
 
+import { validateMnemonic, wordlists } from 'bip39';
 import { err, type ErrorCode, ok, type ParseResult } from './codes';
 
 const CATEGORIES: Array<{ code: ErrorCode; keys: readonly string[] }> = [
@@ -114,11 +115,48 @@ export function scanForbidden(value: unknown): ParseResult<void> {
   return code ? err(code) : ok(undefined);
 }
 
-export const SECRET_VALUE_PATTERNS = [
+const SECRET_VALUE_PATTERNS = [
   /^(?:bearer|authtoken|signup[_-]?token)\s+\S+$/i,
   /^(?:sk|pk|api)[_-][A-Za-z0-9_-]{16,}$/,
-  /^(?:[a-z]+\s+){11}[a-z]+$/i,
 ] as const;
+
+const BIP39_WORDLISTS = Object.values(wordlists).filter(
+  (list): list is string[] => Array.isArray(list) && list.length === 2048,
+);
+const BIP39_WORD_SETS = BIP39_WORDLISTS.map((list) => new Set(list));
+const BIP39_LENGTHS = [12, 15, 18, 21, 24];
+
+function normalizeSecretScan(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
+    .trim();
+}
+
+/**
+ * Same rule as the service: a text made only of recovery words, or a valid recovery phrase anywhere inside it.
+ * Counting words is not enough. It refused ordinary twelve-word sentences and missed phrases inside longer text.
+ */
+function containsRecoveryPhrase(normalized: string): boolean {
+  const tokens = normalized
+    .toLowerCase()
+    .split(/[\s,;:|/]+/)
+    .filter(Boolean);
+  return BIP39_WORDLISTS.some((list, index) => {
+    const words = BIP39_WORD_SETS[index]!;
+    if (BIP39_LENGTHS.includes(tokens.length) && tokens.every((token) => words.has(token))) return true;
+    return BIP39_LENGTHS.some((length) =>
+      tokens.some((_, start) => {
+        const candidate = tokens.slice(start, start + length);
+        return (
+          candidate.length === length &&
+          candidate.every((token) => words.has(token)) &&
+          validateMnemonic(candidate.join(' '), list)
+        );
+      }),
+    );
+  });
+}
 
 export function scanForbiddenPublicState(value: unknown): ParseResult<void> {
   const forbidden = scanForbidden(value);
@@ -140,7 +178,10 @@ function containsPrivatePubkyUri(value: unknown, depth: number): boolean {
 
 function hasSecretLookingValue(value: unknown, depth: number): boolean {
   if (depth > MAX_JSON_DEPTH) return true;
-  if (typeof value === 'string') return SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(value.trim()));
+  if (typeof value === 'string') {
+    const normalized = normalizeSecretScan(value);
+    return SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(normalized)) || containsRecoveryPhrase(normalized);
+  }
   if (value === null || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some((item) => hasSecretLookingValue(item, depth + 1));
   return Object.values(value as Record<string, unknown>).some((child) => hasSecretLookingValue(child, depth + 1));
@@ -164,5 +205,3 @@ function walk(value: unknown, depth: number): ErrorCode | undefined {
   }
   return undefined;
 }
-
-export const FORBIDDEN_CATEGORIES = CATEGORIES.map((c) => c.code);

@@ -55,6 +55,8 @@ export class TagApplication {
             await this.writeFixedTag(tagUrl, tagBody);
             return { tagUrl, alreadyExisted: false };
           }
+          // The hash of a PUT this call already sent. It may have landed although its answer was lost.
+          let sentSha256: string | undefined;
           return retryHomeserverWriteAfterReread(fence, async () => {
             if (isCurrent && !isCurrent()) return undefined;
             const stored = await HomeserverService.getFreshBytes(tagUrl, { notFoundAsNull: true });
@@ -62,8 +64,10 @@ export class TagApplication {
             const tagDocumentSha256 = await sha256Hex(stored ?? tagBody);
             if (isCurrent && !isCurrent()) return undefined;
             fence.assertCurrent();
-            if (!stored) await HomeserverService.putBlob({ url: tagUrl, blob: tagBody, fence });
-            return { tagUrl, alreadyExisted: stored !== null, tagDocumentSha256 };
+            if (stored) return { tagUrl, alreadyExisted: tagDocumentSha256 !== sentSha256, tagDocumentSha256 };
+            sentSha256 = tagDocumentSha256;
+            await HomeserverService.putBlob({ url: tagUrl, blob: tagBody, fence });
+            return { tagUrl, alreadyExisted: false, tagDocumentSha256 };
           });
         });
         if (result === undefined) {
@@ -96,15 +100,19 @@ export class TagApplication {
     await local.create({ taggerId, taggedId, label, mutationId: createTagMutationId(), synced: true, isCurrent });
   }
 
-  static async commitDelete(params: TDeleteTagInput) {
-    return this.deleteTag(params);
+  static async commitDelete(params: TDeleteTagInput): Promise<void> {
+    await this.deleteTag(params);
   }
 
-  /** Assisted undo checks the exact file written by the suggestion, never a replacement app's file. */
+  /**
+   * Assisted undo checks the exact file written by the suggestion, never a replacement app's file.
+   * Resolves `false` when the undo was skipped (the session changed, or there was nothing to remove locally),
+   * so the caller does not report a removal that did not happen.
+   */
   static async commitDeleteIfUnchanged(
     params: TDeleteTagInput & { tagUrl: string },
     expectedHash: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!/^[a-f0-9]{64}$/.test(expectedHash)) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag application has no verifiable document proof', {
         service: ErrorService.Pubchi,
@@ -117,8 +125,8 @@ export class TagApplication {
   private static async deleteTag(
     { taggerId, taggedId, label, taggedKind, isCurrent, canWrite }: TDeleteTagInput,
     proof?: { tagUrl: string; expectedHash: string },
-  ): Promise<void> {
-    if (isCurrent && !isCurrent()) return;
+  ): Promise<boolean> {
+    if (isCurrent && !isCurrent()) return false;
     const local = taggedKind === TagKind.POST ? LocalPostTagService : LocalUserTagService;
     const entity = { kind: taggedKind, id: taggedId };
     // Read the address before the optimistic delete clears the viewer's local tag.
@@ -134,10 +142,10 @@ export class TagApplication {
     }
     const write = { taggerId, taggedId, label, mutationId: createTagMutationId() };
     const changed = await local.delete({ ...write, isCurrent });
-    if (!changed) return;
+    if (!changed) return false;
     if (isCurrent && !isCurrent()) {
       await this.undo(local, 'delete', { ...write, tagUri });
-      return;
+      return false;
     }
     try {
       if (!tagUri) {
@@ -146,14 +154,14 @@ export class TagApplication {
         // Checked after both reads: a replacement session must not send this DELETE.
         if (isCurrent && !isCurrent()) {
           await this.undo(local, 'delete', { ...write, tagUri });
-          return;
+          return false;
         }
         // A re-add of this same file that landed while Nexus was asked has its PUT queued ahead of this request,
         // so a DELETE sent after it would remove the tag the viewer just put back. Any other newer write, a re-add
         // into another app folder or the undo of a failed re-add, still needs this file gone.
         const readdedSameFile =
           latest !== undefined && latest.id !== write.mutationId && latest.relationship && latest.uri === tagUri;
-        if (tagUri && readdedSameFile) return;
+        if (tagUri && readdedSameFile) return false;
       }
       // Nexus reporting no tag, like an already absent homeserver record, agrees with the optimistic deletion.
       if (tagUri) {
@@ -193,7 +201,7 @@ export class TagApplication {
         });
         if (!completed) {
           await this.undo(local, 'delete', { ...write, tagUri });
-          return;
+          return false;
         }
       }
     } catch (error) {
@@ -202,6 +210,7 @@ export class TagApplication {
       throw error;
     }
     await LocalTagCacheService.completeMutation(entity, { mutationId: write.mutationId, isCurrent });
+    return true;
   }
 
   private static readonly pendingWrites = new Map<string, Promise<unknown>>();

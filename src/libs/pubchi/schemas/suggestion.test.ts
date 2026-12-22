@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './__fixtures__/answer.valid.json';
 import { parsePubchiAnswerV1 } from './answer';
-import { parseBySchema } from './parse';
 import {
   isPubkyAppResourceUri,
   parsePubchiSuggestionV1,
@@ -40,7 +39,7 @@ describe('pubchi suggestion schema', () => {
     ]);
     expect(suggestion.expires_at).toBe(nowSeconds + PUBCHI_SUGGESTION_TTL_SECONDS);
     expect(parsePubchiSuggestionV1(suggestion)).toEqual({ ok: true, value: suggestion });
-    expect(parseBySchema(suggestion)).toEqual({ ok: true, value: suggestion });
+    expect(parsePubchiSuggestionV1(suggestion)).toEqual({ ok: true, value: suggestion });
   });
 
   it('rejects extra fields, private URIs, and inverted expiry', () => {

@@ -36,9 +36,10 @@ export class TagController {
     await TagApplication.materializeForDelete({ ...params, isCurrent: captureViewerSession() });
   }
 
-  static async commitDeleteIfUnchanged(params: TTagEventParams, expectedHash: string): Promise<void> {
+  /** Resolves `false` when nothing was removed, for example because the session changed meanwhile. */
+  static async commitDeleteIfUnchanged(params: TTagEventParams, expectedHash: string): Promise<boolean> {
     const { tagUrl, label, taggerId, taggedId, taggedKind } = TagNormalizer.from(params);
-    await TagApplication.commitDeleteIfUnchanged(
+    return TagApplication.commitDeleteIfUnchanged(
       {
         tagUrl,
         label,

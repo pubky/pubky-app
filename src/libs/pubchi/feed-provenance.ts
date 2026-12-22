@@ -13,27 +13,18 @@ import { HomeserverService } from '@/services/homeserver/homeserver';
 import { retryHomeserverWriteAfterReread } from '@/services/homeserver/write-retry';
 import { withSyncLock } from '@/utils/sync-lock';
 
-async function requestPubchiDocumentText(url: string): Promise<string> {
-  if (typeof HomeserverService.requestRawText === 'function') {
-    return HomeserverService.requestRawText(url);
-  }
-  return JSON.stringify(await HomeserverService.request<unknown>({ method: HttpMethod.GET, url }));
-}
-
 /** Missing (null) may be created. Invalid (false) must never be overwritten or removed. */
 async function readProvenance(url: string): Promise<PubchiFeedProvenanceV1 | null | false> {
-  try {
-    const parsed = parsePubchiDocumentText(await requestPubchiDocumentText(url), parsePubchiFeedProvenanceV1);
-    if (parsed.ok) return parsed.value;
-    if (parsed.code === 'SCHEMA_INVALID') return false;
-    throw Err.validation(ValidationErrorCode.INVALID_INPUT, parsed.code, {
-      service: ErrorService.Pubchi,
-      operation: 'recordPubchiBuiltFeed',
-    });
-  } catch (error) {
-    if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) return null;
-    throw error;
-  }
+  // Most feeds have no record yet, so a 404 is a normal answer here and not an error to report.
+  const text = await HomeserverService.requestRawText(url, { notFoundAsNull: true });
+  if (text === null) return null;
+  const parsed = parsePubchiDocumentText(text, parsePubchiFeedProvenanceV1);
+  if (parsed.ok) return parsed.value;
+  if (parsed.code === 'SCHEMA_INVALID') return false;
+  throw Err.validation(ValidationErrorCode.INVALID_INPUT, parsed.code, {
+    service: ErrorService.Pubchi,
+    operation: 'recordPubchiBuiltFeed',
+  });
 }
 
 export async function recordPubchiBuiltFeed(
@@ -109,7 +100,7 @@ export async function listPubchiFeedProvenance(owner: string): Promise<PubchiFee
     files.map(async (url) => {
       const match = url.match(/\/app\.pubchi\/v1\/feeds\/([^/]+)\.json$/);
       if (!match) return undefined;
-      const parsed = parsePubchiDocumentText(await requestPubchiDocumentText(url), parsePubchiFeedProvenanceV1);
+      const parsed = parsePubchiDocumentText(await HomeserverService.requestRawText(url), parsePubchiFeedProvenanceV1);
       if (!parsed.ok || parsed.value.feed_id !== match[1]) return undefined;
       return parsed.value;
     }),

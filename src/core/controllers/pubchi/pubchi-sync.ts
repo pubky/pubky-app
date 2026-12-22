@@ -11,7 +11,14 @@ export type PubchiSyncMessage = {
   owner: Pubky;
   kind: PubchiSyncKind;
   at: number;
+  source?: string;
 };
+
+/**
+ * A BroadcastChannel also delivers to other channels of the same tab. The store of this tab already has the change,
+ * except for the list of browsers, which the panel and Settings each keep for themselves.
+ */
+const TAB_ID = crypto.randomUUID();
 
 const PUBCHI_SYNC_KINDS = new Set<PubchiSyncKind>([
   'created',
@@ -28,7 +35,7 @@ export function publishPubchiSync(owner: Pubky | null, kind: PubchiSyncKind): vo
 
   const channel = new BroadcastChannel(PUBCHI_SYNC_CHANNEL);
   try {
-    channel.postMessage({ owner, kind, at: Date.now() } satisfies PubchiSyncMessage);
+    channel.postMessage({ owner, kind, at: Date.now(), source: TAB_ID } satisfies PubchiSyncMessage);
   } finally {
     channel.close();
   }
@@ -58,6 +65,7 @@ function handleSubscriptionMessage(event: MessageEvent<unknown>): void {
   const candidate = message as Partial<PubchiSyncMessage>;
   const now = Date.now();
   if (
+    (candidate.source === TAB_ID && candidate.kind !== 'devices-changed') ||
     typeof candidate.owner !== 'string' ||
     !isPubkyId(candidate.owner) ||
     typeof candidate.kind !== 'string' ||

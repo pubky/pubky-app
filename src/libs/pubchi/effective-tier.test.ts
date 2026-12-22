@@ -12,9 +12,12 @@ describe('effectiveTier', () => {
     expect(effectiveTier({ desired, ceiling, sessionCoversPubchi })).toBe(expected);
   });
 
-  it('explains a session capability downgrade', () => {
-    expect(effectiveTierReason({ desired: 'assisted', ceiling: 'assisted', sessionCoversPubchi: false })).toContain(
-      'read-only',
-    );
+  it.each([
+    ['assisted', true, undefined],
+    ['read-only', false, undefined],
+    ['assisted', false, 'needs-approval'],
+    ['autonomous', true, 'not-available'],
+  ] as const)('explains a lower level for %s with session coverage=%s', (desired, sessionCoversPubchi, reason) => {
+    expect(effectiveTierReason({ desired, ceiling: 'assisted', sessionCoversPubchi })).toBe(reason);
   });
 });

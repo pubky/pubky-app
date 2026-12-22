@@ -108,20 +108,4 @@ export class PubchiBindingModel {
       });
     }
   }
-
-  static async deleteNotOwnedBy(owner: string): Promise<number> {
-    try {
-      const db = getPubchiDatabase();
-      const foreign = (await db.bindings.toArray()).filter((row) => row.owner !== owner);
-      await Promise.all(foreign.map((row) => db.bindings.delete(row.id)));
-      return foreign.length;
-    } catch (error) {
-      if (isAppError(error)) throw error;
-      throw Err.database(DatabaseErrorCode.DELETE_FAILED, 'Failed to delete foreign Pubchi bindings', {
-        service: ErrorService.Pubchi,
-        operation: 'deleteNotOwnedBy',
-        cause: error,
-      });
-    }
-  }
 }

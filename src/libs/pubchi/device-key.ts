@@ -1,4 +1,4 @@
-import { getPubchiDatabase } from '@/database/pubchi/pubchi';
+import { deletePubchiDeviceKey, getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { DatabaseErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -158,8 +158,18 @@ async function mintDeviceKeyWithoutLock(
   });
   assertCurrent?.();
   if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(`pubchi.deviceSigner:${owner}`, record.signer);
-    localStorage.removeItem(LEGACY_CURRENT_DEVICE_SIGNER_KEY);
+    try {
+      localStorage.setItem(`pubchi.deviceSigner:${owner}`, record.signer);
+      localStorage.removeItem(LEGACY_CURRENT_DEVICE_SIGNER_KEY);
+    } catch (cause) {
+      // Without the pointer the key is unreachable, and three such keys would block setup for a week.
+      await db.deviceKeys.delete(record.id);
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Could not record the current Pubchi device', {
+        service: ErrorService.Pubchi,
+        operation: 'loadOrGenerateDeviceKey',
+        cause,
+      });
+    }
   }
   return record;
 }
@@ -176,7 +186,7 @@ export async function signWithDeviceKey(key: CryptoKey, message: Uint8Array): Pr
 }
 
 export async function deleteDeviceKey(owner: string, signer: string): Promise<void> {
-  await getPubchiDatabase().deviceKeys.delete(`${owner}:${signer}`);
+  await deletePubchiDeviceKey(`${owner}:${signer}`);
 }
 
 export async function updateDeviceKeyExpiry(owner: string, signer: string, expiresAt: number): Promise<void> {
@@ -194,10 +204,4 @@ export async function markDeviceKeyPublished(owner: string, signer: string, publ
  */
 export async function listDeviceKeysNotOwnedBy(owner: string): Promise<StoredDeviceKey[]> {
   return (await getPubchiDatabase().deviceKeys.toArray()).filter((row) => row.owner !== owner);
-}
-
-export async function wipeDeviceKeysNotOwnedBy(owner: string): Promise<number> {
-  const foreign = await listDeviceKeysNotOwnedBy(owner);
-  await Promise.all(foreign.map((row) => getPubchiDatabase().deviceKeys.delete(row.id)));
-  return foreign.length;
 }

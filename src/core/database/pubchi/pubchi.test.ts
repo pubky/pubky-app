@@ -1,130 +1,128 @@
-import Dexie, { type Table } from 'dexie';
-import { indexedDB } from 'fake-indexeddb';
+import Dexie from 'dexie';
 import { buildUri } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@/libs/logger/logger';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { pubchiBindingTableSchema } from '@/models/pubchi/binding.schema';
-import { pubchiDeviceKeyTableSchema } from '@/models/pubchi/device-key.schema';
-import { pubchiFeedProvenanceTableSchema } from '@/models/pubchi/feed-provenance.schema';
-import { clearPubchiOwnerData, deletePubchiDatabase, getPubchiDatabase, resetPubchiDatabaseForTests } from './pubchi';
+import {
+  clearPubchiOwnerData,
+  deletePubchiDeviceKey,
+  getPubchiDatabase,
+  getPubchiDeviceSignersForCleanup,
+  resetPubchiDatabaseForTests,
+  subscribePubchiDatabaseBlocked,
+} from './pubchi';
 
-class LegacyPubchiDatabase extends Dexie {
-  bindings!: Table<unknown>;
-  deviceKeys!: Table<unknown>;
-  feedProvenance!: Table<unknown>;
-
-  constructor() {
-    super('pubchi');
-    this.version(3).stores({
-      bindings: pubchiBindingTableSchema,
-      deviceKeys: pubchiDeviceKeyTableSchema,
-      feedProvenance: pubchiFeedProvenanceTableSchema,
-    });
-  }
+function setPubchiEnabled(enabled: boolean) {
+  process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = String(enabled);
+  resetRuntimeConfigForTests();
 }
 
-describe('deletePubchiDatabase', () => {
-  afterEach(() => {
-    resetPubchiDatabaseForTests();
+async function removeDatabase() {
+  await Dexie.delete('pubchi');
+  resetPubchiDatabaseForTests();
+}
+
+async function deviceKey(owner: string, signer: string) {
+  const { privateKey } = (await crypto.subtle.generateKey({ name: 'Ed25519' }, false, [
+    'sign',
+    'verify',
+  ])) as CryptoKeyPair;
+  return { id: `${owner}:${signer}`, owner, signer, key: privateKey, created_at: 1, expires_at: 2 };
+}
+
+describe('Pubchi database', () => {
+  beforeEach(async () => {
+    await removeDatabase();
+    setPubchiEnabled(true);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await removeDatabase();
     delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
     resetRuntimeConfigForTests();
-    vi.restoreAllMocks();
   });
 
-  it('drops the pubchi IndexedDB without opening it', async () => {
-    const deleteSpy = vi.spyOn(Dexie, 'delete').mockResolvedValue(undefined);
-    await deletePubchiDatabase();
-    expect(deleteSpy).toHaveBeenCalledWith('pubchi');
+  it('declares one version, because none was released before it', async () => {
+    const version = vi.spyOn(Dexie.prototype, 'version');
+
+    await getPubchiDatabase().open();
+
+    expect(version.mock.calls).toEqual([[6]]);
+    expect(
+      getPubchiDatabase()
+        .tables.map((table) => table.name)
+        .sort(),
+    ).toEqual(['bindings', 'deviceKeys', 'draftPosts', 'tagApplications']);
   });
 
-  it('does not open an absent pubchi database when clearing owner data while disabled', async () => {
-    vi.spyOn(Dexie, 'exists').mockResolvedValue(false);
-    const openSpy = vi.spyOn(Dexie.prototype, 'open');
-
-    await expect(clearPubchiOwnerData('owner-a')).resolves.toBeUndefined();
-
-    expect(openSpy).not.toHaveBeenCalled();
+  it('cannot be opened while the feature is off', () => {
+    setPubchiEnabled(false);
+    expect(() => getPubchiDatabase()).toThrow('Pubchi local database is closed while the flag is off');
   });
 
-  it('resets the singleton even when Dexie.delete rejects', async () => {
-    vi.spyOn(Dexie, 'delete').mockRejectedValue(new Error('idb gone'));
-    await expect(deletePubchiDatabase()).rejects.toThrow('idb gone');
-  });
-
-  it('removes the v3 provenance table during the v4 upgrade', async () => {
-    await deletePubchiDatabase();
-    const legacy = new LegacyPubchiDatabase();
-    const keyPair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify'])) as CryptoKeyPair;
-    await legacy.bindings.put({
-      id: 'owner:bot',
-      schema: 'pubchi-owner-binding',
-      version: 1,
-      owner: 'owner',
-      bot: 'bot',
-      status: 'active',
-      created_at: 1,
-      updated_at: 1,
-    });
-    await legacy.deviceKeys.put({
-      id: 'owner:signer',
-      owner: 'owner',
-      signer: 'signer',
-      key: keyPair.privateKey,
-      created_at: 1,
-      expires_at: 2,
-    });
-    await legacy.feedProvenance.put({
-      id: 'owner:feed',
-      owner: 'owner',
-      feedId: 'feed',
-      createdAt: 1,
-    });
-    legacy.close();
-
-    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
-    resetRuntimeConfigForTests();
-    const db = getPubchiDatabase();
-    await db.open();
-
-    expect(legacy.isOpen()).toBe(false);
-    expect(db.tables.map((table) => table.name)).not.toContain('feedProvenance');
-    await expect(db.bindings.get('owner:bot')).resolves.toMatchObject({ owner: 'owner', bot: 'bot' });
-    await expect(db.deviceKeys.get('owner:signer')).resolves.toMatchObject({ owner: 'owner', signer: 'signer' });
-    await deletePubchiDatabase();
-    expect(indexedDB).toBeDefined();
-  });
-
-  it('logs and recovers when another tab blocks the v4 upgrade', async () => {
-    await deletePubchiDatabase();
-    const legacy = new LegacyPubchiDatabase();
-    await legacy.open();
-    legacy.on('versionchange', () => false);
-
-    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
-    resetRuntimeConfigForTests();
-    const warn = vi.spyOn(Logger, 'warn');
+  it('reports an upgrade that another tab blocks, and opens once that tab lets go', async () => {
+    const olderTab = new Dexie('pubchi');
+    olderTab.version(5).stores({ bindings: pubchiBindingTableSchema });
+    await olderTab.open();
+    olderTab.on('versionchange', () => false);
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+    const seen: boolean[] = [];
+    const unsubscribe = subscribePubchiDatabaseBlocked((blocked) => seen.push(blocked));
     const db = getPubchiDatabase();
     const blocked = new Promise<void>((resolve) => {
       db.on('blocked', () => resolve());
     });
+
     const opening = db.open();
     await blocked;
-    legacy.close();
-
+    expect(seen.at(-1)).toBe(true);
+    olderTab.close();
     await opening;
 
     expect(warn).toHaveBeenCalledWith('Pubchi database upgrade is blocked by another tab');
     expect(db.isOpen()).toBe(true);
-    await deletePubchiDatabase();
+    expect(seen.at(-1)).toBe(false);
+    unsubscribe();
+  });
+
+  describe('cleanup while the feature is off', () => {
+    it('creates no database for an account that never had one', async () => {
+      setPubchiEnabled(false);
+
+      await expect(clearPubchiOwnerData('owner-a')).resolves.toBeUndefined();
+      await expect(deletePubchiDeviceKey('owner-a:signer')).resolves.toBeUndefined();
+      await expect(getPubchiDeviceSignersForCleanup('owner-a')).resolves.toEqual([]);
+
+      await expect(Dexie.exists('pubchi')).resolves.toBe(false);
+    });
+
+    it('finds and deletes the device keys of one account', async () => {
+      await getPubchiDatabase().deviceKeys.bulkPut([
+        await deviceKey('owner-a', 'one'),
+        await deviceKey('owner-a', 'two'),
+        await deviceKey('owner-b', 'one'),
+      ]);
+      // As after a reload with the flag turned off: nothing holds the database open.
+      getPubchiDatabase().close();
+      resetPubchiDatabaseForTests();
+      setPubchiEnabled(false);
+
+      await expect(getPubchiDeviceSignersForCleanup('owner-a')).resolves.toEqual([
+        { signer: 'one' },
+        { signer: 'two' },
+      ]);
+      await deletePubchiDeviceKey('owner-a:one');
+
+      await expect(getPubchiDeviceSignersForCleanup('owner-a')).resolves.toEqual([{ signer: 'two' }]);
+      await expect(getPubchiDeviceSignersForCleanup('owner-b')).resolves.toEqual([{ signer: 'one' }]);
+    });
   });
 
   it('enumerates every table and clears only owner-scoped records on identity clear', async () => {
-    await deletePubchiDatabase();
-    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
-    resetRuntimeConfigForTests();
     const db = getPubchiDatabase();
     await db.open();
     const owner = fakeOwner(1);
@@ -175,7 +173,6 @@ describe('deletePubchiDatabase', () => {
       {
         id: 'application-a',
         owner,
-        binding_id: 'application-a',
         bot: 'bot',
         served_purpose: 'ask',
         question: 'question',
@@ -183,14 +180,12 @@ describe('deletePubchiDatabase', () => {
         submitted_at: Date.now(),
         response_run_id: 'run-a',
         response: {},
-        suggestion_index: 0,
-        status: 'proposed',
+        statuses: { 0: 'proposed' },
         updated_at: Date.now(),
       },
       {
         id: 'application-b',
         owner: otherOwner,
-        binding_id: 'application-b',
         bot: 'bot',
         served_purpose: 'ask',
         question: 'question',
@@ -198,8 +193,7 @@ describe('deletePubchiDatabase', () => {
         submitted_at: Date.now(),
         response_run_id: 'run-b',
         response: {},
-        suggestion_index: 0,
-        status: 'proposed',
+        statuses: { 0: 'proposed' },
         updated_at: Date.now(),
       },
     ]);
@@ -238,12 +232,9 @@ describe('deletePubchiDatabase', () => {
     await expect(db.tagApplications.get('application-b')).resolves.toMatchObject({ owner: otherOwner });
     await expect(db.draftPosts.get('draft-a')).resolves.toBeUndefined();
     await expect(db.draftPosts.get('draft-b')).resolves.toMatchObject({ owner: otherOwner });
-    await deletePubchiDatabase();
   });
+
   it('purges only the retiring owner while disabled and keeps cleanup generation fenced', async () => {
-    await deletePubchiDatabase();
-    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
-    resetRuntimeConfigForTests();
     const db = getPubchiDatabase();
     const keyPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
     await db.deviceKeys.bulkPut([
@@ -257,17 +248,19 @@ describe('deletePubchiDatabase', () => {
       },
       { id: 'active:signer', owner: 'active', signer: 'signer', key: keyPair.privateKey, created_at: 1, expires_at: 2 },
     ]);
-    delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
-    resetRuntimeConfigForTests();
+    setPubchiEnabled(false);
     await clearPubchiOwnerData('retiring', () => false);
     await expect(db.deviceKeys.count()).resolves.toBe(2);
-    // Simulate an auth replacement while the existence check was awaited.
-    let checks = 0;
-    await clearPubchiOwnerData('retiring', () => ++checks < 3);
+    // Another account signs in while the cleanup waits to learn whether the database exists.
+    let current = true;
+    vi.spyOn(Dexie, 'exists').mockImplementationOnce(() => {
+      current = false;
+      return Dexie.Promise.resolve(true);
+    });
+    await clearPubchiOwnerData('retiring', () => current);
     await expect(db.deviceKeys.count()).resolves.toBe(2);
     await clearPubchiOwnerData('retiring', () => true);
     await expect(db.deviceKeys.get('retiring:signer')).resolves.toBeUndefined();
     await expect(db.deviceKeys.get('active:signer')).resolves.toMatchObject({ owner: 'active' });
-    await deletePubchiDatabase();
   });
 });

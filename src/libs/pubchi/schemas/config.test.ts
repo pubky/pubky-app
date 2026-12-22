@@ -28,26 +28,35 @@ const valid = {
   },
 };
 
+const selfHosted = {
+  ...valid.brain,
+  execution: 'self-hosted',
+  provider_id: 'openai-compatible',
+  endpoint: 'http://localhost:11434/v1',
+};
+
 describe('PubchiConfigV1Schema', () => {
+  it('accepts a self-hosted model on its own endpoint', () => {
+    expect(parsePubchiConfigV1({ ...valid, brain: selfHosted }).ok).toBe(true);
+  });
+
+  it.each([
+    ['a self-hosted Moonshot model', { ...selfHosted, provider_id: 'moonshot' }],
+    ['a Synonym-hosted Ollama model', { ...valid.brain, provider_id: 'ollama' }],
+  ])('refuses %s, as the service does', (_name, brain) => {
+    expect(parsePubchiConfigV1({ ...valid, brain }).ok).toBe(false);
+  });
+
   it('parses the positive fixture', () => {
     expect(parsePubchiConfigV1(valid)).toEqual({ ok: true, value: valid });
   });
 
   it.each([
     ['hosted endpoint', { brain: { ...valid.brain, endpoint: 'https://example.com' } }],
-    ['self-hosted without endpoint', { brain: { ...valid.brain, execution: 'self-hosted', endpoint: null } }],
-    [
-      'self-hosted endpoint userinfo',
-      { brain: { ...valid.brain, execution: 'self-hosted', endpoint: 'https://user:pass@example.com' } },
-    ],
-    [
-      'self-hosted endpoint query',
-      { brain: { ...valid.brain, execution: 'self-hosted', endpoint: 'https://example.com/?api_key=secret' } },
-    ],
-    [
-      'self-hosted endpoint fragment',
-      { brain: { ...valid.brain, execution: 'self-hosted', endpoint: 'https://example.com/#secret' } },
-    ],
+    ['self-hosted without endpoint', { brain: { ...selfHosted, endpoint: null } }],
+    ['self-hosted endpoint userinfo', { brain: { ...selfHosted, endpoint: 'https://user:pass@example.com' } }],
+    ['self-hosted endpoint query', { brain: { ...selfHosted, endpoint: 'https://example.com/?api_key=secret' } }],
+    ['self-hosted endpoint fragment', { brain: { ...selfHosted, endpoint: 'https://example.com/#secret' } }],
     [
       'too many topics',
       { interests: { topics: Array.from({ length: 21 }, () => ({ label: 'topic', weight: 1 })), excluded_topics: [] } },

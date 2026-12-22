@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { buildTag, buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PubchiApplication } from '@/application/pubchi/pubchi';
+import { AuthController } from '@/controllers/auth/auth';
 import { TagController } from '@/controllers/tag/tag';
 import * as pubchiDatabase from '@/database/pubchi/pubchi';
 import { useTagSuggestionApplication } from '@/hooks/useTagSuggestionApplication/useTagSuggestionApplication';
@@ -23,10 +24,14 @@ describe('PubchiController tag suggestion application', () => {
   beforeEach(() => {
     vi.spyOn(useAuthStore, 'getState').mockReturnValue(
       asOpaque<ReturnType<typeof useAuthStore.getState>>({
+        currentUserPubky: owner,
+        generation: 'generation-1',
+        isLoggingOut: false,
         selectCurrentUserPubky: () => owner,
         selectSession: () => ({ info: { capabilities: ['/pub/social/v1/:rw', '/priv/app.pubchi/v1/:rw'] } }),
       }),
     );
+    vi.spyOn(AuthController, 'isCurrentGeneration').mockReturnValue(true);
     vi.spyOn(PubchiApplication, 'prepareTagSuggestionApplication').mockResolvedValue(
       asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareTagSuggestionApplication>>>(prepared),
     );
@@ -187,7 +192,7 @@ describe('PubchiController tag suggestion application', () => {
       asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareTagSuggestionRevert>>>(prepared),
     );
     vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
-    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue();
+    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(true);
     vi.spyOn(PubchiApplication, 'finalizeTagSuggestionApplication').mockRejectedValue(new Error('receipt unavailable'));
     const pending = vi.spyOn(PubchiApplication, 'markTagSuggestionReconciliationPending').mockResolvedValue();
 

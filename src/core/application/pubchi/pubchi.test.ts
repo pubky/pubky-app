@@ -2,9 +2,10 @@ import { Keypair } from '@synonymdev/pubky';
 import { buildTag, buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/libs/error/error';
-import { AuthErrorCode, ClientErrorCode, ServerErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
-import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import { ErrorService } from '@/libs/error/error.types';
+import { hasHttpStatus } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import * as deviceKey from '@/libs/pubchi/device-key';
@@ -14,11 +15,14 @@ import {
   readPendingDelegationDeletes,
   rememberPendingDelegationDeletes,
 } from '@/libs/pubchi/pending-delegation-deletes';
+import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import { bodySha256 } from '@/libs/pubchi/schemas/canonical';
 import { ERROR_CODES, type ErrorCode } from '@/libs/pubchi/schemas/codes';
+import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { delegationUri } from '@/libs/pubchi/schemas/delegation';
 import { botUri, ownerBindingUri } from '@/libs/pubchi/schemas/paths';
 import { parseQueryResultV1 } from '@/libs/pubchi/schemas/query';
+import { PHASE0_BRAIN } from '@/libs/pubchi/schemas/tenant';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { toast } from '@/molecules/Toaster/toast';
@@ -31,7 +35,6 @@ import {
   assertDeviceSignerIsPubkyId,
   assertRequestSignerIsStoredDevice,
   deleteDelegationRecord,
-  isDrainTimeout,
   listKnownDelegations,
   PUBCHI_DELEGATION_DELETE_TIMEOUT_MS,
   PubchiApplication,
@@ -68,7 +71,6 @@ vi.mock('@/libs/pubchi/device-key', () => {
     markDeviceKeyPublished: async () => undefined,
     updateDeviceKeyExpiry: async () => undefined,
     listDeviceKeysNotOwnedBy: async () => [],
-    wipeDeviceKeysNotOwnedBy: async () => 0,
     deleteDeviceKey: async () => undefined,
     signWithDeviceKey: async (key: CryptoKey, message: Uint8Array) =>
       Array.from(new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, key, new Uint8Array(message))), (byte) =>
@@ -155,7 +157,6 @@ describe('PubchiApplication', () => {
     vi.spyOn(LocalPubchiBindingService, 'upsert').mockResolvedValue(ACTIVE_BINDING);
     vi.spyOn(LocalPubchiBindingService, 'replaceActive').mockResolvedValue(ACTIVE_BINDING);
     vi.spyOn(LocalPubchiBindingService, 'delete').mockResolvedValue(undefined);
-    vi.spyOn(LocalPubchiBindingService, 'deleteNotOwnedBy').mockResolvedValue(0);
     vi.spyOn(HomeserverService, 'request').mockResolvedValue(undefined);
     vi.mocked(toast).mockClear();
     localStorage.removeItem(PENDING_DELEGATION_DELETES_KEY);
@@ -163,8 +164,16 @@ describe('PubchiApplication', () => {
     vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockImplementation(
       () => useAuthStore.getState().selectSession?.()?.info ?? null,
     );
-    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(async (url) =>
-      JSON.stringify(await HomeserverService.request({ method: HttpMethod.GET, url })),
+    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(
+      async (url: string, options?: { notFoundAsNull?: boolean }) => {
+        try {
+          const document = await HomeserverService.request<unknown>({ method: HttpMethod.GET, url });
+          return document === null ? (null as never) : JSON.stringify(document);
+        } catch (error) {
+          if (options?.notFoundAsNull && hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) return null as never;
+          throw error;
+        }
+      },
     );
     vi.spyOn(HomeserverService, 'createWriteFence').mockReturnValue({
       enter: () => undefined,
@@ -240,6 +249,98 @@ describe('PubchiApplication', () => {
     expect(querySpy.mock.calls[1][0].request.context).toBeUndefined();
   });
 
+  describe('the context that is signed with a request', () => {
+    const context = {
+      schema: 'pubchi-owner-context' as const,
+      version: 1 as const,
+      about: 'Bitcoin',
+      instructions: 'Never use emoji',
+      updated_at: 100,
+    };
+    const config: PubchiConfigV1 = {
+      schema: 'pubchi-config',
+      version: 1,
+      bot: BOT,
+      owner: OWNER,
+      updated_at: 1,
+      display_name: 'Pubchi',
+      tier: 'read-only',
+      language: 'es',
+      summary: { length: 'long', include_sources: true, include_disagreement: false },
+      interests: { topics: [{ label: 'lightning', weight: 5 }], excluded_topics: ['politics'] },
+      proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
+      follower_history_opt_in: false,
+      brain: {
+        ...PHASE0_BRAIN,
+        send_public_graph_context: true,
+        send_public_web_context: false,
+      },
+    };
+    const defaults: PubchiConfigV1 = {
+      ...config,
+      language: 'en',
+      summary: { length: 'short', include_sources: true, include_disagreement: true },
+    };
+    const target = { kind: 'post' as const, uri: buildUri(OWNER, 'post', '0035Q0HAH8V20') };
+    const user = { kind: 'user' as const, uri: buildUri(OWNER, 'user') };
+    const signedContext = async (params: Partial<Parameters<typeof PubchiApplication.query>[0]>) => {
+      const service = vi.spyOn(PubchiService, 'query').mockResolvedValue(QUERY_RESULT);
+      await PubchiApplication.query({
+        isCurrent: () => true,
+        owner: OWNER,
+        question: 'What matters?',
+        purpose: 'ask',
+        context,
+        config,
+        ...params,
+      });
+      return service.mock.lastCall![0].request.context;
+    };
+
+    it('adds the saved language, length and disagreement to a question, before the private text', async () => {
+      await expect(signedContext({})).resolves.toEqual({
+        about: 'Bitcoin',
+        instructions: 'Answer in Spanish. Give a detailed answer. Leave out minority positions. Never use emoji',
+      });
+    });
+
+    it('adds the preferences also when there is no private text', async () => {
+      await expect(signedContext({ context: null })).resolves.toEqual({
+        instructions: 'Answer in Spanish. Give a detailed answer. Leave out minority positions.',
+      });
+    });
+
+    it('signs no context when nothing differs from the defaults', async () => {
+      await expect(signedContext({ context: null, config: defaults })).resolves.toBeUndefined();
+    });
+
+    it('leaves the preferences out when they do not fit next to the private text', async () => {
+      const instructions = 'a'.repeat(990);
+      await expect(signedContext({ context: { ...context, instructions } })).resolves.toEqual({
+        about: 'Bitcoin',
+        instructions,
+      });
+    });
+
+    it('sends the private text of a feed request without the answer preferences', async () => {
+      await expect(signedContext({ purpose: 'build-feed', question: 'a feed about builders' })).resolves.toEqual({
+        about: 'Bitcoin',
+        instructions: 'Never use emoji',
+      });
+    });
+
+    it.each([
+      { name: 'tag suggestions for a post', params: { question: PUBCHI_QUESTIONS.suggestPostTags, target } },
+      { name: 'tag suggestions for a user', params: { question: PUBCHI_QUESTIONS.suggestUserTags, target: user } },
+      {
+        name: '"Who tagged me?"',
+        params: { question: PUBCHI_QUESTIONS.taggedMe, purpose: 'who-tagged-me' as const },
+      },
+    ])('is absent from $name, which never read it', async ({ params }) => {
+      await expect(signedContext(params)).resolves.toBeUndefined();
+    });
+  });
+
   it('signs the selected post URI in the thread question without rewriting tag requests or explicit links', async () => {
     const querySpy = vi.spyOn(PubchiService, 'query').mockResolvedValue(QUERY_RESULT);
     const target = { kind: 'post' as const, uri: buildUri(OWNER, 'post', '0035Q0HAH8V20') };
@@ -295,6 +396,7 @@ describe('PubchiApplication', () => {
     expect(HomeserverService.request).toHaveBeenCalledWith({
       method: HttpMethod.GET,
       url: `pubky://${OWNER}/priv/app.pubchi/v1/context.json`,
+      notFoundAsNull: true,
     });
   });
 
@@ -512,17 +614,6 @@ describe('PubchiApplication', () => {
     expect(querySpy).not.toHaveBeenCalled();
   });
 
-  it('writes a validated owner binding to Dexie then the homeserver', async () => {
-    const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
-    const requestSpy = vi.spyOn(HomeserverService, 'request').mockRejectedValueOnce(notFoundError());
-    await PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT });
-    expect(upsertSpy).toHaveBeenCalled();
-    expect(requestSpy).toHaveBeenCalled();
-    const firstPutIndex = requestSpy.mock.calls.findIndex(([request]) => request.method === HttpMethod.PUT);
-    expect(firstPutIndex).toBeGreaterThanOrEqual(0);
-    expect(upsertSpy.mock.invocationCallOrder[0]).toBeLessThan(requestSpy.mock.invocationCallOrder[firstPutIndex]);
-  });
-
   it('accepts a feed proposal so the panel can show Apply', async () => {
     const feedProposal = {
       schema: 'pubchi-feed-proposal',
@@ -551,7 +642,7 @@ describe('PubchiApplication', () => {
       purpose: 'build-feed',
       nowSeconds: 100,
     });
-    expect(result).toEqual({ kind: 'feed', result: feedProposal, applyAllowed: true });
+    expect(result).toEqual({ kind: 'feed', result: feedProposal });
     expect(vi.mocked(PubchiService.query).mock.calls[0][0].request.purpose).toBe('build-feed');
   });
 
@@ -624,75 +715,24 @@ describe('PubchiApplication', () => {
     expect(querySpy).not.toHaveBeenCalled();
   });
 
-  it('rolls back the Dexie row when homeserver PUT fails', async () => {
-    vi.spyOn(LocalPubchiBindingService, 'read').mockResolvedValue(undefined);
-    const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
-    const deleteSpy = vi.spyOn(LocalPubchiBindingService, 'delete');
-    vi.spyOn(HomeserverService, 'request')
-      .mockRejectedValueOnce(notFoundError())
-      .mockRejectedValue(new Error('homeserver down'));
-
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).rejects.toThrow('homeserver down');
-    expect(upsertSpy).toHaveBeenCalledOnce();
-    expect(deleteSpy).toHaveBeenCalledWith(OWNER, BOT);
-  });
-
-  it('keeps the original write failure when local rollback also fails', async () => {
-    vi.spyOn(LocalPubchiBindingService, 'read').mockResolvedValue(undefined);
-    vi.spyOn(LocalPubchiBindingService, 'delete').mockRejectedValue(new Error('rollback failed'));
-    const original = new Error('homeserver down');
-    vi.spyOn(HomeserverService, 'request').mockRejectedValueOnce(notFoundError()).mockRejectedValue(original);
-
-    const error = await PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT }).catch((value) => value);
-
-    expect(error).toMatchObject({ message: 'homeserver down', cause: original });
-    expect(error.context.rollbackError).toMatchObject({ message: 'rollback failed' });
-  });
-
-  it('records the delegation before deleting its local key when rollback DELETE fails', async () => {
-    vi.spyOn(LocalPubchiBindingService, 'read').mockResolvedValue(undefined);
-    const signer = Keypair.random().publicKey.z32();
-    const keyPair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify'])) as CryptoKeyPair;
-    vi.spyOn(deviceKey, 'loadOrGenerateDeviceKey').mockResolvedValue({
-      id: `${OWNER}:${signer}`,
-      owner: OWNER,
-      signer,
-      key: keyPair.privateKey,
-      created_at: 1,
-      expires_at: 2_000_000_000,
-    });
-    const deleteKeySpy = vi.spyOn(deviceKey, 'deleteDeviceKey').mockResolvedValue(undefined);
-    vi.spyOn(HomeserverService, 'request')
-      .mockRejectedValueOnce(notFoundError())
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error('binding write failed'))
-      .mockRejectedValueOnce(new Error('delegation rollback failed'));
-
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).rejects.toThrow(
-      'binding write failed',
-    );
-
-    expect(readPendingDelegationDeletes()).toEqual([{ owner: OWNER, signer }]);
-    expect(deleteKeySpy).toHaveBeenCalledWith(OWNER, signer);
-  });
-
-  it('does not delete the local row when homeserver removal fails', async () => {
-    const deleteSpy = vi.spyOn(LocalPubchiBindingService, 'delete');
+  it('does not clear the local records when homeserver removal fails', async () => {
+    sessionIdentity.capabilities = ['/:rw'];
+    const clearSpy = vi.spyOn(LocalPubchiRecordService, 'clearOwnerData').mockResolvedValue(undefined);
     vi.spyOn(HomeserverService, 'request').mockRejectedValue(new Error('homeserver down'));
 
     await expect(PubchiApplication.commitDeleteBinding({ owner: OWNER, bot: BOT })).rejects.toThrow('homeserver down');
-    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(clearSpy).not.toHaveBeenCalled();
   });
 
   it('deletes the requested remote binding and verifies absence before clearing local state', async () => {
     const requestSpy = vi.mocked(HomeserverService.request);
     requestSpy.mockImplementation(async ({ method }) => {
-      if (method === HttpMethod.GET) throw notFoundError();
-      return undefined;
+      // The service answers an expected 404 with null.
+      return method === HttpMethod.GET ? null : undefined;
     });
     sessionIdentity.capabilities = ['/:rw'];
     vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([]);
-    const deleteSpy = vi.spyOn(LocalPubchiBindingService, 'delete');
+    const clearSpy = vi.spyOn(LocalPubchiRecordService, 'clearOwnerData').mockResolvedValue(undefined);
 
     await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot: BOT });
 
@@ -701,7 +741,8 @@ describe('PubchiApplication', () => {
       { method: HttpMethod.DELETE, url: ownerBindingUri(OWNER, BOT) },
       { method: HttpMethod.GET, url: ownerBindingUri(OWNER, BOT) },
     ]);
-    expect(deleteSpy).toHaveBeenCalledWith(OWNER, BOT);
+    expect(clearSpy).toHaveBeenCalledWith(OWNER);
+    expect(clearSpy.mock.invocationCallOrder[0]).toBeGreaterThan(requestSpy.mock.invocationCallOrder.at(-1)!);
   });
 
   it('marks the local row revoked when the homeserver binding is absent', async () => {
@@ -734,51 +775,6 @@ describe('PubchiApplication', () => {
     const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
     await expect(PubchiApplication.reconcileActiveBinding(OWNER)).resolves.toEqual(ACTIVE_BINDING);
     expect(upsertSpy).not.toHaveBeenCalled();
-  });
-
-  it('refuses enrollment when the session lacks the Pubchi capability', async () => {
-    sessionIdentity.capabilities = ['/pub/social/v1/:rw'];
-    const requestSpy = vi.spyOn(HomeserverService, 'request');
-    const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).rejects.toThrow('PATH_FORBIDDEN');
-    expect(requestSpy).not.toHaveBeenCalled();
-    expect(upsertSpy).not.toHaveBeenCalled();
-  });
-
-  it('allows enrollment when the session has root /:rw', async () => {
-    sessionIdentity.capabilities = ['/:rw'];
-    const requestSpy = vi
-      .spyOn(HomeserverService, 'request')
-      .mockRejectedValueOnce(notFoundError())
-      .mockResolvedValue(undefined);
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).resolves.toMatchObject({
-      owner: OWNER,
-      bot: BOT,
-      status: 'active',
-    });
-    expect(requestSpy).toHaveBeenCalled();
-  });
-
-  it('allows enrollment when the session has /pub/:rw', async () => {
-    sessionIdentity.capabilities = ['/pub/:rw'];
-    vi.spyOn(HomeserverService, 'request').mockRejectedValueOnce(notFoundError()).mockResolvedValue(undefined);
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).resolves.toMatchObject({
-      owner: OWNER,
-      bot: BOT,
-      status: 'active',
-    });
-  });
-
-  it('refuses enrollment for near-miss and read-only covering scopes', async () => {
-    for (const capability of [
-      '/pub/app.pubchi/v1.evil/:rw',
-      '/pub/app.pubchi/v1foo/:rw',
-      '/:r',
-      '/pub/app.pubchi/v1/:r',
-    ]) {
-      sessionIdentity.capabilities = [capability];
-      await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).rejects.toThrow('PATH_FORBIDDEN');
-    }
   });
 
   it('sets up a fresh browser once for a verified bot with root coverage', async () => {
@@ -1074,33 +1070,9 @@ describe('PubchiApplication', () => {
   });
 
   it('rejects a stored device signer that is not a pubky id', () => {
-    expect(() => assertDeviceSignerIsPubkyId('../../pubky.app/profile', 'commitCreateBinding')).toThrow(
+    expect(() => assertDeviceSignerIsPubkyId('../../pubky.app/profile', 'loadTrustedDeviceKey')).toThrow(
       'DELEGATION_INVALID',
     );
-  });
-
-  it('discards a planted Dexie signer and mints before the enrollment PUT', async () => {
-    const planted = '../../pubky.app/profile';
-    const deleteSpy = vi.spyOn(deviceKey, 'deleteDeviceKey').mockResolvedValue(undefined);
-    vi.spyOn(deviceKey, 'loadOrGenerateDeviceKey').mockImplementationOnce(async () => ({
-      id: `${OWNER}:${planted}`,
-      owner: OWNER,
-      signer: planted,
-      key: {} as CryptoKey,
-      created_at: Math.floor(Date.now() / 1000) - 24 * 60 * 60,
-      expires_at: 2_000_000_000,
-    }));
-    const requestSpy = vi
-      .spyOn(HomeserverService, 'request')
-      .mockRejectedValueOnce(notFoundError())
-      .mockResolvedValue(undefined);
-
-    await PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT });
-
-    expect(deleteSpy).toHaveBeenCalledWith(OWNER, planted);
-    const urls = requestSpy.mock.calls.map((call) => String(call[0].url));
-    expect(urls.every((url) => !url.includes('..'))).toBe(true);
-    expect(urls.some((url) => url.includes('/pub/app.pubchi/v1/devices/'))).toBe(true);
   });
 
   it('DELETEs known delegations for a root /:rw session instead of skipping remote drain', async () => {
@@ -1308,17 +1280,6 @@ describe('PubchiApplication', () => {
     expect(pending).toHaveLength(PENDING_DELEGATION_DELETES_MAX);
     expect(pending.every((item) => item.owner === OWNER)).toBe(true);
     expect(pending.some((item) => item.signer === foreignSigner)).toBe(false);
-  });
-
-  it('refuses enrollment when the session pubky is not the binding owner before minting a device key', async () => {
-    sessionIdentity.pubky = Keypair.random().publicKey.z32();
-    sessionIdentity.capabilities = ['/pub/app.pubchi/v1/:rw', '/:rw'];
-    const mintSpy = vi.spyOn(deviceKey, 'loadOrGenerateDeviceKey');
-    const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
-
-    await expect(PubchiApplication.commitCreateBinding({ owner: OWNER, bot: BOT })).rejects.toThrow('PATH_FORBIDDEN');
-    expect(mintSpy).not.toHaveBeenCalled();
-    expect(upsertSpy).not.toHaveBeenCalled();
   });
 
   it('does not DELETE or record the live device signer during reconcile', async () => {
@@ -1591,17 +1552,6 @@ describe('PubchiApplication', () => {
       expect(requestSpy).not.toHaveBeenCalled();
       expect(readPendingDelegationDeletes()).toEqual([{ owner: OWNER, signer }]);
       expect(errorSpy).not.toHaveBeenCalled();
-      expect(
-        isDrainTimeout(
-          new AppError({
-            category: ErrorCategory.Timeout,
-            code: TimeoutErrorCode.REQUEST_TIMEOUT,
-            message: 'Pubchi device-key read timed out',
-            service: ErrorService.Pubchi,
-            operation: 'unpublishKnownDelegations',
-          }),
-        ),
-      ).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -1718,7 +1668,7 @@ describe('PubchiApplication', () => {
     await expect(PubchiApplication.savePubchiConfig(OWNER, {})).rejects.toBeInstanceOf(AppError);
   });
 
-  it('refreshes a stale delegation while preserving its narrower purposes', async () => {
+  it('refreshes a stale delegation with every purpose the service serves', async () => {
     const device = await deviceKey.getCurrentDeviceKey(OWNER);
     const stale = {
       schema: 'pubchi-device-delegation',
@@ -1744,11 +1694,11 @@ describe('PubchiApplication', () => {
 
     expect(published).toMatchObject({
       signer: device!.signer,
-      purposes: ['who-tagged-me'],
+      purposes: ['ask', 'who-tagged-me', 'build-feed'],
     });
     expect(
       (published as { expires_at: number }).expires_at - (published as { created_at: number }).created_at,
-    ).toBeLessThanOrEqual(7 * 24 * 60 * 60);
+    ).toBeLessThanOrEqual(7 * 24 * 60 * 60 - 60);
     expect(request.mock.calls.filter(([input]) => input.method === HttpMethod.PUT)).toHaveLength(1);
   });
 

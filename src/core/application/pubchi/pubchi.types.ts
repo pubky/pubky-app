@@ -1,7 +1,6 @@
-import type { PubchiExportBundleV1, PubchiImportPlan, ReconstructedFeed } from '@/libs/pubchi/portability';
-import type { ExecutionScope, PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
+import type { PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
 import type { Conversation, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
-import type { PubchiBotV1 } from '@/libs/pubchi/schemas/bot';
+import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
 import type { FeedProposalV1, FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import type { QueryResultV1 } from '@/libs/pubchi/schemas/query';
@@ -45,6 +44,7 @@ export type PubchiQueryApplicationParams = {
   purpose: Phase0Purpose;
   nowSeconds?: number;
   context?: PubchiOwnerContextV1 | null;
+  config?: PubchiConfigV1 | null;
   proposalVersion?: 2;
   targetFeedId?: string;
   currentFeed?: unknown;
@@ -55,11 +55,9 @@ export type PubchiQueryApplicationParams = {
 export type PubchiQuerySuccess =
   | { kind: 'query'; result: QueryResultV1 }
   | { kind: 'answer'; result: PubchiAnswerV1; binding?: PubchiRequestBinding }
-  | { kind: 'feed'; result: FeedProposalV1; applyAllowed: true }
-  | { kind: 'feed-v2'; result: FeedProposalV2; applyAllowed: false }
+  | { kind: 'feed'; result: FeedProposalV1 }
+  | { kind: 'feed-v2'; result: FeedProposalV2 }
   | { kind: 'feed-unsupported'; code: 'FEED_UNSUPPORTED_LIKES' | 'FEED_UNSUPPORTED_REACH' | 'FEED_SPECS_INVALID' };
-
-export type PubchiExecutionScope = ExecutionScope;
 
 export type PubchiBindingWriteParams = {
   owner: Pubky;
@@ -80,32 +78,15 @@ export type CreatedPubchi = {
   createdAt: number;
   backupConfirmedAt: number | null;
   verified: boolean;
+  /** False when the bot exists but this browser still has to be set up. */
+  browserReady: boolean;
   phrase: string;
 };
 
-export type LoadedPubchi = Omit<CreatedPubchi, 'phrase'>;
+export type LoadedPubchi = Omit<CreatedPubchi, 'phrase' | 'browserReady'>;
 
 export type ConfirmPubchiBackupParams = {
   owner: Pubky;
   phrase: string;
   confirmations: ReadonlyArray<{ position: number; word: string }>;
-};
-
-export type PubchiRemoteState = {
-  pointer: PubchiBotV1;
-  binding: OwnerBindingV1;
-};
-
-export type PubchiExportParams = {
-  includeHistory?: boolean;
-};
-
-export type PubchiImportPreview = {
-  bundle: PubchiExportBundleV1;
-  plan: PubchiImportPlan;
-  feeds: ReconstructedFeed[];
-};
-
-export type PubchiImportResult = PubchiImportPreview & {
-  hashes: Record<string, string>;
 };

@@ -33,15 +33,6 @@ export function parsePostReference(value: string): PostReference | null {
   return parsed ? { pubky: parsed.pubky, postId: parsed.postId, uri: parsed.postUri } : null;
 }
 
-export function linkifyPubkys(text: string): Array<string | { pubky: string; href: string }> {
-  const parts = text.split(/(pubky:[ybndrfg8ejkmcpqxot1uwisza345h769]{52})/g);
-  return parts.map((part) => {
-    if (!part.startsWith('pubky:')) return part;
-    const pubky = part.slice('pubky:'.length);
-    return { pubky, href: `/profile/${pubky}` };
-  });
-}
-
 export const PUBCHI_CURSOR_STORAGE_PREFIX = 'pubchi-cursor:';
 
 export function readLocalCursor(owner: string): string | null {

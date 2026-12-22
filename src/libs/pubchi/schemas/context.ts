@@ -23,13 +23,3 @@ export function parsePubchiOwnerContextV1(input: unknown): ParseResult<PubchiOwn
   if (!forbidden.ok) return forbidden;
   return fromZod(PubchiOwnerContextV1Schema, input);
 }
-
-export function contextForRequest(
-  context: PubchiOwnerContextV1 | null | undefined,
-): { about?: string; instructions?: string } | undefined {
-  if (!context) return undefined;
-  const about = context.about?.trim();
-  const instructions = context.instructions?.trim();
-  if (!about && !instructions) return undefined;
-  return { ...(about ? { about } : {}), ...(instructions ? { instructions } : {}) };
-}

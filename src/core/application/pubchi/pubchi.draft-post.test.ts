@@ -1,11 +1,12 @@
 import { Keypair } from '@synonymdev/pubky';
 import { buildPost, buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthController } from '@/controllers/auth/auth';
 import { PostController } from '@/controllers/post/post';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { AppError } from '@/libs/error/error';
-import { ClientErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
@@ -14,6 +15,7 @@ import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
+import { LocalPubchiRecordService } from '@/services/local/pubchi/records';
 import { PubchiService } from '@/services/pubchi/pubchi';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -24,7 +26,10 @@ const bot = Keypair.random().publicKey.z32();
 const publishedPost = buildPost(owner, { content: 'published' });
 const postId = publishedPost.id;
 const postUri = buildUri(owner, 'post', postId);
-const sessionIdentity = { pubky: owner, capabilities: ['/pub/social/v1/:rw', '/priv/app.pubchi/v1/:rw'] as string[] };
+const sessionIdentity = {
+  pubky: owner,
+  capabilities: ['/pub/social/v1/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'] as string[],
+};
 type StoredRecord = {
   id: string;
   owner: string;
@@ -36,12 +41,12 @@ type StoredRecord = {
   response: ReturnType<typeof answer>;
   response_sha256: string;
   status: 'proposed' | 'applying' | 'applied' | 'failed' | 'reverted' | 'rejected' | 'reconciliation-pending';
-  operation?: 'apply' | 'reject' | 'revert';
   post_uri?: string;
   composite_post_id?: string;
   publication_confirmed?: boolean;
   updated_at: number;
 };
+const emptyWhere = () => ({ below: () => ({ filter: () => ({ delete: async () => 0 }) }) });
 let record: StoredRecord;
 let draftHash: string;
 let applicationId: string;
@@ -55,6 +60,9 @@ vi.mock('@/database/pubchi/pubchi', () => ({
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: {
     getState: () => ({
+      currentUserPubky: sessionIdentity.pubky,
+      generation: 'generation-1',
+      isLoggingOut: false,
       selectCurrentUserPubky: () => sessionIdentity.pubky,
       selectSession: () => ({
         info: { publicKey: { z32: () => sessionIdentity.pubky }, capabilities: sessionIdentity.capabilities },
@@ -127,6 +135,39 @@ async function setRecord(response = answer()) {
   };
 }
 
+/** The receipt is the only document these tests keep. Anything else is missing, which is `null` and not an error. */
+const readRawText = asOpaque<typeof HomeserverService.requestRawText>(async (url: string) =>
+  url.includes('/priv/app.pubchi/v1/draft-posts/') ? (receiptText ?? null) : null,
+);
+
+/** `commitCreate` as the App runs it: the post is reported live before the call resolves. */
+function publishPost(compositePostId = `${owner}:${postId}`) {
+  return vi.spyOn(PostController, 'commitCreate').mockImplementation(async ({ onPostSynced }) => {
+    await onPostSynced?.({ compositePostId, tags: [] });
+    return compositePostId;
+  });
+}
+
+function heldPublication() {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const compositePostId = `${owner}:${postId}`;
+  const create = vi.spyOn(PostController, 'commitCreate').mockImplementation(async ({ onPostSynced }) => {
+    await held;
+    await onPostSynced?.({ compositePostId, tags: [] });
+    return compositePostId;
+  });
+  return { create, release };
+}
+
+function forbidden() {
+  return Err.auth(AuthErrorCode.FORBIDDEN, 'FORBIDDEN', {
+    service: ErrorService.Homeserver,
+    operation: 'test',
+    context: { statusCode: HttpStatusCode.FORBIDDEN },
+  });
+}
+
 function notFound() {
   return Err.client(ClientErrorCode.NOT_FOUND, 'NOT_FOUND', {
     service: ErrorService.Homeserver,
@@ -141,7 +182,7 @@ describe('Pubchi draft post applications', () => {
     process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiApiUrl] = 'https://pubchi.example.com';
     resetRuntimeConfigForTests();
     sessionIdentity.pubky = owner;
-    sessionIdentity.capabilities = ['/pub/social/v1/:rw', '/priv/app.pubchi/v1/:rw'];
+    sessionIdentity.capabilities = ['/pub/social/v1/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
     receiptText = undefined;
     postPresent = false;
     await setRecord();
@@ -153,20 +194,18 @@ describe('Pubchi draft post applications', () => {
           put: vi.fn(async (value) => {
             record = structuredClone(value);
           }),
+          where: emptyWhere,
         },
+        tagApplications: { where: emptyWhere },
         transaction: vi.fn(async (_mode, _table, work) => work()),
       }),
     );
     vi.spyOn(LocalPubchiBindingService, 'readActive').mockResolvedValue(
       asOpaque<Awaited<ReturnType<typeof LocalPubchiBindingService.readActive>>>({ owner, bot, status: 'active' }),
     );
-    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(async (url) => {
-      if (url.includes('/priv/app.pubchi/v1/draft-posts/')) {
-        if (receiptText === undefined) throw notFound();
-        return receiptText;
-      }
-      throw notFound();
-    });
+    vi.spyOn(AuthController, 'isCurrentGeneration').mockReturnValue(true);
+    vi.spyOn(PubchiApplication, 'assertAssisted').mockResolvedValue();
+    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(readRawText);
     vi.spyOn(HomeserverService, 'listAll').mockImplementation(async ({ baseDirectory }) =>
       postPresent && baseDirectory === `${postUri}/` ? [publishedPost.url] : [],
     );
@@ -190,13 +229,13 @@ describe('Pubchi draft post applications', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    PubchiApplication.resetDraftPostOperationsForTests();
     delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
     delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiApiUrl];
     resetRuntimeConfigForTests();
   });
 
   it('query persist stores a proposed draft and never publishes', async () => {
+    const prune = vi.spyOn(LocalPubchiRecordService, 'deleteSettledBefore').mockResolvedValue();
     const create = vi.spyOn(PostController, 'commitCreate');
     const response = answer();
     vi.spyOn(PubchiService, 'query').mockResolvedValue(
@@ -211,6 +250,7 @@ describe('Pubchi draft post applications', () => {
     });
     expect(result).toMatchObject({ kind: 'answer', binding: { recordId: record.id, owner } });
     expect(record.status).toBe('proposed');
+    expect(prune).toHaveBeenCalledExactlyOnceWith(owner, expect.any(Number));
     expect(create).not.toHaveBeenCalled();
     expect(HomeserverService.request).not.toHaveBeenCalled();
   });
@@ -235,7 +275,7 @@ describe('Pubchi draft post applications', () => {
       ...JSON.parse(receiptText!),
       ext: { foo: { bytes: 'keep' }, bar: { second: true } },
     });
-    for (const status of ['applied', 'failed', 'reverted', 'rejected'] as const) {
+    for (const status of ['applied', 'failed', 'reverted'] as const) {
       await PubchiApplication.finalizeDraftPostApplication(record.id, prepared.applicationId, status);
       expect(JSON.parse(receiptText!)).toMatchObject({
         status,
@@ -243,14 +283,14 @@ describe('Pubchi draft post applications', () => {
         ext: { foo: { bytes: 'keep' }, bar: { second: true } },
       });
     }
-    expect(HomeserverService.request).toHaveBeenCalledTimes(5);
+    expect(HomeserverService.request).toHaveBeenCalledTimes(4);
     expect(vi.mocked(HomeserverService.request).mock.calls.every(([call]) => call.method === HttpMethod.PUT)).toBe(
       true,
     );
   });
 
   it('A refuses failed or oversized receipt reads before PUT and creates a receipt after 404', async () => {
-    vi.mocked(HomeserverService.requestRawText).mockRejectedValueOnce(new Error('500'));
+    vi.mocked(HomeserverService.requestRawText).mockRejectedValueOnce(forbidden());
     await expect(
       PubchiApplication.prepareDraftPostApplication(record.id, owner, sessionIdentity.capabilities),
     ).rejects.toBeInstanceOf(AppError);
@@ -262,11 +302,7 @@ describe('Pubchi draft post applications', () => {
     ).rejects.toBeInstanceOf(AppError);
     expect(HomeserverService.request).not.toHaveBeenCalled();
 
-    vi.mocked(HomeserverService.requestRawText)
-      .mockReset()
-      .mockImplementation(async () => {
-        throw notFound();
-      });
+    vi.mocked(HomeserverService.requestRawText).mockReset().mockImplementation(readRawText);
     await expect(
       PubchiApplication.prepareDraftPostApplication(record.id, owner, sessionIdentity.capabilities),
     ).resolves.toBeDefined();
@@ -352,7 +388,7 @@ describe('Pubchi draft post applications', () => {
   });
 
   it('C publishes as the owner through commitCreate and records applied with a URI under U', async () => {
-    const create = vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    const create = publishPost();
     const remove = vi.spyOn(PostController, 'commitDelete');
 
     await expect(PubchiController.applyDraftPost(record.id)).resolves.toBe('applied');
@@ -362,6 +398,7 @@ describe('Pubchi draft post applications', () => {
       content: 'Pubky keeps public social state on your homeserver.',
       isArticle: false,
       tags: ['pubky-app'],
+      onPostSynced: expect.any(Function),
     });
     expect(remove).not.toHaveBeenCalled();
     expect(JSON.parse(receiptText!)).toMatchObject({
@@ -381,7 +418,7 @@ describe('Pubchi draft post applications', () => {
       },
     });
     await setRecord(response);
-    const create = vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    const create = publishPost();
 
     await expect(PubchiController.applyDraftPost(record.id)).resolves.toBe('applied');
 
@@ -389,44 +426,35 @@ describe('Pubchi draft post applications', () => {
       authorId: owner,
       content: JSON.stringify({ title: 'Headline', body: 'Body paragraph' }),
       isArticle: true,
+      onPostSynced: expect.any(Function),
     });
   });
 
   it('C refuses a second in-flight apply before another commitCreate', async () => {
-    let resolveCreate!: (value: string) => void;
-    const create = vi.spyOn(PostController, 'commitCreate').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveCreate = resolve;
-        }),
-    );
+    const { create, release } = heldPublication();
     const first = PubchiController.applyDraftPost(record.id);
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
 
     await expect(PubchiController.applyDraftPost(record.id)).rejects.toMatchObject({
       code: ClientErrorCode.CONFLICT,
-      message: 'Draft post operation is already in progress',
     });
     expect(create).toHaveBeenCalledTimes(1);
-    resolveCreate(`${owner}:${postId}`);
+    release();
     await expect(first).resolves.toBe('applied');
     expect(record.post_uri).toBe(postUri);
   });
 
-  it('C retries a failed apply from a stored URI without creating a second post', async () => {
+  it('C refuses to publish a draft that already has a post', async () => {
     record.status = 'failed';
     record.composite_post_id = `${owner}:${postId}`;
     record.publication_confirmed = true;
     record.post_uri = postUri;
     const create = vi.spyOn(PostController, 'commitCreate');
 
-    await expect(PubchiController.applyDraftPost(record.id)).resolves.toBe('applied');
+    await expect(PubchiController.applyDraftPost(record.id)).rejects.toThrow('no longer applicable');
 
     expect(create).not.toHaveBeenCalled();
-    expect(JSON.parse(receiptText!)).toMatchObject({
-      status: 'applied',
-      post_uri: postUri,
-    });
+    expect(receiptText).toBeUndefined();
   });
 
   it('keeps an unbound publication pending after a lost response and never makes it revertible', async () => {
@@ -480,7 +508,7 @@ describe('Pubchi draft post applications', () => {
       },
     });
     await setRecord(response);
-    vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    publishPost();
     const draftSha = await sha256Hex(canonicalJson(response.draft_post));
 
     await expect(PubchiController.applyDraftPost(record.id)).resolves.toBe('applied');
@@ -500,13 +528,12 @@ describe('Pubchi draft post applications', () => {
     expect(JSON.parse(receiptText!)).toMatchObject({ status: 'applying' });
   });
 
-  it('C refuses a published URI that is not under U', async () => {
-    vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${bot}:${postId}`);
+  it('C never records a post that is not under U', async () => {
+    publishPost(`${bot}:${postId}`);
 
-    await expect(PubchiController.applyDraftPost(record.id)).rejects.toMatchObject({
-      message: 'Draft post was not published as you',
-    });
-    expect(JSON.parse(receiptText!)).toMatchObject({ status: 'failed' });
+    await expect(PubchiController.applyDraftPost(record.id)).resolves.toBe('reconciliation-pending');
+    expect(record.composite_post_id).toBeUndefined();
+    expect(JSON.parse(receiptText!)).not.toHaveProperty('post_uri');
   });
 
   it('reject writes a rejected receipt and never creates a post object', async () => {
@@ -548,7 +575,7 @@ describe('Pubchi draft post applications', () => {
     });
     const remove = vi.spyOn(PostController, 'commitDelete').mockResolvedValue();
 
-    await expect(PubchiController.revertDraftPost(record.id)).resolves.toBeUndefined();
+    await expect(PubchiController.revertDraftPost(record.id)).resolves.toBe('reverted');
 
     expect(remove).toHaveBeenCalledWith({ compositePostId: `${owner}:${postId}` });
     expect(JSON.parse(receiptText!)).toMatchObject({
@@ -570,7 +597,24 @@ describe('Pubchi draft post applications', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it('D treats an already-deleted post as reverted without a second delete', async () => {
+  it('D keeps the draft pending when only this browser lost the post', async () => {
+    record.status = 'applied';
+    record.composite_post_id = `${owner}:${postId}`;
+    record.publication_confirmed = true;
+    record.post_uri = postUri;
+    postPresent = true;
+    receiptText = JSON.stringify({ ...receipt(), status: 'applied', post_uri: record.post_uri });
+    vi.spyOn(PostController, 'commitDelete').mockRejectedValue(notFound());
+
+    await expect(PubchiController.revertDraftPost(record.id)).rejects.toMatchObject({
+      code: ClientErrorCode.NOT_FOUND,
+    });
+
+    expect(JSON.parse(receiptText!)).toMatchObject({ status: 'applied' });
+    expect(record.status).toBe('reconciliation-pending');
+  });
+
+  it('D treats a post that is gone from the homeserver as reverted without a second delete', async () => {
     record.status = 'applied';
     record.composite_post_id = `${owner}:${postId}`;
     record.publication_confirmed = true;
@@ -578,7 +622,7 @@ describe('Pubchi draft post applications', () => {
     receiptText = JSON.stringify({ ...receipt(), status: 'applied', post_uri: record.post_uri });
     const remove = vi.spyOn(PostController, 'commitDelete').mockRejectedValue(notFound());
 
-    await expect(PubchiController.revertDraftPost(record.id)).resolves.toBeUndefined();
+    await expect(PubchiController.revertDraftPost(record.id)).resolves.toBe('reverted');
 
     expect(remove).toHaveBeenCalledTimes(1);
     expect(JSON.parse(receiptText!)).toMatchObject({ status: 'reverted' });
@@ -619,22 +663,28 @@ describe('Pubchi draft post applications', () => {
   });
 
   it.each([
-    ['rejected receipt remains rejected', 'rejected', 'reject', false, 'rejected'],
-    ['applied receipt remains applied when its post is present', 'applied', 'apply', true, 'applied'],
-    ['applied receipt with an absent post after revert finalizes reverted', 'applied', 'revert', false, 'reverted'],
-    ['reverted receipt repairs a stale local applied status', 'reverted', 'revert', false, 'reverted'],
-    ['applying receipt and C6-created post finalizes applied', 'applying', 'apply', true, 'applied'],
-    ['applying receipt and absent post finalizes failed', 'applying', 'apply', false, 'failed'],
-    ['failed receipt and C6-created post self-heals to applied', 'failed', 'apply', true, 'applied'],
-    ['failed receipt and absent post remains failed', 'failed', 'apply', false, 'failed'],
-  ] as const)('reconciles %s', async (_name, receiptStatus, operation, present, expected) => {
+    ['rejected receipt remains rejected', 'rejected', true, false, 'rejected'],
+    ['applied receipt remains applied when its post is present', 'applied', true, true, 'applied'],
+    ['applied receipt with an absent post finalizes reverted', 'applied', true, false, 'reverted'],
+    ['reverted receipt repairs a stale local applied status', 'reverted', true, false, 'reverted'],
+    ['applying receipt and C6-created post finalizes applied', 'applying', true, true, 'applied'],
+    ['applying receipt and a published post that is gone finalizes reverted', 'applying', true, false, 'reverted'],
+    ['failed receipt and C6-created post self-heals to applied', 'failed', true, true, 'applied'],
+    ['failed receipt and a published post that is gone finalizes reverted', 'failed', true, false, 'reverted'],
+    ['failed receipt of a draft that was never published remains failed', 'failed', false, false, 'failed'],
+  ] as const)('reconciles %s', async (_name, receiptStatus, published, present, expected) => {
     record.status = receiptStatus === 'reverted' ? 'applied' : 'reconciliation-pending';
-    record.operation = operation;
-    record.publication_confirmed = true;
-    record.composite_post_id = `${owner}:${postId}`;
-    record.post_uri = postUri;
+    if (published) {
+      record.publication_confirmed = true;
+      record.composite_post_id = `${owner}:${postId}`;
+      record.post_uri = postUri;
+    }
     postPresent = present;
-    receiptText = JSON.stringify({ ...receipt(), status: receiptStatus, post_uri: record.post_uri });
+    receiptText = JSON.stringify({
+      ...receipt(),
+      status: receiptStatus,
+      ...(published ? { post_uri: record.post_uri } : {}),
+    });
 
     await expect(PubchiApplication.reconcileDraftPostApplication(record.id, owner)).resolves.toBe(expected);
     expect(record.status).toBe(expected);
@@ -643,7 +693,6 @@ describe('Pubchi draft post applications', () => {
 
   it('leaves a draft pending when the listed head disappears before its version can be read', async () => {
     record.status = 'reconciliation-pending';
-    record.operation = 'revert';
     record.publication_confirmed = true;
     record.composite_post_id = `${owner}:${postId}`;
     record.post_uri = postUri;
@@ -658,20 +707,14 @@ describe('Pubchi draft post applications', () => {
   });
 
   it('does not reconcile while an apply operation is in flight', async () => {
-    let resolveCreate!: (value: string) => void;
-    const commitCreate = vi.spyOn(PostController, 'commitCreate').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveCreate = resolve;
-        }),
-    );
+    const { create, release } = heldPublication();
     const apply = PubchiController.applyDraftPost(record.id);
-    await vi.waitFor(() => expect(commitCreate).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
 
     await expect(PubchiApplication.reconcileDraftPostApplication(record.id, owner)).resolves.toBe('applying');
     expect(record.status).toBe('applying');
     expect(JSON.parse(receiptText!).status).toBe('applying');
-    resolveCreate(`${owner}:${postId}`);
+    release();
     await expect(apply).resolves.toBe('applied');
   });
 
@@ -679,7 +722,7 @@ describe('Pubchi draft post applications', () => {
     receiptText = JSON.stringify({ ...receipt(), status: 'applying' });
 
     await expect(PubchiApplication.rehydrateDraftPostStatus(record.id, owner)).resolves.toBe('applying');
-    expect(record.operation).toBe('apply');
+    expect(record.status).toBe('applying');
   });
 
   it('keeps reconciliation pending when the durable receipt cannot be read', async () => {

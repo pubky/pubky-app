@@ -1,3 +1,4 @@
+import type { SessionInfo } from '@synonymdev/pubky';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pubky } from '@/models/models.types';
@@ -43,6 +44,7 @@ vi.mock('@/services/homeserver/homeserver', () => ({
   HomeserverService: {
     listAll: vi.fn(),
     get: vi.fn(),
+    getCurrentSessionInfo: vi.fn(() => null),
   },
 }));
 
@@ -174,6 +176,27 @@ describe('ProfileApplication.downloadData', () => {
 
     expect(listSpy.mock.calls.map(([params]) => params.baseDirectory)).toEqual(
       TREES.map((tree) => `pubky://${pubky}${tree}`),
+    );
+  });
+
+  it.each([
+    { name: 'the Pubchi grant', capabilities: ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'], included: true },
+    { name: 'an ordinary sign-in', capabilities: ['/pub/social/v1/:rw', '/priv/social/:rw'], included: false },
+  ])('includes the Pubchi folders with $name: $included', async ({ capabilities, included }) => {
+    vi.mocked(HomeserverService.getCurrentSessionInfo).mockReturnValueOnce(asOpaque<SessionInfo>({ capabilities }));
+    const pubchiFiles = [
+      `pubky://${pubky}/pub/app.pubchi/v1/config.json`,
+      `pubky://${pubky}/priv/app.pubchi/v1/context.json`,
+    ];
+    vi.spyOn(HomeserverService, 'listAll').mockImplementation(async ({ baseDirectory }) =>
+      pubchiFiles.filter((url) => url.startsWith(baseDirectory)),
+    );
+    vi.spyOn(HomeserverService, 'get').mockImplementation(async () => new Response('{}', { status: 200 }));
+
+    await ProfileApplication.downloadData({ pubky });
+
+    expect(mockFile.mock.calls.map(([fileName]) => fileName)).toEqual(
+      included ? ['pub/app.pubchi/v1/config.json', 'priv/app.pubchi/v1/context.json'] : [],
     );
   });
 

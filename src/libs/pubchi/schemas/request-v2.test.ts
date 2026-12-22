@@ -3,7 +3,6 @@ import vectors from './__fixtures__/request-v2-vectors.json';
 import { bytesToHex, canonicalJson, hexToBytes } from './canonical';
 import { verifyPubkySignature } from './ed25519';
 import {
-  parseRequestObjectV1,
   parseRequestObjectV2,
   type RequestObjectV2,
   signRequestObjectV2,
@@ -28,12 +27,10 @@ describe('RequestObjectV2 vectors', () => {
   it('reproduces canonical bytes and verifies every vector', async () => {
     for (const vector of vectors.vectors) {
       const parsedV2 = parseRequestObjectV2(vector.object);
+      // A valid V2 object that the service must refuse as V1. The App has no V1 parser.
+      if (vector.name === 'plain v2 parsed as v1') continue;
       if (vector.expect === 'schema') {
-        if (vector.name === 'plain v2 parsed as v1') {
-          expect(parseRequestObjectV1(vector.object).ok).toBe(false);
-        } else {
-          expect(parsedV2.ok).toBe(false);
-        }
+        expect(parsedV2.ok).toBe(false);
         continue;
       }
 

@@ -4,14 +4,16 @@ import { buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
-import { deletePubchiDatabase, getPubchiDatabase } from '@/database/pubchi/pubchi';
+import { getPubchiDatabase, resetPubchiDatabaseForTests } from '@/database/pubchi/pubchi';
 import { AuthErrorCode, DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import * as deviceKey from '@/libs/pubchi/device-key';
 import type { PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
 import * as canonical from '@/libs/pubchi/schemas/canonical';
+import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
+import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
 import { PubchiService } from '@/services/pubchi/pubchi';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -88,7 +90,7 @@ function query(kind: QueryKind, signal?: AbortSignal) {
   });
 }
 
-function adopt(pubky: string | null, generation: string) {
+function adopt(pubky: string | null, generation: string, capabilities: string[] = []) {
   const persisted = {
     currentUserPubky: pubky,
     generation,
@@ -99,7 +101,7 @@ function adopt(pubky: string | null, generation: string) {
   localStorage.setItem(AUTH_PERSIST_KEY, JSON.stringify({ version: AUTH_STORE_VERSION, state: persisted }));
   useAuthStore.getState().init({
     ...persisted,
-    session: pubky ? asOpaque<Session>({ info: { publicKey: { z32: () => pubky }, capabilities: [] } }) : null,
+    session: pubky ? asOpaque<Session>({ info: { publicKey: { z32: () => pubky }, capabilities } }) : null,
   });
 }
 
@@ -116,6 +118,8 @@ describe('Pubchi query authentication lifetime', () => {
     resetRuntimeConfigForTests();
     useAuthStore.getState().setIsLoggingOut(false);
     adopt(owner, 'original-generation');
+    // No preferences are saved. A question waits for that answer before it is sent.
+    vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(null as never);
     await getPubchiDatabase().bindings.put({
       id: `${owner}:${bot}`,
       schema: 'pubchi-owner-binding',
@@ -131,7 +135,8 @@ describe('Pubchi query authentication lifetime', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     getPubchiDatabase().close();
-    await deletePubchiDatabase();
+    await Dexie.delete('pubchi');
+    resetPubchiDatabaseForTests();
     useAuthStore.getState().reset();
     useAuthStore.getState().setIsLoggingOut(false);
     localStorage.removeItem(AUTH_PERSIST_KEY);
@@ -418,55 +423,73 @@ describe('Pubchi query authentication lifetime', () => {
   });
 
   it('captures the proactive generation before asynchronous preparation', async () => {
-    const suggestions = Promise.withResolvers<[]>();
-    const listing = vi.spyOn(PubchiApplication, 'listProactiveSuggestions').mockReturnValue(suggestions.promise);
-    const loadConfig = vi.spyOn(PubchiApplication, 'loadPubchiConfig').mockResolvedValue(null);
+    const proactiveGrant = ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
+    adopt(owner, 'proactive-generation', proactiveGrant);
+    usePubchiStore
+      .getState()
+      .setPubchi({ bot, displayName: 'Pubchi', createdAt: 1, backupConfirmedAt: null, verified: true }, owner);
+    const config = Promise.withResolvers<PubchiConfigV1>();
+    const loadConfig = vi.spyOn(PubchiApplication, 'loadPubchiConfig').mockReturnValue(config.promise);
+    const listing = vi.spyOn(PubchiApplication, 'listProactiveSuggestions').mockResolvedValue([]);
     const service = vi.spyOn(PubchiService, 'query');
     const pending = PubchiController.runAppOpenProactive();
-    await vi.waitFor(() => expect(listing).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(loadConfig).toHaveBeenCalledOnce());
     adopt(otherOwner, 'replacement-generation');
     await PubchiApplication.clearOwnerData(owner);
-    adopt(owner, 'returned-generation');
-    suggestions.resolve([]);
+    adopt(owner, 'returned-generation', proactiveGrant);
+    config.resolve({
+      proactive: { enabled: true, max_suggestions_per_day: 1, quiet_hours_utc: { start: 0, end: 0 } },
+    } as PubchiConfigV1);
 
     await expect(pending).resolves.toEqual([]);
-    expect(loadConfig).not.toHaveBeenCalled();
+    expect(listing).not.toHaveBeenCalled();
     expect(service).not.toHaveBeenCalled();
     await expectNoPrivateRecords();
   });
 
-  it.each(['binding read', 'signing'] as const)('retains the generation before awaiting %s', async (stage) => {
-    const resumed = Promise.withResolvers<void>();
-    const started = Promise.withResolvers<void>();
-    if (stage === 'binding read') {
-      const read = LocalPubchiBindingService.readActive.bind(LocalPubchiBindingService);
-      vi.spyOn(LocalPubchiBindingService, 'readActive').mockImplementation(async (pubky) => {
-        const binding = await read(pubky);
-        started.resolve();
-        await resumed.promise;
-        return binding;
-      });
-    } else {
-      vi.spyOn(deviceKey, 'signWithDeviceKey').mockImplementation(async () => {
-        started.resolve();
-        await resumed.promise;
-        return 'a'.repeat(128);
-      });
-    }
-    const service = vi.spyOn(PubchiService, 'query').mockResolvedValue(answer('draft'));
-    const pending = query('draft');
-    const settled = pending.then(
-      (value) => ({ value }),
-      (error: unknown) => ({ error }),
-    );
-    await started.promise;
-    adopt(otherOwner, 'replacement-generation');
-    await PubchiApplication.clearOwnerData(owner);
-    adopt(owner, 'returned-generation');
-    resumed.resolve();
+  it.each(['preferences', 'binding read', 'signing'] as const)(
+    'retains the generation before awaiting %s',
+    async (stage) => {
+      const resumed = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      if (stage === 'preferences') {
+        // A sign-in whose preferences were not read by an earlier test.
+        adopt(owner, 'preferences-generation');
+        vi.mocked(HomeserverService.requestRawText).mockImplementationOnce((async () => {
+          started.resolve();
+          await resumed.promise;
+          return null;
+        }) as never);
+      } else if (stage === 'binding read') {
+        const read = LocalPubchiBindingService.readActive.bind(LocalPubchiBindingService);
+        vi.spyOn(LocalPubchiBindingService, 'readActive').mockImplementation(async (pubky) => {
+          const binding = await read(pubky);
+          started.resolve();
+          await resumed.promise;
+          return binding;
+        });
+      } else {
+        vi.spyOn(deviceKey, 'signWithDeviceKey').mockImplementation(async () => {
+          started.resolve();
+          await resumed.promise;
+          return 'a'.repeat(128);
+        });
+      }
+      const service = vi.spyOn(PubchiService, 'query').mockResolvedValue(answer('draft'));
+      const pending = query('draft');
+      const settled = pending.then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      await started.promise;
+      adopt(otherOwner, 'replacement-generation');
+      await PubchiApplication.clearOwnerData(owner);
+      adopt(owner, 'returned-generation');
+      resumed.resolve();
 
-    await expect(settled).resolves.toMatchObject({ error: { code: AuthErrorCode.SESSION_EXPIRED } });
-    expect(service).not.toHaveBeenCalled();
-    await expectNoPrivateRecords();
-  });
+      await expect(settled).resolves.toMatchObject({ error: { code: AuthErrorCode.SESSION_EXPIRED } });
+      expect(service).not.toHaveBeenCalled();
+      await expectNoPrivateRecords();
+    },
+  );
 });

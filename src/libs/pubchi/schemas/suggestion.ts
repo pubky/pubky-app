@@ -1,10 +1,6 @@
 /**
- * App-open suggestion object written under U at
- * `/pub/app.pubchi/v1/suggestions/<id>.json`.
- *
- * Shape from pubchi-design.md "Background suggestions" (read-only/assisted App
- * write; hosted background remains out for v1). Closed fields. No prompt text,
- * draft, private input, or raw tool output.
+ * A "What you missed" summary, kept in the owner's private folder at
+ * `/priv/app.pubchi/v1/suggestions/<id>.json`. It is written without an approval, so it is never public.
  */
 
 import { z } from 'zod';

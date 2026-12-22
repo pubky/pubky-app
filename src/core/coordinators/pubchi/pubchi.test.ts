@@ -100,4 +100,47 @@ describe('PubchiCoordinator', () => {
       expect(vi.mocked(PubchiController.runAppOpenProactive).mock.calls.length).toBeGreaterThan(afterHydrate),
     );
   });
+
+  it('loads the Pubchi again when the App becomes visible after a failed load', async () => {
+    vi.mocked(PubchiController.loadPubchi).mockRejectedValueOnce(new Error('offline'));
+    PubchiCoordinator.getInstance().start();
+    useAuthStore.getState().init({ session: mockSession(), currentUserPubky: firstOwner, hasProfile: true });
+    await vi.waitFor(() => expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(PubchiController.runAppOpenProactive).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2);
+    });
+    await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalled());
+  });
+
+  describe('when the session is restored after the owner is known', () => {
+    beforeEach(() => {
+      useAuthStore.setState({ currentUserPubky: firstOwner, session: null });
+      PubchiCoordinator.getInstance().start();
+    });
+
+    it('tries the daily question again', async () => {
+      await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      useAuthStore.getState().setSession(mockSession());
+
+      await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(2));
+      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads the Pubchi again when the session was lost in between', async () => {
+      await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(1));
+      useAuthStore.getState().setSession(mockSession());
+      useAuthStore.getState().setSession(null);
+      expect(usePubchiStore.getState().pubchi).toBeUndefined();
+
+      useAuthStore.getState().setSession(mockSession());
+
+      await vi.waitFor(() => expect(usePubchiStore.getState().pubchi).toBeDefined());
+    });
+  });
 });

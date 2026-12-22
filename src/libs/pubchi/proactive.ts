@@ -1,23 +1,12 @@
 /**
- * App-open proactive "what you missed" coordinator helpers.
+ * "What did I miss?", asked for the owner when the App is opened, if they turned it on.
  *
- * Product plan §9 read-only/assisted rows and §16 #3: no hosted bearer, no
- * server scheduler. Quiet hours and frequency use the receiver clock (UTC).
- *
- * Config defaults (pubchi-design.md config.proactive, also the App schema
- * default): enabled false, max_suggestions_per_day 1, quiet_hours_utc 22–7.
- *
- * Budget share: each proactive ask is one existing POST /v1/query (`purpose:
- * ask`) and consumes the same per-owner hourly/daily token caps and
- * per-request budgets as an interactive ask. There is no separate proactive
- * token pool. Hosted `proactive_suggestions_per_day: 0` stays unused (hosted
- * scheduler out for v1). The client frequency cap additionally bounds asks
- * to `config.proactive.max_suggestions_per_day` per UTC day so empty results
- * cannot burn the owner pool.
+ * One question per UTC day and account, only while the App is visible and outside quiet hours. There is no
+ * server scheduler. The question is an ordinary `POST /v1/query` and counts against the same daily limits as
+ * one the user types.
  */
 
 import type { PubchiConfigV1 } from './schemas/config';
-import { PHASE0_BUDGETS } from './schemas/tenant';
 
 export const PROACTIVE_QUESTION = 'What did I miss?';
 export const PROACTIVE_PURPOSE = 'ask' as const;
@@ -27,37 +16,21 @@ export const DEFAULT_PROACTIVE = {
   quiet_hours_utc: { start: 22, end: 7 },
 } as const;
 
-/** Hosted scheduler cap remains 0. App-open asks share PHASE0 owner caps 1:1. */
-export const PROACTIVE_BUDGET_SHARE = {
-  hosted_proactive_suggestions_per_day: PHASE0_BUDGETS.proactive_suggestions_per_day,
-  query_path: '/v1/query',
-  purpose: PROACTIVE_PURPOSE,
-  owner_hourly_tokens: PHASE0_BUDGETS.per_owner_hourly_tokens,
-  owner_utc_day_tokens: PHASE0_BUDGETS.per_owner_utc_day_tokens,
-  per_request_input_tokens: PHASE0_BUDGETS.per_request_input_tokens,
-  per_request_output_tokens: PHASE0_BUDGETS.per_request_output_tokens,
-} as const;
-
 export const PROACTIVE_DISMISS_PREFIX = 'pubchi-proactive-dismiss:';
-export const PROACTIVE_ATTEMPT_PREFIX = 'pubchi-proactive-attempt:';
 export const PROACTIVE_CLAIM_PREFIX = 'pubchi-proactive-claim:';
 export const PROACTIVE_LOCK_PREFIX = 'pubchi-proactive-';
 
 export type QuietHoursUtc = { start: number; end: number };
 
 export type ProactiveGateInput = {
-  enabled: boolean;
-  maxSuggestionsPerDay: number;
   quietHoursUtc: QuietHoursUtc;
   nowMs: number;
   visible: boolean;
-  hasSession: boolean;
-  asksToday: number;
+  askedToday: boolean;
   existingSuggestionId?: string | null;
 };
 
-export type ProactiveSkipReason =
-  'disabled' | 'hidden' | 'no-session' | 'quiet-hours' | 'frequency-cap' | 'deduped' | 'zero-cap' | 'cross-tab';
+export type ProactiveSkipReason = 'hidden' | 'quiet-hours' | 'asked-today' | 'deduped';
 
 export function utcHour(nowMs: number): number {
   return new Date(nowMs).getUTCHours();
@@ -78,10 +51,6 @@ export function proactiveLockName(nowMs: number): string {
 
 export function proactiveClaimKey(owner: string, nowMs: number): string {
   return `${PROACTIVE_CLAIM_PREFIX}${owner}:${utcDayKey(nowMs)}`;
-}
-
-export function proactiveFallbackLockKey(nowMs: number): string {
-  return `${PROACTIVE_CLAIM_PREFIX}lock:${utcDayKey(nowMs)}`;
 }
 
 type ProactiveLock = { name: string } | null;
@@ -125,33 +94,20 @@ export function claimProactiveDay(owner: string, nowMs: number): boolean {
   return store.getItem(key) === token;
 }
 
-function claimFallbackLock(nowMs: number): boolean {
-  const store = storage();
-  if (!store) return true;
-  const key = proactiveFallbackLockKey(nowMs);
-  if (store.getItem(key)) return false;
-  store.setItem(key, '1');
-  return store.getItem(key) === '1';
-}
-
 /**
- * Exclusive same-origin right to GET/ask for this UTC day.
- * Web Locks `ifAvailable: true` when present; otherwise a localStorage claim.
+ * Lets one tab ask at a time. Without Web Locks the work just runs: `claimProactiveDay` still allows one
+ * question per account and day.
  */
 export async function withProactiveDayLock<T>(
   nowMs: number,
   work: () => Promise<T>,
 ): Promise<{ acquired: false } | { acquired: true; value: T }> {
-  const name = proactiveLockName(nowMs);
   const locks = resolveLockManager();
-  if (locks) {
-    return locks.request(name, { ifAvailable: true }, async (lock) => {
-      if (!lock) return { acquired: false } as const;
-      return { acquired: true as const, value: await work() };
-    });
-  }
-  if (!claimFallbackLock(nowMs)) return { acquired: false };
-  return { acquired: true, value: await work() };
+  if (!locks) return { acquired: true, value: await work() };
+  return locks.request(proactiveLockName(nowMs), { ifAvailable: true }, async (lock) => {
+    if (!lock) return { acquired: false } as const;
+    return { acquired: true as const, value: await work() };
+  });
 }
 
 /** Inclusive of `start`, exclusive of `end`. Wrap-around (22→7) is quiet. */
@@ -165,17 +121,20 @@ export function decideProactiveAsk(
   input: ProactiveGateInput,
 ): { ok: true } | { ok: false; reason: ProactiveSkipReason } {
   if (!input.visible) return { ok: false, reason: 'hidden' };
-  if (!input.hasSession) return { ok: false, reason: 'no-session' };
-  if (!input.enabled) return { ok: false, reason: 'disabled' };
-  if (input.maxSuggestionsPerDay <= 0) return { ok: false, reason: 'zero-cap' };
   if (isQuietHour(utcHour(input.nowMs), input.quietHoursUtc)) return { ok: false, reason: 'quiet-hours' };
   if (input.existingSuggestionId) return { ok: false, reason: 'deduped' };
-  if (input.asksToday >= input.maxSuggestionsPerDay) return { ok: false, reason: 'frequency-cap' };
+  if (input.askedToday) return { ok: false, reason: 'asked-today' };
   return { ok: true };
 }
 
 export function proactiveFromConfig(config: PubchiConfigV1 | null | undefined): PubchiConfigV1['proactive'] {
   return config?.proactive ?? { ...DEFAULT_PROACTIVE };
+}
+
+/** The stored daily number is older than the on/off switch. Zero still means off, any other number means one. */
+export function isProactiveEnabled(config: PubchiConfigV1 | null | undefined): boolean {
+  const { enabled, max_suggestions_per_day } = proactiveFromConfig(config);
+  return enabled && max_suggestions_per_day > 0;
 }
 
 function storage(): Storage | null {
@@ -207,55 +166,14 @@ export function persistDismissedId(owner: string, suggestionId: string): void {
   store.setItem(`${PROACTIVE_DISMISS_PREFIX}${owner}`, JSON.stringify([...next]));
 }
 
-export type ProactiveAttemptState = { day: string; count: number };
-
-export function readAttemptState(owner: string, nowMs: number): ProactiveAttemptState {
-  const day = utcDayKey(nowMs);
-  const raw = storage()?.getItem(`${PROACTIVE_ATTEMPT_PREFIX}${owner}`);
-  if (!raw) return { day, count: 0 };
-  try {
-    const parsed = JSON.parse(raw) as { day?: unknown; count?: unknown };
-    if (parsed.day !== day || typeof parsed.count !== 'number' || parsed.count < 0) return { day, count: 0 };
-    return { day, count: Math.floor(parsed.count) };
-  } catch {
-    return { day, count: 0 };
-  }
-}
-
-export function recordProactiveAttempt(owner: string, nowMs: number): ProactiveAttemptState {
-  const current = readAttemptState(owner, nowMs);
-  const next = { day: current.day, count: current.count + 1 };
-  storage()?.setItem(`${PROACTIVE_ATTEMPT_PREFIX}${owner}`, JSON.stringify(next));
-  return next;
-}
-
-/** Owner cleanup preserves other accounts and the origin-wide fallback lock. */
-export function clearProactiveLocalState(owner?: string): void {
+/** Sign-out cleanup. Other accounts keep their own state. */
+export function clearProactiveLocalState(owner: string): void {
   const store = storage();
   if (!store) return;
-  const keys: string[] = [];
-  for (let index = store.length - 1; index >= 0; index -= 1) {
-    const key = store.key(index);
-    if (!key) continue;
-    if (owner !== undefined) {
-      if (
-        key === `${PROACTIVE_DISMISS_PREFIX}${owner}` ||
-        key === `${PROACTIVE_ATTEMPT_PREFIX}${owner}` ||
-        key.startsWith(`${PROACTIVE_CLAIM_PREFIX}${owner}:`)
-      ) {
-        keys.push(key);
-      }
-      continue;
-    }
-    if (
-      key.startsWith(PROACTIVE_DISMISS_PREFIX) ||
-      key.startsWith(PROACTIVE_ATTEMPT_PREFIX) ||
-      key.startsWith(PROACTIVE_CLAIM_PREFIX)
-    ) {
-      keys.push(key);
-    }
-  }
-  for (const key of keys) store.removeItem(key);
+  const keys = Array.from({ length: store.length }, (_, index) => store.key(index)).filter(
+    (key): key is string => key !== null && key.startsWith(`${PROACTIVE_CLAIM_PREFIX}${owner}:`),
+  );
+  for (const key of [...keys, `${PROACTIVE_DISMISS_PREFIX}${owner}`]) store.removeItem(key);
 }
 
 export function isAppForeground(): boolean {
@@ -274,7 +192,7 @@ export function nextEligibleWindowMs(nowMs: number, quiet: QuietHoursUtc): numbe
   return endToday > nowMs ? endToday : utcAtHour(nowMs, quiet.end, 1);
 }
 
-/** After a used cap unit, wait until the next UTC day that is outside quiet hours. */
+/** Once today's question is used, wait until the next UTC day that is outside quiet hours. */
 export function nextCapResetMs(nowMs: number, quiet: QuietHoursUtc): number {
   return nextEligibleWindowMs(utcAtHour(nowMs, 0, 1), quiet);
 }

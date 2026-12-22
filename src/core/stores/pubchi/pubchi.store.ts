@@ -1,12 +1,18 @@
 import { create } from 'zustand';
-import type { LoadedPubchi } from '@/application/pubchi/pubchi.types';
+import type { LoadedPubchi, PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import type { Conversation, ConversationTurn, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
+import {
+  type Conversation,
+  type ConversationTurn,
+  MAX_CONVERSATION_TURNS,
+  type PubchiTarget,
+} from '@/libs/pubchi/schemas/ask-body';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
+import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import type { PubchiSuggestionV1 } from '@/libs/pubchi/schemas/suggestion';
 import type { Pubky } from '@/models/models.types';
 
@@ -15,6 +21,11 @@ type NoPhrase<T> = T & { phrase?: never };
 export type PubchiFlyoutPrefill = {
   question: string;
   source: 'post-menu' | 'chip';
+  /** Send the question as soon as this browser can sign. Without it the question only fills the field. */
+  submit?: boolean;
+  /** Defaults to `ask`. */
+  purpose?: Phase0Purpose;
+  /** Open the feed builder for this feed instead of the panel. */
   feedId?: string;
   target?: PubchiTarget;
 };
@@ -25,13 +36,21 @@ export type PubchiFlyoutState = {
 };
 export type PubchiFeedBuilderState = {
   open: boolean;
+  /** Missing while the user fills in the feed by hand. */
   proposal?: FeedProposalV2;
+};
+/** The newest answer. It outlives the panel, so a draft or a tag can still be approved or reverted after closing it. */
+export type PubchiLastAnswer = {
+  success: Extract<PubchiQuerySuccess, { kind: 'answer' | 'query' }>;
+  cursorSource: 'device' | 'remote' | 'none';
 };
 
 export interface PubchiStore {
   pubchi: StoredPubchi | undefined;
   config: PubchiConfigV1 | null;
   context: PubchiOwnerContextV1 | null;
+  /** `owner:generation` whose context and config were read. Null inside them then means "nothing saved". */
+  requestPreferencesFor: string | null;
   ownerPubky: Pubky | null;
   lastUpdatedAt: number | null;
   syncReloadCount: number;
@@ -41,10 +60,12 @@ export interface PubchiStore {
   quickQuestionsOpen: boolean;
   conversation: Conversation;
   conversationGeneration: number;
+  lastAnswer: PubchiLastAnswer | undefined;
   proactiveSuggestions: PubchiSuggestionV1[];
   setPubchi: (pubchi: NoPhrase<StoredPubchi> | undefined, ownerPubky: Pubky | null) => void;
   setConfig: (config: PubchiConfigV1 | null, ownerPubky: Pubky | null) => void;
   setContext: (context: PubchiOwnerContextV1 | null, ownerPubky: Pubky | null) => void;
+  setRequestPreferencesFor: (key: string) => void;
   setProactiveSuggestions: (suggestions: PubchiSuggestionV1[], ownerPubky: Pubky | null) => void;
   openFlyout: (prefill?: PubchiFlyoutPrefill, ownerPubky?: Pubky | null) => void;
   closeFlyout: () => void;
@@ -52,6 +73,7 @@ export interface PubchiStore {
   closeFeedBuilder: () => void;
   setQuickQuestionsOpen: (open: boolean) => void;
   addConversationTurn: (turn: ConversationTurn, ownerPubky: Pubky) => void;
+  setLastAnswer: (answer: PubchiLastAnswer, ownerPubky: Pubky) => void;
   clearConversation: () => void;
   consumePrefill: (ownerPubky?: Pubky | null) => PubchiFlyoutPrefill | undefined;
   recordSyncReload: () => void;
@@ -63,6 +85,7 @@ const initialState = {
   pubchi: undefined,
   config: null,
   context: null,
+  requestPreferencesFor: null,
   ownerPubky: null,
   lastUpdatedAt: null,
   syncReloadCount: 0,
@@ -72,7 +95,19 @@ const initialState = {
   quickQuestionsOpen: false,
   conversation: { turns: [] },
   conversationGeneration: 0,
+  lastAnswer: undefined,
   proactiveSuggestions: [] as PubchiSuggestionV1[],
+};
+
+/** Everything that belongs to one account. A setter for another owner starts from these values. */
+const ownedState = {
+  pubchi: initialState.pubchi,
+  config: initialState.config,
+  context: initialState.context,
+  requestPreferencesFor: initialState.requestPreferencesFor,
+  conversation: initialState.conversation,
+  lastAnswer: initialState.lastAnswer,
+  proactiveSuggestions: initialState.proactiveSuggestions,
 };
 
 export const usePubchiStore = create<PubchiStore>((set, get) => ({
@@ -85,32 +120,33 @@ export const usePubchiStore = create<PubchiStore>((set, get) => ({
       });
     }
     set({
+      ...(get().ownerPubky !== ownerPubky ? ownedState : {}),
       pubchi,
       ownerPubky,
       lastUpdatedAt: Date.now(),
-      ...(get().ownerPubky !== ownerPubky ? { conversation: { turns: [] }, proactiveSuggestions: [] } : {}),
     });
   },
   setConfig: (config, ownerPubky) =>
     set({
+      ...(get().ownerPubky !== ownerPubky ? ownedState : {}),
       config,
       ownerPubky,
       lastUpdatedAt: Date.now(),
-      ...(get().ownerPubky !== ownerPubky ? { conversation: { turns: [] }, proactiveSuggestions: [] } : {}),
     }),
   setContext: (context, ownerPubky) =>
     set({
+      ...(get().ownerPubky !== ownerPubky ? ownedState : {}),
       context,
       ownerPubky,
       lastUpdatedAt: Date.now(),
-      ...(get().ownerPubky !== ownerPubky ? { conversation: { turns: [] }, proactiveSuggestions: [] } : {}),
     }),
+  setRequestPreferencesFor: (requestPreferencesFor) => set({ requestPreferencesFor }),
   setProactiveSuggestions: (proactiveSuggestions, ownerPubky) =>
     set({
+      ...(get().ownerPubky !== ownerPubky ? ownedState : {}),
       proactiveSuggestions,
       ownerPubky,
       lastUpdatedAt: Date.now(),
-      ...(get().ownerPubky !== ownerPubky ? { conversation: { turns: [] } } : {}),
     }),
   openFlyout: (prefill, ownerPubky) => {
     if (prefill?.source === 'post-menu') {
@@ -136,17 +172,18 @@ export const usePubchiStore = create<PubchiStore>((set, get) => ({
   addConversationTurn: (turn, ownerPubky) => {
     if (get().ownerPubky !== ownerPubky) return;
     const turns = [...get().conversation.turns, turn];
-    const trimmed = turns.length % 2 === 0 ? turns.slice(-8) : turns.slice(-7);
-    let total = trimmed.reduce((sum, item) => sum + Array.from(item.text).length, 0);
-    while (total > 4_800 && trimmed.length >= 2) {
-      const removed = trimmed.splice(0, 2);
-      total -= removed.reduce((sum, item) => sum + Array.from(item.text).length, 0);
-    }
-    set({ conversation: { turns: trimmed } });
+    // Keep whole exchanges. No text limit is needed here: a request sends at most 600 characters per answer, so
+    // this many turns always fit, and cutting by the full length would drop context the request has room for.
+    const kept = turns.length % 2 === 0 ? MAX_CONVERSATION_TURNS : MAX_CONVERSATION_TURNS - 1;
+    set({ conversation: { turns: turns.slice(-kept) } });
+  },
+  setLastAnswer: (lastAnswer, ownerPubky) => {
+    if (get().ownerPubky === ownerPubky) set({ lastAnswer });
   },
   clearConversation: () =>
     set((state) => ({
       conversation: { turns: [] },
+      lastAnswer: undefined,
       conversationGeneration: state.conversationGeneration + 1,
     })),
   recordSyncReload: () => set((state) => ({ syncReloadCount: state.syncReloadCount + 1 })),

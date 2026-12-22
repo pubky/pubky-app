@@ -6,7 +6,6 @@ import { verifyPubkySignature } from './ed25519';
 import { PHASE0_PURPOSES } from './request';
 import { fromZod, zPubky, zUnix, zVersion1 } from './zod';
 
-export const DEVICE_DELEGATION_MAX_SECONDS = 7 * 24 * 60 * 60;
 const LEGACY_DEVICE_DELEGATION_MAX_SECONDS = 30 * 24 * 60 * 60;
 
 const UnsignedDeviceDelegationV1Schema = z

@@ -1,3 +1,4 @@
+import { generateMnemonic } from 'bip39';
 import { describe, expect, it } from 'vitest';
 import { parsePubchiOwnerContextV1 } from './context';
 
@@ -14,6 +15,15 @@ describe('PubchiOwnerContextV1Schema', () => {
     expect(parsePubchiOwnerContextV1(valid).ok).toBe(true);
     expect(parsePubchiOwnerContextV1({ ...valid, about: '😀'.repeat(1500) }).ok).toBe(true);
     expect(parsePubchiOwnerContextV1({ ...valid, about: '😀'.repeat(1501) }).ok).toBe(false);
+  });
+
+  it('accepts an ordinary text of exactly twelve words and refuses a recovery phrase inside a sentence', () => {
+    const twelveWords = 'I am a developer from Belgrade who likes bitcoin and open source';
+    expect(parsePubchiOwnerContextV1({ ...valid, about: twelveWords, instructions: twelveWords }).ok).toBe(true);
+    expect(parsePubchiOwnerContextV1({ ...valid, about: `my wallet is ${generateMnemonic()}` })).toEqual({
+      ok: false,
+      code: 'FORBIDDEN_SECRET',
+    });
   });
 
   it('rejects oversized instructions and secret-shaped values', () => {

@@ -1010,10 +1010,31 @@ export class HomeserverService {
     }
   }
 
-  /** Preserve the original document text so strict parsers can reject duplicate JSON keys. */
-  static async requestRawText(url: string): Promise<string> {
+  /**
+   * Preserve the original document text so strict parsers can reject duplicate JSON keys.
+   * `notFoundAsNull` resolves an expected 404 before an error is built. `fresh` reads a public
+   * document past the browser cache, for a read that a write is built from.
+   */
+  static requestRawText(url: string): Promise<string>;
+  static requestRawText(url: string, options: { notFoundAsNull: true; fresh?: boolean }): Promise<string | null>;
+  static async requestRawText(
+    url: string,
+    options?: { notFoundAsNull?: boolean; fresh?: boolean },
+  ): Promise<string | null> {
     try {
-      const response = await this.get(url);
+      const owned = this.resolveOwnedSessionPath(url);
+      let response: Response | null;
+      if (options?.fresh && !owned?.path.startsWith('/priv/')) {
+        response = await this.fetch({ url, options: { method: HttpMethod.GET, cache: 'no-store' } });
+      } else if (options?.notFoundAsNull && owned) {
+        response = await this.withActiveSession<Response | null>(owned.session, () =>
+          getOwnedResponseIfExists({ session: owned.session, path: owned.path, url }),
+        );
+      } else {
+        response = await this.get(url);
+      }
+      if (response === null) return null;
+      if (options?.notFoundAsNull && response.status === HttpStatusCode.NOT_FOUND) return null;
       await assertOk({ response, url, operation: 'requestRawText' });
       return await response.text();
     } catch (error) {

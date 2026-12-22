@@ -168,4 +168,49 @@ describe('PubchiStore', () => {
     usePubchiStore.getState().addConversationTurn({ role: 'user', text: 'ignored' }, OWNER);
     expect(usePubchiStore.getState().conversation.turns).toEqual([]);
   });
+
+  it('keeps the newest answer with its conversation and only for its owner', () => {
+    const store = usePubchiStore.getState();
+    const answer = {
+      success: {
+        kind: 'query' as const,
+        result: {
+          schema: 'pubchi-query-result' as const,
+          version: 1 as const,
+          bot: OWNER,
+          owner: OWNER,
+          generated_at: 1,
+          run_id: 'run',
+          purpose: 'who-tagged-me' as const,
+          scope_owner: OWNER,
+          items: [],
+          tool_trace_summary: { tools: [], call_count: 0, truncated: false },
+          policy_version: 1 as const,
+        },
+      },
+      cursorSource: 'none' as const,
+    };
+    store.setConfig(null, OWNER);
+    store.setLastAnswer(answer, 'different-owner' as never);
+    expect(usePubchiStore.getState().lastAnswer).toBeUndefined();
+
+    store.setLastAnswer(answer, OWNER);
+    store.closeFlyout();
+    expect(usePubchiStore.getState().lastAnswer).toBe(answer);
+    store.clearConversation();
+    expect(usePubchiStore.getState().lastAnswer).toBeUndefined();
+
+    store.setLastAnswer(answer, OWNER);
+    store.setContext(null, 'different-owner' as never);
+    expect(usePubchiStore.getState().lastAnswer).toBeUndefined();
+  });
+
+  it('starts from empty settings when a setter brings another owner', () => {
+    const store = usePubchiStore.getState();
+    store.setPubchi({ bot: OWNER, displayName: 'Bot', createdAt: 1, backupConfirmedAt: null, verified: true }, OWNER);
+    store.setProactiveSuggestions([], 'different-owner' as never);
+    expect(usePubchiStore.getState().pubchi).toBeUndefined();
+    expect(usePubchiStore.getState().config).toBeNull();
+    expect(usePubchiStore.getState().context).toBeNull();
+  });
 });

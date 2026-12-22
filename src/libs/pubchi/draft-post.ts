@@ -1,6 +1,7 @@
 import { SOCIAL_V1_POSTS_DIRECTORY, SOCIAL_V1_TAGS_DIRECTORY } from '@/config/auth';
 import { ARTICLE_TITLE_MAX_CHARACTER_LENGTH } from '@/config/posts';
 import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
+import type { PubchiErrorCode } from '@/libs/pubchi/errors';
 import type { PubchiAnswerV1, PubchiDraftPost } from '@/libs/pubchi/schemas/answer';
 import type { Pubky } from '@/models/models.types';
 import type { PubchiDraftPostRecord } from '@/models/pubchi/draft-post.schema';
@@ -54,51 +55,70 @@ function withinAge(binding: DraftPostBinding, nowSeconds: number): boolean {
   return Math.abs(Date.now() - binding.submitted_at) <= MAX_APPLICATION_AGE_SECONDS * 1000;
 }
 
-export function canPublishDraftPost(
+/** Why this draft cannot be published now, or `undefined` when it can. */
+export function draftPostPublishProblem(
   binding: DraftPostBinding,
   currentSession: SessionLike | null | undefined,
   nowSeconds = Math.floor(Date.now() / 1000),
-): boolean {
-  if (!matchesStoredAnswer(binding) || !withinAge(binding, nowSeconds)) return false;
+): PubchiErrorCode | undefined {
+  if (!matchesStoredAnswer(binding)) return 'SCHEMA_INVALID';
+  if (!withinAge(binding, nowSeconds)) return 'PROPOSAL_EXPIRED';
   const capabilities = currentSession?.info?.capabilities ?? [];
-  return (
+  const covered =
     sessionCovers(capabilities, SOCIAL_V1_POSTS_DIRECTORY) &&
     sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY) &&
-    (!binding.response.draft_post?.tags?.length || sessionCovers(capabilities, SOCIAL_V1_TAGS_DIRECTORY))
-  );
+    (!binding.response.draft_post?.tags?.length || sessionCovers(capabilities, SOCIAL_V1_TAGS_DIRECTORY));
+  return covered ? undefined : 'PATH_FORBIDDEN';
 }
 
-export function canRejectDraftPost(
-  binding: DraftPostBinding,
-  currentSession: SessionLike | null | undefined,
-  _nowSeconds = Math.floor(Date.now() / 1000),
-): boolean {
+export function canRejectDraftPost(binding: DraftPostBinding, currentSession: SessionLike | null | undefined): boolean {
   if (!matchesStoredAnswer(binding)) return false;
-  const capabilities = currentSession?.info?.capabilities ?? [];
-  return sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY);
+  return sessionCovers(currentSession?.info?.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY);
 }
 
-export function wrapDraftPostArticleContent(content: string): string {
-  const normalized = content.replace(/\r\n/g, '\n');
-  const newline = normalized.indexOf('\n');
-  const firstLine = (newline === -1 ? normalized : normalized.slice(0, newline)).trim();
-  const remainder = newline === -1 ? '' : normalized.slice(newline + 1);
-  const hasBodyAfterTitle = remainder.trim().length > 0;
-  const title = (
-    hasBodyAfterTitle && firstLine ? firstLine.slice(0, ARTICLE_TITLE_MAX_CHARACTER_LENGTH) : UNTITLED_ARTICLE_TITLE
-  ).slice(0, ARTICLE_TITLE_MAX_CHARACTER_LENGTH);
-  const body = hasBodyAfterTitle ? remainder : normalized;
-  return JSON.stringify({ title, body });
+export type DraftPostPreview = {
+  kind: PubchiDraftPost['kind'];
+  /** Only an article (`kind: 'long'`) has one. */
+  title?: string;
+  body: string;
+  /** The post this draft replies to. */
+  parentUri?: string;
+};
+
+/** Exactly what approving the draft publishes. The card and the write both read it from here. */
+export function draftPostPreview(draft: Pick<PubchiDraftPost, 'kind' | 'content' | 'parent_uri'>): DraftPostPreview {
+  return {
+    kind: draft.kind,
+    ...(draft.kind === 'long' ? splitArticle(draft.content) : { body: draft.content }),
+    ...(draft.parent_uri ? { parentUri: draft.parent_uri } : {}),
+  };
+}
+
+/** The first line becomes the title only when all of it fits. Otherwise the body keeps every word. */
+function splitArticle(content: string): { title: string; body: string } {
+  const text = content.replace(/\r\n/g, '\n').trim();
+  const newline = text.indexOf('\n');
+  const firstLine = (newline === -1 ? text : text.slice(0, newline)).trim();
+  if (firstLine.length > ARTICLE_TITLE_MAX_CHARACTER_LENGTH) return { title: excerpt(firstLine), body: text };
+  if (newline === -1) return { title: UNTITLED_ARTICLE_TITLE, body: text };
+  return { title: firstLine, body: text.slice(newline).replace(/^\n+/, '') };
+}
+
+function excerpt(line: string): string {
+  const cut = line.slice(0, ARTICLE_TITLE_MAX_CHARACTER_LENGTH - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  // Drop half of a surrogate pair when there is no space to cut at.
+  const words = lastSpace > 0 ? cut.slice(0, lastSpace) : cut.replace(/[\uD800-\uDBFF]$/, '');
+  return `${words.trimEnd()}…`;
 }
 
 export function commitContentForDraftPost(draft: Pick<PubchiDraftPost, 'kind' | 'content'>): {
   content: string;
   isArticle: boolean;
 } {
-  if (draft.kind === 'long') {
-    return { content: wrapDraftPostArticleContent(draft.content), isArticle: true };
-  }
-  return { content: draft.content, isArticle: false };
+  const { title, body } = draftPostPreview(draft);
+  if (title === undefined) return { content: body, isArticle: false };
+  return { content: JSON.stringify({ title, body }), isArticle: true };
 }
 
 export function truncateDraftPostReceiptContent(receipt: Record<string, unknown>, content: string): string {

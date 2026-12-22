@@ -14,9 +14,12 @@ export const RUNTIME_ERROR_CODES = [
   'AUDIENCE_MISMATCH',
 ] as const;
 
-export type PubchiErrorCode = ErrorCode | (typeof RUNTIME_ERROR_CODES)[number];
+/** The App's own reasons to refuse an approval. The service never sends them. */
+const APP_ERROR_CODES = ['PUBCHI_READ_ONLY', 'PROPOSAL_EXPIRED', 'TARGET_CHANGED'] as const;
 
-const PUBCHI_ERROR_CODES = new Set<string>([...ERROR_CODES, ...RUNTIME_ERROR_CODES]);
+export type PubchiErrorCode = ErrorCode | (typeof RUNTIME_ERROR_CODES)[number] | (typeof APP_ERROR_CODES)[number];
+
+const PUBCHI_ERROR_CODES = new Set<string>([...ERROR_CODES, ...RUNTIME_ERROR_CODES, ...APP_ERROR_CODES]);
 
 export function isPubchiErrorCode(value: unknown): value is PubchiErrorCode {
   return typeof value === 'string' && PUBCHI_ERROR_CODES.has(value);

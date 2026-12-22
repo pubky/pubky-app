@@ -2,13 +2,13 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PubchiApplication } from '@/application/pubchi/pubchi';
+import { AuthController } from '@/controllers/auth/auth';
 import { PostController } from '@/controllers/post/post';
 import * as pubchiDatabase from '@/database/pubchi/pubchi';
 import { useDraftPostApplication } from '@/hooks/useDraftPostApplication/useDraftPostApplication';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import { HttpStatusCode } from '@/libs/http/http.types';
 import * as flags from '@/libs/pubchi/flags';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -18,7 +18,6 @@ const owner = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 const postId = '0032W6CBGDBP0';
 const prepared = {
   applicationId: 'a'.repeat(64),
-  binding: { owner },
   draft: {
     content: 'Pubky keeps public social state on your homeserver.',
     kind: 'short' as const,
@@ -26,35 +25,62 @@ const prepared = {
     rationale: 'Matches the public profile evidence.',
     evidence: [buildUri(owner, 'user')],
   },
-  existingCompositePostId: undefined as string | undefined,
-  existingPostUri: undefined as string | undefined,
 };
+const compositePostId = `${owner}:${postId}`;
+
+/** `commitCreate` as the App runs it: the post is reported live before the call resolves. */
+function publishPost() {
+  return vi.spyOn(PostController, 'commitCreate').mockImplementation(async ({ onPostSynced }) => {
+    await onPostSynced?.({ compositePostId, tags: [] });
+    return compositePostId;
+  });
+}
+
+function heldPublication() {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const create = vi.spyOn(PostController, 'commitCreate').mockImplementation(async ({ onPostSynced }) => {
+    await held;
+    await onPostSynced?.({ compositePostId, tags: [] });
+    return compositePostId;
+  });
+  return { create, release };
+}
+
+function prepareRevert() {
+  return vi.spyOn(PubchiApplication, 'prepareDraftPostRevert').mockResolvedValue({
+    applicationId: prepared.applicationId,
+    compositePostId,
+    tags: [],
+  });
+}
 
 describe('PubchiController draft post application', () => {
   beforeEach(() => {
     vi.spyOn(useAuthStore, 'getState').mockReturnValue(
       asOpaque<ReturnType<typeof useAuthStore.getState>>({
+        currentUserPubky: owner,
+        generation: 'generation-1',
+        isLoggingOut: false,
         selectCurrentUserPubky: () => owner,
         selectSession: () => ({ info: { capabilities: ['/pub/social/v1/:rw', '/priv/app.pubchi/v1/:rw'] } }),
       }),
     );
-    vi.spyOn(PubchiApplication, 'prepareDraftPostApplication').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostApplication>>>(prepared),
-    );
+    vi.spyOn(AuthController, 'isCurrentGeneration').mockReturnValue(true);
+    vi.spyOn(PostController, 'getOrFetch').mockResolvedValue(null);
+    vi.spyOn(PubchiApplication, 'prepareDraftPostApplication').mockResolvedValue(prepared);
     vi.spyOn(PubchiApplication, 'finalizeDraftPostApplication').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'recordDraftPostApplyOutcome').mockResolvedValue();
-    vi.spyOn(PubchiApplication, 'recordDraftPostRevertOperation').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'markDraftPostReconciliationPending').mockResolvedValue();
     vi.spyOn(PubchiController, 'getDraftPostStatus').mockResolvedValue('failed');
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    PubchiApplication.resetDraftPostOperationsForTests();
   });
 
   it('C finalizes a published post as applied under U', async () => {
-    const create = vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    const create = publishPost();
     const remove = vi.spyOn(PostController, 'commitDelete');
 
     await expect(PubchiController.applyDraftPost('record')).resolves.toBe('applied');
@@ -63,25 +89,22 @@ describe('PubchiController draft post application', () => {
       content: prepared.draft.content,
       isArticle: false,
       tags: ['pubky-app'],
+      onPostSynced: expect.any(Function),
     });
     expect(remove).not.toHaveBeenCalled();
     expect(PubchiApplication.finalizeDraftPostApplication).toHaveBeenCalledWith(
       'record',
       prepared.applicationId,
       'applied',
-      buildUri(owner, 'post', postId),
-      `${owner}:${postId}`,
     );
   });
 
   it('C wraps kind=long as App article JSON', async () => {
-    vi.spyOn(PubchiApplication, 'prepareDraftPostApplication').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostApplication>>>({
-        ...prepared,
-        draft: { ...prepared.draft, kind: 'long', content: 'Headline\nBody paragraph' },
-      }),
-    );
-    const create = vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    vi.spyOn(PubchiApplication, 'prepareDraftPostApplication').mockResolvedValue({
+      ...prepared,
+      draft: { ...prepared.draft, kind: 'long', content: 'Headline\nBody paragraph' },
+    });
+    const create = publishPost();
 
     await expect(PubchiController.applyDraftPost('record')).resolves.toBe('applied');
     expect(create).toHaveBeenCalledWith({
@@ -89,45 +112,21 @@ describe('PubchiController draft post application', () => {
       content: JSON.stringify({ title: 'Headline', body: 'Body paragraph' }),
       isArticle: true,
       tags: ['pubky-app'],
+      onPostSynced: expect.any(Function),
     });
   });
 
   it('C refuses a second in-flight apply', async () => {
-    let resolveCreate!: (value: string) => void;
-    const create = vi.spyOn(PostController, 'commitCreate').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveCreate = resolve;
-        }),
-    );
+    const { create, release } = heldPublication();
     const first = PubchiController.applyDraftPost('record');
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
 
     await expect(PubchiController.applyDraftPost('record')).rejects.toMatchObject({
-      message: 'Draft post operation is already in progress',
+      code: ClientErrorCode.CONFLICT,
     });
     expect(create).toHaveBeenCalledTimes(1);
-    resolveCreate(`${owner}:${postId}`);
+    release();
     await expect(first).resolves.toBe('applied');
-  });
-
-  it('C retries from a stored composite without commitCreate', async () => {
-    vi.spyOn(PubchiApplication, 'prepareDraftPostApplication').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostApplication>>>({
-        ...prepared,
-        existingCompositePostId: `${owner}:${postId}`,
-        existingPostUri: buildUri(owner, 'post', postId),
-      }),
-    );
-    const create = vi.spyOn(PostController, 'commitCreate');
-
-    await expect(PubchiController.applyDraftPost('record')).resolves.toBe('applied');
-    expect(create).not.toHaveBeenCalled();
-    expect(PubchiApplication.recordDraftPostApplyOutcome).toHaveBeenCalledWith(
-      'record',
-      `${owner}:${postId}`,
-      buildUri(owner, 'post', postId),
-    );
   });
 
   it('keeps an unknown publication outcome pending without adopting or deleting another post', async () => {
@@ -142,13 +141,7 @@ describe('PubchiController draft post application', () => {
   });
 
   it('C hook coalesces a second approve so commitCreate runs once', async () => {
-    let resolveCreate!: (value: string) => void;
-    const create = vi.spyOn(PostController, 'commitCreate').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveCreate = resolve;
-        }),
-    );
+    const { create, release } = heldPublication();
     const { result } = renderHook(() => useDraftPostApplication('record'));
     let first!: Promise<void>;
     let second!: Promise<void>;
@@ -157,7 +150,7 @@ describe('PubchiController draft post application', () => {
       second = result.current.approve();
     });
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
-    resolveCreate(`${owner}:${postId}`);
+    release();
     await act(async () => {
       await first;
       await second;
@@ -175,7 +168,7 @@ describe('PubchiController draft post application', () => {
   });
 
   it('C marks a completed apply reconciliation-pending when receipt finalization fails', async () => {
-    vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    publishPost();
     const finalize = vi
       .spyOn(PubchiApplication, 'finalizeDraftPostApplication')
       .mockRejectedValue(new Error('receipt unavailable'));
@@ -183,24 +176,14 @@ describe('PubchiController draft post application', () => {
 
     await expect(PubchiController.applyDraftPost('record')).rejects.toMatchObject({ category: 'network' });
 
-    expect(PubchiApplication.recordDraftPostApplyOutcome).toHaveBeenCalledWith(
-      'record',
-      `${owner}:${postId}`,
-      buildUri(owner, 'post', postId),
-    );
-    expect(finalize).toHaveBeenCalledWith(
-      'record',
-      prepared.applicationId,
-      'applied',
-      buildUri(owner, 'post', postId),
-      `${owner}:${postId}`,
-    );
+    expect(PubchiApplication.recordDraftPostApplyOutcome).toHaveBeenCalledWith('record', { compositePostId, tags: [] });
+    expect(finalize).toHaveBeenCalledWith('record', prepared.applicationId, 'applied');
     expect(finalize).not.toHaveBeenCalledWith('record', prepared.applicationId, 'failed');
     expect(pending).toHaveBeenCalledWith('record');
   });
 
   it('C moves directly to reconciliation-pending when apply outcome persistence throws', async () => {
-    vi.spyOn(PostController, 'commitCreate').mockResolvedValue(`${owner}:${postId}`);
+    publishPost();
     vi.spyOn(PubchiApplication, 'recordDraftPostApplyOutcome').mockRejectedValue(new Error('outcome unavailable'));
     const pending = vi.spyOn(PubchiApplication, 'markDraftPostReconciliationPending').mockResolvedValue();
     const { result } = renderHook(() => useDraftPostApplication('record'));
@@ -212,12 +195,7 @@ describe('PubchiController draft post application', () => {
   });
 
   it('reject never calls commitCreate', async () => {
-    vi.spyOn(PubchiApplication, 'prepareDraftPostReject').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostReject>>>({
-        applicationId: prepared.applicationId,
-        binding: prepared.binding,
-      }),
-    );
+    vi.spyOn(PubchiApplication, 'prepareDraftPostReject').mockResolvedValue();
     const create = vi.spyOn(PostController, 'commitCreate');
     const { result } = renderHook(() => useDraftPostApplication('record'));
 
@@ -252,44 +230,33 @@ describe('PubchiController draft post application', () => {
     await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
   });
 
-  it('D treats an already-deleted post as reverted', async () => {
-    vi.spyOn(PubchiApplication, 'prepareDraftPostRevert').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostRevert>>>({
-        applicationId: prepared.applicationId,
-        binding: prepared.binding,
-        compositePostId: `${owner}:${postId}`,
-      }),
-    );
-    const remove = vi.spyOn(PostController, 'commitDelete').mockRejectedValue(
-      Err.client(ClientErrorCode.NOT_FOUND, 'Post not found', {
+  it.each([
+    [true, 'reverted'],
+    [false, 'reconciliation-pending'],
+  ] as const)(
+    'D asks the homeserver when this browser does not know the post (gone: %s)',
+    async (removed, expected) => {
+      prepareRevert();
+      vi.spyOn(PubchiApplication, 'isDraftPostRemoved').mockResolvedValue(removed);
+      const missing = Err.client(ClientErrorCode.NOT_FOUND, 'Post not found', {
         service: ErrorService.Local,
         operation: 'commitDelete',
-        context: { statusCode: HttpStatusCode.NOT_FOUND },
-      }),
-    );
+      });
+      const remove = vi.spyOn(PostController, 'commitDelete').mockRejectedValue(missing);
+      const { result } = renderHook(() => useDraftPostApplication('record'));
 
-    await expect(PubchiController.revertDraftPost('record')).resolves.toBeUndefined();
-    expect(remove).toHaveBeenCalledTimes(1);
-    expect(PubchiApplication.finalizeDraftPostApplication).toHaveBeenCalledWith(
-      'record',
-      prepared.applicationId,
-      'reverted',
-    );
-    expect(PubchiApplication.finalizeDraftPostApplication).not.toHaveBeenCalledWith(
-      'record',
-      prepared.applicationId,
-      'failed',
-    );
-  });
+      await act(async () => result.current.revert());
+
+      expect(result.current.status).toBe(expected);
+      expect(remove).toHaveBeenCalledTimes(1);
+      const finalize = vi.mocked(PubchiApplication.finalizeDraftPostApplication);
+      if (removed) expect(finalize).toHaveBeenCalledExactlyOnceWith('record', prepared.applicationId, 'reverted');
+      else expect(finalize).not.toHaveBeenCalled();
+    },
+  );
 
   it('D persists reconciliation-pending when delete fails for a reason other than missing', async () => {
-    vi.spyOn(PubchiApplication, 'prepareDraftPostRevert').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostRevert>>>({
-        applicationId: prepared.applicationId,
-        binding: prepared.binding,
-        compositePostId: `${owner}:${postId}`,
-      }),
-    );
+    prepareRevert();
     vi.spyOn(PostController, 'commitDelete').mockRejectedValue(new Error('delete failed'));
     const pending = vi.spyOn(PubchiApplication, 'markDraftPostReconciliationPending').mockResolvedValue();
 
@@ -299,13 +266,7 @@ describe('PubchiController draft post application', () => {
   });
 
   it('D persists reconciliation-pending and returns a typed retryable error when receipt finalization fails', async () => {
-    vi.spyOn(PubchiApplication, 'prepareDraftPostRevert').mockResolvedValue(
-      asOpaque<Awaited<ReturnType<typeof PubchiApplication.prepareDraftPostRevert>>>({
-        applicationId: prepared.applicationId,
-        binding: prepared.binding,
-        compositePostId: `${owner}:${postId}`,
-      }),
-    );
+    prepareRevert();
     vi.spyOn(PostController, 'commitDelete').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'finalizeDraftPostApplication').mockRejectedValue(new Error('receipt unavailable'));
     const pending = vi.spyOn(PubchiApplication, 'markDraftPostReconciliationPending').mockResolvedValue();

@@ -1,3 +1,4 @@
+import type { SessionInfo } from '@synonymdev/pubky';
 import { buildUri, decodeObject, type Feed, feedId, feedPaths, listPrefix } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,7 @@ import { installHomeserverWriteRetryDependenciesForTests } from '@/services/home
 import { LocalFeedService } from '@/services/local/feed/feed';
 import { stubMemoryHomeserver } from '@/test-utils/homeserver';
 import { freezeSpecClock, restoreSpecClock } from '@/test-utils/spec-clock';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { VRT_FROZEN_NOW_MS } from '@/test-utils/vrt.clock';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 import { FeedApplication } from './feed';
@@ -520,6 +522,25 @@ describe('FeedApplication', () => {
   });
 
   describe('commitDelete', () => {
+    const signInWith = (capabilities: string[]) =>
+      vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockReturnValue(asOpaque<SessionInfo>({ capabilities }));
+
+    beforeEach(() => void signInWith(['/:rw']));
+
+    it('does not touch the Pubchi folder without its grant, and still deletes the feed', async () => {
+      signInWith(['/pub/social/v1/:rw', '/priv/social/:rw', '/pub/app.pubchi/v1/:rw']);
+      const feed = built();
+      await FeedApplication.persist({ userId: owner, params: { feed } });
+
+      await expect(FeedApplication.commitDelete({ userId: owner, params: { feedId: feed.id } })).resolves.toBe(true);
+
+      expect(await storedExists(feedPaths(feed.id).private)).toBe(false);
+      expect(homeserver.spies.deleteIdempotent.mock.calls.map(([url]) => url)).toEqual([
+        `pubky://${owner}${feedPaths(feed.id).public}`,
+        `pubky://${owner}${feedPaths(feed.id).private}`,
+      ]);
+    });
+
     it('deletes the row, stored feed and provenance, and stream caches', async () => {
       const feed = built();
       const created = await FeedApplication.persist({ userId: owner, params: { feed } });

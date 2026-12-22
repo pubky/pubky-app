@@ -35,6 +35,10 @@ const brainSchema = z
     if (brain.execution === 'synonym-hosted' && brain.endpoint !== null) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'SCHEMA_INVALID' });
     }
+    // Same pairing as the service, which otherwise refuses every request of this account.
+    if ((brain.provider_id === 'moonshot') !== (brain.execution === 'synonym-hosted')) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['execution'], message: 'SCHEMA_INVALID' });
+    }
     if (brain.execution === 'self-hosted' && (brain.endpoint === null || !/^https?:\/\//.test(brain.endpoint))) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'SCHEMA_INVALID' });
     }

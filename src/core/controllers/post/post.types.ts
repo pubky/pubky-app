@@ -1,3 +1,4 @@
+import type { TSyncedPost } from '@/application/post/post.types';
 import type { CollectionLayout } from '@/config/collections';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
 import type { Pubky } from '@/models/models.types';
@@ -20,7 +21,7 @@ export interface TCreatePostParams {
    */
   lock?: string;
   /** Runs once the post is on the homeserver; a later failure (its tags) still throws but leaves the post live. */
-  onPostSynced?: () => void;
+  onPostSynced?: (post: TSyncedPost) => void | Promise<void>;
 }
 
 export interface TCreateCollectionParams {

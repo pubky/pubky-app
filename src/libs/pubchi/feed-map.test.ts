@@ -1,26 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { feedProposalToCreateParams, feedProposalV2ToCreateParams } from './feed-map';
-import type { FeedProposalV1, FeedProposalV2 } from './schemas/feed';
+import { feedProposalV2ToCreateParams } from './feed-map';
+import type { FeedProposalV2 } from './schemas/feed';
 import { parseFeedProposal } from './schemas/feed';
 
 const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-
-function proposal(reach: string, sort: string, layout: 'columns' | 'wide' | 'visual' | 'list'): FeedProposalV1 {
-  return {
-    schema: 'pubchi-feed-proposal',
-    version: 1,
-    bot: OWNER,
-    owner: OWNER,
-    generated_at: 10,
-    feed: {
-      name: 'Builders',
-      created_at: 10,
-      feed: { tags: ['builder'], reach, layout, sort },
-    },
-    warnings: [],
-    installed_user_feed_id: null,
-  };
-}
 
 function proposalV2(overrides: Partial<FeedProposalV2['feed']['feed']> = {}): FeedProposalV2 {
   return {
@@ -42,20 +25,7 @@ function proposalV2(overrides: Partial<FeedProposalV2['feed']['feed']> = {}): Fe
   };
 }
 
-describe('feedProposalToCreateParams', () => {
-  it('maps the reach, sort and layout of a v1 proposal', () => {
-    const params = feedProposalToCreateParams(proposal('following', 'recent', 'columns'));
-    expect(params.reach).toBe('following');
-    expect(params.sort).toBe('recent');
-    expect(params.layout).toBe('columns');
-    expect(params.name).toBe('Builders');
-    expect(params.tags).toEqual(['builder']);
-  });
-
-  it('rejects an unknown reach', () => {
-    expect(() => feedProposalToCreateParams(proposal('likes', 'recent', 'columns'))).toThrow('FEED_SPECS_INVALID');
-  });
-
+describe('feedProposalV2ToCreateParams', () => {
   it.each([
     ['following', 'recent', 'columns', 'short'],
     ['all', 'recent', 'wide', 'long'],
@@ -69,10 +39,7 @@ describe('feedProposalToCreateParams', () => {
     const parsed = parseFeedProposal(input);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok || parsed.value.version !== 2) return;
-    const mapped = feedProposalV2ToCreateParams(parsed.value);
-    expect(mapped.canApply).toBe(true);
-    expect(mapped.reasons).toEqual([]);
-    expect(mapped.params).toMatchObject({
+    expect(feedProposalV2ToCreateParams(parsed.value)).toMatchObject({
       name: 'Builders',
       tags: [],
       domain_tags: [],
@@ -83,35 +50,21 @@ describe('feedProposalToCreateParams', () => {
     });
   });
 
-  it('blocks followers reach while preserving typed mapping data', () => {
-    const proposal = {
+  it('replaces the followers audience, which the App cannot build, with everyone', () => {
+    const parsed = parseFeedProposal({
       ...proposalV2({ reach: 'followers' }),
-      mapping: {
-        status: 'adjusted' as const,
-        unmapped: [{ request: 'followers', reason: 'followers_not_authorable' as const }],
-      },
-    };
-    const parsed = parseFeedProposal(proposal);
+      mapping: { status: 'adjusted', unmapped: [{ request: 'followers', reason: 'followers_not_authorable' }] },
+    });
     expect(parsed.ok).toBe(true);
     if (!parsed.ok || parsed.value.version !== 2) return;
-    const mapped = feedProposalV2ToCreateParams(parsed.value);
-    expect(mapped.canApply).toBe(false);
-    expect(mapped.reasons).toContain('followers_not_authorable');
-    expect(mapped.mapping.unmapped[0]?.reason).toBe('followers_not_authorable');
+    expect(feedProposalV2ToCreateParams(parsed.value).reach).toBe('all');
   });
 
-  it('blocks any unmapped request', () => {
-    const mapped = feedProposalV2ToCreateParams({
-      ...proposalV2(),
-      mapping: {
-        status: 'adjusted',
-        unmapped: [{ request: 'likes', reason: 'likes_unavailable', suggestion: 'Popularity' }],
-      },
-      warnings: ['Likes are not available'],
+  it('keeps the settings of a proposal with a wish the service could not map', () => {
+    const params = feedProposalV2ToCreateParams({
+      ...proposalV2({ tags: ['bitcoin'], sort: 'popularity' }),
+      mapping: { status: 'adjusted', unmapped: [{ request: 'likes', reason: 'likes_unavailable' }] },
     });
-    expect(mapped.canApply).toBe(false);
-    expect(mapped.reasons).toContain('unmapped');
-    expect(mapped.mapping.unmapped[0]?.reason).toBe('likes_unavailable');
-    expect(mapped.warnings).toEqual(['Likes are not available']);
+    expect(params).toMatchObject({ tags: ['bitcoin'], reach: 'following', sort: 'popularity' });
   });
 });

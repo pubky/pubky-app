@@ -2,6 +2,7 @@ import { Keypair } from '@synonymdev/pubky';
 import { buildTag, buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagKind } from '@/application/tag/tag.types';
+import { AuthController } from '@/controllers/auth/auth';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { TagController } from '@/controllers/tag/tag';
 import { getPubchiDatabase } from '@/database/pubchi/pubchi';
@@ -29,6 +30,8 @@ vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: {
     getState: () => ({
       currentUserPubky: identity.current,
+      generation: 'generation-1',
+      isLoggingOut: false,
       selectCurrentUserPubky: () => identity.current,
     }),
   },
@@ -76,6 +79,7 @@ function receiptUrl(applicationId: string, receiptOwner = owner) {
 describe('Pubchi durable tag receipt discovery', () => {
   beforeEach(() => {
     identity.current = owner;
+    vi.spyOn(AuthController, 'isCurrentGeneration').mockReturnValue(true);
     vi.spyOn(HomeserverService, 'getFreshBytes').mockResolvedValue(buildTag(owner, targetUri, 'label-a').body);
     vi.mocked(getPubchiDatabase).mockReturnValue(
       asOpaque<ReturnType<typeof getPubchiDatabase>>({
@@ -100,7 +104,7 @@ describe('Pubchi durable tag receipt discovery', () => {
     const applied = 'a'.repeat(64);
     const superseded = 'b'.repeat(64);
     const otherTarget = 'c'.repeat(64);
-    vi.spyOn(HomeserverService, 'list').mockResolvedValue([
+    vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([
       receiptUrl(applied),
       receiptUrl(superseded),
       receiptUrl(otherTarget),
@@ -138,7 +142,7 @@ describe('Pubchi durable tag receipt discovery', () => {
     ['applying unknown-authorship tag present', 'applying', null, 'present', 'reconciliation-pending'],
   ] as const)('maps %s', async (_name, status, alreadyExisted, tagState, expected) => {
     const id = 'a'.repeat(64);
-    vi.spyOn(HomeserverService, 'list').mockResolvedValue([receiptUrl(id)]);
+    vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([receiptUrl(id)]);
     vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(
       JSON.stringify(receipt(id, { status, already_existed: alreadyExisted })),
     );
@@ -150,9 +154,9 @@ describe('Pubchi durable tag receipt discovery', () => {
     expect(result?.status).toBe(expected);
   });
 
-  it('caps receipt GETs at 50 and ignores malformed and foreign-owner paths', async () => {
+  it('reads every own receipt and ignores malformed and foreign-owner paths', async () => {
     const own = Array.from({ length: 60 }, (_, index) => index.toString(16).padStart(64, '0'));
-    vi.spyOn(HomeserverService, 'list').mockResolvedValue([
+    vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([
       ...own.map((id) => receiptUrl(id)),
       receiptUrl('f'.repeat(64), otherOwner),
     ]);
@@ -162,9 +166,11 @@ describe('Pubchi durable tag receipt discovery', () => {
       return JSON.stringify(receipt(id));
     });
 
-    await PubchiApplication.discoverTagSuggestions(owner, targetUri);
+    const found = await PubchiApplication.discoverTagSuggestions(owner, targetUri);
 
-    expect(reads.mock.calls.filter(([url]) => url.includes('/tag-applications/'))).toHaveLength(50);
+    expect(found.at(-1)?.applicationId).toBe(own.at(-1));
+    expect(found).toHaveLength(own.length - 1);
+    expect(reads).toHaveBeenCalledTimes(own.length);
     expect(reads).not.toHaveBeenCalledWith(receiptUrl('f'.repeat(64), otherOwner));
   });
 
@@ -193,7 +199,7 @@ describe('Pubchi durable tag receipt discovery', () => {
         },
       }),
     );
-    vi.spyOn(HomeserverService, 'list').mockResolvedValue([receiptUrl(id)]);
+    vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([receiptUrl(id)]);
     const reads = vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(JSON.stringify(receipt(id)));
 
     await expect(
@@ -207,7 +213,7 @@ describe('Pubchi durable tag receipt discovery', () => {
     let current = true;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    vi.spyOn(HomeserverService, 'list').mockResolvedValue(ids.map((id) => receiptUrl(id)));
+    vi.spyOn(HomeserverService, 'listAll').mockResolvedValue(ids.map((id) => receiptUrl(id)));
     const reads = vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(async (url) => {
       await gate;
       const id = /([a-f0-9]{64})\.json$/.exec(url)?.[1] ?? '';
@@ -246,7 +252,7 @@ describe('Pubchi durable tag receipt discovery', () => {
       return undefined;
     });
     const materialize = vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
-    const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue();
+    const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(true);
 
     await expect(PubchiController.revertDiscoveredTagSuggestion(targetUri, id)).resolves.toMatchObject({
       status: 'reverted',
@@ -302,6 +308,17 @@ describe('Pubchi durable tag receipt discovery', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('does not PUT when the tag was not removed', async () => {
+    const id = 'a'.repeat(64);
+    vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(JSON.stringify(receipt(id)));
+    vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
+    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(false);
+    const write = vi.spyOn(HomeserverService, 'request');
+
+    await expect(PubchiController.revertDiscoveredTagSuggestion(targetUri, id)).resolves.toBeUndefined();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('does not PUT when the receipt GET fails during finalization', async () => {
     const id = 'a'.repeat(64);
     let receiptReads = 0;
@@ -314,7 +331,7 @@ describe('Pubchi durable tag receipt discovery', () => {
       throw notFound();
     });
     vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
-    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue();
+    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(true);
     const write = vi.spyOn(HomeserverService, 'request');
 
     await expect(PubchiController.revertDiscoveredTagSuggestion(targetUri, id)).rejects.toBeDefined();
@@ -332,7 +349,7 @@ describe('Pubchi durable tag receipt discovery', () => {
       throw notFound();
     });
     vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
-    const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue();
+    const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(true);
     const write = vi.spyOn(HomeserverService, 'request');
 
     await expect(PubchiController.revertDiscoveredTagSuggestion(targetUri, id)).rejects.toMatchObject({

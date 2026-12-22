@@ -13,7 +13,9 @@ import { extractPubchiErrorCode, pubchiClientError, pubchiValidationError } from
 import { getPubchiUrlFor, isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import type { PubchiQueryRequest } from '@/services/pubchi/pubchi.types';
 
-const REQUEST_TIMEOUT_MS = 30_000;
+// The service may answer for 30 s, and on a cold request it first reads the account's records for up to 10 s.
+// Giving up at the same moment would throw away answers that were already paid for.
+const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_RESPONSE_BYTES = 256_000;
 
 export class PubchiService {
@@ -90,7 +92,8 @@ export class PubchiService {
     } catch (error) {
       // External cancellation stays quiet; the internal deadline retains its retryable timeout error.
       signal?.throwIfAborted();
-      if (error instanceof DOMException && error.name === 'AbortError') {
+      // `safeFetch` reports our own deadline as a cancelled request, which is dropped as deliberate.
+      if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         throw Err.timeout(TimeoutErrorCode.REQUEST_TIMEOUT, 'REQUEST_TIMEOUT', {
           service: ErrorService.Pubchi,
           operation: 'query',

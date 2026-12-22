@@ -14,6 +14,11 @@ export class BotPhraseRevealController {
     return true;
   }
 
+  /** Stops showing the words without forgetting them. */
+  hide(): void {
+    this.#revealed = false;
+  }
+
   words(): string[] {
     return this.#revealed && this.#phrase ? this.#phrase.split(' ') : [];
   }

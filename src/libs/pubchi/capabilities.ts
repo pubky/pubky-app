@@ -14,9 +14,6 @@
 export const PUBCHI_HOMESERVER_DIRECTORY = '/pub/app.pubchi/v1/';
 export const PUBCHI_PRIVATE_DIRECTORY = '/priv/app.pubchi/v1/';
 
-export const PUBCHI_DEGRADED_SESSION_MESSAGE =
-  "Your sign-in predates Pubchi and can't reach its folders yet. Tap Re-approve and confirm in Pubky Ring.";
-
 const ACTIONS = new Set(['r', 'w', 'rw', 'wr']);
 
 type ParsedCapability = {
@@ -28,18 +25,17 @@ export function capabilitiesCoverPubchiWrite(capabilities: readonly string[]): b
   return sessionCovers(capabilities, PUBCHI_HOMESERVER_DIRECTORY);
 }
 
+/** Everything Pubchi does, removal included, needs both of its folders. */
+export function capabilitiesCoverPubchi(capabilities: readonly string[]): boolean {
+  return [PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY].every((path) => sessionCovers(capabilities, path));
+}
+
 export function sessionCovers(capabilities: readonly string[], path: string): boolean {
   const directory = path.endsWith('/') ? path : `${path}/`;
   return capabilities.some((entry) => {
     const parsed = parseCapability(entry);
     return Boolean(parsed?.writes && directoryScopeCovers(parsed.scope, directory));
   });
-}
-
-export function capabilityCoversPubchiWrite(entry: string): boolean {
-  const parsed = parseCapability(entry);
-  if (!parsed?.writes) return false;
-  return directoryScopeCovers(parsed.scope, PUBCHI_HOMESERVER_DIRECTORY);
 }
 
 function parseCapability(entry: string): ParsedCapability | undefined {

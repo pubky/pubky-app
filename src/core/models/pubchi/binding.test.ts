@@ -1,5 +1,6 @@
+import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { deletePubchiDatabase, getPubchiDatabase, resetPubchiDatabaseForTests } from '@/database/pubchi/pubchi';
+import { getPubchiDatabase, resetPubchiDatabaseForTests } from '@/database/pubchi/pubchi';
 import { AuthErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -23,10 +24,11 @@ describe('Pubchi binding session fence', () => {
   beforeEach(async () => {
     process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
     resetRuntimeConfigForTests();
-    await deletePubchiDatabase();
+    await Dexie.delete('pubchi');
+    resetPubchiDatabaseForTests();
   });
   afterEach(async () => {
-    await deletePubchiDatabase();
+    await Dexie.delete('pubchi');
     resetPubchiDatabaseForTests();
     delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
     resetRuntimeConfigForTests();

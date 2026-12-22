@@ -1,9 +1,14 @@
 import type { Session } from '@synonymdev/pubky';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { generateMnemonic } from 'bip39';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { PubchiApplication } from '@/application/pubchi/pubchi';
 import { AuthController } from '@/controllers/auth/auth';
 import { AuthErrorCode } from '@/libs/error/error.codes';
+import { httpStatusCodeToError } from '@/libs/error/error.http';
+import { ErrorService } from '@/libs/error/error.types';
+import { Logger } from '@/libs/logger/logger';
 import { PENDING_DELEGATION_DELETES_KEY, readPendingDelegationDeletes } from '@/libs/pubchi/pending-delegation-deletes';
+import { PHASE0_BRAIN } from '@/libs/pubchi/schemas/tenant';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import type { Pubky } from '@/models/models.types';
@@ -35,7 +40,10 @@ class RecordingBroadcastChannel {
 const authState = {
   setSession: vi.fn(),
   session: undefined as Session | undefined,
+  /** A new sign-in for every test, because the controller remembers what it loaded for one. */
+  generation: '',
 };
+let generations = 0;
 
 function setPubchiEnv(enabled?: string, apiUrl?: string) {
   if (enabled === undefined) delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
@@ -59,6 +67,7 @@ describe('PubchiController', () => {
       authState.session = session ?? undefined;
     });
     authState.session = sessionFor(OWNER);
+    authState.generation = `generation-${(generations += 1)}`;
     RecordingBroadcastChannel.messages = [];
     vi.stubGlobal('BroadcastChannel', RecordingBroadcastChannel);
     vi.spyOn(PubchiApplication, 'unpublishKnownDelegations').mockResolvedValue({ failed: [] });
@@ -68,7 +77,12 @@ describe('PubchiController', () => {
         get currentUserPubky() {
           return currentOwner;
         },
-        session: authState.session,
+        get generation() {
+          return authState.generation;
+        },
+        get session() {
+          return authState.session;
+        },
         selectSession: () => authState.session,
         setSession: authState.setSession,
       }),
@@ -85,17 +99,15 @@ describe('PubchiController', () => {
   it('does not call the application or network when the flag is off', async () => {
     setPubchiEnv('false');
     const querySpy = vi.spyOn(PubchiApplication, 'query');
-    const createSpy = vi.spyOn(PubchiApplication, 'commitCreateBinding');
-    const exportSpy = vi.spyOn(PubchiApplication, 'exportPubchiState');
-    const importSpy = vi.spyOn(PubchiApplication, 'importPubchiState');
+    const createSpy = vi.spyOn(PubchiApplication, 'createPubchi');
+    const deleteSpy = vi.spyOn(PubchiApplication, 'commitDeleteBinding');
+    const signerSpy = vi.spyOn(PubchiApplication, 'getCurrentDeviceSigner');
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
-    await expect(PubchiController.getActiveBinding()).resolves.toBeUndefined();
-    await expect(PubchiController.commitCreateBinding({ bot: BOT })).rejects.toThrow('PUBCHI_DISABLED');
+    await expect(PubchiController.loadPubchi()).resolves.toBeUndefined();
+    await expect(PubchiController.getCurrentDeviceSigner()).resolves.toBeUndefined();
+    await expect(PubchiController.createPubchi({ displayName: 'Bot' })).rejects.toThrow('PUBCHI_DISABLED');
     await expect(PubchiController.commitDeleteBinding()).rejects.toThrow('PUBCHI_DISABLED');
-    await expect(PubchiController.fetchExportPubchi()).rejects.toThrow('PUBCHI_DISABLED');
-    await expect(PubchiController.fetchImportPlan({})).rejects.toThrow('PUBCHI_DISABLED');
-    await expect(PubchiController.commitImportPubchi({})).rejects.toThrow('PUBCHI_DISABLED');
     await expect(
       PubchiController.fetchPubchiQuery({
         question: 'who tagged me?',
@@ -105,8 +117,8 @@ describe('PubchiController', () => {
 
     expect(querySpy).not.toHaveBeenCalled();
     expect(createSpy).not.toHaveBeenCalled();
-    expect(exportSpy).not.toHaveBeenCalled();
-    expect(importSpy).not.toHaveBeenCalled();
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(signerSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -118,6 +130,7 @@ describe('PubchiController', () => {
       createdAt: 1,
       backupConfirmedAt: null,
       verified: true,
+      browserReady: true,
       phrase: 'secret phrase',
     });
     const snapshots: unknown[] = [];
@@ -131,7 +144,7 @@ describe('PubchiController', () => {
     expect(usePubchiStore.getState().pubchi).not.toHaveProperty('phrase');
   });
 
-  it('posts only the owner, kind, and timestamp after a successful controller write', async () => {
+  it('posts only the owner, kind, timestamp and sending tab after a successful controller write', async () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     vi.spyOn(PubchiApplication, 'createPubchi').mockResolvedValue({
       bot: BOT,
@@ -139,6 +152,7 @@ describe('PubchiController', () => {
       createdAt: 1,
       backupConfirmedAt: null,
       verified: true,
+      browserReady: true,
       phrase: 'secret phrase',
     });
 
@@ -146,11 +160,30 @@ describe('PubchiController', () => {
 
     expect(RecordingBroadcastChannel.messages).toHaveLength(1);
     const message = RecordingBroadcastChannel.messages[0] as Record<string, unknown>;
-    expect(Object.keys(message).sort()).toEqual(['at', 'kind', 'owner']);
-    expect(message).toEqual({ owner: OWNER, kind: 'created', at: expect.any(Number) });
+    expect(message).toEqual({
+      owner: OWNER,
+      kind: 'created',
+      at: expect.any(Number),
+      source: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(message).not.toHaveProperty('bot');
     expect(message).not.toHaveProperty('displayName');
     expect(message).not.toHaveProperty('phrase');
+  });
+
+  it('tells other tabs that the private text changed, without the text', async () => {
+    vi.spyOn(PubchiApplication, 'savePubchiContext').mockResolvedValue({
+      schema: 'pubchi-owner-context',
+      version: 1,
+      about: 'Runs a node',
+      updated_at: 1,
+    });
+
+    await PubchiController.savePubchiContext({ about: 'Runs a node' });
+
+    expect(RecordingBroadcastChannel.messages).toEqual([
+      { owner: OWNER, kind: 'config-saved', at: expect.any(Number), source: expect.any(String) },
+    ]);
   });
 
   it.each(['owner', 'session'])('discards a Pubchi lookup after the %s changes', async (changed) => {
@@ -234,6 +267,7 @@ describe('PubchiController', () => {
 
   it('fetchPubchiQuery forwards a non-empty conversation window for ask and drops an empty one', async () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
+    vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(null as never);
     const success = { kind: 'answer' as const, result: { schema: 'pubchi-answer' } };
     const querySpy = vi.spyOn(PubchiApplication, 'query').mockResolvedValue(success as never);
     const conversation = {
@@ -259,11 +293,155 @@ describe('PubchiController', () => {
     });
   });
 
-  it('commitCreateBinding rejects an invalid bot pubky before writing', async () => {
-    setPubchiEnv('true', 'https://pubchi.example.com');
-    const createSpy = vi.spyOn(PubchiApplication, 'commitCreateBinding');
-    await expect(PubchiController.commitCreateBinding({ bot: 'not-a-pubky' })).rejects.toThrow('INVALID_PUBKY');
-    expect(createSpy).not.toHaveBeenCalled();
+  describe('the saved rules for answers', () => {
+    const CONTEXT = {
+      schema: 'pubchi-owner-context' as const,
+      version: 1 as const,
+      about: 'I run a node',
+      instructions: 'Never use emoji',
+      updated_at: 1,
+    };
+    const CONFIG = {
+      schema: 'pubchi-config' as const,
+      version: 1 as const,
+      bot: BOT,
+      owner: OWNER,
+      updated_at: 1,
+      display_name: 'Pubchi',
+      tier: 'read-only' as const,
+      language: 'es',
+      summary: { length: 'long' as const, include_sources: true, include_disagreement: true },
+      interests: { topics: [], excluded_topics: [] },
+      proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
+      follower_history_opt_in: false,
+      brain: { ...PHASE0_BRAIN, send_public_graph_context: true, send_public_web_context: false },
+    };
+    const ask = (signal?: AbortSignal) =>
+      PubchiController.fetchPubchiQuery({ question: 'What matters?', purpose: 'ask', ...(signal ? { signal } : {}) });
+    let readContext: MockInstance<typeof HomeserverService.request>;
+    let readConfig: MockInstance<typeof HomeserverService.requestRawText>;
+    let asked: MockInstance<typeof PubchiApplication.query>;
+
+    beforeEach(() => {
+      setPubchiEnv('true', 'https://pubchi.example.com');
+      authState.session = sessionFor(OWNER, ['/priv/app.pubchi/v1/:rw']);
+      // Only the homeserver is replaced, so an error that some layer swallows would show up here.
+      readContext = vi.spyOn(HomeserverService, 'request').mockResolvedValue(CONTEXT);
+      readConfig = vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(JSON.stringify(CONFIG));
+      asked = vi.spyOn(PubchiApplication, 'query').mockResolvedValue({ kind: 'answer' } as never);
+    });
+
+    it('are waited for when a question is asked before they are loaded', async () => {
+      const context = Promise.withResolvers<unknown>();
+      readContext.mockReturnValueOnce(context.promise as never);
+
+      const answer = ask();
+      await vi.waitFor(() => expect(readContext).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(usePubchiStore.getState().config).toEqual(CONFIG));
+      expect(asked).not.toHaveBeenCalled();
+
+      context.resolve(CONTEXT);
+      await answer;
+      expect(asked).toHaveBeenCalledWith(expect.objectContaining({ context: CONTEXT, config: CONFIG }));
+    });
+
+    it('are read once for questions asked together and not again for the next one', async () => {
+      await Promise.all([ask(), ask()]);
+      await ask();
+
+      expect(readContext).toHaveBeenCalledOnce();
+      expect(readConfig).toHaveBeenCalledOnce();
+      expect(asked).toHaveBeenCalledTimes(3);
+      for (const [params] of asked.mock.calls) expect(params).toMatchObject({ context: CONTEXT, config: CONFIG });
+    });
+
+    it('are read once also when none are saved', async () => {
+      readContext.mockResolvedValue(null);
+      readConfig.mockResolvedValue(null as never);
+
+      await ask();
+      await ask();
+
+      expect(readContext).toHaveBeenCalledOnce();
+      expect(readConfig).toHaveBeenCalledOnce();
+      expect(asked.mock.lastCall![0]).not.toHaveProperty('context');
+      expect(asked.mock.lastCall![0]).not.toHaveProperty('config');
+    });
+
+    it.each([
+      { name: 'the store was cleared', afterClear: () => {} },
+      {
+        name: 'the store was cleared and the Pubchi loaded again',
+        afterClear: () =>
+          usePubchiStore
+            .getState()
+            .setPubchi({ bot: BOT, displayName: 'Bot', createdAt: 1, backupConfirmedAt: null, verified: true }, OWNER),
+      },
+    ])('are read again when $name since', async ({ afterClear }) => {
+      await ask();
+      usePubchiStore.getState().clear();
+      afterClear();
+      await ask();
+
+      expect(readContext).toHaveBeenCalledTimes(2);
+      expect(readConfig).toHaveBeenCalledTimes(2);
+      expect(asked.mock.lastCall![0]).toMatchObject({ context: CONTEXT, config: CONFIG });
+    });
+
+    it('are read again after a new sign-in', async () => {
+      await ask();
+      authState.generation = `${authState.generation}-again`;
+      await ask();
+
+      expect(readContext).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['private text', 'preferences'])(
+      'stop the question when the %s cannot be read, until they can',
+      async (part) => {
+        const read = part === 'preferences' ? readConfig : readContext;
+        const offline = httpStatusCodeToError(503, 'HTTP 503', ErrorService.Homeserver, 'request', 'pubky://file');
+        read.mockRejectedValueOnce(offline);
+
+        await expect(ask()).rejects.toBe(offline);
+        expect(asked).not.toHaveBeenCalled();
+
+        await ask();
+        expect(asked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ context: CONTEXT, config: CONFIG }));
+      },
+    );
+
+    it('do not block a question when the saved text is one that the service would refuse', async () => {
+      vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+      readContext.mockResolvedValue({ ...CONTEXT, about: `my words are ${generateMnemonic()}` });
+
+      await ask();
+
+      expect(asked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ config: CONFIG }));
+      expect(asked.mock.lastCall![0]).not.toHaveProperty('context');
+    });
+
+    it('are not read for "Who tagged me?", which ignores them', async () => {
+      await PubchiController.fetchPubchiQuery({ question: 'Who tagged me?', purpose: 'who-tagged-me' });
+
+      expect(readContext).not.toHaveBeenCalled();
+      expect(readConfig).not.toHaveBeenCalled();
+      expect(asked).toHaveBeenCalledOnce();
+    });
+
+    it('do not send a question that was cancelled while they loaded', async () => {
+      const context = Promise.withResolvers<unknown>();
+      readContext.mockReturnValueOnce(context.promise as never);
+      const controller = new AbortController();
+      const answer = ask(controller.signal);
+      const cancelled = expect(answer).rejects.toMatchObject({ name: 'AbortError' });
+
+      controller.abort();
+      context.resolve(CONTEXT);
+
+      await cancelled;
+      expect(asked).not.toHaveBeenCalled();
+    });
   });
 
   it('does not DELETE a UI-supplied path-injection signer', async () => {
@@ -320,23 +498,5 @@ describe('PubchiController', () => {
     }
     expect(authState.setSession).not.toHaveBeenCalled();
     expect(readPendingDelegationDeletes()).toEqual(pending);
-  });
-
-  it('forwards export and import to the application for the signed-in owner', async () => {
-    setPubchiEnv('true', 'https://pubchi.example.com');
-    const bundle = { schema: 'pubchi-export-bundle', owner: OWNER, bot: BOT };
-    const preview = { bundle, plan: { hashes: {} }, feeds: [] };
-    const exported = vi.spyOn(PubchiApplication, 'exportPubchiState').mockResolvedValue(bundle as never);
-    const planned = vi.spyOn(PubchiApplication, 'planImportPubchiState').mockResolvedValue(preview as never);
-    const imported = vi
-      .spyOn(PubchiApplication, 'importPubchiState')
-      .mockResolvedValue({ ...preview, hashes: {} } as never);
-
-    await expect(PubchiController.fetchExportPubchi({ includeHistory: false })).resolves.toBe(bundle);
-    await expect(PubchiController.fetchImportPlan(bundle)).resolves.toBe(preview);
-    await expect(PubchiController.commitImportPubchi(bundle)).resolves.toEqual({ ...preview, hashes: {} });
-    expect(exported).toHaveBeenCalledWith(OWNER, { includeHistory: false });
-    expect(planned).toHaveBeenCalledWith(OWNER, bundle);
-    expect(imported).toHaveBeenCalledWith(OWNER, bundle);
   });
 });

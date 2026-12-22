@@ -1,41 +1,40 @@
 import type { Session } from '@synonymdev/pubky';
-import { buildUri } from 'pubky-social-specs';
 import { PubchiApplication } from '@/application/pubchi/pubchi';
 import type {
   CreatedPubchi,
   DiscoveredTagSuggestion,
   LoadedPubchi,
   PubchiBindingRecordResult,
-  PubchiImportPreview,
-  PubchiImportResult,
   PubchiQuerySuccess,
 } from '@/application/pubchi/pubchi.types';
 import { PUBCHI_CAPABILITIES } from '@/config/auth';
 import { AuthController } from '@/controllers/auth/auth';
+import { FeedController } from '@/controllers/feed/feed';
 import { PostController } from '@/controllers/post/post';
 import { TagController } from '@/controllers/tag/tag';
-import { isAppError } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, NetworkErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
-import { ErrorService } from '@/libs/error/error.types';
+import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import { isAppError, isRateLimitError, isRetryable } from '@/libs/error/error.utils';
 import { Identity } from '@/libs/identity/identity';
 import { commitContentForDraftPost } from '@/libs/pubchi/draft-post';
 import { isPubchiEnabled, isPubchiPanelEnabled } from '@/libs/pubchi/flags';
-import { persistDismissedId } from '@/libs/pubchi/proactive';
+import { isProactiveEnabled, persistDismissedId } from '@/libs/pubchi/proactive';
 import { type PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { type PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
 import { type FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import { isPubkyId } from '@/libs/pubchi/schemas/pubky';
 import { type PubchiSuggestionV1 } from '@/libs/pubchi/schemas/suggestion';
 import { parsePubchiTarget } from '@/libs/pubchi/uri';
-import { buildCompositeId, parseCompositeId } from '@/models/models.utils';
+import { buildCompositeId } from '@/models/models.utils';
 import type { TGenerateAuthUrlResult } from '@/services/homeserver/homeserver.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { type PubchiFlyoutPrefill, usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import type {
+  TApplyFeedParams,
+  TApplyFeedResult,
   TConfirmPubchiBackupParams,
   TCreatePubchiParams,
-  TExportPubchiParams,
   TPubchiQueryParams,
 } from './pubchi.types';
 import { publishPubchiSync } from './pubchi-sync';
@@ -63,12 +62,6 @@ export class PubchiController {
     return usePubchiStore.getState().consumePrefill(ownerPubky);
   }
 
-  static async getActiveBinding(): Promise<PubchiBindingRecordResult | undefined> {
-    if (!isPubchiEnabled()) return undefined;
-    const owner = useAuthStore.getState().selectCurrentUserPubky();
-    return PubchiApplication.getActiveBinding(owner);
-  }
-
   static async createPubchi(params: TCreatePubchiParams): Promise<CreatedPubchi> {
     if (!isPubchiEnabled()) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
@@ -80,35 +73,12 @@ export class PubchiController {
     const owner = auth.selectCurrentUserPubky();
     const capabilities = auth.selectSession()?.info.capabilities ?? [];
     const created = await PubchiApplication.createPubchi({ owner, displayName: params.displayName, capabilities });
-    const { phrase: _omit, ...loaded } = created;
+    const { phrase: _phrase, browserReady: _browserReady, ...loaded } = created;
     if (useAuthStore.getState().currentUserPubky === owner) {
       usePubchiStore.getState().setPubchi(loaded, owner);
     }
     publishPubchiSync(owner, 'created');
     return created;
-  }
-
-  static async commitCreateBinding(params: { bot: string }): Promise<PubchiBindingRecordResult> {
-    if (!isPubchiEnabled()) {
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
-        service: ErrorService.Pubchi,
-        operation: 'commitCreateBinding',
-      });
-    }
-    const bot = params.bot.trim();
-    if (!isPubkyId(bot)) {
-      throw Err.validation(ValidationErrorCode.FORMAT_ERROR, 'INVALID_PUBKY', {
-        service: ErrorService.Pubchi,
-        operation: 'commitCreateBinding',
-      });
-    }
-    const owner = useAuthStore.getState().selectCurrentUserPubky();
-    const result = await PubchiApplication.commitCreateBinding({
-      owner,
-      bot,
-    });
-    publishPubchiSync(owner, 'created');
-    return result;
   }
 
   static async loadPubchi(): Promise<LoadedPubchi | undefined> {
@@ -121,16 +91,23 @@ export class PubchiController {
     return pubchi;
   }
 
+  /** `owner:generation` whose saved settings were read once and had proactive suggestions off. */
+  private static proactiveOffFor: string | null = null;
+
   static async runAppOpenProactive(): Promise<PubchiSuggestionV1[]> {
     if (!isPubchiEnabled() || !isPubchiPanelEnabled()) return [];
-    const ownerAtStart = useAuthStore.getState().currentUserPubky;
-    if (!ownerAtStart) return [];
-    const isCurrent = this.captureQueryGeneration(ownerAtStart);
-    const suggestions = await PubchiApplication.runAppOpenProactive(ownerAtStart, isCurrent);
-    if (isCurrent()) {
-      usePubchiStore.getState().setProactiveSuggestions(suggestions, ownerAtStart);
-    }
-    return suggestions;
+    const { currentUserPubky: owner, generation } = useAuthStore.getState();
+    const store = usePubchiStore.getState();
+    if (!owner || store.ownerPubky !== owner || !store.pubchi) return [];
+    // Off is remembered, so returning to the tab sends no request. Turning it on in Settings updates the store.
+    const key = `${owner}:${generation}`;
+    const off = store.config ? !isProactiveEnabled(store.config) : this.proactiveOffFor === key;
+    const isCurrent = this.captureQueryGeneration(owner);
+    const suggestions = off ? null : await PubchiApplication.runAppOpenProactive(owner, isCurrent);
+    if (!isCurrent()) return [];
+    if (suggestions === null) this.proactiveOffFor = key;
+    usePubchiStore.getState().setProactiveSuggestions(suggestions ?? [], owner);
+    return suggestions ?? [];
   }
 
   static dismissProactiveSuggestion(suggestionId: string): void {
@@ -191,7 +168,7 @@ export class PubchiController {
   }
 
   /**
-   * Network-only query. Signs `RequestObjectV1` with the non-extractable
+   * Network-only query. Signs `RequestObjectV2` with the non-extractable
    * device CryptoKey and POSTs to the Pubchi API. The service never receives
    * a session or the account key.
    */
@@ -203,10 +180,13 @@ export class PubchiController {
       });
     }
     const owner = useAuthStore.getState().selectCurrentUserPubky();
-    const context = usePubchiStore.getState().ownerPubky === owner ? usePubchiStore.getState().context : null;
+    const isCurrent = this.captureQueryGeneration(owner);
+    const { context, config } =
+      params.purpose === 'who-tagged-me' ? { context: null, config: null } : await this.getRequestPreferences(owner);
+    params.signal?.throwIfAborted();
     return PubchiApplication.query({
       owner,
-      isCurrent: this.captureQueryGeneration(owner),
+      isCurrent,
       ...(params.signal ? { signal: params.signal } : {}),
       question: params.question,
       purpose: params.purpose,
@@ -216,7 +196,38 @@ export class PubchiController {
       ...(params.currentFeed ? { currentFeed: params.currentFeed } : {}),
       ...(params.target ? { target: params.target } : {}),
       ...(context ? { context } : {}),
+      ...(config ? { config } : {}),
     });
+  }
+
+  private static preferencesLoading: { key: string; done: Promise<void> } | null = null;
+
+  /**
+   * The rules the owner saved for answers. A question can be sent before the panel finished loading, and an
+   * answer that silently ignores those rules is worse than a short wait, so a missing load is awaited here.
+   */
+  private static async getRequestPreferences(owner: string): Promise<{
+    context: PubchiOwnerContextV1 | null;
+    config: PubchiConfigV1 | null;
+  }> {
+    const key = `${owner}:${useAuthStore.getState().generation}`;
+    if (usePubchiStore.getState().requestPreferencesFor !== key) {
+      if (this.preferencesLoading?.key !== key) {
+        const done = Promise.all([this.loadPubchiContext(), this.loadPubchiConfig()])
+          .then(() => {
+            if (usePubchiStore.getState().ownerPubky === owner) usePubchiStore.getState().setRequestPreferencesFor(key);
+          })
+          .finally(() => {
+            if (this.preferencesLoading?.done === done) this.preferencesLoading = null;
+          });
+        this.preferencesLoading = { key, done };
+      }
+      await this.preferencesLoading.done;
+    }
+    const store = usePubchiStore.getState();
+    return store.ownerPubky === owner
+      ? { context: store.context, config: store.config }
+      : { context: null, config: null };
   }
 
   /** Retain the original generation even if this owner signs out and back in. */
@@ -233,16 +244,25 @@ export class PubchiController {
     };
   }
 
-  static async applyTagSuggestion(
+  /**
+   * A receipt is opened before the write it describes. If the account changed in between, the write would land in
+   * the next account's local cache before the homeserver refuses it.
+   */
+  private static assertSameSession(isCurrent: () => boolean, operation: string): void {
+    if (isCurrent()) return;
+    throw Err.auth(AuthErrorCode.SESSION_EXPIRED, 'Session ended before the approved write', {
+      service: ErrorService.Pubchi,
+      operation,
+    });
+  }
+
+  static applyTagSuggestion(
     recordId: string,
     suggestionIndex: number,
   ): Promise<'applied' | 'superseded' | 'reconciliation-pending'> {
-    PubchiApplication.beginTagSuggestionOperation(recordId, suggestionIndex);
-    try {
-      return await this.applyTagSuggestionInternal(recordId, suggestionIndex);
-    } finally {
-      PubchiApplication.endTagSuggestionOperation(recordId, suggestionIndex);
-    }
+    return PubchiApplication.runTagSuggestionOperation(recordId, suggestionIndex, 'applyTagSuggestion', () =>
+      this.applyTagSuggestionInternal(recordId, suggestionIndex),
+    );
   }
 
   private static async applyTagSuggestionInternal(
@@ -251,36 +271,35 @@ export class PubchiController {
   ): Promise<'applied' | 'superseded' | 'reconciliation-pending'> {
     const auth = useAuthStore.getState();
     const owner = auth.selectCurrentUserPubky();
+    const isCurrent = this.captureQueryGeneration(owner);
     const prepared = await PubchiApplication.prepareTagSuggestionApplication(
       recordId,
       suggestionIndex,
       owner,
       auth.selectSession()?.info.capabilities ?? [],
     );
-    let result;
+    let tag;
     try {
-      result = await TagController.commitCreatePreservingExisting(prepared.tagParams);
+      this.assertSameSession(isCurrent, 'applyTagSuggestion');
+      const result = await TagController.commitCreatePreservingExisting(prepared.tagParams);
+      tag = Array.isArray(result) ? result[0] : result;
+      if (!tag) {
+        throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag application did not return a result', {
+          service: ErrorService.Pubchi,
+          operation: 'applyTagSuggestion',
+        });
+      }
     } catch (cause) {
+      // The connection that lost the tag often loses the receipt too. "Check again" then finds out which one landed.
       await PubchiApplication.finalizeTagSuggestionApplication(
         recordId,
         suggestionIndex,
         prepared.applicationId,
         'failed',
-      );
+      )
+        .catch(() => PubchiApplication.markTagSuggestionReconciliationPending(recordId, suggestionIndex))
+        .catch(() => undefined);
       throw cause;
-    }
-    const tag = Array.isArray(result) ? result[0] : result;
-    if (!tag) {
-      await PubchiApplication.finalizeTagSuggestionApplication(
-        recordId,
-        suggestionIndex,
-        prepared.applicationId,
-        'failed',
-      );
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag application did not return a result', {
-        service: ErrorService.Pubchi,
-        operation: 'applyTagSuggestion',
-      });
     }
     const status = tag.alreadyExisted ? 'superseded' : 'applied';
     try {
@@ -314,20 +333,26 @@ export class PubchiController {
     }
   }
 
-  static async revertTagSuggestion(recordId: string, suggestionIndex: number): Promise<void> {
-    PubchiApplication.beginTagSuggestionOperation(recordId, suggestionIndex);
-    try {
-      await this.revertTagSuggestionInternal(recordId, suggestionIndex);
-    } finally {
-      PubchiApplication.endTagSuggestionOperation(recordId, suggestionIndex);
-    }
+  static revertTagSuggestion(
+    recordId: string,
+    suggestionIndex: number,
+  ): Promise<'reverted' | 'reconciliation-pending'> {
+    return PubchiApplication.runTagSuggestionOperation(recordId, suggestionIndex, 'revertTagSuggestion', () =>
+      this.revertTagSuggestionInternal(recordId, suggestionIndex),
+    );
   }
 
-  private static async revertTagSuggestionInternal(recordId: string, suggestionIndex: number): Promise<void> {
+  private static async revertTagSuggestionInternal(
+    recordId: string,
+    suggestionIndex: number,
+  ): Promise<'reverted' | 'reconciliation-pending'> {
     const owner = useAuthStore.getState().selectCurrentUserPubky();
     const prepared = await PubchiApplication.prepareTagSuggestionRevert(recordId, suggestionIndex, owner);
     await PubchiApplication.recordTagSuggestionRevertOperation(recordId, suggestionIndex);
-    await this.deleteTagSuggestion(prepared.tagParams, prepared.tagDocumentSha256);
+    if (!(await this.deleteTagSuggestion(prepared.tagParams, prepared.tagDocumentSha256))) {
+      await PubchiApplication.markTagSuggestionReconciliationPending(recordId, suggestionIndex);
+      return 'reconciliation-pending';
+    }
     try {
       await PubchiApplication.finalizeTagSuggestionApplication(
         recordId,
@@ -335,6 +360,7 @@ export class PubchiController {
         prepared.applicationId,
         'reverted',
       );
+      return 'reverted';
     } catch (cause) {
       await PubchiApplication.markTagSuggestionReconciliationPending(recordId, suggestionIndex);
       throw Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Tag was removed but receipt needs reconciliation', {
@@ -363,73 +389,62 @@ export class PubchiController {
     return PubchiApplication.rehydrateTagSuggestionStatuses(recordId, owner);
   }
 
-  static async applyDraftPost(recordId: string): Promise<'applied' | 'reconciliation-pending'> {
+  /** `applied-without-tags`: the post is public, but at least one of its tags could not be written. */
+  static applyDraftPost(recordId: string): Promise<'applied' | 'applied-without-tags' | 'reconciliation-pending'> {
     return PubchiApplication.runDraftPostOperation(recordId, 'applyDraftPost', () =>
       this.applyDraftPostInternal(recordId),
     );
   }
 
-  private static async applyDraftPostInternal(recordId: string): Promise<'applied' | 'reconciliation-pending'> {
+  private static async applyDraftPostInternal(
+    recordId: string,
+  ): Promise<'applied' | 'applied-without-tags' | 'reconciliation-pending'> {
     const auth = useAuthStore.getState();
     const owner = auth.selectCurrentUserPubky();
-    const prepared = await PubchiApplication.prepareDraftPostApplication(
+    const isCurrent = this.captureQueryGeneration(owner);
+    const { applicationId, draft } = await PubchiApplication.prepareDraftPostApplication(
       recordId,
       owner,
       auth.selectSession()?.info.capabilities ?? [],
     );
-    let parentPostId: string | undefined;
-    if (prepared.draft.parent_uri) {
-      const parent = parsePubchiTarget({ kind: 'post', uri: prepared.draft.parent_uri });
-      if (parent?.kind !== 'post') {
-        await PubchiApplication.finalizeDraftPostApplication(recordId, prepared.applicationId, 'failed');
-        throw Err.validation(ValidationErrorCode.FORMAT_ERROR, 'Invalid draft post parent', {
-          service: ErrorService.Pubchi,
-          operation: 'applyDraftPost',
-        });
-      }
-      parentPostId = buildCompositeId({ pubky: parent.owner, id: parent.id });
-    }
-    const published = commitContentForDraftPost(prepared.draft);
-    let compositePostId = prepared.existingCompositePostId;
-    if (!compositePostId) {
-      try {
-        compositePostId = await PostController.commitCreate({
-          authorId: owner,
-          content: published.content,
-          isArticle: published.isArticle,
-          ...(prepared.draft.tags?.length ? { tags: prepared.draft.tags } : {}),
-          ...(parentPostId ? { parentPostId } : {}),
-        });
-      } catch {
-        // The post API did not return an operation-bound ID. A matching body cannot prove authorship.
+    const post = { sent: false, live: false, recorded: false };
+    let tagsWritten = true;
+    try {
+      const parentPostId = await this.loadDraftParent(draft.parent_uri);
+      this.assertSameSession(isCurrent, 'applyDraftPost');
+      post.sent = true;
+      await PostController.commitCreate({
+        authorId: owner,
+        ...commitContentForDraftPost(draft),
+        ...(draft.tags?.length ? { tags: draft.tags } : {}),
+        ...(parentPostId ? { parentPostId } : {}),
+        onPostSynced: async (synced) => {
+          post.live = true;
+          post.recorded = await PubchiApplication.recordDraftPostApplyOutcome(recordId, synced).then(
+            () => true,
+            () => false,
+          );
+        },
+      });
+    } catch (cause) {
+      if (!post.live) {
+        if (!post.sent || wasNotWritten(cause)) {
+          await PubchiApplication.failDraftPostApplication(recordId, applicationId);
+          throw cause;
+        }
+        // The post can exist, and nothing says which one it is. A matching text does not prove it.
         await PubchiApplication.markDraftPostReconciliationPending(recordId);
         return 'reconciliation-pending';
       }
+      tagsWritten = false;
     }
-    const { pubky, id } = parseCompositeId(compositePostId);
-    if (pubky !== owner) {
-      await PubchiApplication.finalizeDraftPostApplication(recordId, prepared.applicationId, 'failed');
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Draft post was not published as you', {
-        service: ErrorService.Pubchi,
-        operation: 'applyDraftPost',
-      });
-    }
-    const postUri = buildUri(pubky, 'post', id);
-    try {
-      await PubchiApplication.recordDraftPostApplyOutcome(recordId, compositePostId, postUri);
-    } catch {
+    if (!post.recorded) {
       await PubchiApplication.markDraftPostReconciliationPending(recordId);
       return 'reconciliation-pending';
     }
     try {
-      await PubchiApplication.finalizeDraftPostApplication(
-        recordId,
-        prepared.applicationId,
-        'applied',
-        postUri,
-        compositePostId,
-      );
-      return 'applied';
+      await PubchiApplication.finalizeDraftPostApplication(recordId, applicationId, 'applied');
+      return tagsWritten ? 'applied' : 'applied-without-tags';
     } catch (cause) {
       await PubchiApplication.markDraftPostReconciliationPending(recordId);
       throw Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Post was written but receipt needs reconciliation', {
@@ -438,6 +453,21 @@ export class PubchiController {
         cause,
       });
     }
+  }
+
+  /** A reply needs its parent in the local cache, and Pubchi often answers a post this browser never opened. */
+  private static async loadDraftParent(parentUri: string | undefined): Promise<string | undefined> {
+    if (!parentUri) return undefined;
+    const parent = parsePubchiTarget({ kind: 'post', uri: parentUri });
+    if (parent?.kind !== 'post') {
+      throw Err.validation(ValidationErrorCode.FORMAT_ERROR, 'Invalid draft post parent', {
+        service: ErrorService.Pubchi,
+        operation: 'applyDraftPost',
+      });
+    }
+    const compositeId = buildCompositeId({ pubky: parent.owner, id: parent.id });
+    await PostController.getOrFetch({ compositeId });
+    return compositeId;
   }
 
   static async rejectDraftPost(recordId: string): Promise<void> {
@@ -451,28 +481,39 @@ export class PubchiController {
     });
   }
 
-  static async revertDraftPost(recordId: string): Promise<void> {
-    await PubchiApplication.runDraftPostOperation(recordId, 'revertDraftPost', () =>
+  static revertDraftPost(recordId: string): Promise<'reverted' | 'reconciliation-pending'> {
+    return PubchiApplication.runDraftPostOperation(recordId, 'revertDraftPost', () =>
       this.revertDraftPostInternal(recordId),
     );
   }
 
-  private static async revertDraftPostInternal(recordId: string): Promise<void> {
+  private static async revertDraftPostInternal(recordId: string): Promise<'reverted' | 'reconciliation-pending'> {
     const owner = useAuthStore.getState().selectCurrentUserPubky();
-    const prepared = await PubchiApplication.prepareDraftPostRevert(recordId, owner);
-    await PubchiApplication.recordDraftPostRevertOperation(recordId);
+    const { applicationId, compositePostId, tags } = await PubchiApplication.prepareDraftPostRevert(recordId, owner);
     try {
-      await PostController.commitDelete({ compositePostId: prepared.compositePostId });
-    } catch (cause) {
-      if (isAppError(cause) && cause.code === ClientErrorCode.NOT_FOUND) {
-        await PubchiApplication.finalizeDraftPostApplication(recordId, prepared.applicationId, 'reverted');
-        return;
+      // Tags go first, because deleting the post also drops the local rows a tag delete starts from.
+      for (const { tagParams, tagDocumentSha256 } of tags) {
+        if (await this.deletePublishedTag(tagParams, tagDocumentSha256)) continue;
+        await PubchiApplication.markDraftPostReconciliationPending(recordId);
+        return 'reconciliation-pending';
       }
-      await PubchiApplication.markDraftPostReconciliationPending(recordId);
-      throw cause;
+      // The post delete starts from the local cache, which can have been reset since the post was published.
+      await PostController.getOrFetch({ compositeId: compositePostId });
+      await PostController.commitDelete({ compositePostId });
+    } catch (cause) {
+      // "Not found" only says that this browser does not know the post. The homeserver has to confirm it is gone.
+      const removed =
+        isAppError(cause) &&
+        cause.code === ClientErrorCode.NOT_FOUND &&
+        (await PubchiApplication.isDraftPostRemoved(recordId));
+      if (!removed) {
+        await PubchiApplication.markDraftPostReconciliationPending(recordId);
+        throw cause;
+      }
     }
     try {
-      await PubchiApplication.finalizeDraftPostApplication(recordId, prepared.applicationId, 'reverted');
+      await PubchiApplication.finalizeDraftPostApplication(recordId, applicationId, 'reverted');
+      return 'reverted';
     } catch (cause) {
       await PubchiApplication.markDraftPostReconciliationPending(recordId);
       throw Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Post was removed but receipt needs reconciliation', {
@@ -480,6 +521,19 @@ export class PubchiController {
         operation: 'revertDraftPost',
         cause,
       });
+    }
+  }
+
+  /** Leaves a tag the user added again after publishing: its file is not the one this draft wrote. */
+  private static async deletePublishedTag(
+    tagParams: Parameters<typeof TagController.commitDelete>[0],
+    tagDocumentSha256: string,
+  ): Promise<boolean> {
+    try {
+      return await this.deleteTagSuggestion(tagParams, tagDocumentSha256);
+    } catch (cause) {
+      if (isAppError(cause) && cause.category === ErrorCategory.Validation) return true;
+      throw cause;
     }
   }
 
@@ -517,36 +571,36 @@ export class PubchiController {
     return PubchiApplication.reconcileDiscoveredTagSuggestion(owner, targetUri, applicationId, tokenIsCurrent);
   }
 
+  /**
+   * Runs to the end even when the panel that started it closes, so the receipt never says `applied` for a tag that
+   * is gone. Resolves `undefined` when nothing was removed.
+   */
   static async revertDiscoveredTagSuggestion(
     targetUri: string,
     applicationId: string,
-    isCurrent: () => boolean = () => true,
   ): Promise<DiscoveredTagSuggestion | undefined> {
     const owner = useAuthStore.getState().selectCurrentUserPubky();
-    const tokenIsCurrent = () => useAuthStore.getState().currentUserPubky === owner && isCurrent();
-    if (!tokenIsCurrent()) return undefined;
+    const isCurrent = this.captureQueryGeneration(owner);
     const prepared = await PubchiApplication.prepareDiscoveredTagSuggestionRevert(owner, targetUri, applicationId);
-    if (!tokenIsCurrent()) return undefined;
-    await this.deleteTagSuggestion(prepared.tagParams, prepared.tagDocumentSha256, tokenIsCurrent);
-    if (!tokenIsCurrent()) return undefined;
+    if (!isCurrent() || !(await this.deleteTagSuggestion(prepared.tagParams, prepared.tagDocumentSha256))) {
+      return undefined;
+    }
     return PubchiApplication.finalizeDiscoveredTagSuggestionRevert(
       owner,
       targetUri,
       applicationId,
       prepared.receipt,
-      tokenIsCurrent,
+      isCurrent,
     );
   }
 
+  /** Resolves `false` when nothing was removed, for example because the session was replaced meanwhile. */
   private static async deleteTagSuggestion(
     tagParams: Parameters<typeof TagController.commitDelete>[0],
     tagDocumentSha256: string,
-    isCurrent: () => boolean = () => true,
-  ): Promise<void> {
-    if (!isCurrent()) return;
+  ): Promise<boolean> {
     await TagController.materializeForDelete(tagParams);
-    if (!isCurrent()) return;
-    await TagController.commitDeleteIfUnchanged(tagParams, tagDocumentSha256);
+    return TagController.commitDeleteIfUnchanged(tagParams, tagDocumentSha256);
   }
 
   static async loadPubchiCursor(): Promise<string | null> {
@@ -590,6 +644,18 @@ export class PubchiController {
     return true;
   }
 
+  /** The device key this browser signs with, if it is set up. */
+  static async getCurrentDeviceSigner(): Promise<string | undefined> {
+    if (!isPubchiEnabled()) return undefined;
+    return PubchiApplication.getCurrentDeviceSigner(useAuthStore.getState().selectCurrentUserPubky());
+  }
+
+  /** Devices revoked here whose homeserver record still has to be deleted. */
+  static getPendingRevocations(): string[] {
+    const owner = useAuthStore.getState().currentUserPubky;
+    return owner ? PubchiApplication.getPendingRevocations(owner) : [];
+  }
+
   static async listDeviceKeys() {
     if (!isPubchiEnabled()) return [];
     return PubchiApplication.listDeviceDelegations(useAuthStore.getState().selectCurrentUserPubky());
@@ -625,6 +691,7 @@ export class PubchiController {
     if (useAuthStore.getState().currentUserPubky === ownerAtStart) {
       usePubchiStore.getState().setContext(context, ownerAtStart);
     }
+    publishPubchiSync(ownerAtStart, 'config-saved');
     return context;
   }
 
@@ -638,41 +705,6 @@ export class PubchiController {
     }
     publishPubchiSync(ownerAtStart, 'config-saved');
     return config;
-  }
-
-  static async fetchExportPubchi(params: TExportPubchiParams = {}): Promise<PubchiImportPreview['bundle']> {
-    if (!isPubchiEnabled()) {
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
-        service: ErrorService.Pubchi,
-        operation: 'fetchExportPubchi',
-      });
-    }
-    const owner = useAuthStore.getState().selectCurrentUserPubky();
-    return PubchiApplication.exportPubchiState(owner, params);
-  }
-
-  static async fetchImportPlan(input: unknown): Promise<PubchiImportPreview> {
-    if (!isPubchiEnabled()) {
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
-        service: ErrorService.Pubchi,
-        operation: 'fetchImportPlan',
-      });
-    }
-    const owner = useAuthStore.getState().selectCurrentUserPubky();
-    return PubchiApplication.planImportPubchiState(owner, input);
-  }
-
-  static async commitImportPubchi(input: unknown): Promise<PubchiImportResult> {
-    if (!isPubchiEnabled()) {
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
-        service: ErrorService.Pubchi,
-        operation: 'commitImportPubchi',
-      });
-    }
-    const owner = useAuthStore.getState().selectCurrentUserPubky();
-    const result = await PubchiApplication.importPubchiState(owner, input);
-    publishPubchiSync(owner, 'config-saved');
-    return result;
   }
 
   static getCapabilityApprovalUrl(
@@ -706,22 +738,31 @@ export class PubchiController {
     return PubchiApplication.fetchBuiltFeedProvenance(useAuthStore.getState().selectCurrentUserPubky());
   }
 
-  static commitRecordBuiltFeed({
-    proposal,
-    feed,
-    provenanceFeedId,
-  }: {
-    proposal: Parameters<typeof PubchiApplication.recordBuiltFeed>[1];
-    feed: Parameters<typeof PubchiApplication.recordBuiltFeed>[2];
-    provenanceFeedId?: string;
-  }): Promise<boolean> {
+  /**
+   * Saves a feed the user approved in the Pubchi builder. Without a `proposal` they built it by hand: an ordinary
+   * feed, with no Pubchi record. `provenanceSaved` is false only when a record was due and could not be saved.
+   * `feed` is null when the account changed meanwhile, as in `FeedController`.
+   */
+  static async commitApplyFeed({ params, existingFeedId, proposal }: TApplyFeedParams): Promise<TApplyFeedResult> {
     const owner = useAuthStore.getState().selectCurrentUserPubky();
-    if (proposal.owner !== owner)
+    const isCurrent = this.captureQueryGeneration(owner);
+    if (proposal && proposal.owner !== owner) {
       throw Err.auth(AuthErrorCode.FORBIDDEN, 'PUBCHI_SESSION_IDENTITY_MISMATCH', {
         service: ErrorService.Pubchi,
-        operation: 'commitRecordBuiltFeed',
+        operation: 'commitApplyFeed',
       });
-    return PubchiApplication.recordBuiltFeed(owner, proposal, feed, provenanceFeedId);
+    }
+    await PubchiApplication.assertAssisted(owner);
+    if (!isCurrent()) return { feed: null, provenanceSaved: false };
+    const feed = existingFeedId
+      ? await FeedController.commitUpdate({ feedId: existingFeedId, changes: params })
+      : await FeedController.commitCreate(params);
+    if (!feed || !isCurrent()) return { feed: null, provenanceSaved: false };
+    if (!proposal) return { feed, provenanceSaved: true };
+    const provenanceSaved = await PubchiApplication.recordBuiltFeed(owner, proposal, feed, existingFeedId).catch(
+      () => false,
+    );
+    return { feed, provenanceSaved };
   }
 
   static async revokeDevice(signer: string): Promise<void> {
@@ -748,4 +789,9 @@ export class PubchiController {
     publishPubchiSync(owner, 'devices-changed');
     return result;
   }
+}
+
+/** The homeserver refused the write, or the App did before sending it. An unanswered request or a server error can still have written it. */
+function wasNotWritten(error: unknown): boolean {
+  return isAppError(error) && (!isRetryable(error) || isRateLimitError(error));
 }

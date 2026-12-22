@@ -34,16 +34,19 @@ export const LOCKS_UNLOCK_POLL_CALL_SITES = {
 export type TLocksUnlockPollCallSite = (typeof LOCKS_UNLOCK_POLL_CALL_SITES)[keyof typeof LOCKS_UNLOCK_POLL_CALL_SITES];
 
 export const SENSITIVE_CONTEXT_KEYS = new Set([
+  'about',
   'avatar',
   'bio',
   'botkey',
   'confirmationword',
   'confirmationwords',
+  'conversation',
   'displayname',
   'email',
   'file',
   'firstname',
   'image',
+  'instructions',
   'lastname',
   'name',
   'keymaterial',
@@ -51,6 +54,7 @@ export const SENSITIVE_CONTEXT_KEYS = new Set([
   'phone',
   'phonenumber',
   'publickey',
+  'question',
   'pubky',
   'signature',
   'phrase',

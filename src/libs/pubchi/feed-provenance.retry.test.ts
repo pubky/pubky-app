@@ -1,8 +1,6 @@
 import type { Session } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthErrorCode } from '@/libs/error/error.codes';
-import { httpStatusCodeToError } from '@/libs/error/error.http';
-import { ErrorService } from '@/libs/error/error.types';
 import type { FeedProposalV1 } from '@/libs/pubchi/schemas/feed';
 import type { PubchiFeedProvenanceV1 } from '@/libs/pubchi/schemas/feed-provenance';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
@@ -55,7 +53,7 @@ function requestError(statusCode: number): Error {
 describe('Pubchi feed provenance with real homeserver retries', () => {
   let remote: RemoteRecord;
   const putJson = vi.fn<(path: string, body: RemoteRecord) => Promise<void>>();
-  const read = vi.fn<(url: string) => Promise<string>>();
+  const read = vi.fn<(url: string) => Promise<string | null>>();
   const remove = vi.fn<(path: string) => Promise<void>>();
   const sleep = vi.fn<() => Promise<void>>();
   const session = () =>
@@ -72,7 +70,7 @@ describe('Pubchi feed provenance with real homeserver retries', () => {
       extension: { note: 'old' },
     };
     read.mockReset().mockImplementation(async () => JSON.stringify(remote));
-    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(read);
+    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(read as typeof HomeserverService.requestRawText);
     putJson.mockReset().mockImplementation(async (_path, body) => {
       remote = structuredClone(body);
     });
@@ -102,8 +100,7 @@ describe('Pubchi feed provenance with real homeserver retries', () => {
     const urlFor = (path: string) => `pubky://${OWNER}${path}`;
     read.mockImplementation(async (url) => {
       const value = records.get(url);
-      if (!value) throw httpStatusCodeToError(404, 'Missing provenance', ErrorService.Homeserver, 'get', url);
-      return JSON.stringify(value);
+      return value ? JSON.stringify(value) : null;
     });
     putJson.mockImplementation(async (path, body) => {
       records.set(urlFor(path), structuredClone(body));

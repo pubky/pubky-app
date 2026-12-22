@@ -1,12 +1,14 @@
 import { Keypair } from '@synonymdev/pubky';
+import Dexie, { type UpdateSpec } from 'dexie';
 import { buildPost, buildTag, buildUri, buildUser, editPost } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagKind } from '@/application/tag/tag.types';
+import { AuthController } from '@/controllers/auth/auth';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { TagController } from '@/controllers/tag/tag';
 import { getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { AppError } from '@/libs/error/error';
-import { ClientErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
@@ -17,6 +19,7 @@ import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.sc
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
+import { LocalPubchiRecordService } from '@/services/local/pubchi/records';
 import { PubchiService } from '@/services/pubchi/pubchi';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -26,7 +29,10 @@ const owner = Keypair.random().publicKey.z32();
 const bot = Keypair.random().publicKey.z32();
 const tagDocumentSha256 = 'e'.repeat(64);
 const target: PubchiTarget = { kind: 'user', uri: buildUri(owner, 'user') };
-const sessionIdentity = { pubky: owner, capabilities: ['/pub/social/v1/:rw', '/priv/app.pubchi/v1/:rw'] as string[] };
+const sessionIdentity = {
+  pubky: owner,
+  capabilities: ['/pub/social/v1/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'] as string[],
+};
 type StoredRecord = {
   id: string;
   owner: string;
@@ -47,6 +53,7 @@ type StoredRecord = {
   tag_document_sha256?: Record<number, string | null>;
   updated_at: number;
 };
+const emptyWhere = () => ({ below: () => ({ filter: () => ({ delete: async () => 0 }) }) });
 let record: StoredRecord;
 let receiptText: string | undefined;
 
@@ -57,6 +64,9 @@ vi.mock('@/database/pubchi/pubchi', () => ({
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: {
     getState: () => ({
+      currentUserPubky: sessionIdentity.pubky,
+      generation: 'generation-1',
+      isLoggingOut: false,
       selectCurrentUserPubky: () => sessionIdentity.pubky,
       selectSession: () => ({
         info: { publicKey: { z32: () => sessionIdentity.pubky }, capabilities: sessionIdentity.capabilities },
@@ -124,6 +134,17 @@ async function setRecord(response = answer()) {
   };
 }
 
+/** A missing receipt is `null`, not an error. */
+const readReceiptText = asOpaque<typeof HomeserverService.requestRawText>(async () => receiptText ?? null);
+
+function forbidden() {
+  return Err.auth(AuthErrorCode.FORBIDDEN, 'FORBIDDEN', {
+    service: ErrorService.Homeserver,
+    operation: 'test',
+    context: { statusCode: HttpStatusCode.FORBIDDEN },
+  });
+}
+
 function notFound() {
   return Err.client(ClientErrorCode.NOT_FOUND, 'NOT_FOUND', {
     service: ErrorService.Homeserver,
@@ -138,18 +159,22 @@ describe('Pubchi tag suggestion applications', () => {
     process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiApiUrl] = 'https://pubchi.example.com';
     resetRuntimeConfigForTests();
     sessionIdentity.pubky = owner;
-    sessionIdentity.capabilities = ['/pub/social/v1/:rw', '/priv/app.pubchi/v1/:rw'];
+    sessionIdentity.capabilities = ['/pub/social/v1/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
     receiptText = undefined;
     await setRecord();
     vi.mocked(getPubchiDatabase).mockReturnValue(
       asOpaque<ReturnType<typeof getPubchiDatabase>>({
         tagApplications: {
           get: vi.fn(async () => record),
-          update: vi.fn(async (_id, change: Partial<StoredRecord>) => Object.assign(record, change)),
+          update: vi.fn(async (_id, change: UpdateSpec<StoredRecord>) => {
+            for (const [keyPath, value] of Object.entries(change)) Dexie.setByKeyPath(record, keyPath, value);
+          }),
           put: vi.fn(async (value) => {
             record = structuredClone(value);
           }),
+          where: emptyWhere,
         },
+        draftPosts: { where: emptyWhere },
         transaction: vi.fn(async (_mode, _table, work) => work()),
       }),
     );
@@ -159,10 +184,9 @@ describe('Pubchi tag suggestion applications', () => {
     vi.spyOn(HomeserverService, 'getFreshBytes').mockImplementation(async (url) =>
       url === target.uri ? buildUser(owner, { name: 'Alice' }).body : buildTag(owner, target.uri, 'builder').body,
     );
-    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(async () => {
-      if (receiptText === undefined) throw notFound();
-      return receiptText;
-    });
+    vi.spyOn(AuthController, 'isCurrentGeneration').mockReturnValue(true);
+    vi.spyOn(PubchiApplication, 'assertAssisted').mockResolvedValue();
+    vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(readReceiptText);
     vi.spyOn(HomeserverService, 'request').mockImplementation(async (input) => {
       if (input.method === HttpMethod.PUT) receiptText = JSON.stringify(input.bodyJson);
       return undefined;
@@ -221,7 +245,7 @@ describe('Pubchi tag suggestion applications', () => {
   });
 
   it('A refuses failed or oversized receipt reads before PUT and creates a receipt after 404', async () => {
-    vi.mocked(HomeserverService.requestRawText).mockRejectedValueOnce(new Error('500'));
+    vi.mocked(HomeserverService.requestRawText).mockRejectedValueOnce(forbidden());
     await expect(
       PubchiApplication.prepareTagSuggestionApplication(record.id, 0, owner, sessionIdentity.capabilities),
     ).rejects.toBeInstanceOf(AppError);
@@ -233,7 +257,7 @@ describe('Pubchi tag suggestion applications', () => {
     ).rejects.toBeInstanceOf(AppError);
     expect(HomeserverService.request).not.toHaveBeenCalled();
 
-    vi.mocked(HomeserverService.requestRawText).mockRejectedValue(notFound());
+    vi.mocked(HomeserverService.requestRawText).mockReset().mockImplementation(readReceiptText);
     await expect(
       PubchiApplication.prepareTagSuggestionApplication(record.id, 0, owner, sessionIdentity.capabilities),
     ).resolves.toBeDefined();
@@ -272,13 +296,13 @@ describe('Pubchi tag suggestion applications', () => {
     vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(buildUser(owner, { name: 'edited' }).body);
     await expect(
       PubchiApplication.prepareTagSuggestionApplication(record.id, 0, owner, sessionIdentity.capabilities),
-    ).rejects.toMatchObject({ message: 'Target changed — ask again' });
+    ).rejects.toMatchObject({ context: { pubchiCode: 'TARGET_CHANGED' } });
     expect(HomeserverService.request).not.toHaveBeenCalled();
 
     vi.mocked(HomeserverService.getFreshBytes).mockRejectedValue(notFound());
     await expect(
       PubchiApplication.prepareTagSuggestionApplication(record.id, 0, owner, sessionIdentity.capabilities),
-    ).rejects.toMatchObject({ message: 'Target changed — ask again' });
+    ).rejects.toMatchObject({ context: { pubchiCode: 'TARGET_CHANGED' } });
     expect(HomeserverService.request).not.toHaveBeenCalled();
   });
 
@@ -296,7 +320,7 @@ describe('Pubchi tag suggestion applications', () => {
 
     await expect(
       PubchiApplication.prepareTagSuggestionApplication(record.id, 0, owner, sessionIdentity.capabilities),
-    ).rejects.toMatchObject({ message: 'Target changed — ask again' });
+    ).rejects.toMatchObject({ context: { pubchiCode: 'TARGET_CHANGED' } });
     expect(HomeserverService.request).not.toHaveBeenCalled();
 
     record.response.target.snapshot_sha256 = await snapshot(latest.object.content);
@@ -318,6 +342,7 @@ describe('Pubchi tag suggestion applications', () => {
   });
 
   it('B retains persisted target and label after the rendered query answer is mutated', async () => {
+    const prune = vi.spyOn(LocalPubchiRecordService, 'deleteSettledBefore').mockResolvedValue();
     const response = answer();
     response.target.snapshot_sha256 = await sha256Hex(
       canonicalJson({ kind: 'user', uri: target.uri, pubky: owner, name: 'Alice', bio: null }),
@@ -333,6 +358,9 @@ describe('Pubchi tag suggestion applications', () => {
       target,
       nowSeconds: Math.floor(Date.now() / 1000),
     });
+    const [cleanedOwner, cutoff] = prune.mock.calls[0]!;
+    expect(cleanedOwner).toBe(owner);
+    expect(Math.round((Date.now() - cutoff) / 86_400_000)).toBe(7);
     const rendered = asOpaque<{ result: ReturnType<typeof answer> }>(result);
     rendered.result.tag_suggestions![0]!.label = 'mutated-after-render';
     const prepared = await PubchiApplication.prepareTagSuggestionApplication(
@@ -348,6 +376,53 @@ describe('Pubchi tag suggestion applications', () => {
       taggerId: owner,
     });
     expect(JSON.parse(receiptText!)).toMatchObject({ label: 'builder', target: { uri: target.uri } });
+  });
+
+  it('keeps an answer about a post out of the durable records when it has nothing to approve', async () => {
+    const before = record;
+    const { section: _section, target: _target, tag_suggestions: _suggestions, ...summary } = answer();
+    vi.spyOn(PubchiService, 'query').mockResolvedValue(summary);
+
+    const result = await PubchiApplication.query({
+      isCurrent: () => true,
+      owner,
+      question: summary.question,
+      purpose: 'ask',
+      target,
+      nowSeconds: Math.floor(Date.now() / 1000),
+    });
+
+    expect(result.kind).toBe('answer');
+    expect(result).not.toHaveProperty('binding');
+    expect(record).toBe(before);
+  });
+
+  it.each([{ owner: bot }, { bot: owner }])('refuses a feed proposal made for someone else', async (foreign) => {
+    vi.spyOn(PubchiService, 'query').mockResolvedValue({
+      schema: 'pubchi-feed-proposal',
+      version: 1,
+      owner,
+      bot,
+      generated_at: 10,
+      feed: {
+        name: 'Builders',
+        created_at: 10,
+        feed: { tags: ['builder'], reach: 'following', layout: 'columns', sort: 'recent' },
+      },
+      warnings: [],
+      installed_user_feed_id: null,
+      ...foreign,
+    });
+
+    await expect(
+      PubchiApplication.query({
+        isCurrent: () => true,
+        owner,
+        question: 'build a feed of builders',
+        purpose: 'build-feed',
+        nowSeconds: Math.floor(Date.now() / 1000),
+      }),
+    ).rejects.toMatchObject({ context: { pubchiCode: 'SCHEMA_INVALID' } });
   });
 
   it('E surfaces a typed persistence failure when query cannot atomically write tag suggestions', async () => {
@@ -427,9 +502,9 @@ describe('Pubchi tag suggestion applications', () => {
       ext: { foo: { bytes: 'keep' } },
     });
     const materialize = vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
-    const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue();
+    const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(true);
 
-    await expect(PubchiController.revertTagSuggestion(record.id, 0)).resolves.toBeUndefined();
+    await expect(PubchiController.revertTagSuggestion(record.id, 0)).resolves.toBe('reverted');
 
     const params = { taggedKind: TagKind.USER, taggedId: owner, label: 'stored-label', taggerId: owner };
     expect(materialize).toHaveBeenCalledWith(params);
@@ -499,7 +574,7 @@ describe('Pubchi tag suggestion applications', () => {
     record.statuses = { 0: 'applied' };
     receiptText = JSON.stringify(await appliedReceipt());
     vi.spyOn(TagController, 'materializeForDelete').mockResolvedValue();
-    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue();
+    vi.spyOn(TagController, 'commitDeleteIfUnchanged').mockResolvedValue(true);
     vi.spyOn(HomeserverService, 'request').mockImplementation(async (input) => {
       if (input.method === HttpMethod.PUT) throw new Error('receipt unavailable');
       return undefined;

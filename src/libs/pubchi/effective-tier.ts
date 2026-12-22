@@ -13,13 +13,12 @@ export function effectiveTier({ desired, sessionCoversPubchi, ceiling }: Effecti
   return tierOrder[Math.min(tierOrder.indexOf(desired), tierOrder.indexOf(ceiling), tierOrder.indexOf(sessionTier))]!;
 }
 
+/** Why Pubchi is held below the chosen level: the session has no access, or the level does not exist yet. */
 export function effectiveTierReason({
   desired,
   sessionCoversPubchi,
   ceiling,
-}: EffectiveTierInputs): string | undefined {
-  const effective = effectiveTier({ desired, sessionCoversPubchi, ceiling });
-  if (effective === desired) return undefined;
-  if (!sessionCoversPubchi) return 'This session lacks Pubchi write access, so Pubchi is currently read-only.';
-  return `Your Pubchi is capped at ${ceiling} until the required capability is available.`;
+}: EffectiveTierInputs): 'needs-approval' | 'not-available' | undefined {
+  if (effectiveTier({ desired, sessionCoversPubchi, ceiling }) === desired) return undefined;
+  return sessionCoversPubchi ? 'not-available' : 'needs-approval';
 }

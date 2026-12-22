@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { PUBCHI_BASIS_HEADING_DEFAULT, PUBCHI_BASIS_HEADINGS, pubchiBasisHeading } from './basis-copy';
+import { englishTranslations } from '@/test-utils/english-messages';
+import { pubchiBasisKey } from './basis-copy';
 import { PUBCHI_ANSWER_BASIS } from './schemas/answer';
 
-describe('pubchiBasisHeading', () => {
-  it.each(PUBCHI_ANSWER_BASIS)('maps %s to the App heading', (basis) => {
-    expect(pubchiBasisHeading(basis)).toBe(PUBCHI_BASIS_HEADINGS[basis]);
+describe('pubchiBasisKey', () => {
+  const heading = englishTranslations('PubchiBasis');
+
+  it.each(PUBCHI_ANSWER_BASIS)('has a heading for %s', (basis) => {
+    expect(pubchiBasisKey(basis)).toBe(basis);
+    expect(heading(pubchiBasisKey(basis))).toMatch(/^From /);
   });
 
-  it('maps an unknown basis to the model heading instead of failing closed', () => {
-    expect(pubchiBasisHeading('corpus-v2')).toBe(PUBCHI_BASIS_HEADING_DEFAULT);
-    expect(pubchiBasisHeading('corpus-v2')).toBe('From what I know');
+  it.each([undefined, 'corpus-v2'])('does not name a source for %s', (basis) => {
+    expect(heading(pubchiBasisKey(basis))).toBe("Pubchi's answer");
   });
 });

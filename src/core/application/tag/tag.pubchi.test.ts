@@ -2,7 +2,7 @@ import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagApplication } from '@/application/tag/tag';
 import { TagKind } from '@/application/tag/tag.types';
-import { AuthErrorCode, ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode, NetworkErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
@@ -93,6 +93,29 @@ describe('Pubchi tag adoption', () => {
     });
   });
 
+  it('recognises its own write when the answer to the PUT was lost', async () => {
+    vi.mocked(HomeserverService.getFreshBytes).mockResolvedValueOnce(null).mockResolvedValueOnce(tag.tagBody);
+    vi.mocked(HomeserverService.putBlob).mockRejectedValueOnce(
+      Err.network(NetworkErrorCode.CONNECTION_FAILED, 'lost', {
+        service: ErrorService.Homeserver,
+        operation: 'test',
+        context: { reason: 'unanswered_request' },
+      }),
+    );
+
+    await expect(commit()).resolves.toEqual({
+      tagUrl: tag.tagUrl,
+      alreadyExisted: false,
+      tagDocumentSha256: await sha256Hex(tag.tagBody),
+    });
+    expect(HomeserverService.putBlob).toHaveBeenCalledOnce();
+  });
+
+  it('does not claim identical bytes it never sent', async () => {
+    vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(tag.tagBody);
+    await expect(commit()).resolves.toMatchObject({ alreadyExisted: true });
+  });
+
   it('does not retry or write after the session changes during backoff', async () => {
     retrySleep.mockImplementation(async () => {
       generation += 1;
@@ -143,7 +166,7 @@ describe('Pubchi tag adoption', () => {
   it('deletes a tag only when its exact stored bytes match the applied proof', async () => {
     const proof = await sha256Hex(tag.tagBody);
     vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(tag.tagBody);
-    await TagApplication.commitDeleteIfUnchanged({ ...tag, canWrite: () => true }, proof);
+    await expect(TagApplication.commitDeleteIfUnchanged({ ...tag, canWrite: () => true }, proof)).resolves.toBe(true);
     expect(HomeserverService.request).toHaveBeenCalledExactlyOnceWith({
       method: HttpMethod.DELETE,
       url: tag.tagUrl,
@@ -151,6 +174,37 @@ describe('Pubchi tag adoption', () => {
       notFoundOk: true,
     });
     expect(LocalTagCacheService.completeMutation).toHaveBeenCalledOnce();
+  });
+
+  it('counts a file that is already gone as removed', async () => {
+    const proof = await sha256Hex(tag.tagBody);
+    await expect(TagApplication.commitDeleteIfUnchanged({ ...tag, canWrite: () => true }, proof)).resolves.toBe(true);
+    expect(HomeserverService.request).not.toHaveBeenCalled();
+  });
+
+  it('reports an undo skipped by a replaced session as not done', async () => {
+    const proof = await sha256Hex(tag.tagBody);
+    let current = true;
+    vi.mocked(HomeserverService.getFreshBytes).mockImplementation(async () => {
+      current = false;
+      return tag.tagBody;
+    });
+
+    const undo = TagApplication.commitDeleteIfUnchanged(
+      { ...tag, canWrite: () => true, isCurrent: () => current },
+      proof,
+    );
+
+    await expect(undo).resolves.toBe(false);
+    expect(HomeserverService.request).not.toHaveBeenCalled();
+    expect(LocalTagCacheService.completeMutation).not.toHaveBeenCalled();
+  });
+
+  it('reports an undo that found nothing to remove locally as not done', async () => {
+    vi.mocked(LocalPostTagService.delete).mockResolvedValue(false);
+    const proof = await sha256Hex(tag.tagBody);
+    await expect(TagApplication.commitDeleteIfUnchanged({ ...tag, canWrite: () => true }, proof)).resolves.toBe(false);
+    expect(HomeserverService.request).not.toHaveBeenCalled();
   });
 
   it('restores the optimistic deletion when grant refresh returns 404 during assisted undo', async () => {

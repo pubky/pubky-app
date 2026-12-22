@@ -5,6 +5,7 @@ import { AppError, hasAppErrorInCauseChain } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
+import type { PubchiErrorCode } from '@/libs/pubchi/errors';
 import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
@@ -103,6 +104,16 @@ function matchesEndpointPath(error: AppError, pattern: RegExp): boolean {
   return endpointPath ? pattern.test(endpointPath) : false;
 }
 
+const PUBCHI_EXPECTED_REFUSALS: ReadonlySet<string> = new Set<PubchiErrorCode>([
+  'BUDGET_EXCEEDED',
+  'RATE_LIMITED',
+  'FEED_UNSUPPORTED_LIKES',
+  'FEED_UNSUPPORTED_REACH',
+  'PUBCHI_READ_ONLY',
+  'PROPOSAL_EXPIRED',
+  'TARGET_CHANGED',
+]);
+
 const LOCKS_UNLOCK_POLL_CALL_SITE_SET: ReadonlySet<unknown> = new Set(Object.values(LOCKS_UNLOCK_POLL_CALL_SITES));
 
 /**
@@ -188,6 +199,15 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
       error.service === ErrorService.Shop &&
       error.operation === 'fetchListingMetadata' &&
       (error.category === ErrorCategory.Network || error.category === ErrorCategory.Timeout),
+  },
+  {
+    name: 'pubchi-expected-refusals',
+    reason:
+      'A spent budget, a rate limit, a feed Pubchi cannot build, and an approval the App refuses (Read-only, an expired ' +
+      'proposal, a changed post) are answers the user sees with an explanation. Every other Pubchi code points at a ' +
+      'broken contract, signature or service and stays reportable.',
+    matches: (error) =>
+      error.service === ErrorService.Pubchi && PUBCHI_EXPECTED_REFUSALS.has(String(error.context?.pubchiCode)),
   },
   {
     name: 'homeserver-event-stream-connect',

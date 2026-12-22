@@ -38,6 +38,7 @@ const PROPOSAL: FeedProposalV1 = {
 vi.mock('@/services/homeserver/homeserver', () => ({
   HomeserverService: {
     request: vi.fn(),
+    requestRawText: vi.fn(),
     createWriteFence: () => ({ enter: () => undefined, assertCurrent: () => undefined }),
     listAll: vi.fn(),
     deleteIdempotent: vi.fn(),
@@ -60,18 +61,15 @@ describe('Pubchi feed provenance', () => {
   });
 
   it('writes a strict homeserver record', async () => {
-    vi.mocked(HomeserverService.request).mockResolvedValue({
-      schema: 'pubchi-feed-provenance',
-      version: 1,
-      feed_id: FEED.id,
-      created_at: 1_700_000_000,
-      proposal_hash: 'a'.repeat(64),
-      bot: BOT,
-    });
+    vi.mocked(HomeserverService.requestRawText).mockResolvedValue(null as never);
 
     await recordPubchiBuiltFeed(OWNER, PROPOSAL, FEED);
 
-    expect(HomeserverService.request).toHaveBeenCalledWith({
+    expect(HomeserverService.requestRawText).toHaveBeenCalledWith(
+      `pubky://${OWNER}/priv/app.pubchi/v1/feeds/${FEED.id}.json`,
+      { notFoundAsNull: true },
+    );
+    expect(HomeserverService.request).toHaveBeenCalledExactlyOnceWith({
       fence: expect.objectContaining({ enter: expect.any(Function), assertCurrent: expect.any(Function) }),
       method: HttpMethod.PUT,
       url: `pubky://${OWNER}/priv/app.pubchi/v1/feeds/${FEED.id}.json`,
@@ -95,7 +93,7 @@ describe('Pubchi feed provenance', () => {
       bot: BOT,
       future_field: { retained: true },
     };
-    vi.mocked(HomeserverService.request).mockResolvedValueOnce(existing).mockResolvedValueOnce(undefined);
+    vi.mocked(HomeserverService.requestRawText).mockResolvedValue(JSON.stringify(existing));
 
     await recordPubchiBuiltFeed(OWNER, PROPOSAL, FEED);
 
@@ -108,11 +106,11 @@ describe('Pubchi feed provenance', () => {
   });
 
   it('does not overwrite malformed provenance and reports a soft error', async () => {
-    vi.mocked(HomeserverService.request).mockResolvedValueOnce('malformed json');
+    vi.mocked(HomeserverService.requestRawText).mockResolvedValue('"malformed json"');
 
     await expect(recordPubchiBuiltFeed(OWNER, PROPOSAL, FEED)).resolves.toBe(false);
 
-    expect(HomeserverService.request).toHaveBeenCalledTimes(1);
+    expect(HomeserverService.request).not.toHaveBeenCalled();
   });
 
   it('lists only valid provenance records and ignores missing feeds at the join boundary', async () => {
@@ -121,15 +119,17 @@ describe('Pubchi feed provenance', () => {
       recordUrl,
       `pubky://${OWNER}/priv/app.pubchi/v1/feeds/missing.json`,
     ]);
-    vi.mocked(HomeserverService.request)
-      .mockResolvedValueOnce({
-        schema: 'pubchi-feed-provenance',
-        version: 1,
-        feed_id: FEED.id,
-        created_at: 1_700_000_000,
-        proposal_hash: 'a'.repeat(64),
-        bot: BOT,
-      })
+    vi.mocked(HomeserverService.requestRawText)
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          schema: 'pubchi-feed-provenance',
+          version: 1,
+          feed_id: FEED.id,
+          created_at: 1_700_000_000,
+          proposal_hash: 'a'.repeat(64),
+          bot: BOT,
+        }),
+      )
       .mockRejectedValueOnce(new Error('feed was deleted'));
 
     await expect(listPubchiFeedProvenance(OWNER)).resolves.toEqual([expect.objectContaining({ feed_id: FEED.id })]);

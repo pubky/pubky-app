@@ -21,6 +21,7 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
+import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { deletePubchiFeedProvenance } from '@/libs/pubchi/feed-provenance';
 import { FeedModel } from '@/models/feed/feed';
 import { buildFeedStreamId, feedSyncLock } from '@/models/feed/feed.helpers';
@@ -163,7 +164,7 @@ export class FeedApplication {
     const results = await Promise.allSettled([
       LocalFeedService.delete({ feedId }),
       this.deleteStoredFeed(userId, paths),
-      deletePubchiFeedProvenance(userId, feedId).catch(() => undefined),
+      this.deletePubchiRecord(userId, feedId),
       ...(streamId
         ? [LocalStreamPostsService.deleteById({ streamId }), LocalStreamPostsService.clearUnreadStream({ streamId })]
         : []),
@@ -223,6 +224,13 @@ export class FeedApplication {
    */
   static async fetchFeeds(userId: Pubky, { isCurrent }: FeedFetchOptions = {}): Promise<FeedModelSchema[]> {
     return withSyncLock(feedSyncLock(userId), 'exclusive', () => this.fetchFeedsUnderLock(userId, isCurrent));
+  }
+
+  /** Only a session with the Pubchi grant can have such a record. Without it the homeserver refuses, three times. */
+  private static async deletePubchiRecord(userId: Pubky, feedId: string): Promise<void> {
+    const capabilities = HomeserverService.getCurrentSessionInfo()?.capabilities ?? [];
+    if (!sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY)) return;
+    await deletePubchiFeedProvenance(userId, feedId).catch(() => undefined);
   }
 
   private static async fetchFeedsUnderLock(userId: Pubky, isCurrent?: () => boolean): Promise<FeedModelSchema[]> {

@@ -1,6 +1,5 @@
 /**
- * Vendored from @pubky/pubchi-schemas (pubky-ai-bot-pubchi).
- * Source commit: bbf8a73
+ * Copied from `@pubky/pubchi-schemas` in pubky/pubky-ai-bot, last compared with its `cbca398`.
  * App adaptation for social v1. The deployed service must use the same contract.
  */
 

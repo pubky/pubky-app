@@ -7,7 +7,6 @@ import { isPubchiEnabled } from '@/libs/pubchi/flags';
 import { type PubchiBindingRecord, pubchiBindingTableSchema } from '@/models/pubchi/binding.schema';
 import { type PubchiDeviceKeyRecord, pubchiDeviceKeyTableSchema } from '@/models/pubchi/device-key.schema';
 import { type PubchiDraftPostRecord, pubchiDraftPostTableSchema } from '@/models/pubchi/draft-post.schema';
-import { pubchiFeedProvenanceTableSchema } from '@/models/pubchi/feed-provenance.schema';
 import {
   type PubchiTagApplicationRecord,
   pubchiTagApplicationTableSchema,
@@ -28,8 +27,8 @@ export function subscribePubchiDatabaseBlocked(listener: (blocked: boolean) => v
 }
 
 /**
- * Isolated IndexedDB for Phase 0 Pubchi bindings. Separate from franky so the
- * flagged spike does not bump `NEXT_PUBLIC_DB_VERSION` or recreate user data.
+ * Durable device keys, bindings and pending write records (ADR 0032). Separate from the main cache, which is
+ * recreated on every version change and would take an unfinished write or a device key with it.
  */
 class PubchiDatabase extends Dexie {
   bindings!: Table<PubchiBindingRecord>;
@@ -39,25 +38,7 @@ class PubchiDatabase extends Dexie {
 
   constructor() {
     super('pubchi');
-    this.version(2).stores({
-      bindings: pubchiBindingTableSchema,
-      deviceKeys: pubchiDeviceKeyTableSchema,
-    });
-    this.version(3).stores({
-      bindings: pubchiBindingTableSchema,
-      deviceKeys: pubchiDeviceKeyTableSchema,
-      feedProvenance: pubchiFeedProvenanceTableSchema,
-    });
-    this.version(4).stores({
-      bindings: pubchiBindingTableSchema,
-      deviceKeys: pubchiDeviceKeyTableSchema,
-      feedProvenance: null,
-    });
-    this.version(5).stores({
-      bindings: pubchiBindingTableSchema,
-      deviceKeys: pubchiDeviceKeyTableSchema,
-      tagApplications: pubchiTagApplicationTableSchema,
-    });
+    // 6 is the first released version. Development builds already opened databases up to it.
     this.version(6).stores({
       bindings: pubchiBindingTableSchema,
       deviceKeys: pubchiDeviceKeyTableSchema,
@@ -119,25 +100,22 @@ export function resetPubchiDatabaseForTests(): void {
   publishDatabaseBlocked(false);
 }
 
-/**
- * Drop the isolated `pubchi` IndexedDB. Does not call `getPubchiDatabase()`,
- * so it will not throw when the feature flag is off.
- */
-export async function deletePubchiDatabase(): Promise<void> {
+/** Cleanup also runs after the feature was turned off, when `getPubchiDatabase` refuses to open the database. */
+async function withDatabaseForCleanup<T>(empty: T, run: (db: PubchiDatabase) => Promise<T>): Promise<T> {
+  if (!(await Dexie.exists('pubchi'))) return empty;
+  const db = instance ?? new PubchiDatabase();
+  const temporary = db !== instance;
   try {
-    await Dexie.delete('pubchi');
+    return await run(db);
   } finally {
-    instance = null;
+    if (temporary) db.close();
   }
 }
 
 export async function clearPubchiOwnerData(owner: string, isCurrent: () => boolean = () => true): Promise<void> {
-  if (!isCurrent() || !(await Dexie.exists('pubchi')) || !isCurrent()) return;
-  // Open the known database for cleanup even when the feature was disabled.
-  const db = instance ?? new PubchiDatabase();
-  const temporary = db !== instance;
-  try {
-    await db.transaction('rw', [db.bindings, db.deviceKeys, db.tagApplications, db.draftPosts], async () => {
+  if (!isCurrent()) return;
+  await withDatabaseForCleanup(undefined, (db) =>
+    db.transaction('rw', [db.bindings, db.deviceKeys, db.tagApplications, db.draftPosts], async () => {
       if (!isCurrent()) return;
       await Promise.all([
         db.bindings.where('owner').equals(owner).delete(),
@@ -145,19 +123,16 @@ export async function clearPubchiOwnerData(owner: string, isCurrent: () => boole
         db.tagApplications.where('owner').equals(owner).delete(),
         db.draftPosts.where('owner').equals(owner).delete(),
       ]);
-    });
-  } finally {
-    if (temporary) db.close();
-  }
+    }),
+  );
 }
 
-export async function getPubchiDeviceSignersForCleanup(owner: string): Promise<{ signer: string }[]> {
-  if (!(await Dexie.exists('pubchi'))) return [];
-  const db = instance ?? new PubchiDatabase();
-  const temporary = db !== instance;
-  try {
-    return (await db.deviceKeys.where('owner').equals(owner).toArray()).map(({ signer }) => ({ signer }));
-  } finally {
-    if (temporary) db.close();
-  }
+export function getPubchiDeviceSignersForCleanup(owner: string): Promise<{ signer: string }[]> {
+  return withDatabaseForCleanup<{ signer: string }[]>([], async (db) =>
+    (await db.deviceKeys.where('owner').equals(owner).toArray()).map(({ signer }) => ({ signer })),
+  );
+}
+
+export function deletePubchiDeviceKey(id: string): Promise<void> {
+  return withDatabaseForCleanup(undefined, (db) => db.deviceKeys.delete(id));
 }

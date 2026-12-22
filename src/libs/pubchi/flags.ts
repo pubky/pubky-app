@@ -40,10 +40,6 @@ export function getPubchiUrlFor(purpose: Phase0Purpose): string | undefined {
   return `${pubchiApiBase()}${path}`;
 }
 
-export function getPubchiQueryUrl(): string {
-  return `${pubchiApiBase()}/v1/query`;
-}
-
 function pubchiApiBase(): string {
   return getPubchiApiUrl().replace(/\/+$/, '');
 }

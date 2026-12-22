@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  clearLocalCursors,
-  linkifyPubkys,
-  parsePostReference,
-  readLocalCursor,
-  writeLocalCursor,
-} from './capabilities-v1';
+import { clearLocalCursors, parsePostReference, readLocalCursor, writeLocalCursor } from './capabilities-v1';
 
 const pubky = 'ufibwbmed6jeq9k4p583go95wofakh9fwpp4k734trq79pd9u1uy';
 
@@ -51,9 +45,5 @@ describe('Pubchi capability helpers', () => {
     `https://pubky.app/post/${pubky}/bad/id`,
   ])('rejects invalid post references: %s', (reference) => {
     expect(parsePostReference(reference)).toBeNull();
-  });
-
-  it('linkifies only exact pubkys and leaves text escaped by React', () => {
-    expect(linkifyPubkys(`<b>pubky:${pubky}</b>`)).toEqual(['<b>', { pubky, href: `/profile/${pubky}` }, '</b>']);
   });
 });

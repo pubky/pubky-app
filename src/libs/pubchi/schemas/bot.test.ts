@@ -1,7 +1,7 @@
 import { Keypair } from '@synonymdev/pubky';
 import { describe, expect, it } from 'vitest';
 import { parsePubchiBotV1 } from './bot';
-import { botUri, PATHS } from './paths';
+import { botUri } from './paths';
 
 const OWNER = Keypair.random().publicKey.z32();
 const BOT = Keypair.random().publicKey.z32();
@@ -21,7 +21,6 @@ const VALID = {
 describe('PubchiBotV1', () => {
   it('parses and preserves extension members in the custody v1 document', () => {
     expect(parsePubchiBotV1(VALID)).toEqual({ ok: true, value: VALID });
-    expect(PATHS.bot).toBe('/pub/app.pubchi/v1/bot.json');
     expect(botUri(OWNER)).toBe(`pubky://${OWNER}/pub/app.pubchi/v1/bot.json`);
   });
 

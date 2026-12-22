@@ -24,7 +24,8 @@ export class PubchiCoordinator {
   private tickingOwner: Pubky | null = null;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly onVisibilityChange = (): void => {
-    if (document.visibilityState === 'visible') this.tickProactive();
+    // Loads the Pubchi again when the first try failed. Otherwise this only checks for a suggestion.
+    if (document.visibilityState === 'visible') this.loadForCurrentOwner();
   };
 
   private constructor() {
@@ -35,6 +36,11 @@ export class PubchiCoordinator {
           this.clearWake();
         }
         this.loadForCurrentOwner();
+      } else if (state.session !== prevState.session) {
+        // Losing the session cleared the store. A page load has the owner before the session, and the daily
+        // question needs both, so a session that arrives later has to try again.
+        if (state.session) this.loadForCurrentOwner();
+        else this.loadedOwner = null;
       }
     });
   }

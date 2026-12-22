@@ -245,7 +245,7 @@ export class PostApplication {
    * reporting the post deleted before the version lands: it waits, then lists and deletes it. The
    * uploads stay outside the lock, since no delete can target a post that has no row yet;
    * `onPostSynced` runs once the post is on the homeserver, before its tags are written, both
-   * after the lock is released.
+   * after the lock is released. The tag writes wait for it.
    */
   static async commitCreate({
     compositePostId,
@@ -277,7 +277,7 @@ export class PostApplication {
         throw error;
       }
     });
-    onPostSynced?.();
+    await onPostSynced?.({ compositePostId, tags: tags ?? [] });
 
     if (tags && tags.length > 0) {
       await TagApplication.commitCreate({ tagList: tags, isCurrent });

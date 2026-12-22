@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
-import { getPubchiQueryUrl, getPubchiUrlFor, isPubchiEnabled, isPubchiPanelEnabled, pubchiEndpointFor } from './flags';
+import { getPubchiUrlFor, isPubchiEnabled, isPubchiPanelEnabled, pubchiEndpointFor } from './flags';
 import { PHASE0_PURPOSES } from './schemas/request';
 
 function setPubchiEnv(enabled?: string, apiUrl?: string) {
@@ -33,7 +33,6 @@ describe('pubchi flags', () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     expect(isPubchiEnabled()).toBe(true);
     expect(isPubchiPanelEnabled()).toBe(true);
-    expect(getPubchiQueryUrl()).toBe('https://pubchi.example.com/v1/query');
     expect(getPubchiUrlFor('who-tagged-me')).toBe('https://pubchi.example.com/v1/query');
     expect(getPubchiUrlFor('build-feed')).toBe('https://pubchi.example.com/v1/feed');
     expect(getPubchiUrlFor('what-i-missed')).toBeUndefined();

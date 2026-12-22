@@ -16,6 +16,7 @@ import type { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
+import { pubchiValidationError } from '@/libs/pubchi/errors';
 import { RUNTIME_CONFIG_WINDOW_KEY } from '@/libs/runtime-config/runtime-config';
 import { NETWORK_RUNTIME_DEFAULTS } from '@/libs/runtime-config/runtime-config.schema';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -87,6 +88,21 @@ describe('Pubchi custody scrubbing', () => {
       typedWords: '[redacted: sensitive field]',
     });
   });
+
+  it('redacts what the user asked and wrote about themselves', () => {
+    const context = {
+      question: 'Who talks about me?',
+      about: 'I run a node in Belgrade',
+      instructions: 'Never mention my employer',
+      conversation: { turns: [{ role: 'user', text: 'Who talks about me?' }] },
+    };
+    const result = runBeforeSend(
+      asOpaque<Sentry.ErrorEvent>({ extra: { ...context }, contexts: { 'error.context': { ...context } } }),
+    );
+    const redacted = Object.fromEntries(Object.keys(context).map((key) => [key, '[redacted: sensitive field]']));
+    expect(result.extra).toEqual(redacted);
+    expect(result.contexts?.['error.context']).toEqual(redacted);
+  });
 });
 
 function runBeforeSendTransaction(event: TransactionEvent): TransactionEvent {
@@ -140,6 +156,7 @@ async function withEnabledSentryCapture(
     /** `Err` factories bound to the same mocked Sentry module as `captureAppError`. */
     Err: typeof Err;
   }) => void | Promise<void>,
+  runtimeConfig: Record<string, unknown> = {},
 ) {
   vi.resetModules();
 
@@ -168,7 +185,7 @@ async function withEnabledSentryCapture(
     },
   }));
   // DSN + testnet gates read the runtime config (fresh module after resetModules).
-  const removeRuntimeConfig = injectRuntimeConfig();
+  const removeRuntimeConfig = injectRuntimeConfig(runtimeConfig);
 
   try {
     // Import sequentially: `sentry` ⇄ `error.factories` ⇄ `env` form an import
@@ -526,6 +543,115 @@ describe('expected-error drop rules (pipeline-verified)', () => {
     );
 
     expect(error.context?.reportSuppressed).toBeUndefined();
+    expect(shouldDropAppErrorFromSentry(error)).toBe(false);
+  });
+});
+
+describe('Pubchi expected refusals', () => {
+  const runtimeConfig = { pubchiEnabled: true, pubchiApiUrl: 'https://pubchi.example.com' };
+  const payload = {
+    request: {
+      schema: 'pubchi-request-object-v2' as const,
+      version: 2 as const,
+      audience: 'https://pubchi.example.com',
+      asker: TEST_PUBKY,
+      bot: TEST_PUBKY,
+      key_generation: 1,
+      purpose: 'ask' as const,
+      body_sha256: 'a'.repeat(64),
+      issued_at: 1,
+      expires_at: 601,
+      nonce: 'b'.repeat(64),
+      signature: 'c'.repeat(128),
+    },
+    body: { question: 'What changed?' },
+  };
+
+  /** Real service, `safeFetch` and `Err`, with capture turned on; only the network answer is made up. */
+  async function captured(answer: typeof fetch, afterStart?: () => Promise<unknown>) {
+    let count = 0;
+    let dropped: boolean | undefined;
+    let caught: unknown;
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const { PubchiService } = await import('@/services/pubchi/pubchi');
+      const { shouldDropAppErrorFromSentry: shouldDrop } = await import('./sentry.utils');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(answer);
+      try {
+        const pending = PubchiService.query(payload).catch((error: unknown) => error);
+        await afterStart?.();
+        caught = await pending;
+        dropped = shouldDrop(caught as AppError);
+        count = captureException.mock.calls.length;
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    }, runtimeConfig);
+    return { caught, count, dropped };
+  }
+  const refusal = (code: string, status: number): typeof fetch => {
+    return async () => new Response(JSON.stringify({ error: { code } }), { status });
+  };
+
+  it.each([
+    ['BUDGET_EXCEEDED', 429],
+    ['RATE_LIMITED', 429],
+    ['FEED_UNSUPPORTED_LIKES', 422],
+    ['FEED_UNSUPPORTED_REACH', 422],
+  ])('does not report %s, which the user sees explained', async (code, status) => {
+    const { caught, count, dropped } = await captured(refusal(code, status));
+
+    expect(caught).toMatchObject({ service: ErrorService.Pubchi, context: { pubchiCode: code } });
+    expect(dropped).toBe(true);
+    expect(count).toBe(0);
+  });
+
+  it.each([
+    ['SIGNATURE_INVALID', 401],
+    ['SCHEMA_INVALID', 400],
+    ['UPSTREAM_UNAVAILABLE', 503],
+  ])('still reports %s, which points at a fault', async (code, status) => {
+    const { caught, count, dropped } = await captured(refusal(code, status));
+
+    expect(caught).toMatchObject({ service: ErrorService.Pubchi, context: { pubchiCode: code } });
+    expect(dropped).toBe(false);
+    expect(count).toBe(1);
+  });
+
+  it('still reports an answer that did not arrive in 45 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { caught, count, dropped } = await captured(
+        (_url, options) =>
+          new Promise((_resolve, reject) => {
+            options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          }),
+        () => vi.advanceTimersByTimeAsync(45_000),
+      );
+
+      expect(caught).toMatchObject({ code: TimeoutErrorCode.REQUEST_TIMEOUT });
+      expect(dropped).toBe(false);
+      expect(count).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['PUBCHI_READ_ONLY', 'PROPOSAL_EXPIRED', 'TARGET_CHANGED'] as const)(
+    'does not report %s, an approval the App itself refuses',
+    (code) => {
+      expect(shouldDropAppErrorFromSentry(pubchiValidationError(code, 'applyTagSuggestion'))).toBe(true);
+    },
+  );
+
+  it('does not drop the same code from another service', () => {
+    const error = new AppError({
+      category: ErrorCategory.Client,
+      code: ClientErrorCode.UNPROCESSABLE,
+      message: 'BUDGET_EXCEEDED',
+      service: ErrorService.Nexus,
+      operation: 'query',
+      context: { pubchiCode: 'BUDGET_EXCEEDED' },
+    });
     expect(shouldDropAppErrorFromSentry(error)).toBe(false);
   });
 });

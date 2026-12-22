@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppError } from '@/libs/error/error';
 import { NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorCategory } from '@/libs/error/error.types';
+import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
-import { PUBCHI_ERROR_CODES } from '@/libs/pubchi/error-copy';
+import { RUNTIME_ERROR_CODES } from '@/libs/pubchi/errors';
+import { ERROR_CODES } from '@/libs/pubchi/schemas/codes';
 import type { Phase0Purpose, RequestObjectV2 } from '@/libs/pubchi/schemas/request';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
@@ -66,6 +69,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** A request that never gets an answer, as `fetch` behaves until its signal aborts. */
+const untilAborted: typeof fetch = (_url, options) =>
+  new Promise((_resolve, reject) => {
+    options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+  });
+
 describe('PubchiService', () => {
   beforeEach(() => {
     setPubchiEnv();
@@ -120,45 +129,39 @@ describe('PubchiService', () => {
     expect(report).toHaveBeenCalledOnce();
     expect(error).toBe(report.mock.results[0].value);
     expect(pubchiErrorCopy(pubchiQueryErrorCode(error))).toEqual({
-      message: "I couldn't reach the Pubchi service. Check your connection and try again in a minute.",
+      messageKey: 'offline',
       supportCode: 'CONNECTION_FAILED',
     });
   });
 
-  it('maps its request timer to retry guidance while preserving the single safeFetch AppError', async () => {
+  it('waits 45 seconds, longer than the service may take, and then reports a timeout', async () => {
     vi.useFakeTimers();
-    const report = vi.spyOn(Err, 'timeout');
-    vi.mocked(fetch).mockImplementationOnce(
-      (_url, options) =>
-        new Promise((_resolve, reject) => {
-          options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-        }),
-    );
+    vi.mocked(fetch).mockImplementationOnce(untilAborted);
+    const settled = vi.fn();
     const pending = PubchiService.query(
       { request: request('ask'), body: { question: 'What changed?' } },
       new AbortController().signal,
     ).catch((caught: unknown) => caught);
+    void pending.then(settled);
 
-    await vi.advanceTimersByTimeAsync(30_000);
-    const error = await pending;
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    const error = (await pending) as AppError;
 
-    expect(error).toMatchObject({ category: ErrorCategory.Timeout, code: TimeoutErrorCode.REQUEST_ABORTED });
-    expect(report).toHaveBeenCalledOnce();
-    expect(error).toBe(report.mock.results[0].value);
+    expect(error).toMatchObject({ category: ErrorCategory.Timeout, code: TimeoutErrorCode.REQUEST_TIMEOUT });
     expect(pubchiErrorCopy(pubchiQueryErrorCode(error))).toEqual({
-      message: "I couldn't reach the Pubchi service. Check your connection and try again in a minute.",
+      messageKey: 'timeout',
       supportCode: 'REQUEST_TIMEOUT',
     });
+    // A cancelled request is dropped as deliberate, and so is anything built on top of one.
+    expect(shouldDropAppErrorFromSentry(error)).toBe(false);
+    expect(error.cause).toBeUndefined();
   });
 
   it('aborts the HTTP request on external cancellation without serializing the signal, then accepts a fresh request', async () => {
     const controller = new AbortController();
-    vi.mocked(fetch).mockImplementationOnce(
-      (_url, options) =>
-        new Promise((_resolve, reject) => {
-          options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-        }),
-    );
+    vi.mocked(fetch).mockImplementationOnce(untilAborted);
     const payload = { request: request('ask'), body: { question: 'What changed?' } };
     const pending = PubchiService.query(payload, controller.signal).catch((error: unknown) => error);
     const transportSignal = vi.mocked(fetch).mock.calls[0][1]?.signal;
@@ -222,17 +225,20 @@ describe('PubchiService', () => {
     expect(pubchiQueryErrorCode(error)).toBe('REQUEST_TIMEOUT');
   });
 
-  it.each(PUBCHI_ERROR_CODES)('preserves the closed server code %s as structured metadata', async (code) => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ error: { code, message: 'private backend detail' } }, 400));
+  it.each([...ERROR_CODES, ...RUNTIME_ERROR_CODES])(
+    'preserves the closed server code %s as structured metadata',
+    async (code) => {
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ error: { code, message: 'private backend detail' } }, 400));
 
-    const error = await PubchiService.query({ request: request('ask'), body: { question: 'What changed?' } }).catch(
-      (caught: unknown) => caught,
-    );
+      const error = await PubchiService.query({ request: request('ask'), body: { question: 'What changed?' } }).catch(
+        (caught: unknown) => caught,
+      );
 
-    expect(error).toMatchObject({ context: { pubchiCode: code } });
-    expect(pubchiQueryErrorCode(error)).toBe(code);
-    expect(JSON.stringify(pubchiErrorCopy(pubchiQueryErrorCode(error)))).not.toContain('private backend detail');
-  });
+      expect(error).toMatchObject({ context: { pubchiCode: code } });
+      expect(pubchiQueryErrorCode(error)).toBe(code);
+      expect(JSON.stringify(pubchiErrorCopy(pubchiQueryErrorCode(error)))).not.toContain('private backend detail');
+    },
+  );
 
   it('keeps unknown backend errors out of the public message and support code', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ error: 'private backend detail' }, 500));
@@ -242,7 +248,7 @@ describe('PubchiService', () => {
     );
 
     expect(pubchiErrorCopy(pubchiQueryErrorCode(error))).toEqual({
-      message: "I couldn't reach the Pubchi service. Check your connection and try again in a minute.",
+      messageKey: 'unavailable',
       supportCode: 'PUBCHI_UNAVAILABLE',
     });
   });

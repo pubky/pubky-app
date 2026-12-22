@@ -1,65 +1,120 @@
+import { SETTINGS_ROUTES } from '@/app/routes';
 import { AppError } from '@/libs/error/error';
 import { ServerErrorCode } from '@/libs/error/error.codes';
-import { ErrorCategory } from '@/libs/error/error.types';
-import { isPubchiErrorCode as isProtocolErrorCode, RUNTIME_ERROR_CODES } from './errors';
-import { ERROR_CODES, type ErrorCode } from './schemas/codes';
+import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import { isPubchiErrorCode, type PubchiErrorCode } from './errors';
 
-export const PUBCHI_ERROR_CODES = [...ERROR_CODES, ...RUNTIME_ERROR_CODES] as const;
-export type PubchiErrorCode = (typeof PUBCHI_ERROR_CODES)[number];
+/** Failures the App names itself, next to the codes the service returns. */
+type LocalFailure =
+  | 'BROWSER_NOT_SET_UP'
+  | 'CONNECTION_FAILED'
+  | 'REQUEST_TIMEOUT'
+  | 'PUBCHI_UNAVAILABLE'
+  | 'HOMESERVER_UNAVAILABLE'
+  | 'TAGS_NOT_ADDED';
+export type PubchiFailureCode = PubchiErrorCode | LocalFailure;
+
+/** Keys of the `PubchiErrors` namespace. */
+export type PubchiErrorMessageKey =
+  | 'unexpected'
+  | 'notAuthorized'
+  | 'browserNotSetUp'
+  | 'clock'
+  | 'replayed'
+  | 'offline'
+  | 'timeout'
+  | 'unavailable'
+  | 'unfinished'
+  | 'homeserver'
+  | 'readOnly'
+  | 'expired'
+  | 'targetChanged'
+  | 'tagsNotAdded'
+  | 'feedInvalid'
+  | 'feedLikes'
+  | 'feedReach'
+  | 'feedDisabled'
+  | 'purposeUnsupported'
+  | 'budget'
+  | 'rateLimited'
+  | 'modelForbidden'
+  | 'modelUnavailable'
+  | 'notEnrolled'
+  | 'appOutdated'
+  | 'siteNotConfigured';
 
 export type PubchiErrorCopy = {
-  message: string;
+  messageKey: PubchiErrorMessageKey;
   supportCode?: string;
   settingsLink?: string;
 };
 
-const AUTHORIZATION_CODES = new Set<string>([
-  'UNAUTHORIZED',
-  'SIGNATURE_INVALID',
-  'REQUEST_EXPIRED',
-  'CLOCK_SKEW',
-  'NONCE_REPLAY',
-  'BODY_HASH_MISMATCH',
-  'ASKER_MISMATCH',
-  'BOT_MISMATCH',
-  'DELEGATION_NOT_FOUND',
-  'DELEGATION_INVALID',
-  'DELEGATION_EXPIRED',
-  'DELEGATION_PURPOSE_FORBIDDEN',
-  'DELEGATION_OWNER_MISMATCH',
-]);
-
-const COPY_BY_CODE: Partial<Record<PubchiErrorCode, string>> = {
-  FEED_SPECS_INVALID:
-    "I couldn't turn that into a feed. Feeds show posts filtered by tags, reach (following, friends, web of trust, everyone) and sort. Try: 'a feed of posts tagged bitcoin or synonym from everyone, newest first'.",
-  FEED_UNSUPPORTED_LIKES: "Feeds can't be built from likes yet. Try filtering posts by tags instead.",
-  FEED_UNSUPPORTED_REACH: "That feed reach isn't available yet. Try following, friends, web of trust, or everyone.",
-  PURPOSE_UNSUPPORTED: 'That kind of request is not available yet.',
-  BUDGET_EXCEEDED: "Your Pubchi has used today's budget. It resets at midnight UTC.",
-  RATE_LIMITED: 'Too many questions at once — wait a moment and try again.',
-  UPSTREAM_UNAVAILABLE: "The graph service didn't answer in time. Try again in a minute.",
-  BRAIN_FORBIDDEN:
-    "This Pubchi's brain isn't allowed here. A self-hosted brain has to run on this machine (127.0.0.1, localhost, or ::1).",
-  BRAIN_UNAVAILABLE:
-    "The brain didn't answer. If you run a local model, check that it is up and try again in a minute.",
-  FEED_DISABLED: 'Feed building is temporarily unavailable. Try again in a minute.',
-  TENANT_NOT_ENROLLED: 'Your Pubchi is not set up yet. Open Settings → Pubchi to set it up.',
-  VERSION_UNSUPPORTED: 'This version of the app is out of date — reload to update.',
-  AUDIENCE_MISMATCH: 'This version of the app is out of date — reload to update.',
+const MESSAGE_KEYS: Partial<Record<PubchiFailureCode, PubchiErrorMessageKey>> = {
+  UNAUTHORIZED: 'notAuthorized',
+  SIGNATURE_INVALID: 'notAuthorized',
+  BODY_HASH_MISMATCH: 'notAuthorized',
+  ASKER_MISMATCH: 'notAuthorized',
+  BOT_MISMATCH: 'notAuthorized',
+  DELEGATION_NOT_FOUND: 'notAuthorized',
+  DELEGATION_INVALID: 'notAuthorized',
+  DELEGATION_EXPIRED: 'notAuthorized',
+  DELEGATION_PURPOSE_FORBIDDEN: 'notAuthorized',
+  DELEGATION_OWNER_MISMATCH: 'notAuthorized',
+  BROWSER_NOT_SET_UP: 'browserNotSetUp',
+  REQUEST_EXPIRED: 'clock',
+  CLOCK_SKEW: 'clock',
+  NONCE_REPLAY: 'replayed',
+  CONNECTION_FAILED: 'offline',
+  REQUEST_TIMEOUT: 'timeout',
+  PUBCHI_UNAVAILABLE: 'unavailable',
+  UPSTREAM_UNAVAILABLE: 'unfinished',
+  HOMESERVER_UNAVAILABLE: 'homeserver',
+  PUBCHI_READ_ONLY: 'readOnly',
+  PROPOSAL_EXPIRED: 'expired',
+  TARGET_CHANGED: 'targetChanged',
+  TAGS_NOT_ADDED: 'tagsNotAdded',
+  FEED_SPECS_INVALID: 'feedInvalid',
+  FEED_UNSUPPORTED_LIKES: 'feedLikes',
+  FEED_UNSUPPORTED_REACH: 'feedReach',
+  FEED_DISABLED: 'feedDisabled',
+  PURPOSE_UNSUPPORTED: 'purposeUnsupported',
+  BUDGET_EXCEEDED: 'budget',
+  RATE_LIMITED: 'rateLimited',
+  BRAIN_FORBIDDEN: 'modelForbidden',
+  BRAIN_UNAVAILABLE: 'modelUnavailable',
+  TENANT_NOT_ENROLLED: 'notEnrolled',
+  VERSION_UNSUPPORTED: 'appOutdated',
+  AUDIENCE_MISMATCH: 'siteNotConfigured',
 };
 
-export const PUBCHI_ERROR_COPY_BY_CODE: Record<PubchiErrorCode, string> = Object.fromEntries(
-  PUBCHI_ERROR_CODES.map((code) => [code, COPY_BY_CODE[code] ?? 'Something went wrong on the Pubchi service.']),
-) as Record<PubchiErrorCode, string>;
+/** The user cannot act on these alone, so the code helps whoever they ask. */
+const WITH_SUPPORT_CODE = new Set<PubchiErrorMessageKey>([
+  'notAuthorized',
+  'offline',
+  'timeout',
+  'unavailable',
+  'unfinished',
+  'siteNotConfigured',
+]);
+const SETTINGS_LINKS: Partial<Record<PubchiErrorMessageKey, string>> = {
+  notAuthorized: SETTINGS_ROUTES.PUBCHI,
+  browserNotSetUp: SETTINGS_ROUTES.PUBCHI,
+  notEnrolled: SETTINGS_ROUTES.PUBCHI,
+  readOnly: `${SETTINGS_ROUTES.PUBCHI}#tier`,
+};
 
 /** Maps structured failures to public copy without exposing transport or backend messages. */
-export function pubchiQueryErrorCode(
-  error: unknown,
-): PubchiErrorCode | 'CONNECTION_FAILED' | 'REQUEST_TIMEOUT' | 'PUBCHI_UNAVAILABLE' {
+export function pubchiQueryErrorCode(error: unknown): PubchiFailureCode {
   if (!(error instanceof AppError)) return 'SCHEMA_INVALID';
+  if (isPubchiErrorCode(error.context?.pubchiCode)) return error.context.pubchiCode;
+  const transport =
+    error.category === ErrorCategory.Network ||
+    error.category === ErrorCategory.Timeout ||
+    error.category === ErrorCategory.Server;
+  // A question can also fail while reading the owner's own data, before anything is sent to Pubchi.
+  if (transport && error.service === ErrorService.Homeserver) return 'HOMESERVER_UNAVAILABLE';
   if (error.category === ErrorCategory.Network) return 'CONNECTION_FAILED';
   if (error.category === ErrorCategory.Timeout) return 'REQUEST_TIMEOUT';
-  if (isProtocolErrorCode(error.context?.pubchiCode)) return error.context.pubchiCode;
   if (error.category === ErrorCategory.Server && error.code === ServerErrorCode.SERVICE_UNAVAILABLE) {
     return 'PUBCHI_UNAVAILABLE';
   }
@@ -67,31 +122,11 @@ export function pubchiQueryErrorCode(
 }
 
 export function pubchiErrorCopy(code: string | undefined): PubchiErrorCopy {
-  if (!code) {
-    return { message: 'Something went wrong on the Pubchi service.' };
-  }
-  if (AUTHORIZATION_CODES.has(code)) {
-    return {
-      message:
-        "This browser isn't authorized to ask for your Pubchi any more. Open Settings → Pubchi to set it up again.",
-      supportCode: code,
-      settingsLink: '/settings/pubchi',
-    };
-  }
-  if (code === 'CONNECTION_FAILED' || code === 'REQUEST_TIMEOUT' || code === 'PUBCHI_UNAVAILABLE') {
-    return {
-      message: "I couldn't reach the Pubchi service. Check your connection and try again in a minute.",
-      supportCode: code,
-    };
-  }
-  if (code in PUBCHI_ERROR_COPY_BY_CODE) {
-    return { message: PUBCHI_ERROR_COPY_BY_CODE[code as PubchiErrorCode] };
-  }
-  return { message: 'Something went wrong on the Pubchi service.' };
+  const messageKey = MESSAGE_KEYS[code as PubchiFailureCode] ?? 'unexpected';
+  const settingsLink = SETTINGS_LINKS[messageKey];
+  return {
+    messageKey,
+    ...(code && WITH_SUPPORT_CODE.has(messageKey) ? { supportCode: code } : {}),
+    ...(settingsLink ? { settingsLink } : {}),
+  };
 }
-
-export function isPubchiErrorCode(code: string): code is PubchiErrorCode {
-  return (PUBCHI_ERROR_CODES as readonly string[]).includes(code);
-}
-
-export type { ErrorCode };

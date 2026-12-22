@@ -1,18 +1,9 @@
 import { isPubchiKnownAnswerBasis, type PubchiKnownAnswerBasis } from './schemas/answer';
 
-export const PUBCHI_BASIS_HEADINGS: Record<PubchiKnownAnswerBasis, string> = {
-  web: 'From the web',
-  knowledge: 'From Pubky docs',
-  graph: 'What the graph shows',
-  mixed: 'From more than one source',
-  model: 'From what I know',
-};
+/** Keys of the `PubchiBasis` messages: where an answer comes from. */
+export type PubchiBasisKey = PubchiKnownAnswerBasis | 'other';
 
-export const PUBCHI_BASIS_HEADING_DEFAULT = PUBCHI_BASIS_HEADINGS.model;
-
-export const PUBCHI_BASIS_HEADING_EVIDENCE = "Pubchi's reading of the evidence";
-
-export function pubchiBasisHeading(basis: string | undefined): string {
-  if (basis && isPubchiKnownAnswerBasis(basis)) return PUBCHI_BASIS_HEADINGS[basis];
-  return PUBCHI_BASIS_HEADING_DEFAULT;
+/** A basis this App version does not know gets a neutral heading, not a guess. */
+export function pubchiBasisKey(basis: string | undefined): PubchiBasisKey {
+  return basis && isPubchiKnownAnswerBasis(basis) ? basis : 'other';
 }

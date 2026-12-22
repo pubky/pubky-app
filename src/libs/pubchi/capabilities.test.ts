@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { capabilitiesCoverPubchiWrite, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from './capabilities';
+import {
+  capabilitiesCoverPubchi,
+  capabilitiesCoverPubchiWrite,
+  PUBCHI_PRIVATE_DIRECTORY,
+  sessionCovers,
+} from './capabilities';
 
 describe('capabilitiesCoverPubchiWrite', () => {
   it('accepts root /:rw (keypair session mint)', () => {
@@ -41,5 +46,17 @@ describe('capabilitiesCoverPubchiWrite', () => {
   it('accepts a private Pubchi directory grant and rejects read-only coverage', () => {
     expect(sessionCovers([`${PUBCHI_PRIVATE_DIRECTORY}:rw`], PUBCHI_PRIVATE_DIRECTORY)).toBe(true);
     expect(sessionCovers([`${PUBCHI_PRIVATE_DIRECTORY}:r`], PUBCHI_PRIVATE_DIRECTORY)).toBe(false);
+  });
+});
+
+describe('capabilitiesCoverPubchi', () => {
+  it.each([
+    [['/:rw'], true],
+    [['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'], true],
+    [['/pub/:rw'], false],
+    [['/priv/app.pubchi/v1/:rw'], false],
+    [['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:r'], false],
+  ])('%j covers both folders: %s', (capabilities, expected) => {
+    expect(capabilitiesCoverPubchi(capabilities)).toBe(expected);
   });
 });

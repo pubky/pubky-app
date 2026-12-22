@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import servicePatterns from './__fixtures__/forbidden-service-patterns.json';
+import secretTextVerdicts from './__fixtures__/secret-text-verdicts.json';
 import { parsePubchiBotV1 } from './bot';
-import { scanForbiddenPublicState, SECRET_VALUE_PATTERNS, validatePublicRootReferences } from './forbidden';
+import { scanForbiddenPublicState, validatePublicRootReferences } from './forbidden';
 
 const fixtures = import.meta.glob('./__fixtures__/forbidden/*.json', {
   eager: true,
@@ -9,16 +9,14 @@ const fixtures = import.meta.glob('./__fixtures__/forbidden/*.json', {
 }) as Record<string, unknown>;
 
 describe('scanForbiddenPublicState', () => {
-  it('keeps secret-value patterns aligned with the service list', () => {
-    expect(SECRET_VALUE_PATTERNS.map((pattern) => pattern.source)).toEqual(servicePatterns);
+  // The verdicts are those of `scanForbiddenPublicState` in pubky/pubky-ai-bot at `cbca398`. Text that only one
+  // side accepts is either refused while the user types it, or stored here and dropped by the service.
+  it.each(secretTextVerdicts)('decides like the service about $name', ({ text, accepted }) => {
+    const verdict = accepted ? { ok: true, value: undefined } : { ok: false, code: 'FORBIDDEN_SECRET' };
+    expect(scanForbiddenPublicState(text)).toEqual(verdict);
+    expect(scanForbiddenPublicState({ nested: [{ about: text }] })).toEqual(verdict);
   });
 
-  it('rejects secret-shaped public values', () => {
-    expect(scanForbiddenPublicState('sk-abcdefghijklmnopqrstuvwxyz')).toEqual({
-      ok: false,
-      code: 'FORBIDDEN_SECRET',
-    });
-  });
   it('matches the service verdict encoded by every shared fixture filename', () => {
     for (const [path, fixture] of Object.entries(fixtures)) {
       const expected = path.match(/__([A-Z_]+)__/)?.[1];

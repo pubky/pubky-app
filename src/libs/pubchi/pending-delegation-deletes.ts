@@ -4,7 +4,7 @@
  * the bounded loss is one retry record, which can be re-derived from the
  * local Dexie keys on automatic drains, or from the homeserver delegation
  * listing during a user-initiated revoke-all.
- * Survives `deletePubchiDatabase()` / sign-out so the next session of the
+ * Survives the sign-out cleanup so the next session of the
  * same owner can finish the job. Not a background queue — drained by
  * `PubchiApplication.unpublishKnownDelegations` while that owner has write
  * capability (logout, and sign-in of the same owner). A previous identity's
