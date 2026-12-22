@@ -7,6 +7,7 @@ import { Link } from '@/atoms/Link/Link';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { usePubkyAppFile } from '@/hooks/usePubkyAppFile/usePubkyAppFile';
+import { useResourceActionDialogs } from '@/hooks/useResourceActionDialogs/useResourceActionDialogs';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { isExternalParentUri } from '@/libs/post/externalParent';
 import { getPubkyAppTarget, isPubkyAppAddress, type TPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
@@ -90,6 +91,8 @@ function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps)
   const cardLink = webLink ?? (card?.name?.trim() ? uri : null);
   const isRow = cardLink === null && (!isLoading || isSlow);
   const app = getPubkyObjectApp(uri);
+  // What is open in the plain link's footer, kept when its preview takes the skeleton's place
+  const { actionProps, dialogs } = useResourceActionDialogs(uri);
   return (
     <Container
       overrideDefaults
@@ -110,9 +113,11 @@ function ExternalResourceItem({ uri, 'data-testid': testId }: ResourceItemProps)
                 tagsLabel={getResourceTagsLabel(null, typeWords, cardText)}
                 linkUrl={plainLink}
                 isOnScreen={isVisible}
+                {...actionProps}
               />
             }
           />
+          {dialogs}
         </ResourceSurfaceProvider>
       ) : cardLink ? (
         <ResourceSurfaceProvider surface="card">

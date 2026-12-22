@@ -22,6 +22,9 @@ interface ResourceMoreMenuProps {
   title?: string | null;
   /** What the row sits on: `muted` on a card in a post, `default` on the page's large card. */
   surface?: PostActionSurface;
+  /** Whether it is open, when the footer's owner holds that (`ResourceActions` `openMenu`); else its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -30,13 +33,22 @@ interface ResourceMoreMenuProps {
  * "Copy link to post"), copy its title. The card's header already opens the
  * link on its site, so the menu does not. Every item only reads, so the menu opens signed out too.
  */
-export function ResourceMoreMenu({ uri, linkUrl, title, surface = 'muted' }: ResourceMoreMenuProps) {
+export function ResourceMoreMenu({
+  uri,
+  linkUrl,
+  title,
+  surface = 'muted',
+  open: heldOpen,
+  onOpenChange,
+}: ResourceMoreMenuProps) {
   const ui = useTranslations('ResourceMoreMenu');
   const actionsText = useTranslations('PostActionsBar');
   const clipboardText = useTranslations('useCopyToClipboard');
-  const [open, setOpen] = useState(false);
   const { shareUrl: copyLink } = useShareUrl({ successTitle: clipboardText('linkCopied') });
   const { copyToClipboard: copyTitle } = useCopyToClipboard({ successTitle: ui('titleCopied') });
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = heldOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const closeMenu = () => setOpen(false);
 
   const items: PostMenuActionListItem[] = [

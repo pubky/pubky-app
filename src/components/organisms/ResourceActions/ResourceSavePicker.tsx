@@ -23,6 +23,9 @@ interface ResourceSavePickerProps {
   surface?: PostActionSurface;
   /** Other spellings of the link (`getResourceTarget`): a bookmark or collection of one is the link's. */
   spellings?: readonly string[];
+  /** Whether it is open, when the footer's owner holds that (`ResourceActions` `openMenu`); else its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -33,9 +36,17 @@ interface ResourceSavePickerProps {
  * collections hold it. The bookmark has no local row, so it is read only while the picker is open.
  * Signed out, it asks to sign in.
  */
-export function ResourceSavePicker({ uri, collectionsCount, surface = 'muted', spellings }: ResourceSavePickerProps) {
+export function ResourceSavePicker({
+  uri,
+  collectionsCount,
+  surface = 'muted',
+  spellings,
+  open: heldOpen,
+  onOpenChange,
+}: ResourceSavePickerProps) {
   const ui = useTranslations('ResourceSavePicker');
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = heldOpen ?? ownOpen;
   const targets = useResourceSaveTargets(uri, { isPickerOpen: open, spellings });
   const bookmark = useResourceBookmark(uri, { active: open, spellings });
   const count = collectionsCount && collectionsCount > 0 ? collectionsCount : null;
@@ -45,7 +56,7 @@ export function ResourceSavePicker({ uri, collectionsCount, surface = 'muted', s
   return (
     <SavePickerShell
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange ?? setOwnOpen}
       title={ui('saveLink')}
       triggerIconState={triggerIconState}
       count={count ?? 0}

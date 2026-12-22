@@ -13,6 +13,10 @@ import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
 import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
 import { usePubkyAppFile } from '@/hooks/usePubkyAppFile/usePubkyAppFile';
+import type {
+  ResourceActionDialogProps,
+  TResourceMenu,
+} from '@/hooks/useResourceActionDialogs/useResourceActionDialogs.types';
 import type { UseResourceRepliesResult } from '@/hooks/useResourceReplies/useResourceReplies';
 import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
@@ -59,8 +63,8 @@ interface ResourceDetailsProps {
  * says so and offers the plain link. While Pinakes reads a link it did not know (`resolve`: until it
  * answers, up to about two minutes while a pending card settles), the loading card holds its place, as on the first read; the link's preview shows only
  * once Pinakes has refused or given up. When a card replaces the link's preview (a resolve answering),
- * the footer is a new one (its tags and actions reset); the thread stays when its link is the same,
- * and so does a reply or a post being written in the page's Reply and Post about this composers.
+ * the footer is a new one (its tag list closes); the thread stays when its link is the same, and so do
+ * an open menu and a reply or a post being written in the page's Reply and Post about this composers.
  */
 export function ResourceDetails(props: ResourceDetailsProps) {
   const ui = useTranslations('ResourceDetails');
@@ -80,9 +84,13 @@ function ResourceBody({ uri, read, onRetry, replies }: ResourceDetailsProps) {
   // The page's composer, opened from the footer of whichever card shows, one at a time: a reply to
   // the link, or a new post about it.
   const [composer, setComposer] = useState<{ kind: 'reply' | 'post'; uri: string } | null>(null);
-  const dialogs: PageDialogs = {
+  // The footer's open menu, past the card that replaces its own.
+  const [openMenu, setOpenMenu] = useState<TResourceMenu | null>(null);
+  const dialogs: ResourceActionDialogProps = {
     onReply: (replyUri) => setComposer({ kind: 'reply', uri: replyUri }),
     onPost: (postUri) => setComposer({ kind: 'post', uri: postUri }),
+    openMenu,
+    onOpenMenuChange: setOpenMenu,
   };
   const closeComposer = (open: boolean) => {
     if (!open) setComposer(null);
@@ -174,7 +182,7 @@ function ResourceBody({ uri, read, onRetry, replies }: ResourceDetailsProps) {
  * site, the footer on the link as written, as `ResourceUnknown` has it) and "Loading details...";
  * skeletons for the rest (the footer's too for a link the app writes only once it has a card, such
  * as `btc:`). The card or the link's preview that takes its place brings a new footer
- * (an open menu or a half-typed tag start over); the thread and the page's composers stay.
+ * (a half-typed tag starts over); the thread, an open menu and the page's composers stay.
  */
 function ResourceLoading({ uri, replies, dialogs }: LinkActionsProps) {
   const ui = useTranslations('ResourceDetails');
@@ -209,7 +217,7 @@ function ResourceKnown({
   uri: string;
   target: ReturnType<typeof getResourceTarget>;
   replies: UseResourceRepliesResult;
-  dialogs: PageDialogs;
+  dialogs: ResourceActionDialogProps;
 }) {
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
@@ -309,16 +317,10 @@ function ResourceFile({
   );
 }
 
-/** Open the page's composers (`ResourceActions` `onReply`, `onPost`). */
-interface PageDialogs {
-  onReply: (uri: string) => void;
-  onPost: (uri: string) => void;
-}
-
 interface LinkActionsProps {
   uri: string;
   replies: UseResourceRepliesResult;
-  dialogs: PageDialogs;
+  dialogs: ResourceActionDialogProps;
 }
 
 /**

@@ -3,6 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceActionDialogs } from '@/hooks/useResourceActionDialogs/useResourceActionDialogs';
+import type { ResourceActionDialogProps } from '@/hooks/useResourceActionDialogs/useResourceActionDialogs.types';
 import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
@@ -33,14 +35,26 @@ function hasNothingToShow(card: TPinakesResourceDetail): boolean {
  * What `GenericResourcePreview` shows with Pinakes configured, inside its box: the link's card or
  * the link's own preview, with the post's footer. In its own file so its code (the card, the
  * footer) loads on demand. Never rendered without Pinakes, nor for a link straight to a file: those
- * keep the plain `GenericPreview` there.
+ * keep the plain `GenericPreview` there. What is open in the footer is held here, past the card that
+ * takes the preview's place (`useResourceActionDialogs`).
  */
-export function ResourcePreview({
+export function ResourcePreview(props: GenericResourcePreviewProps & { isOnScreen: boolean }) {
+  const { actionProps, dialogs } = useResourceActionDialogs(props.url);
+  return (
+    <>
+      <ResourcePreviewCard {...props} actionProps={actionProps} />
+      {dialogs}
+    </>
+  );
+}
+
+function ResourcePreviewCard({
   url,
   isComposing = false,
   keepActions = false,
   isOnScreen,
-}: GenericResourcePreviewProps & { isOnScreen: boolean }) {
+  actionProps,
+}: GenericResourcePreviewProps & { isOnScreen: boolean; actionProps: ResourceActionDialogProps }) {
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
   // The composer has Pinakes read the link (`resolve`) and never re-reads it: a link's re-reads are
@@ -81,6 +95,7 @@ export function ResourcePreview({
       title={shownCard?.name}
       card={shownCard}
       isOnScreen={isOnScreen}
+      {...actionProps}
     />
   );
   if (!shownCard) return <ResourceLinkCard url={url} actions={actions} keepActions={keepActions} />;

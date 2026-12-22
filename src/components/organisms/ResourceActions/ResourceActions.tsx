@@ -8,6 +8,10 @@ import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
 import type { TMergedTag } from '@/hooks/useOtherLinkTags/useOtherLinkTags.types';
 import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import type {
+  ResourceActionDialogProps,
+  TResourceMenu,
+} from '@/hooks/useResourceActionDialogs/useResourceActionDialogs.types';
 import { useResourceCounts } from '@/hooks/useResourceCounts/useResourceCounts';
 import { useResourceTags } from '@/hooks/useResourceTags/useResourceTags';
 import { isExternalParentUri } from '@/libs/post/externalParent';
@@ -23,7 +27,7 @@ import { ResourcePostButton } from './ResourcePostButton';
 import { ResourceSavePicker } from './ResourceSavePicker';
 import { ResourceTagBar } from './ResourceTagBar';
 
-interface ResourceActionsProps {
+interface ResourceActionsProps extends ResourceActionDialogProps {
   /**
    * The external resource's link: what is bookmarked, collected, tagged and replied to, the link
    * `getResourceTarget` picks: the link as written, folded the way every writer stores it, card or
@@ -55,14 +59,6 @@ interface ResourceActionsProps {
    * at once. Not called with `onReply`: the owner's dialog reports its replies itself.
    */
   onReplySubmitted?: (replyId: string) => void;
-  /**
-   * Opens the Reply dialog on `uri` where its owner renders it, as a post's page owns its dialogs
-   * (`usePostReplyRepostDialogs`): the resource page, whose cards replace each other while it loads.
-   * Without it the footer opens its own.
-   */
-  onReply?: (uri: string) => void;
-  /** Opens Post about this's composer on `postUri` where its owner renders it, as `onReply`. */
-  onPost?: (postUri: string) => void;
   /** Names what is tagged ("Tags on this video"): the tag list's name and the Tags button's tooltip. */
   tagsLabel: string;
   /** The link's web address (`getResourceLinks().linkUrl`) for the ⋯ menu; `null` for a non-web URI. */
@@ -103,6 +99,9 @@ interface ResourceActionsProps {
  * false), Reply and Post about this would open another composer over it: they show disabled, with
  * their counts. Tags, Save and ⋯ work as anywhere.
  *
+ * Where a link's card is replaced while the link is read, its owner holds what is open here
+ * (`useResourceActionDialogs`: Reply, Post about this, Save, ⋯), so the next card's footer keeps it.
+ *
  * The zone is all controls, so a click on it never counts as a click through the card.
  */
 export function ResourceActions({
@@ -122,6 +121,8 @@ export function ResourceActions({
   onReplySubmitted,
   onReply,
   onPost,
+  openMenu,
+  onOpenMenuChange,
 }: ResourceActionsProps) {
   const ui = useTranslations('ResourceActions');
   const { requireAuth } = useRequireAuth();
@@ -148,6 +149,12 @@ export function ResourceActions({
   const collections = counts?.collections ?? collectionsCount;
   const [isTagsExpanded, setIsTagsExpanded] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
+  // Held by the footer's owner when it has one, so a card that replaces this one keeps it open
+  const menuProps = (menu: TResourceMenu) =>
+    onOpenMenuChange && {
+      open: openMenu === menu,
+      onOpenChange: (open: boolean) => onOpenMenuChange(open ? menu : null),
+    };
   const tagsId = useId();
   const tagCount = resourceTags.isLoading || resourceTags.isError ? undefined : resourceTags.tags.length;
   const tagCountText = tagCount === undefined ? undefined : `${tagCount}${resourceTags.isAtReadLimit ? '+' : ''}`;
@@ -241,8 +248,14 @@ export function ResourceActions({
             data-testid="resource-reply-button"
           />
           <ResourcePostButton uri={postUri} count={embeds} surface={surface} isWriting={isWriting} onPost={onPost} />
-          <ResourceSavePicker uri={uri} spellings={spellings} collectionsCount={collections} surface={surface} />
-          <ResourceMoreMenu uri={uri} linkUrl={linkUrl} title={title} surface={surface} />
+          <ResourceSavePicker
+            uri={uri}
+            spellings={spellings}
+            collectionsCount={collections}
+            surface={surface}
+            {...menuProps('save')}
+          />
+          <ResourceMoreMenu uri={uri} linkUrl={linkUrl} title={title} surface={surface} {...menuProps('more')} />
         </Container>
       </Container>
       {isReplying && (
