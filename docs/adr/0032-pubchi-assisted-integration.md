@@ -31,7 +31,8 @@ App's session or root key.
 
 Limit the executable feature to read-only and assisted behavior. Every feed apply,
 tag apply, or draft publication requires user approval and uses the existing App
-write path. An `autonomous` value in a shared schema does not enable autonomous
+write path. The application layer reads the saved permission level from the homeserver
+before each of these writes and refuses them on Read-only, whatever the UI shows. An `autonomous` value in a shared schema does not enable autonomous
 publishing. App-open proactive queries remain optional and do not imply a server
 scheduler or permission to publish.
 
@@ -53,12 +54,16 @@ A main App cache recreation leaves this database intact. Disabling the feature a
 leaves durable state intact. Explicit logout or account replacement removes only the
 outgoing owner's local data, regardless of the feature flag, after capturing any
 delegation revocations that still need a live owner session. Late cleanup must not
-erase a new account's state. Browser storage removal still loses device signers;
-exports do not contain their private keys.
+erase a new account's state. Browser storage removal still loses device signers.
 
 Device delegations are bounded to seven days. Attempt remote revocation while the
 matching owner's session is available; persist failed/deferred revocations for retry.
 Local cleanup and remote revocation are distinct outcomes and must not be conflated.
+A browser whose delegation was revoked, here or from another device, stays revoked:
+the App registers it again only when the user asks for it.
+
+Removing a Pubchi deletes every file in both Pubchi folders, the identity last, so an
+interrupted removal can be repeated and a new Pubchi never inherits old settings.
 
 ### Existing layer boundaries
 

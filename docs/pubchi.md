@@ -4,6 +4,7 @@ Pubchi adds a personal assistant to Pubky App: questions with sources, feed prop
 tag suggestions, and draft posts. The App owns the user's identity, approvals, and writes.
 The separately deployed Pubchi service answers signed requests and returns proposals;
 it does not receive the user's Pubky session, recovery phrase, or private key.
+A request gets 45 seconds before the App reports a timeout.
 
 This integration ports the Pubchi frontend from
 [`BitcoinErrorLog/pubky-app` at `30b7763bf7c456d8523e8996f1804d68fabcc8a9`](https://github.com/BitcoinErrorLog/pubky-app/tree/30b7763bf7c456d8523e8996f1804d68fabcc8a9)
@@ -77,7 +78,7 @@ requires `PUBCHI_ALLOW_LOOPBACK_AUDIENCE=1`.
 | ----------------------------------- | ---------------- | ----------------------------------------------------------------------- |
 | Ask, including contextual questions | `POST /v1/query` | Parse the answer/query result and show its sources and execution scope. |
 | Build a feed                        | `POST /v1/feed`  | Validate the proposal and let the user review and apply it.             |
-| App-open proactive suggestions      | `POST /v1/query` | Optional foreground request with quiet hours and daily limits.          |
+| App-open proactive suggestions      | `POST /v1/query` | Optional foreground request, once a day per account, with quiet hours.  |
 
 The proactive path is disabled by default and runs while the App is open. It is not a
 hosted scheduler. Unsupported purpose/endpoint pairs are rejected before a request.
@@ -87,14 +88,20 @@ hosted scheduler. Unsupported purpose/endpoint pairs are rejected before a reque
 The feature includes `/pubchi`, `/pubchi/brain`, and `/settings/pubchi`, a flyout from
 App navigation, and contextual entry points in post/profile menus. Settings cover
 creation or enrollment, backup confirmation, preferences, model configuration, device
-delegations, and the brain context editor. Export/import APIs exist, but Settings has
-no export/import screen or guided move flow yet.
+delegations, removal, and the brain context editor. There is no export, import, or
+guided move.
 
 The brain editor saves the user's about text and instructions under the owner's
-private `/priv/app.pubchi/v1/context.json` and includes them in signed requests.
+private `/priv/app.pubchi/v1/context.json`. Signed requests that write text for the
+user (questions and feeds) include them. "Who tagged me?" and tag suggestions do not.
+For questions the App adds one line to the instructions for each saved answer
+preference that differs from the default (language, length, disagreement), because the
+service does not read those fields itself. A question asked before this text has
+loaded waits for it. The App refuses to save a recovery phrase or key in either field,
+by the same rules as the service.
+
 Ordinary conversation turns are temporary browser-memory state, bounded to eight
-turns and 4,800 code points. A follow-up sends at most 600 Unicode code points
-of each prior answer. The current answer remains visible in full. Operation
+turns. A follow-up sends at most 600 Unicode code points of each prior answer. The current answer remains visible in full. Operation
 receipts are separate from conversation history.
 
 Thread summaries keep the selected Social v1 URI outside the visible prompt.
@@ -103,8 +110,9 @@ use the exact tag prompt and a separate signed post or profile target. Only
 the user can approve an assisted write. Catch-up requests use UTC timestamps
 and advance a saved cursor only after a complete answer for the same owner.
 Public graph/web context settings are visible in configuration; web context is off
-by default. The follower-history preference currently saves an opt-in only: this
-frontend has no snapshot writer or history card.
+by default. Interests, excluded topics, follower history, and the daily suggestion
+limit stay in the configuration document, but Settings does not show them: nothing
+reads them yet.
 
 New Synonym-hosted configurations use `kimi-k3.1-pro`. Existing configurations can
 keep `kimi-k3`. Reverting a model change restores the owner's previous selection.
@@ -121,14 +129,17 @@ The available execution ceiling is **assisted**. The contracts can describe an
 `autonomous` tier, but this port does not enable unattended publishing. Feed creation,
 tag application, and draft publishing require an explicit user action. The App uses
 its existing feed, tag, and post write paths, with Pubchi records tracking provenance
-and outcomes.
+and outcomes. On **Read-only** the App shows proposals without their approval buttons,
+and the application layer reads the saved level again before each approved write.
+Undoing an earlier write stays available on every level.
 
 Tag receipts store the SHA-256 digest of the exact Social v1 tag bytes on the homeserver.
 Applying an existing tag leaves those bytes in place. Undo rereads the stored bytes
 and checks the digest before each delete attempt, including retries. Older receipts
 without this proof cannot Undo through Pubchi. Draft Undo requires the post ID
 returned by that publishing operation and `publication_confirmed`; matching content
-does not establish which post the operation created. An unknown publication outcome
+does not establish which post the operation created. It deletes the post together with
+the tags that the same operation created. An unknown publication outcome
 stays pending to avoid duplicate creation, and legacy records without publication
 proof cannot delete a post through Pubchi. Users can inspect and manage the actual
 post or tag through the App's ordinary controls.
@@ -144,9 +155,18 @@ generation fence to reject stale results. Assisted actions use the Social v1 gra
 for the affected directory (public posts and tags, private feeds) and the Pubchi
 namespace for their records. See [grant authentication](adr/0024-grant-authentication.md).
 
-Bot identity creation and backup happen locally. Device request signers are separate,
-non-extractable Ed25519 `CryptoKey`s in this browser's IndexedDB. A published delegation
-binds a device signer to the owner; it expires within seven days and can be revoked.
+Bot identity creation and backup happen locally. The recovery phrase opens right after
+creation and exists only in that page's memory: a reload loses it for good. Device
+request signers are separate, non-extractable Ed25519 `CryptoKey`s in this browser's
+IndexedDB. A published delegation binds a device signer to the owner; it expires within
+seven days and can be revoked. A revoked browser stays revoked until the user sets it up
+again in Settings, including when it was revoked from another device.
+
+Removing a Pubchi asks for confirmation, then deletes every file in both Pubchi folders
+and this browser's records, with the binding and `bot.json` last. An interrupted removal
+can be repeated. Deleting the account or downloading its data covers these folders only
+when the session has the Pubchi grant; the delete dialog says so when it does not.
+
 Requests use a signed v2 envelope with audience, body digest, nonce, and expiry. These
 device signatures authorize service requests, not arbitrary homeserver writes.
 
@@ -172,14 +192,9 @@ is attempted while the outgoing session is still usable, with pending revocation
 recorded before keys are removed. A routine main-cache reset is not a logout and must
 preserve Pubchi state. Disabling the feature is also not a data deletion operation.
 
-Homeserver records hold configuration, bindings, provenance, and private receipts.
-The export/import engine validates allowlisted **public** `/pub/app.pubchi/v1/`
-documents, their exact UTF-8 hashes, and owner relationships. Its optional history
-means public request/suggestion/run records, not chat history. It excludes `/priv/`
-documents, including brain context and private receipts, and device private keys.
-There is no export/import UI or guided move flow yet, and a browser-local signer does
-not become portable custody. See [ADR 0032](adr/0032-pubchi-assisted-integration.md)
-for storage and layer boundaries.
+Homeserver records hold configuration and bindings in the public Pubchi folder, and
+the brain context, suggestions, provenance, and receipts in the private one. See
+[ADR 0032](adr/0032-pubchi-assisted-integration.md) for storage and layer boundaries.
 
 ## Scope and verification
 
@@ -200,9 +215,8 @@ enrollment/backup, query/feed responses, approved tag and post writes, revert an
 reconciliation, and logout/account switching across tabs against the chosen backend.
 Record the service revision and the resulting receipt URIs during acceptance.
 
-Follow-up work includes persisted chat/readable memory, export/import with preview,
-guided move, and follower-history snapshots with an honest completeness indicator.
-The existing portability tests use mocked homeservers; a real A-to-B homeserver
-exercise, byte-hash comparison, and deliberate failure case are still required.
+Follow-up work includes persisted chat/readable memory, export/import with a guided
+move between homeservers, and follower-history snapshots with an honest completeness
+indicator.
 Keep the feature disabled until the service contract checks, aligned CORS/audience
 origins, live acceptance, and required disclosures are complete.
