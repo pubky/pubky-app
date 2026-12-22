@@ -234,6 +234,41 @@ describe('getResourcePost', () => {
     },
   );
 
+  it('keeps the card’s own fields for a textless post with media on a site with no look of its own, and its flags', () => {
+    const uri = 'https://www.threads.net/@alice/post/1';
+    const media = [{ kind: 'photo', url: 'https://cdn.example/a.jpg' }];
+    const card = {
+      ...X_POST,
+      uri,
+      site: 'threads.net',
+      embed: null,
+      name: 'Photo by Alice Example',
+      description: null,
+    };
+
+    expect(
+      getResourcePost({
+        ...card,
+        post: { network: 'threads', url: uri, text: '', media, sensitive: true, content_warning: 'Spoiler' },
+      }),
+    ).toMatchObject({
+      fromPost: false,
+      network: 'other',
+      text: 'Photo by Alice Example',
+      sensitive: true,
+      contentWarning: 'Spoiler',
+    });
+    // With text of its own, its `post` still tells it.
+    expect(getResourcePost({ ...card, post: { network: 'threads', url: uri, text: 'a thread', media } })).toMatchObject(
+      {
+        fromPost: true,
+        text: 'a thread',
+      },
+    );
+    // Neither has words: no post to draw.
+    expect(getResourcePost({ ...card, name: null, post: { network: 'threads', url: uri, media } })).toBeNull();
+  });
+
   it('draws no network look for a post with no web address of its own: no link would lead out', () => {
     const post = getResourcePost({
       ...X_POST,

@@ -111,7 +111,9 @@ function fromPinakesPost(
   // A post may be its quote alone (a quote with no comment): the quote is read before the post is found to say
   // nothing. Where the look draws no quoted post, such a post has nothing to show and the card's own fields tell it.
   const hasQuotedBox = quoted !== null && QUOTED_BOX_NETWORKS.includes(network);
-  if (!text && media.length === 0 && !hasQuotedBox) return null;
+  // The app's own look (`other`) draws no media: there a post without text has nothing to show either.
+  const hasShownMedia = media.length > 0 && network !== 'other';
+  if (!text && !hasShownMedia && !hasQuotedBox) return null;
   const handle = post.author?.handle?.trim().replace(/^@/, '') || null;
   // A quoted post leads only to itself: without its own link it has none (its video then has no press).
   const url = getHttpUrl(post.url) ?? (isQuoted ? null : getHttpUrl(card.uri)) ?? '';

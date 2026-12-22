@@ -659,6 +659,34 @@ describe('ResourceCard', () => {
     });
 
     it.each(['default', 'large'] as const)(
+      'names a post with media and no text on a site with no look of its own by the card’s name (the %s card)',
+      (size) => {
+        const uri = 'https://www.threads.net/@alice/post/1';
+        const post: TPinakesResourceDetail = {
+          ...ARTICLE,
+          uri,
+          type: 'SocialMediaPosting',
+          type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+          name: 'Photo by Alice Example',
+          description: null,
+          post: {
+            network: 'threads',
+            url: uri,
+            text: '',
+            media: [{ kind: 'photo', url: 'https://cdn.example/a.jpg' }],
+          },
+        };
+        render(<ResourceCard card={post} href={uri} size={size} asPost />);
+
+        expect(screen.getByTestId('resource-card-post')).not.toHaveAttribute('data-network');
+        // The feed card's link to the resource page, the large card's one heading.
+        expect(screen.getByRole(size === 'large' ? 'heading' : 'link', { name: 'Photo by Alice Example' })).toBe(
+          title(),
+        );
+      },
+    );
+
+    it.each(['default', 'large'] as const)(
       'draws a post that is its quote alone in its network’s look with the quoted post’s box (the %s card)',
       (size) => {
         const uri = 'https://bsky.app/profile/alice.example/post/3k';
