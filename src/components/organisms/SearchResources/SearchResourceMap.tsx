@@ -88,12 +88,13 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
   const ui = useTranslations('SearchResourceMap');
   const { cards, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
   const isEvents = kind === 'event';
+  // The map shows so many results at most: past that it loads no more and says so. Counted as they come in,
+  // an event still waiting for its details too, so no details are read for one the map leaves out
+  const shown = cards.slice(0, MAP_RESULTS_MAX);
+  const isCapped = cards.length >= MAP_RESULTS_MAX && (hasMore || cards.length > MAP_RESULTS_MAX);
   // An event's card shows its details (time zone, venue): read for the rows as the agenda reads them
-  const events = useEventInstances(isEvents ? cards : []);
-  const read: readonly (TPinakesCard | TEventInstance)[] = isEvents ? events.instances : cards;
-  // The map shows so many results at most: past that it loads no more and says so
-  const rows = read.slice(0, MAP_RESULTS_MAX);
-  const isCapped = read.length >= MAP_RESULTS_MAX && (hasMore || read.length > MAP_RESULTS_MAX);
+  const events = useEventInstances(isEvents ? shown : []);
+  const rows: readonly (TPinakesCard | TEventInstance)[] = isEvents ? events.instances : shown;
   const [zoom, setZoom] = useState(INITIAL_ZOOM);
   const [selected, setSelected] = useState<string[]>([]);
   // The pin last pressed, a new object on every press (the same pin's too): each reveals its cards once they render
@@ -212,7 +213,7 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
         />
         <Container overrideDefaults className="flex flex-col gap-2">
           <Typography size="sm" data-testid="search-map-scope" className="font-normal text-muted-foreground">
-            {isCapped
+            {isCapped && !events.isLoading
               ? ui(words.first, { count: rows.length })
               : isComplete
                 ? ui(words.all, { count: rows.length })

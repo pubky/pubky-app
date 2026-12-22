@@ -280,7 +280,7 @@ describe('SearchResourceMap', () => {
   it('says how much the map shows: the results loaded so far, and how many have no location', () => {
     render(<SearchResourceMap searchKey="places" kind="event" search={search({ cards: EVENTS, hasMore: true })} />);
 
-    expect(mocks.instancesAsked.at(-1)).toBe(EVENTS);
+    expect(mocks.instancesAsked.at(-1)).toEqual(EVENTS);
     const scope = screen.getByTestId('search-map-scope');
     expect(scope).toHaveTextContent('Showing the 6 events loaded so far');
     expect(scope).toHaveTextContent('3 have no location and are not on the map');
@@ -474,6 +474,38 @@ describe('SearchResourceMap', () => {
     );
     expect(screen.queryByRole('button', { name: 'Load more results' })).toBeNull();
     expect(loadMore).not.toHaveBeenCalled();
+  });
+
+  describe('200 events at most, counted as they come in, not once their details are read', () => {
+    const many = Array.from({ length: 220 }, (_, index) => ({
+      ...EVENTS[1],
+      id: `event-${index}`,
+      point: { lat: 47 + index / 1000, lon: 8 + index / 1000 },
+    }));
+
+    it('loads no more once 200 are in, also while the last of them wait for their details', () => {
+      const events = search({ cards: many.slice(0, 200), hasMore: true });
+      mocks.detailsLoading = true;
+      mocks.detailsRead = 190;
+      const { rerender } = render(<SearchResourceMap searchKey="events" kind="event" search={events} />);
+
+      expect(map().fit).toHaveLength(190);
+      expect(screen.getByTestId('search-map-scope')).toHaveTextContent('Showing the 190 events loaded so far');
+      expect(screen.queryByRole('button', { name: 'Load more results' })).toBeNull();
+
+      mocks.detailsLoading = false;
+      rerender(<SearchResourceMap searchKey="events" kind="event" search={events} />);
+      expect(screen.getByTestId('search-map-scope')).toHaveTextContent('Showing the first 200 events');
+      expect(screen.queryByRole('button', { name: 'Load more results' })).toBeNull();
+    });
+
+    it('asks for no details past the 200th event (a longer agenda switched to the map)', () => {
+      render(<SearchResourceMap searchKey="events" kind="event" search={search({ cards: many })} />);
+
+      expect(mocks.instancesAsked.length).toBeGreaterThan(0);
+      for (const asked of mocks.instancesAsked) expect(asked).toEqual(many.slice(0, 200));
+      expect(screen.getByTestId('search-map-scope')).toHaveTextContent('Showing the first 200 events');
+    });
   });
 
   it('says quietly what is coming for the kind it shows, with nothing to press', () => {
