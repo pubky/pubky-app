@@ -9,6 +9,8 @@ import { type ModerationResourceScope, ModerationType } from './moderation.schem
 
 export class ModerationModel extends RecordModelBase<string, ModerationModelSchema> implements ModerationModelSchema {
   static table: Table<ModerationModelSchema> = db.table('moderation');
+  /** A resource's record is keyed by its link, looked up while the post with it is still a draft. */
+  static hasPrivateIds = true;
 
   type: ModerationType;
   is_blurred: boolean;

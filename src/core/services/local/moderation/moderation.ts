@@ -13,6 +13,11 @@ import {
   ModerationType,
 } from '@/models/moderation/moderation.schema';
 
+/**
+ * Reads and writes the moderation records. Its errors are reported when they are built, and a resource's
+ * record is keyed by its link, which may come from a draft: they name the table and counts, never an id or
+ * a link (`ModerationModel.hasPrivateIds`; `docs/sentry.md`, _Privacy_).
+ */
 export class LocalModerationService {
   private constructor() {}
 
@@ -30,7 +35,7 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to unblur item', {
         service: ErrorService.Local,
         operation: 'setUnBlur',
-        context: { id },
+        context: { table: ModerationModel.table.name },
         cause: error,
       });
     }
@@ -79,7 +84,7 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to sync resource moderation', {
         service: ErrorService.Local,
         operation: 'syncResource',
-        context: { id, isModerated },
+        context: { table: ModerationModel.table.name, isModerated },
         cause: error,
       });
     }
@@ -107,7 +112,7 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to reveal resource', {
         service: ErrorService.Local,
         operation: 'revealResource',
-        context: { id },
+        context: { table: ModerationModel.table.name },
         cause: error,
       });
     }
@@ -131,7 +136,7 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to copy resource reveal', {
         service: ErrorService.Local,
         operation: 'copyResourceReveal',
-        context: { from, to },
+        context: { table: ModerationModel.table.name },
         cause: error,
       });
     }
@@ -167,7 +172,7 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, 'Failed to get moderation record', {
         service: ErrorService.Local,
         operation: 'getModerationRecord',
-        context: { id, type },
+        context: { table: ModerationModel.table.name, type },
         cause: error,
       });
     }
@@ -188,7 +193,7 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, 'Failed to get moderation records', {
         service: ErrorService.Local,
         operation: 'getModerationRecords',
-        context: { ids, type },
+        context: { table: ModerationModel.table.name, count: ids.length, type },
         cause: error,
       });
     }

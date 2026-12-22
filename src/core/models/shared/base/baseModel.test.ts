@@ -193,6 +193,36 @@ describe('DexieModelBase error handling', () => {
     }
   });
 
+  it('names no id in the errors of a model whose ids are private', async () => {
+    class PrivateModel extends TestBaseModel {
+      static hasPrivateIds = true;
+    }
+    const row = { id: 'https://example.org/draft', name: 'draft' };
+    const failure = new Error('DB error');
+    vi.spyOn(TestBaseModel.table, 'add').mockRejectedValueOnce(failure);
+    vi.spyOn(TestBaseModel.table, 'put').mockRejectedValueOnce(failure);
+    vi.spyOn(TestBaseModel.table, 'update').mockRejectedValueOnce(failure);
+    vi.spyOn(TestBaseModel.table, 'get').mockRejectedValueOnce(failure);
+    vi.spyOn(TestBaseModel.table, 'where').mockImplementationOnce(() => {
+      throw failure;
+    });
+    vi.spyOn(TestBaseModel.table, 'delete').mockRejectedValueOnce(failure);
+
+    for (const run of [
+      () => PrivateModel.create(row),
+      () => PrivateModel.upsert(row),
+      () => PrivateModel.update(row.id, { name: 'updated' } as UpdateSpec<TestSchema>),
+      () => PrivateModel.findById(row.id),
+      () => PrivateModel.exists(row.id),
+      () => PrivateModel.deleteById(row.id),
+    ]) {
+      const error = (await (run() as Promise<unknown>).catch((caught: unknown) => caught)) as AppError;
+      expect(error).toBeInstanceOf(AppError);
+      expect(error.context).toEqual({ table: 'base_records' });
+      expect(error.message).toMatch(/base_records$/);
+    }
+  });
+
   it('findById throws QUERY_FAILED with correct context on failure', async () => {
     vi.spyOn(TestBaseModel.table, 'get').mockRejectedValueOnce(new Error('DB read error'));
 

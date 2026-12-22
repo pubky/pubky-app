@@ -1,5 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
+import type { AppError } from '@/libs/error/error';
+import { Logger } from '@/libs/logger/logger';
+import * as errorReporting from '@/libs/observability/sentry';
 import { ModerationModel } from '@/models/moderation/moderation';
 import { toModerationResourceScope } from '@/models/moderation/moderation.helpers';
 import { ModerationType } from '@/models/moderation/moderation.schema';
@@ -475,6 +478,89 @@ describe('LocalModerationService', () => {
       await LocalModerationService.copyResourceReveal('post-1', own);
 
       expect(await ModerationModel.table.get(own)).toBeUndefined();
+    });
+  });
+
+  describe('error reports', () => {
+    // A resource's record is keyed by its link, which may be from a draft nobody published.
+    const uri = 'https://example.org/draft?topic=synthetic-marker';
+    const own = 'https://example.org/own?topic=synthetic-marker';
+    const scope = toModerationResourceScope(uri, [own]);
+    const failure = new Error('disk full');
+
+    beforeEach(() => {
+      vi.spyOn(errorReporting, 'captureAppError').mockImplementation(() => {});
+      vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each<[string, () => void, () => Promise<unknown>]>([
+      [
+        'a read',
+        () => vi.spyOn(ModerationModel.table, 'get').mockRejectedValue(failure),
+        () => LocalModerationService.getModerationRecord(uri, ModerationType.RESOURCE),
+      ],
+      [
+        'a read of several',
+        () =>
+          vi.spyOn(ModerationModel.table, 'where').mockImplementation(() => {
+            throw failure;
+          }),
+        () => LocalModerationService.getModerationRecords([uri, own], ModerationType.RESOURCE),
+      ],
+      [
+        'a first write',
+        () => vi.spyOn(ModerationModel.table, 'add').mockRejectedValue(failure),
+        () => LocalModerationService.syncResource(uri, true, scope),
+      ],
+      [
+        'a removal',
+        () => vi.spyOn(ModerationModel.table, 'delete').mockRejectedValue(failure),
+        () => LocalModerationService.syncResource(uri, false, scope),
+      ],
+      [
+        'a reveal',
+        () => vi.spyOn(ModerationModel.table, 'update').mockRejectedValue(failure),
+        () => LocalModerationService.revealResource(uri, own),
+      ],
+      [
+        'an un-blur',
+        () => vi.spyOn(ModerationModel.table, 'update').mockRejectedValue(failure),
+        () => LocalModerationService.setUnBlur(uri),
+      ],
+      [
+        'a copied reveal',
+        () => vi.spyOn(ModerationModel.table, 'add').mockRejectedValue(failure),
+        () => LocalModerationService.copyResourceReveal(uri, own),
+      ],
+      [
+        'a transaction that fails as a whole',
+        () => vi.spyOn(db, 'transaction').mockRejectedValue(failure),
+        () => LocalModerationService.copyResourceReveal(uri, own),
+      ],
+    ])('should name no link of the resource when %s fails', async (name, fail, run) => {
+      // What the call finds stored: a revealed record to copy, else a blurred one, none for a first write.
+      if (name !== 'a first write') {
+        await ModerationModel.table.put({
+          id: uri,
+          type: ModerationType.RESOURCE,
+          is_blurred: name !== 'a copied reveal',
+          created_at: 1,
+        });
+      }
+      fail();
+
+      const thrown = (await run().catch((error: unknown) => error)) as AppError;
+
+      const captured = vi.mocked(errorReporting.captureAppError).mock.calls.map(([error]) => error);
+      expect(captured).toHaveLength(1);
+      // The report, and every error over it: a local log line has their messages and contexts too.
+      for (const error of [...captured, thrown]) {
+        expect(error.context).toMatchObject({ table: 'moderation' });
+        expect(`${error.message} ${JSON.stringify(error.context)}`).not.toMatch(/example\.org|synthetic-marker/);
+      }
     });
   });
 });
