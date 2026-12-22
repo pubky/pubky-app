@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { RecentPostProvider } from '@/molecules/PostLinkEmbeds/RecentPostContext';
@@ -64,6 +64,73 @@ describe('GenericLinkPreview', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(`/api/og-metadata?url=${encodeURIComponent(cold)}`);
     expect(usePinakesCard).not.toHaveBeenCalled();
+  });
+
+  describe('a link replaced by another while written (Quick Reply)', () => {
+    const TITLED = { type: 'website', title: 'A page', image: null };
+    const BARE = { type: 'website', title: null, image: null };
+    /** The previews asked for, answered when the test says so. */
+    let answers: Map<string, (preview: object) => Promise<void>>;
+
+    beforeEach(() => {
+      mocks.realOg = true;
+      givenCard(null);
+      answers = new Map();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (address: string) =>
+            new Promise<Response>((resolve) => {
+              const link = new globalThis.URL(address, 'https://pubky.app').searchParams.get('url') ?? '';
+              answers.set(link, (preview) =>
+                act(async () => resolve(new Response(JSON.stringify({ url: link, ...preview })))),
+              );
+            }),
+        ),
+      );
+    });
+
+    /** The link first written, bare, and the one in its place, whose own preview has a title. */
+    const links = (name: string) =>
+      [`https://example.com/${name}-first`, `https://example.com/${name}-second`] as const;
+    const expectOwnPreview = (link: string) => {
+      expect(screen.getByTestId('generic-website-preview')).toHaveAttribute('href', link);
+      expect(screen.getByTestId('generic-website-preview')).toHaveTextContent('A page');
+      expect(usePinakesCard).not.toHaveBeenCalledWith(link, expect.anything());
+    };
+
+    it('keeps the new link’s own preview when the old link’s bare one answers last', async () => {
+      const [first, second] = links('last');
+      const { rerender } = render(<GenericLinkPreview url={first} isComposing />);
+      rerender(<GenericLinkPreview url={second} isComposing />);
+      await answers.get(second)?.(TITLED);
+      await answers.get(first)?.(BARE);
+
+      expectOwnPreview(second);
+    });
+
+    it('waits for the new link’s own preview when the old link’s bare one answers first', async () => {
+      const [first, second] = links('first');
+      const { rerender } = render(<GenericLinkPreview url={first} isComposing />);
+      rerender(<GenericLinkPreview url={second} isComposing />);
+      await answers.get(first)?.(BARE);
+      expect(screen.queryByTestId('generic-website-preview')).not.toBeInTheDocument();
+      await answers.get(second)?.(TITLED);
+
+      expectOwnPreview(second);
+    });
+
+    it('never asks Pinakes about the new link for the old one’s bare preview, already shown', async () => {
+      const [first, second] = links('shown');
+      const { rerender } = render(<GenericLinkPreview url={first} isComposing />);
+      await answers.get(first)?.(BARE);
+      expect(usePinakesCard).toHaveBeenCalledWith(first, { resolve: true });
+
+      rerender(<GenericLinkPreview url={second} isComposing />);
+      await answers.get(second)?.(TITLED);
+
+      expectOwnPreview(second);
+    });
   });
 
   it('asks Pinakes to read a link whose own preview says nothing, and shows the card it makes', () => {
