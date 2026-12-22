@@ -14,6 +14,7 @@ import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { MENU_VARIANT, type MenuVariant } from '@/config/ui';
 import { cn } from '@/libs/utils/utils';
+import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import type { TPinakesAlsoOn } from '@/services/pinakes/pinakes.types';
 import { groupAlsoOn } from './ResourceAlsoOn.utils';
 import { ResourceAlsoOnLanguages } from './ResourceAlsoOnLanguages';
@@ -46,9 +47,10 @@ interface ResourceAlsoOnProps {
  * The last section of a resource card's ⋯ menu: a separator, an "Also on" label, then one row per
  * service in the post menu's style; a service in several languages is one row with a language
  * switcher (`ResourceAlsoOnLanguages`). A row opens that link's page on Pubky, not the service (a
- * pubky.app post or profile its own page, `getAlsoOnRoute`); another Pubky app's object is listed as
- * text. A row's note is in its accessible name only; a match by metadata, listed after the exact links
- * (`pickAlsoOn`), shows no label: its note (`matchedByTitleAndLength`) is also its hover text.
+ * pubky.app post or profile its own page, `getAlsoOnRoute`), in a new tab where links may not navigate (a
+ * post being written); another Pubky app's object is listed as text. A row's note is in its accessible
+ * name only; a match by metadata, listed after the exact links (`pickAlsoOn`), shows no label: its note
+ * (`matchedByTitleAndLength`) is also its hover text.
  */
 export function ResourceAlsoOn({ alsoOn, variant, closeMenu }: ResourceAlsoOnProps) {
   const ui = useTranslations('ResourceAlsoOn');
@@ -112,6 +114,9 @@ function AlsoOnRow({ entry, variant, onFollow }: AlsoOnRowProps) {
   const uri = getAlsoOnLink(entry);
   const isWebLink = getHttpUrl(uri) !== null;
   const href = getAlsoOnRoute(uri);
+  // Where links may not navigate (the composer, a quoted post in a dialog) in a new tab, as the card's title.
+  const target = useIsPostPreviewNavigable() ? undefined : '_blank';
+  const rel = target && 'noopener noreferrer';
   const name = getAlsoOnName(entry);
   const note = isWebLink ? getAlsoOnNote(entry, locale, {}, cardText) : null;
   // The note follows the visible name, so the row is still found by what it shows.
@@ -151,7 +156,7 @@ function AlsoOnRow({ entry, variant, onFollow }: AlsoOnRowProps) {
         data-testid="resource-also-on-row"
         className="group justify-start gap-2 overflow-hidden"
       >
-        <Link href={href} overrideDefaults onClick={onFollow}>
+        <Link href={href} target={target} rel={rel} overrideDefaults onClick={onFollow}>
           {content}
         </Link>
       </Button>
@@ -173,7 +178,7 @@ function AlsoOnRow({ entry, variant, onFollow }: AlsoOnRowProps) {
       data-testid="resource-also-on-row"
       className="group gap-2 p-0"
     >
-      <Link href={href} overrideDefaults>
+      <Link href={href} target={target} rel={rel} overrideDefaults>
         {content}
       </Link>
     </DropdownMenuItem>

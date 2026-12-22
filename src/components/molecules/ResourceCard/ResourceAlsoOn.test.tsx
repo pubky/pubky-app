@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/atoms/DropdownMenu/DropdownMenu';
 import { MENU_VARIANT } from '@/config/ui';
+import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
 import natureArticleFixture from '@/services/pinakes/fixtures/by-uri.nature-article.json';
@@ -141,6 +142,43 @@ describe('ResourceAlsoOn', () => {
       'src',
       expect.stringMatching(/\/api\/favicon\?host=tidal\.com$/),
     );
+  });
+
+  // The composer's preview and the Reply and Repost dialogs: a row must not leave the post being written
+  describe('in a post being written', () => {
+    const WIKIPEDIA_AND_MORE: TPinakesAlsoOn[] = [
+      ...VIDEO.also_on,
+      { uri: 'https://de.wikipedia.org/wiki/Berlin', site: 'Wikipedia' },
+      { uri: 'https://en.wikipedia.org/wiki/Berlin', site: 'Wikipedia' },
+      { uri: 'pubky://o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo/pub/pubky.app/profile.json' },
+    ];
+
+    it.each([MENU_VARIANT.DROPDOWN, MENU_VARIANT.SHEET])('opens every row in a new tab from the %s', (variant) => {
+      const section = (
+        <ResourceAlsoOn alsoOn={dedupeAlsoOn(WIKIPEDIA_AND_MORE)} variant={variant} closeMenu={vi.fn()} />
+      );
+      render(
+        <PostPreviewNavigableProvider navigable={false}>
+          {variant === MENU_VARIANT.SHEET ? (
+            section
+          ) : (
+            <DropdownMenu defaultOpen>
+              <DropdownMenuTrigger>More options</DropdownMenuTrigger>
+              <DropdownMenuContent>{section}</DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </PostPreviewNavigableProvider>,
+      );
+
+      expect(rows().length).toBeGreaterThan(6);
+      expect(rows().map((row) => row.textContent)).toContain('Wikipedia');
+      for (const row of rows()) {
+        expect(row.tagName).toBe('A');
+        expect(row.getAttribute('href')).toMatch(/^\//);
+        expect(row).toHaveAttribute('target', '_blank');
+        expect(row).toHaveAttribute('rel', 'noopener noreferrer');
+      }
+    });
   });
 
   it('shows a globe for a favicon that fails to load, keeping the name', () => {

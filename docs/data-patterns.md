@@ -622,7 +622,8 @@ hour.
 **Also on, similar resources and the Wikipedia languages.** A card's other services (Pinakes' `also_on`) show in a
 post at the end of the card's ⋯ menu (`getMenuAlsoOn` → `ResourceAlsoOn`) and on the resource page as its Also on list
 (`ResourceAlsoOnList`), which adds the card's other group members (`usePinakesGroup`, `mergeAlsoOn`). Both list one
-entry per service, never the card's own (`pickAlsoOn`), and a row opens that link's page on Pubky (`getAlsoOnRoute`).
+entry per service, never the card's own (`pickAlsoOn`), and a row opens that link's page on Pubky (`getAlsoOnRoute`),
+in a new tab from the ⋯ menu of a card in a post being written (`useIsPostPreviewNavigable`).
 An entry that is an identifier (`gbif:species/5219404`, `isbn:…`, `doi:…`) is the row of the first web link people
 wrote for it (`getAlsoOnLink`, its `refs`; a group member's too): that link's page, counts and ↗, its host for the
 icon, the name's fallback (`getAlsoOnName`) and the one row per service; its id shows only when it has no web link.
