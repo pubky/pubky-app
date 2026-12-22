@@ -6,6 +6,27 @@ import { getResourceSearchRowUri } from './resource.search';
 /** The `event_status` of an event going ahead as planned. */
 const SCHEDULED = 'scheduled';
 
+/** Whether a status says an event does not go ahead as planned. */
+function isOffPlan(status: string | null | undefined): status is string {
+  const value = status?.trim().toLowerCase();
+  return Boolean(value) && value !== SCHEDULED;
+}
+
+/**
+ * A date's page as its row in a list shows it: a row that says the date is off (its calendar's word,
+ * `getResourceSearchRow`: cancelled) still says so when the page, of the same start, names no such status
+ * itself. A Meetup page keeps none, or says `scheduled`, for a date its calendar cancelled.
+ */
+export function withDateStatus<T extends Pick<TPinakesCardView, 'start' | 'event_status'>>(
+  page: T,
+  row: Pick<TPinakesCardView, 'start' | 'event_status'>,
+): T {
+  const isSameStart = Date.parse(page.start ?? '') === Date.parse(row.start ?? '');
+  return isSameStart && isOffPlan(row.event_status) && !isOffPlan(page.event_status)
+    ? { ...page, event_status: row.event_status }
+    : page;
+}
+
 /** A message of the `EventLifecycle` catalog namespace: one lifecycle value in words. */
 type TEventLifecycleKey = keyof typeof EventLifecycle;
 
@@ -257,8 +278,8 @@ export function getEventLifecycleLabel(
   translate: TEventLifecycleTranslator,
   formatOther: (value: string) => string = (value) => value,
 ): string | null {
-  const value = status?.trim();
-  if (!value || value.toLowerCase() === SCHEDULED) return null;
+  if (!isOffPlan(status)) return null;
+  const value = status.trim();
   const key = value.toLowerCase();
   // Own keys only: a status such as `constructor` must not read a built-in property of the object
   return Object.hasOwn(LIFECYCLE_LABELS, key) ? translate(LIFECYCLE_LABELS[key]) : formatOther(value);

@@ -10,6 +10,7 @@ import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
 import { ResourceFamily } from '@/molecules/ResourceCard/ResourceCard.types';
 import { getResourceFamily, getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
+import { withDateStatus } from '@/pipes/resource/resource.events';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
 import { PinakesStatus, type TPinakesCardView, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
@@ -288,7 +289,11 @@ export function usePinakesCard(
     resolveOnView && unknown !== null && !resolve && isViewResolvable(unknown),
     setAnswer,
   );
-  if (hasSettledCard) return { data: read.data ?? givenCard, isLoading: false, isError: false };
+  if (hasSettledCard) {
+    // The page of a calendar's date does not take back that the calendar cancelled it
+    const data = read.data ? withDateStatus(read.data, givenCard) : givenCard;
+    return { data, isLoading: false, isError: false };
+  }
   if (resolved.card && read.data === null) return { data: resolved.card, isLoading: false, isError: false };
   // `isResolving`: Pinakes did not know the link and is being asked to read it (`resolve`, or a
   // resolve already in flight elsewhere in the page load), so a card may still come; a preview that

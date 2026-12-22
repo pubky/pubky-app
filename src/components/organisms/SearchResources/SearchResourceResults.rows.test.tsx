@@ -195,6 +195,35 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
       expect(screen.getAllByTestId('resource-bookmark')).toHaveLength(2);
     });
 
+    it.each([
+      ['no status', { event_status: null }, 1],
+      ['a status that says it goes ahead', { event_status: 'scheduled' }, 1],
+      ['another start, as another date', { event_status: null, start: '2026-12-02T18:00:00Z' }, 0],
+    ])('keeps that a date is cancelled once its page answers with %s', async (_, fields, notes) => {
+      const cancelled = { ...MEETUP_ROWS[0], occurrence: { ...MEETUP_ROWS[0].occurrence, status: 'cancelled' } };
+      let answerPage = (_page: Response) => {};
+      answer([cancelled], () => new Promise<Response>((resolve) => (answerPage = resolve)));
+      renderHomeEvents();
+      expect(await screen.findAllByText(/Cancelled/)).toHaveLength(1);
+      expect(screen.queryByText(/7:00/)).not.toBeInTheDocument();
+
+      const page = { ...cancelled, occurrence: null, id: 'page', refs: [], aliases: [], keys: [], tz: 'Europe/Zurich' };
+      await act(async () => answerPage(json({ ...page, ...fields })));
+
+      expect(await screen.findByText(/7:00/)).toBeInTheDocument();
+      expect(screen.queryAllByText(/Cancelled/)).toHaveLength(notes);
+    });
+
+    it('takes the page’s own word for a date that changed in another way', async () => {
+      const cancelled = { ...MEETUP_ROWS[0], occurrence: { ...MEETUP_ROWS[0].occurrence, status: 'cancelled' } };
+      const page = { ...cancelled, occurrence: null, id: 'page', refs: [], aliases: [], keys: [], tz: 'Europe/Zurich' };
+      answer([cancelled], async () => json({ ...page, event_status: 'postponed' }));
+      renderHomeEvents();
+
+      expect(await screen.findByText(/Postponed/)).toBeInTheDocument();
+      expect(screen.queryByText(/Cancelled/)).not.toBeInTheDocument();
+    });
+
     it('shows a date with no link of its own as its calendar, never as the date with the calendar’s bookmark', async () => {
       // Google writes the calendar's `@` as `%40` in the feed's link, not in its dates'
       const feed =
