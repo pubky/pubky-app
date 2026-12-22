@@ -8,7 +8,7 @@ import { RateLimitErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
-import { mergeResourceInstances } from '@/pipes/resource/resource.events';
+import { getCalendarLinks, mergeResourceInstances } from '@/pipes/resource/resource.events';
 import type { TResourceQuery, TResourceSearchFacets } from '@/pipes/resource/resource.search';
 import type {
   TPinakesCard,
@@ -43,6 +43,11 @@ export interface UseResourceSearchResult {
    * None from the stream standing in for Pinakes.
    */
   cards: TPinakesCard[];
+  /**
+   * With `cards`: the links of every calendar a row read so far is a date of (`getCalendarLinks`), also of a
+   * date `cards` shows as its page.
+   */
+  calendars?: string[];
   /** The types of the whole result with their paths and counts, with `facets`, once the first page is read. */
   typeFacets: TPinakesTypeFacet[] | null;
   /** Tags the results also carry, with `facets`. */
@@ -78,6 +83,7 @@ type TLoaded = {
   uris: string[];
   cardsByUri: Record<string, TPinakesCard>;
   cards: TPinakesCard[];
+  calendars: string[];
   typeFacets: TPinakesTypeFacet[] | null;
   relatedTags: string[];
   hostFacets: TPinakesHostFacet[] | null;
@@ -98,6 +104,7 @@ const initialState = (key: string, isEnabled: boolean): TLoaded => ({
   uris: [],
   cardsByUri: {},
   cards: [],
+  calendars: [],
   typeFacets: null,
   relatedTags: [],
   hostFacets: null,
@@ -205,6 +212,7 @@ export function useResourceSearch(
             uris: [...new Set(page.uris)],
             cardsByUri: page.cardsByUri ?? {},
             cards: mergeResourceInstances([], page.cards ?? []),
+            calendars: [...new Set(getCalendarLinks(page.cards ?? []))],
             typeFacets: page.typeFacets ?? null,
             relatedTags: page.relatedTags ?? [],
             hostFacets: page.hostFacets ?? null,
@@ -265,6 +273,7 @@ export function useResourceSearch(
               uris: [...new Set([...prev.uris, ...page.uris])],
               cardsByUri: { ...(page.cardsByUri ?? {}), ...prev.cardsByUri },
               cards: mergeResourceInstances(prev.cards, page.cards ?? []),
+              calendars: [...new Set([...prev.calendars, ...getCalendarLinks(page.cards ?? [])])],
               hasMore: page.next !== null,
               failure: null,
               loadingMore: false,
@@ -308,6 +317,7 @@ export function useResourceSearch(
     uris: current.uris,
     cardsByUri: current.cardsByUri,
     cards: current.cards,
+    calendars: current.calendars,
     typeFacets: current.typeFacets,
     relatedTags: current.relatedTags,
     hostFacets: current.hostFacets,

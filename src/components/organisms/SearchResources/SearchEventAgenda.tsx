@@ -69,8 +69,8 @@ interface SearchEventAgendaProps {
  */
 export function SearchEventAgenda({ search, byDay, children }: SearchEventAgendaProps) {
   const ui = useTranslations('SearchEventAgenda');
-  const { cards, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
-  const { instances, isLoading: isReadingDetails } = useEventInstances(cards);
+  const { cards, calendars, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
+  const { instances, isLoading: isReadingDetails } = useEventInstances(cards, calendars);
   const { sentinelRef, isStalled, resumeAutoLoad } = useInfiniteScroll({
     onLoadMore: loadMore,
     hasMore,

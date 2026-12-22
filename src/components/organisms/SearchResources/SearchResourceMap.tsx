@@ -85,14 +85,14 @@ interface SearchResourceMapProps {
  */
 export function SearchResourceMap({ kind, search, searchKey, children }: SearchResourceMapProps) {
   const ui = useTranslations('SearchResourceMap');
-  const { cards, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
+  const { cards, calendars, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
   const isEvents = kind === 'event';
   // The map shows so many results at most: past that it loads no more and says so. Counted as they come in,
   // an event still waiting for its details too, so no details are read for one the map leaves out
   const shown = cards.slice(0, MAP_RESULTS_MAX);
   const isCapped = cards.length >= MAP_RESULTS_MAX && (hasMore || cards.length > MAP_RESULTS_MAX);
   // An event's card shows its details (time zone, venue): read for the rows as the agenda reads them
-  const events = useEventInstances(isEvents ? shown : []);
+  const events = useEventInstances(isEvents ? shown : [], calendars);
   const rows: readonly (TPinakesCard | TEventInstance)[] = isEvents ? events.instances : shown;
   const [zoom, setZoom] = useState(INITIAL_ZOOM);
   const [selected, setSelected] = useState<string[]>([]);

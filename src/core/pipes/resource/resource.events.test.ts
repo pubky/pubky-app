@@ -615,6 +615,15 @@ describe('toEventInstance', () => {
     expect(toEventInstance(page, MEETUP_DATE).aliases).toEqual([dec9.uri]);
   });
 
+  it('keeps the other spelling of an event that is a calendar file itself', () => {
+    const uri = 'https://luma.com/376whqyw.ics';
+    const spelling = 'webcal://luma.com/376whqyw.ics';
+    const file = { ...CONCERT, uri };
+
+    expect(toEventInstance(file, { ...DETAILS, id: CONCERT.id, aliases: [spelling] }).aliases).toEqual([spelling]);
+    expect(toEventInstance(CONCERT, { ...DETAILS, id: CONCERT.id, aliases: [spelling] }).aliases).toEqual([]);
+  });
+
   it.each([
     ['no list', {}],
     ['a list with one that is no text', [MEETUP_DATE.aliases[0], 5]],

@@ -7,6 +7,7 @@ import {
   isSameEventDate,
   type TEventInstance,
   toEventInstance,
+  withoutCalendarLinks,
 } from '@/pipes/resource/resource.events';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 
@@ -35,8 +36,13 @@ const getRowVersion = (card: TPinakesCard) => JSON.stringify(card);
  * (`PinakesController.fetchEventInstances` → `fetchCardByUri`): only the merge of the pages is here.
  *
  * @param cards - The search's rows (`useResourceSearch` with `cards`)
+ * @param calendars - The links of the calendars these rows are dates of (`useResourceSearch`): never among an
+ *   event's other links, also when a calendar becomes known only after the event is read
  */
-export function useEventInstances(cards: readonly TPinakesCard[]): { instances: TEventInstance[]; isLoading: boolean } {
+export function useEventInstances(
+  cards: readonly TPinakesCard[],
+  calendars: readonly string[] = [],
+): { instances: TEventInstance[]; isLoading: boolean } {
   // What is read, by the version of the row it was read for
   const [read, setRead] = useState<ReadonlyMap<string, TEventInstance>>(new Map());
   // The read each listed version is asked in (one object per read): each version once, however the
@@ -87,7 +93,7 @@ export function useEventInstances(cards: readonly TPinakesCard[]): { instances: 
     const instance = read.get(version);
     // In order only: an event is not shown before the ones listed above it
     if (!instance) break;
-    instances.push(instance);
+    instances.push(withoutCalendarLinks(instance, calendars));
   }
   return { instances, isLoading: instances.length < versions.length };
 }

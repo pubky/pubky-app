@@ -437,7 +437,7 @@ export function splitFeedDates<T extends Pick<TPinakesCard, 'id' | 'uri' | 'name
  * With the details come the event's other links (`aliases`: a Meetup date has a number and a token
  * link), so a bookmark or tag on one of them is the event's in a grouped search too, whose page has
  * no `refs`. They are taken only as a list of texts, and without the links of the calendars in
- * `listed` (`getEventDateLinks`): a calendar is a resource of its own.
+ * `listed` (`withoutCalendarLinks`): a calendar is a resource of its own.
  *
  * @param listed - The search rows the event is listed with, the feed's date it stands for among them
  */
@@ -454,11 +454,33 @@ export function toEventInstance(
   const instance = { ...card, tz, all_day, venue, event_status, organizer, attendance, address, category, facts };
   const aliases = textList.safeParse(details.aliases);
   if (!aliases.success) return instance;
-  const ownLinks = listed.reduce((links, row) => {
-    const feed = getEventFeed(row, null);
-    return feed ? getEventDateLinks(links, feed, row) : links;
-  }, aliases.data);
-  return { ...instance, aliases: ownLinks };
+  return withoutCalendarLinks({ ...instance, aliases: aliases.data }, getCalendarLinks(listed));
+}
+
+/**
+ * The links of the calendars whose dates are among `rows`, for `withoutCalendarLinks`: the feed's link and
+ * the links people wrote for it (a feed's date's `refs`). Taken from the rows as the search gave them, before a
+ * date is folded into its page (`mergeResourceInstances`), which says nothing of its calendar.
+ */
+export function getCalendarLinks(rows: readonly Pick<TPinakesCard, 'refs' | 'occurrence'>[]): string[] {
+  return rows.flatMap((row) => (row.occurrence ? [row.occurrence.feed_uri, ...(row.refs ?? [])] : []));
+}
+
+/** The form of a calendar's link: a `webcal:` one, an `.ics` file, an `/ical` export, one shared from Nextcloud. */
+const CALENDAR_LINK = /^webcals?:|\.ics(?:$|[?#])|\/ical(?:$|[/?#])/i;
+const hasCalendarForm = (link: string) => CALENDAR_LINK.test(link) || SHARED_CALENDAR.test(link);
+
+/**
+ * An event with no calendar's link among its other links (`aliases`): not one of `calendars` in any spelling
+ * (`normalizeLink`), nor, for an event with a page, one of a calendar's form, as the event's calendar may be in
+ * no row. A calendar is a resource of its own: saving, removing or counting the event is never the calendar's.
+ */
+export function withoutCalendarLinks(event: TEventInstance, calendars: readonly string[]): TEventInstance {
+  if (!event.aliases?.length) return event;
+  const links = new Set(calendars.map(normalizeLink));
+  const isFile = hasCalendarForm(event.uri);
+  const aliases = event.aliases.filter((link) => !links.has(normalizeLink(link)) && (isFile || !hasCalendarForm(link)));
+  return aliases.length === event.aliases.length ? event : { ...event, aliases };
 }
 
 /**
