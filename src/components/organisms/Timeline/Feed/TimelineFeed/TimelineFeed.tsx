@@ -423,7 +423,7 @@ function CustomResourceTimelineFeed({
   // The composer once, above one boundary for the rows (`ResourceFeedStack`). Until the filters are in the URL the
   // rows are the boundary's own fallback, the one shown while the list's code loads: neither step remounts the
   // composer or changes what is shown. Its Events list as the agenda (`agenda`): each date of a calendar is a row
-  // of its own there, where the list of links would hold the calendar once
+  // of its own there, where the list of links would hold dates that share its link once
   return (
     <ResourceFeedStack header={children}>
       {isReady && search ? (
