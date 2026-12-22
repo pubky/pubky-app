@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as moderationConfig from '@/config/moderation';
 import { db } from '@/database/franky/franky';
+import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { ModerationModel } from '@/models/moderation/moderation';
 import { toModerationResourceScope } from '@/models/moderation/moderation.helpers';
 import { ModerationType } from '@/models/moderation/moderation.schema';
@@ -24,9 +25,15 @@ const URI = 'https://music.example/track/1';
 const ALIAS = 'https://share.example/s/1';
 const LINKS = [URI, ALIAS];
 
-const body = (uri: string, labels: string[]) => ({
+/** A label the moderator set, or a tag as Nexus lists it. */
+type TLabel = string | { label: string; taggers: string[]; taggers_count: number };
+
+const body = (uri: string, labels: TLabel[]) => ({
   resource: { id: uri, uri, scheme: 'https', indexed_at: 1 },
-  tags: labels.map((label) => ({ label, taggers: [MODERATOR], taggers_count: 1, tag_uri: null })),
+  tags: labels.map((label) => ({
+    ...(typeof label === 'string' ? { label, taggers: [MODERATOR], taggers_count: 1 } : label),
+    tag_uri: null,
+  })),
   taggers_count: labels.length,
   replies_count: 0,
   embeds_count: 0,
@@ -35,7 +42,7 @@ const body = (uri: string, labels: string[]) => ({
 
 describe('useResourceLinkModeration, a resource whose links do not all answer', () => {
   /** Settles a link's `by-uri` read: the labels on it, or a failure. */
-  let answer: Record<string, (labels: string[] | 'fails') => Promise<void>>;
+  let answer: Record<string, (labels: TLabel[] | 'fails') => Promise<void>>;
   let answers: Map<string, Promise<Response>>;
   /** From here on each link's read waits for an answer of its own. */
   const expectReads = () => {
@@ -310,6 +317,87 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
 
     expect(overlay()).toBeInTheDocument();
     expect(onMedia).not.toHaveBeenCalled();
+  });
+
+  it('holds the media, and reads again, when its read is cancelled (another tab signed in or out)', async () => {
+    await store();
+    card();
+    await settle();
+
+    // Every query is dropped with the viewer's data, the records too.
+    expectReads();
+    await act(async () => {
+      clearAllQueryClients();
+      await ModerationModel.table.clear();
+    });
+    await settle();
+    expect(onMedia).not.toHaveBeenCalled();
+
+    await answer[URI]([]);
+    await answer[ALIAS](['nudity']);
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+  });
+
+  it('holds the media when only the slower link’s read is cancelled', async () => {
+    card();
+    await answer[URI]([]);
+    expectReads();
+    await act(async () => clearAllQueryClients());
+    await settle();
+    expect(onMedia).not.toHaveBeenCalled();
+
+    await answer[URI]([]);
+    await answer[ALIAS](['nudity']);
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+  });
+
+  it('blurs a clear link at once when a link that arrives has the label in an answer already read', async () => {
+    void NexusResourceService.fetchTagsByUri({ uri: ALIAS, viewerId: null });
+    await answer[ALIAS](['nudity']);
+    const link = (spellings: string[]) => (
+      <ResourceModerationScope uri={URI} spellings={spellings} spellingsByUri>
+        <ResourceMediaGate key={spellings.length}>
+          <Media />
+        </ResourceMediaGate>
+      </ResourceModerationScope>
+    );
+    const { rerender } = render(link([]));
+    await answer[URI]([]);
+    expect(media()).toBeInTheDocument();
+    await expire();
+    onMedia.mockClear();
+
+    // The card arrives with its other link, and media of its own: both links are read again.
+    rerender(link([ALIAS]));
+    expect(onMedia).not.toHaveBeenCalled();
+    await settle();
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+    expect(await stored()).toMatchObject({ is_blurred: true });
+  });
+
+  it('keeps it also where the taggers listed on both links are as many as one link counts', async () => {
+    await store();
+    card();
+    await answer[URI]([{ label: 'nudity', taggers: ['a', 'b', 'c', 'd', 'e'], taggers_count: 6 }]);
+    await answer[ALIAS]([{ label: 'nudity', taggers: ['f'], taggers_count: 1 }]);
+
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+    expect(await stored()).toMatchObject({ is_blurred: true });
+  });
+
+  it('keeps a stored blur when the label has more taggers than Nexus lists, the moderator not among them', async () => {
+    await store();
+    card();
+    await answer[URI]([{ label: 'nudity', taggers: ['a', 'b', 'c', 'd', 'e'], taggers_count: 6 }]);
+    await answer[ALIAS]([]);
+
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+    expect(await stored()).toMatchObject({ is_blurred: true });
   });
 
   it('clears a card once its links are read without the label, also when the card that read them is gone', async () => {

@@ -13,11 +13,12 @@ export type TResourceModerationStatus = 'pending' | 'clear' | 'blurred';
 /**
  * The resource's tags as the footer reads them (`useResourceTags`);
  * `isAtReadLimit`: the answer was cut at Nexus' label limit, so a label missing from it may still be set;
- * `partial`: not every link of the read has answered, so a label missing from it may be on one that has not.
+ * `partial`: not every link of the read has answered, so a label missing from it may be on one that has not;
+ * `kept`: while it loads, the tags of answers read before, in which a label is known already.
  */
 export type TResourceModerationTags = Pick<
   UseResourceTagsResult,
-  'tags' | 'isLoading' | 'isError' | 'isAtReadLimit' | 'partial'
+  'tags' | 'isLoading' | 'isError' | 'isAtReadLimit' | 'partial' | 'kept'
 >;
 
 /** What the tags' read covers besides the link itself, as `useResourceTags` was asked. */

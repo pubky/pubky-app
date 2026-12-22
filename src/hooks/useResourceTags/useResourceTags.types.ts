@@ -14,7 +14,8 @@ export type TResourceTagWriteResult = { success: boolean };
 
 /**
  * Not every link a read covers has answered it: `reading`, the read goes on; `settled`, it is over without one
- * (its read failed, another card reads it again, or a Nexus without `by_ids` is not asked for the spellings).
+ * (its read failed, another card reads it again, a Nexus without `by_ids` is not asked for the spellings), or with
+ * an answer that was cut (its labels, or the taggers of a moderated one).
  */
 export type TResourceTagsPartial = 'reading' | 'settled';
 
@@ -29,9 +30,14 @@ export interface UseResourceTagsResult {
   isAtReadLimit: boolean;
   /**
    * Set while not every link of the read has answered it: `tags` have the older answer of such a link, or none,
-   * so a label missing from them may be on it. Unset once all have answered.
+   * so a label missing from them may be on it. Unset once all have answered in full.
    */
   partial?: TResourceTagsPartial;
+  /**
+   * While `isLoading`: the tags of these links from answers read before, for another card or tag list. Not shown
+   * as the link's tags, but a label in them is known (moderation). Empty once the read has settled.
+   */
+  kept?: NexusTag[];
   /** The read failed (already reported); `tags` is empty. */
   isError: boolean;
   /** Add the viewer's tag; a label they already hold is a no-op. */

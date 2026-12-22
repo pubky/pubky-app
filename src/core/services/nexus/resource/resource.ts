@@ -60,6 +60,9 @@ function unconfirmedKey({ uri, viewerId }: TResourceTagsKey) {
   return JSON.stringify([uri, viewerId ?? null]);
 }
 
+/** The links (per viewer) whose last answer had as many labels as Nexus is asked for: there may be more. */
+const cutAnswers = new Set<string>();
+
 /**
  * Nexus' answer with the viewer's writes it does not show yet, for every reader of the shared answer.
  * Forgets the writes the answer shows, and those still missing once `RESOURCE_TAG_UNCONFIRMED_MS`
@@ -67,9 +70,12 @@ function unconfirmedKey({ uri, viewerId }: TResourceTagsKey) {
  */
 function withUnconfirmedWrites(key: TResourceTagsKey, tags: NexusTag[]): NexusTag[] {
   const mapKey = unconfirmedKey(key);
+  // Kept from Nexus' own list: the viewer's writes change its length.
+  const isTruncated = tags.length >= RESOURCE_TAGS_LIMIT;
+  if (isTruncated) cutAnswers.add(mapKey);
+  else cutAnswers.delete(mapKey);
   const writes = unconfirmedWrites.get(mapKey);
   if (!writes) return tags;
-  const isTruncated = tags.length >= RESOURCE_TAGS_LIMIT;
   const now = Date.now();
   let result = tags;
   let unindexed = 0;
@@ -195,6 +201,11 @@ export class NexusResourceService {
   static hasCurrentTags(key: TResourceTagsKey): boolean {
     const state = nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key));
     return state?.data !== undefined && state.fetchStatus === 'idle' && state.status === 'success';
+  }
+
+  /** Whether the link's last answer was cut at Nexus' label limit, also where a write made it shorter since. */
+  static hasCutTags(key: TResourceTagsKey): boolean {
+    return cutAnswers.has(unconfirmedKey(key));
   }
 
   /** Whether the configured Nexus answered a `by_ids` request; `false` while that is not known yet. */

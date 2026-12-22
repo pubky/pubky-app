@@ -218,6 +218,27 @@ describe('NexusResourceService', () => {
     expect(NexusResourceService.hasCurrentTags(key)).toBe(true);
   });
 
+  it('remembers that an answer was cut after the viewer’s write made it shorter', async () => {
+    const key = { uri: URI, viewerId: VIEWER };
+    const labels = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        label: `tag${index}`,
+        taggers: [VIEWER],
+        taggers_count: 1,
+        relationship: true,
+        tag_uri: 'pubky://x',
+      }));
+    fetchSpy.mockImplementation(async () => jsonResponse({ ...BY_URI_RESPONSE, tags: labels(RESOURCE_TAGS_LIMIT) }));
+    await NexusResourceService.fetchTagsByUri(key);
+    NexusResourceService.applyViewerTag({ uri: URI, label: 'tag0', viewerId: VIEWER }, false);
+    expect(NexusResourceService.getCachedTags(key)).toHaveLength(RESOURCE_TAGS_LIMIT - 1);
+    expect(NexusResourceService.hasCutTags(key)).toBe(true);
+
+    fetchSpy.mockImplementation(async () => jsonResponse({ ...BY_URI_RESPONSE, tags: labels(3) }));
+    await NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
+    expect(NexusResourceService.hasCutTags(key)).toBe(false);
+  });
+
   it('never fetches for a subscriber', async () => {
     const unsubscribe = NexusResourceService.subscribeTags({ uri: URI, viewerId: VIEWER }, vi.fn());
 

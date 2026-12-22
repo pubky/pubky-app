@@ -1,11 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as moderationConfig from '@/config/moderation';
 import { APP_RUNTIME_DEFAULTS } from '@/libs/runtime-config/runtime-config.schema';
-import { detectModerationFromTags, shouldBlur } from './moderation.utils';
+import { detectModerationFromTags, isModerationUnlisted, shouldBlur } from './moderation.utils';
 
 describe('moderation.utils', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe('isModerationUnlisted', () => {
+    const label = moderationConfig.getModeratedTags()[0];
+
+    it.each([
+      ['a moderated label with more taggers than are listed', [{ label, taggers: ['a'], taggers_count: 6 }], true],
+      ['a moderated label with every tagger listed', [{ label, taggers: ['a'], taggers_count: 1 }], false],
+      ['another label with more taggers than are listed', [{ label: 'x', taggers: ['a'], taggers_count: 6 }], false],
+      ['no tags', [], false],
+    ])('should answer for %s', (_name, tags, expected) => {
+      expect(isModerationUnlisted(tags)).toBe(expected);
+    });
   });
 
   describe('detectModerationFromTags', () => {

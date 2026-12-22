@@ -99,9 +99,12 @@ export function useResourceModeration(
   const [revealed, setRevealed] = useState<{ uri: string; held: boolean } | null>(null);
   const isTapped = revealed?.uri === uri;
   const isRead = !tags.isLoading && !tags.isError;
-  const detected = isOn && isRead ? detectModerationFromTags(tags.tags) : null;
-  // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit or a link of the read
-  // has not answered it (still being read, also where an older answer is kept, failed, or not asked for).
+  // While they load, a label in an answer read before is known: it blurs at once, and its absence says nothing.
+  const isKnown = isOn && tags.isLoading && detectModerationFromTags(tags.kept);
+  const detected = isKnown || (isOn && isRead ? detectModerationFromTags(tags.tags) : null);
+  // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit, or a link of the read has
+  // not answered it in full (`partial`: still being read, also where an older answer is kept, failed, not asked
+  // for, or with a moderated label some of whose taggers are not listed).
   const isCleared = detected === false && !tags.isAtReadLimit && !tags.partial;
 
   // The stored record, tagged with its `uri`, and whether the resource was revealed on its own link

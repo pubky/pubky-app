@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { isCancelledError } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { TagController } from '@/controllers/tag/tag';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -68,6 +69,8 @@ export function useResourceTags(
   const [settled, setSettled] = useState<TSettled | null>(null);
   const pending = useRef(new Set<string>());
   const [reread, setReread] = useState<{ key: string; round: number; writtenAt: number } | null>(null);
+  // Raised when the read was cancelled: the effect subscribes and reads again.
+  const [restarts, setRestarts] = useState(0);
 
   // After a write, read the link again once Nexus has had time to index it (a scheduled read, ADR-0032:
   // `RESOURCE_TAG_REREADS_MS` rounds, cleared on unmount). The answer reaches this
@@ -146,19 +149,33 @@ export function useResourceTags(
         const isTruncated = tags.length >= RESOURCE_TAGS_LIMIT;
         setSettled({ key, tags, isTruncated, isError: false, partial: getPartial() });
       },
-      () => {
+      (error: unknown) => {
         isReading = false;
+        if (cancelled) return;
+        // Every query was dropped (another tab signed in or out): no failure, and the subscription above follows a
+        // query that is gone. Still loading: subscribe and read again.
+        if (isCancelledError(error)) setRestarts((count) => count + 1);
         // The service already reported the failure through Err.*: the bar shows no tags.
-        if (!cancelled) setSettled({ key, tags: [], isTruncated: false, isError: true });
+        else setSettled({ key, tags: [], isTruncated: false, isError: true });
       },
     );
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, [uri, viewerId, key, enabled, spellingsKey, spellingsByUri]);
+  }, [uri, viewerId, key, enabled, spellingsKey, spellingsByUri, restarts]);
 
   const current = settled?.key === key ? settled : null;
+  // Read once per key, in the render that starts it: before the read answers, a label may be known already.
+  const kept = useMemo(
+    () =>
+      uri
+        ? [uri, ...(withSpellings(spellingsKey).spellings ?? [])].flatMap(
+            (link) => TagController.getCachedResourceTags({ uri: link, viewerId }) ?? [],
+          )
+        : NO_TAGS,
+    [uri, viewerId, spellingsKey],
+  );
 
   const update = (label: string, taggerId: string, isAdded: boolean, tagUri?: string | null) =>
     setSettled((state) =>
@@ -225,6 +242,7 @@ export function useResourceTags(
     isLoading: Boolean(uri) && !current,
     isAtReadLimit: current?.isTruncated ?? false,
     partial: current?.partial,
+    kept: current ? NO_TAGS : kept,
     isError: current?.isError ?? false,
     addTag,
     toggleTag,

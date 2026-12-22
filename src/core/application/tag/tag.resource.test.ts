@@ -15,6 +15,7 @@ vi.mock('@/services/nexus/resource/resource', () => ({
     applyViewerTag: vi.fn(),
     getCachedTags: vi.fn(),
     hasCurrentTags: vi.fn(),
+    hasCutTags: vi.fn(),
     subscribeTags: vi.fn(),
     hasUnconfirmedTags: vi.fn(),
     isByIdsServed: vi.fn(),
@@ -209,6 +210,15 @@ describe('TagApplication, external resources', () => {
       expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(true);
       current.add(SHARE);
       expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(false);
+    });
+
+    it('has an unread link while the answer of one was cut', () => {
+      vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(true);
+      vi.mocked(NexusResourceService.hasCutTags).mockImplementation(({ uri }) => uri === SHARE);
+
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(true);
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER })).toBe(false);
+      vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(false);
     });
 
     it('has an unread link where the spellings are not asked for, unless they are read by link', () => {

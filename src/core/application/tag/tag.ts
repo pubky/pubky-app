@@ -1,3 +1,5 @@
+import { isCancelledError } from '@tanstack/react-query';
+import { isModerationUnlisted } from '@/application/moderation/moderation.utils';
 import {
   TagKind,
   type TCreateResourceTagInput,
@@ -127,7 +129,8 @@ export class TagApplication {
    * `by-uri` each) only with `spellingsByUri`, else the link is read alone. Each link counts with the
    * newest answer kept for it, also one another read got meanwhile; a link not read, or whose read failed
    * (the service reported it), counts with its older one, or is left out without one
-   * (`hasUnreadResourceTags` says so of both), and the read fails only when no link has an answer.
+   * (`hasUnreadResourceTags` says so of both), and the read fails only when no link has an answer, or
+   * when one was cancelled (`isCancelledError`: the viewer's data was cleared).
    *
    * With `byIdsOnly` (another link of a card in a feed), the link is read only in the `by_ids` batch,
    * with the links asked at the same moment (`NexusResourceService.fetchBatchedTags`); where the batch
@@ -150,6 +153,9 @@ export class TagApplication {
     const links = [uri, ...spellings];
     const isAsked = areSpellingsAsked(spellingsByUri);
     const reads = await Promise.allSettled([own, ...(isAsked ? spellings.map(read) : [])]);
+    // Dropped with the viewer's data, not answered: the caller reads again.
+    const cancelled = reads.find((result) => result.status === 'rejected' && isCancelledError(result.reason));
+    if (cancelled) throw (cancelled as PromiseRejectedResult).reason;
     // The newest answer of each link: one may have been read again, or written to, while a slower one was read.
     const answers = links.flatMap((link, index) => {
       const newest = NexusResourceService.getCachedTags({ uri: link, viewerId });
@@ -163,9 +169,10 @@ export class TagApplication {
 
   /**
    * Whether a read of the link with its spellings (`fetchResourceTags`, with the same `spellingsByUri`) lacks an
-   * answer for one of them: it is being read (again), its last read failed, or the spellings are not asked for
-   * (`areSpellingsAsked`). The merged tags may have an older answer of that link, or none: a label missing from
-   * them may be on it.
+   * answer for one of them, or a full one: it is being read (again), its last read failed, its labels were cut or
+   * a moderated one has taggers Nexus does not list (asked per link: merged lists can add up to the count), or the
+   * spellings are not asked for (`areSpellingsAsked`). The merged tags may have an older answer of
+   * that link, or none: a label missing from them may be on it.
    */
   static hasUnreadResourceTags({
     uri,
@@ -174,7 +181,14 @@ export class TagApplication {
     spellingsByUri = false,
   }: TResourceTagsRead & { spellingsByUri?: boolean }): boolean {
     if (spellings.length > 0 && !areSpellingsAsked(spellingsByUri)) return true;
-    return [uri, ...spellings].some((link) => !NexusResourceService.hasCurrentTags({ uri: link, viewerId }));
+    return [uri, ...spellings]
+      .map((link) => ({ uri: link, viewerId }))
+      .some(
+        (key) =>
+          !NexusResourceService.hasCurrentTags(key) ||
+          NexusResourceService.hasCutTags(key) ||
+          isModerationUnlisted(NexusResourceService.getCachedTags(key) ?? []),
+      );
   }
 
   /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */

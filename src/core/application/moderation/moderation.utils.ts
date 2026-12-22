@@ -13,6 +13,15 @@ export const detectModerationFromTags = (tags: { label: string; taggers: string[
 };
 
 /**
+ * Whether the moderator may have set a moderated label without being listed: Nexus lists only some of a label's
+ * taggers (5 unless asked for more). Such an answer is no proof that the moderator's label is gone.
+ */
+export const isModerationUnlisted = (tags: { label: string; taggers: string[]; taggers_count: number }[]): boolean => {
+  const moderatedTags = getModeratedTags();
+  return tags.some((tag) => moderatedTags.includes(tag.label) && tag.taggers.length < tag.taggers_count);
+};
+
+/**
  * Determines if content should be blurred based on moderation state and user preferences.
  * Only called when a moderation record exists (item is moderated).
  */
