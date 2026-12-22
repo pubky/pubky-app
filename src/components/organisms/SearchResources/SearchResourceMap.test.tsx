@@ -341,6 +341,18 @@ describe('SearchResourceMap', () => {
     expect(screen.getByRole('button', { name: 'Load more results' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['place', PLACES[1]],
+    ['event', EVENTS.find((card) => card.point)!],
+  ] as const)('words both lines for a single %s', (kind, card) => {
+    const { rerender } = render(<SearchResourceMap searchKey="one" kind={kind} search={search({ cards: [card] })} />);
+    expect(screen.getByTestId('search-map-scope')).toHaveTextContent(`Showing 1 ${kind}.`);
+
+    const unplaced = [{ ...card, point: null }];
+    rerender(<SearchResourceMap searchKey="one" kind={kind} search={search({ cards: unplaced, hasMore: true })} />);
+    expect(screen.getByTestId('search-map-empty')).toHaveTextContent(`The only ${kind} loaded so far has no location.`);
+  });
+
   it('leaves a result whose point is not on the map off it', () => {
     const broken = [{ ...PLACES[0], point: { lat: 947, lon: 8 } }, PLACES[1]];
     render(<SearchResourceMap searchKey="places" kind="place" search={search({ cards: broken })} />);
