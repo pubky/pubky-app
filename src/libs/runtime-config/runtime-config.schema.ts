@@ -211,7 +211,7 @@ export const APP_RUNTIME_DEFAULTS = {
   profileLocalEditTtlMs: 300_000,
   moderationId: 'nto4u7kkagk5hfjk4wgueemzy61nssic811hid1ty9u81uatmqzy',
   moderatedTags: ['nudity'],
-  exchangeRateApi: 'https://api1.blocktank.to/api/fx/rates/btc',
+  exchangeRateApi: 'https://rates.bitkit.to/api/fx/rates/btc',
   preludeSdkTimeoutMs: 5_000,
   previewImage: '/preview.webp',
   siteName: 'Pubky App',
