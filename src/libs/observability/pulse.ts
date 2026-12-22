@@ -6,6 +6,7 @@ import {
   type PulseInitResult,
 } from '@synonymdev/pubky-pulse-web';
 import {
+  ACCOUNT_DELETION_ROUTES,
   APP_ROUTES,
   AUTH_ROUTES,
   COLLECTION_ROUTES,
@@ -79,6 +80,7 @@ export const pulseScreenName = createScreenNameMapper(
     '/profile/tags',
     ...Object.values(APP_ROUTES).filter((route) => route !== APP_ROUTES.FEED),
     ...[
+      ACCOUNT_DELETION_ROUTES,
       AUTH_ROUTES,
       COLLECTION_ROUTES,
       COPYRIGHT_ROUTES,

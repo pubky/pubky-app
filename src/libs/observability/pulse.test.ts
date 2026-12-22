@@ -130,6 +130,7 @@ describe('route privacy', () => {
     ['/settings/privacy-safety', '/settings/privacy-safety'],
     ['/privacy-policy#children', '/privacy-policy'],
     ['/terms-of-use', '/terms-of-use'],
+    ['/delete-account', '/delete-account'],
     [`/profile/${PUBLIC_KEY}`, '/profile/[pubky]'],
     [`/profile/${PUBLIC_KEY}/followers`, '/profile/[pubky]/followers'],
     [`/post/${PUBLIC_KEY}/private-post`, '/post/[userId]/[postId]'],

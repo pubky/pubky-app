@@ -38,6 +38,10 @@
     "termsOfServicePubkyApp": "Ketentuan Layanan – Pubky App",
     "theTermsAndConditionsThatGovernYourAccess": "Syarat dan ketentuan yang mengatur akses dan penggunaan platform Pubky serta Pubky App."
   },
+  "RouteDeleteAccountPage": {
+    "deleteAccountPubkyApp": "Hapus Akun – Pubky App",
+    "howToDeleteYourPubkyAccountAndData": "Cara menghapus akun dan data Pubky Anda, apa saja yang dihapus, dan cara menghubungi dukungan."
+  },
   "Carousel": {
     "carousel": "Karosel",
     "slide": "slide",
@@ -2551,6 +2555,28 @@
   },
   "LegalDocument": {
     "effectiveDateEffectivedate": "Tanggal berlaku: {effectiveDate}"
+  },
+  "DeleteAccount": {
+    "title": "Hapus <accent>Akun</accent>",
+    "subtitle": "Cara menghapus akun dan data Pubky Anda, disediakan oleh {entity}",
+    "howToDeleteTitle": "Cara menghapus akun Anda",
+    "howToDeleteIntro": "Anda dapat menghapus akun Pubky secara langsung melalui web di <site>pubky.app</site>:",
+    "stepSignIn": "Masuk ke akun Anda di <site>pubky.app</site>.",
+    "stepNavigate": "Buka <b>Pengaturan > Akun > Hapus akun</b>.",
+    "stepConfirm": "Pilih <b>Hapus akun</b> pada dialog konfirmasi untuk mengonfirmasi.",
+    "whatGetsDeletedTitle": "Apa yang dihapus",
+    "whatGetsDeletedIntro": "Menghapus akun Anda akan menghapus data Pubky yang tersimpan di homeserver Anda dan membersihkan data aplikasi lokal di browser Anda:",
+    "deletedProfile": "<b>Informasi profil:</b> nama tampilan, bio, tautan, dan foto profil Anda.",
+    "deletedPostsMedia": "<b>Postingan dan media:</b> postingan, balasan, artikel, gambar, video, audio, dan file lain yang Anda unggah.",
+    "deletedAppData": "<b>Data aplikasi dan sosial:</b> tag, kontak, bookmark, pengguna yang dibisukan, feed khusus, serta pengaturan atau preferensi Anda.",
+    "whatGetsDeletedNote": "Penghapusan dimulai segera dan tidak dapat dibatalkan. Setelah dihapus, informasi akun Anda tidak dapat dipulihkan.",
+    "whatStaysTitle": "Apa yang tetap berada di sisi Anda",
+    "whatStaysIntro": "Karena Pubky memberi Anda kendali penuh atas kunci dan penyimpanan Anda, hal-hal berikut tidak dihapus oleh Pubky App:",
+    "staysKeys": "<b>Kunci kriptografi dan cadangan Anda:</b> kunci yang disimpan di signer atau dompet Anda (seperti Pubky Ring, Passport, atau Bitkit) serta frasa pemulihan atau file cadangan apa pun yang Anda simpan tetap berada di sisi Anda hingga Anda menghapusnya sendiri.",
+    "staysThirdPartyHomeserver": "<b>Data di homeserver pihak ketiga:</b> jika akun Anda menggunakan homeserver yang tidak dioperasikan oleh {entity}, penghapusan dan penyimpanan data bergantung pada operator homeserver tersebut.",
+    "staysOtherDevices": "<b>Data lokal di perangkat lain:</b> untuk menghapus data cache di browser atau perangkat lain yang pernah Anda gunakan, keluar dari akun atau hapus data situs atau aplikasi di perangkat tersebut.",
+    "supportTitle": "Butuh bantuan?",
+    "supportBody": "Jika Anda mengalami kendala saat menghapus akun, hubungi dukungan {entity} di <email>support@synonym.to</email>."
   },
   "NotificationGroupPostTitle": {
     "untitledPost": "Postingan tanpa judul"

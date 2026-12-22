@@ -38,6 +38,10 @@
     "termsOfServicePubkyApp": "Terms of Service - Pubky App",
     "theTermsAndConditionsThatGovernYourAccess": "The terms and conditions that govern your access to and use of the Pubky platform and the Pubky App."
   },
+  "RouteDeleteAccountPage": {
+    "deleteAccountPubkyApp": "Delete Account - Pubky App",
+    "howToDeleteYourPubkyAccountAndData": "How to delete your Pubky account and data, what gets removed, and how to contact support."
+  },
   "Carousel": {
     "carousel": "carousel",
     "slide": "slide",
@@ -2551,6 +2555,28 @@
   },
   "LegalDocument": {
     "effectiveDateEffectivedate": "Effective Date: {effectiveDate}"
+  },
+  "DeleteAccount": {
+    "title": "Delete <accent>Account</accent>",
+    "subtitle": "How to delete your Pubky account and data, provided by {entity}",
+    "howToDeleteTitle": "How to delete your account",
+    "howToDeleteIntro": "You can delete your Pubky account directly on the web at <site>pubky.app</site>:",
+    "stepSignIn": "Sign in to your account at <site>pubky.app</site>.",
+    "stepNavigate": "Go to <b>Settings > Account > Delete Account</b>.",
+    "stepConfirm": "Select <b>Delete Account</b> in the confirmation dialog to confirm.",
+    "whatGetsDeletedTitle": "What gets deleted",
+    "whatGetsDeletedIntro": "Deleting your account removes your Pubky data stored on your homeserver and clears local app data in your browser:",
+    "deletedProfile": "<b>Profile information:</b> your display name, bio, links, and profile picture.",
+    "deletedPostsMedia": "<b>Posts and media:</b> your posts, replies, articles, images, videos, audio, and other uploaded files.",
+    "deletedAppData": "<b>App and social data:</b> your tags, contacts, bookmarks, muted users, custom feeds, and settings or preferences.",
+    "whatGetsDeletedNote": "Deletion starts immediately and cannot be undone. Once deleted, your account information cannot be recovered.",
+    "whatStaysTitle": "What stays on your side",
+    "whatStaysIntro": "Because Pubky puts you in control of your keys and storage, the following items are not removed by Pubky App:",
+    "staysKeys": "<b>Your cryptographic keys and backups:</b> keys kept in your signer or wallet (such as Pubky Ring, Passport, or Bitkit) and any recovery phrase or backup file you saved stay on your side until you remove them there.",
+    "staysThirdPartyHomeserver": "<b>Data on a third-party homeserver:</b> if your account uses a homeserver not operated by {entity}, data removal and retention depend on that homeserver operator.",
+    "staysOtherDevices": "<b>Local data on other devices:</b> to remove cached data on another browser or device you previously used, sign out or clear the app or site data on that device.",
+    "supportTitle": "Need help?",
+    "supportBody": "If you run into any issue deleting your account, contact {entity} support at <email>support@synonym.to</email>."
   },
   "NotificationGroupPostTitle": {
     "untitledPost": "Untitled post"

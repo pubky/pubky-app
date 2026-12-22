@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { usePathname } from 'next/navigation';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { COPYRIGHT_ROUTES, LEGAL_ROUTES } from '@/app/routes';
+import { ACCOUNT_DELETION_ROUTES, COPYRIGHT_ROUTES, LEGAL_ROUTES } from '@/app/routes';
 import { AUTH_CLEANUP_CHANGED_EVENT } from '@/libs/auth/persistence';
 import type { PersistedAuth } from '@/libs/auth/session.types';
 import { SHOP_CLEANUP_ACK_KEY, SHOP_TEARDOWN_PENDING_KEY } from '@/libs/shop-embed/cleanup';
@@ -56,7 +56,11 @@ vi.mock('@/organisms/DialogSignIn/DialogSignIn', () => ({
   DialogSignIn: () => <div data-testid="dialog-sign-in" />,
 }));
 
-const PUBLIC_DOCUMENT_ROUTES = [...Object.values(LEGAL_ROUTES), COPYRIGHT_ROUTES.COPYRIGHT];
+const PUBLIC_DOCUMENT_ROUTES = [
+  ...Object.values(LEGAL_ROUTES),
+  COPYRIGHT_ROUTES.COPYRIGHT,
+  ACCOUNT_DELETION_ROUTES.DELETE_ACCOUNT,
+];
 const APP_ONLY_TEST_IDS = [
   'database-provider',
   'route-guard-provider',

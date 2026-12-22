@@ -1,8 +1,10 @@
 import type { AbstractIntlMessages } from 'next-intl';
 
-// Legal pages render their documents on the server. The offline document is standalone.
+// Legal and public document pages render their content on the server. The offline document is standalone.
 export function clientMessages(messages: AbstractIntlMessages) {
   return Object.fromEntries(
-    Object.entries(messages).filter(([key]) => !['PrivacyPolicy', 'TermsOfService', 'Offline'].includes(key)),
+    Object.entries(messages).filter(
+      ([key]) => !['PrivacyPolicy', 'TermsOfService', 'DeleteAccount', 'Offline'].includes(key),
+    ),
   );
 }

@@ -38,6 +38,10 @@
     "termsOfServicePubkyApp": "Hizmet koşulları - Pubky App",
     "theTermsAndConditionsThatGovernYourAccess": "Pubky platformuna ve Pubky App’e erişirken ve bunları kullanırken geçerli olan hüküm ve koşullar."
   },
+  "RouteDeleteAccountPage": {
+    "deleteAccountPubkyApp": "Hesabı sil - Pubky App",
+    "howToDeleteYourPubkyAccountAndData": "Pubky hesabınızı ve verilerinizi nasıl sileceğiniz, nelerin kaldırıldığı ve destekle nasıl iletişime geçeceğiniz."
+  },
   "Carousel": {
     "carousel": "karusel",
     "slide": "Slayt",
@@ -2551,6 +2555,28 @@
   },
   "LegalDocument": {
     "effectiveDateEffectivedate": "Yürürlük tarihi: {effectiveDate}"
+  },
+  "DeleteAccount": {
+    "title": "Hesabı <accent>sil</accent>",
+    "subtitle": "{entity} tarafından sunulan Pubky hesabınızı ve verilerinizi silme rehberi.",
+    "howToDeleteTitle": "Hesabınızı nasıl silersiniz",
+    "howToDeleteIntro": "Pubky hesabınızı doğrudan web üzerinden <site>pubky.app</site> adresinde silebilirsiniz:",
+    "stepSignIn": "<site>pubky.app</site> adresinde hesabınızda oturum açın.",
+    "stepNavigate": "<b>Ayarlar > Hesap > Hesabı sil</b> yolunu izleyin.",
+    "stepConfirm": "Onay penceresinde <b>Hesabı sil</b> seçeneğini seçerek onaylayın.",
+    "whatGetsDeletedTitle": "Neler silinir",
+    "whatGetsDeletedIntro": "Hesabınızı silmek, ana sunucunuzda saklanan Pubky verilerinizi kaldırır ve tarayıcınızdaki yerel uygulama verilerini temizler:",
+    "deletedProfile": "<b>Profil bilgileri:</b> görünen adınız, biyografiniz, bağlantılarınız ve profil fotoğrafınız.",
+    "deletedPostsMedia": "<b>Gönderiler ve medya:</b> gönderileriniz, yanıtlarınız, makaleleriniz, görselleriniz, videolarınız, ses dosyalarınız ve yüklediğiniz diğer dosyalar.",
+    "deletedAppData": "<b>Uygulama ve sosyal veriler:</b> etiketleriniz, kişileriniz, yer imleriniz, sessize aldığınız kullanıcılar, özel akışlarınız ve ayar veya tercihleriniz.",
+    "whatGetsDeletedNote": "Silme işlemi hemen başlar ve geri alınamaz. Silindikten sonra hesap bilgileriniz kurtarılamaz.",
+    "whatStaysTitle": "Sizin tarafınızda neler kalır",
+    "whatStaysIntro": "Pubky anahtarlarınızın ve depolamanızın kontrolünü size verdiği için aşağıdakiler Pubky App tarafından kaldırılmaz:",
+    "staysKeys": "<b>Kriptografik anahtarlarınız ve yedekleriniz:</b> imzalayıcınızda veya cüzdanınızda (Pubky Ring, Passport veya Bitkit gibi) tutulan anahtarlar ile kaydettiğiniz kurtarma ifadeleri veya yedek dosyaları, siz oradan kaldırana kadar sizin tarafınızda kalır.",
+    "staysThirdPartyHomeserver": "<b>Üçüncü taraf ana sunucudaki veriler:</b> hesabınız {entity} tarafından işletilmeyen bir ana sunucu kullanıyorsa, verilerin kaldırılması ve saklanması o ana sunucunun işletmecisine bağlıdır.",
+    "staysOtherDevices": "<b>Diğer cihazlardaki yerel veriler:</b> daha önce kullandığınız başka bir tarayıcı veya cihazdaki önbelleğe alınmış verileri kaldırmak için o cihazda oturumu kapatın ya da uygulama veya site verilerini temizleyin.",
+    "supportTitle": "Yardıma mı ihtiyacınız var?",
+    "supportBody": "Hesabınızı silerken herhangi bir sorun yaşarsanız <email>support@synonym.to</email> adresinden {entity} destek ekibiyle iletişime geçin."
   },
   "NotificationGroupPostTitle": {
     "untitledPost": "Başlıksız gönderi"
