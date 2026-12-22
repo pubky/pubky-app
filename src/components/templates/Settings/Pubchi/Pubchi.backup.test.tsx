@@ -4,6 +4,7 @@ import { PubchiSettings } from './Pubchi';
 
 const WORDS = Array.from({ length: 12 }, (_, index) => `word-${index + 1}`);
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/libs/pubchi/flags', () => ({ isPubchiEnabled: () => true }));
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
   usePubchiEnrollment: () => ({

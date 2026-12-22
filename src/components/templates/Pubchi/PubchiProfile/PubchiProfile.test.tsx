@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   openFlyout: vi.fn(),
   openFeedBuilder: vi.fn(),
   retryLoad: vi.fn(),
+  enrollmentOptions: vi.fn(),
   owner: 'owner-pubky',
   enrollment: {} as Record<string, unknown>,
   onSync: undefined as ((message: { owner: string; kind: string }) => void) | undefined,
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 const ENROLLED = {
   loadState: 'ready',
+  contextState: 'ready',
   pubchi: { bot: 'bot', displayName: 'Pubchi', createdAt: 1, verified: true },
   config: { tier: 'assisted', brain: { execution: 'synonym-hosted' } },
   context: {
@@ -30,7 +32,10 @@ const ENROLLED = {
 };
 
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
-  usePubchiEnrollment: () => ({ retryLoad: mocks.retryLoad, ...mocks.enrollment }),
+  usePubchiEnrollment: (options: unknown) => {
+    mocks.enrollmentOptions(options);
+    return { retryLoad: mocks.retryLoad, ...mocks.enrollment };
+  },
 }));
 
 vi.mock('@/organisms/ContentLayout/ContentLayout', () => ({
@@ -189,5 +194,111 @@ describe('PubchiProfile', () => {
     const list = within(screen.getByTestId('pubchi-built-feeds'));
     fireEvent.click(await list.findByRole('button', { name: 'Try again' }));
     expect(await list.findByText('Builders')).toBeInTheDocument();
+  });
+
+  describe('before the settings were read', () => {
+    // App start stores the bot alone. The settings, the private text and the browsers follow on this page.
+    const BOT_ONLY = { ...ENROLLED, config: null, context: null, devices: [] };
+
+    it('shows a skeleton instead of the default level, empty texts and no browsers', () => {
+      mocks.enrollment = { ...BOT_ONLY, loadState: 'loading', contextState: 'loading' };
+      render(<PubchiProfile />);
+
+      expect(screen.getByTestId('pubchi-profile-loading')).toBeInTheDocument();
+      for (const guess of ['Read-only', /Not set/, /No browser can ask/]) {
+        expect(screen.queryByText(guess)).not.toBeInTheDocument();
+      }
+    });
+
+    it('says that the load failed and offers a retry', () => {
+      mocks.enrollment = { ...BOT_ONLY, loadState: 'error', contextState: 'error' };
+      render(<PubchiProfile />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your Pubchi.");
+      expect(screen.queryByText('Read-only')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(mocks.retryLoad).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('keeps known settings on screen while the page loads, without guessing the rest', async () => {
+    mocks.enrollment = { ...ENROLLED, context: null, devices: [], loadState: 'loading', contextState: 'loading' };
+    render(<PubchiProfile />);
+
+    expect(within(screen.getByTestId('pubchi-profile-card')).getByText('Assisted')).toBeInTheDocument();
+    expect(screen.getByTestId('pubchi-brain-loading')).toBeInTheDocument();
+    expect(screen.getByTestId('pubchi-devices-loading')).toBeInTheDocument();
+    expect(screen.queryByText(/Not set|No browser can ask/)).not.toBeInTheDocument();
+    await screen.findByText('Builders');
+  });
+
+  it('keeps known settings next to the error of a failed load', async () => {
+    mocks.enrollment = { ...ENROLLED, context: null, devices: [], loadState: 'error', contextState: 'error' };
+    render(<PubchiProfile />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your Pubchi.");
+    expect(within(screen.getByTestId('pubchi-profile-card')).getByText('Assisted')).toBeInTheDocument();
+    expect(screen.getByTestId('pubchi-brain-card')).toHaveTextContent('Your private text could not be loaded.');
+    expect(screen.getByTestId('pubchi-devices')).toHaveTextContent('The browsers could not be loaded.');
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+    await screen.findByText('Builders');
+  });
+
+  it('offers a retry when only the private text could not be read', async () => {
+    mocks.enrollment = { ...ENROLLED, context: null, contextState: 'error' };
+    render(<PubchiProfile />);
+    const card = within(screen.getByTestId('pubchi-brain-card'));
+
+    expect(card.queryByText(/Not set/)).not.toBeInTheDocument();
+    fireEvent.click(card.getByRole('button', { name: 'Try again' }));
+    expect(mocks.retryLoad).toHaveBeenCalledOnce();
+    await screen.findByText('Builders');
+  });
+
+  it('says "Not set" only when nothing is saved', async () => {
+    mocks.enrollment = { ...ENROLLED, context: null };
+    render(<PubchiProfile />);
+    expect(screen.getByTestId('pubchi-brain-card')).toHaveTextContent('About you: Not set');
+    await screen.findByText('Builders');
+  });
+
+  it.each([
+    [0, 'No browser can ask your Pubchi.'],
+    [1, '1 browser can ask your Pubchi.'],
+    [2, '2 browsers can ask your Pubchi.'],
+  ])('counts %i browsers and reads them again on focus', async (count, text) => {
+    mocks.enrollment = { ...ENROLLED, devices: Array.from({ length: count }, () => ({})) };
+    render(<PubchiProfile />);
+    expect(screen.getByTestId('pubchi-devices')).toHaveTextContent(text);
+    expect(mocks.enrollmentOptions).toHaveBeenLastCalledWith({ browsers: true });
+    await screen.findByText('Builders');
+  });
+
+  it('states no number of browsers when some of them could not be read', async () => {
+    mocks.enrollment = { ...ENROLLED, devices: [], deviceListingHadFailures: true };
+    render(<PubchiProfile />);
+    expect(screen.getByTestId('pubchi-devices')).toHaveTextContent('The browsers could not be loaded.');
+    expect(screen.queryByText(/No browser can ask/)).not.toBeInTheDocument();
+    await screen.findByText('Builders');
+  });
+
+  it('asks for the approval instead of requesting private records without it', async () => {
+    mocks.enrollment = { ...ENROLLED, context: null, needsReapproval: true };
+    const { rerender } = render(<PubchiProfile />);
+    const feeds = within(screen.getByTestId('pubchi-built-feeds'));
+    await act(async () => {});
+
+    expect(mocks.listPubchiFeedProvenance).not.toHaveBeenCalled();
+    expect(feeds.getByText(/To see these feeds, approve access/)).toBeInTheDocument();
+    expect(feeds.getByRole('link', { name: 'Approve in Settings' })).toHaveAttribute('href', '/settings/pubchi');
+    expect(feeds.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('pubchi-brain-card')).toHaveTextContent('To see this text, approve access');
+    expect(screen.queryByText(/Not set|No feeds yet/)).not.toBeInTheDocument();
+
+    // The approval can arrive while the page is open.
+    mocks.enrollment = ENROLLED;
+    rerender(<PubchiProfile />);
+    expect(await feeds.findByText('Builders')).toBeInTheDocument();
+    expect(mocks.listPubchiFeedProvenance).toHaveBeenCalledOnce();
   });
 });

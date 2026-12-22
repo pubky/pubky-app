@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@synonymdev/pubky';
 import type { LoadedPubchi } from '@/application/pubchi/pubchi.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
@@ -33,13 +33,26 @@ import {
   type PubchiLoadState,
   type PubchiSyncStatus,
   RECOVERY_PHRASE_TTL_MINUTES,
+  type UsePubchiEnrollmentOptions,
 } from './usePubchiEnrollment.types';
 import {
+  canReadPrivateText,
   loadPubchiSnapshot,
   type PubchiSnapshot,
   readBrowserState,
   readPubchiSnapshot,
 } from './usePubchiEnrollment.utils';
+import {
+  dropWaitingWords,
+  getCreatingOwner,
+  getWaitingBot,
+  isSettingsOpen,
+  letWordsWait,
+  setCreatingOwner,
+  subscribeToCreation,
+  takeWaitingWords,
+  type WaitingWords,
+} from './usePubchiEnrollment.words';
 
 const PUBCHI_SYNC_RELOAD_LIMIT = 5;
 const PUBCHI_SYNC_RELOAD_WINDOW_MS = 60_000;
@@ -53,9 +66,28 @@ const EMPTY_BROWSER_STATE: PubchiBrowserState = {
   browserReady: false,
 };
 
+type PubchiLoad = {
+  owner: Pubky | null;
+  state: PubchiLoadState;
+  /** Whether the private text is known. The fields can be edited only when it is. */
+  context: 'unread' | 'loaded' | 'failed';
+  /** Something was saved during the first read, so a reload has to finish it. */
+  overtaken?: boolean;
+};
+
 const isCurrentOwner = (owner: Pubky | null) => useAuthStore.getState().currentUserPubky === owner;
 
-export function usePubchiEnrollment() {
+const phraseExpiry = () => Date.now() + RECOVERY_PHRASE_TTL_MINUTES * 60 * 1000;
+
+const minutesUntil = (expiresAt: number) => Math.max(1, Math.ceil((expiresAt - Date.now()) / 60_000));
+
+/** Nobody writes twelve words down in this time, so a page that goes away this soon has not shown them. */
+const WORDS_UNREAD_MS = 5_000;
+
+const subscribeToNothing = () => () => undefined;
+const getNothing = () => undefined;
+
+export function usePubchiEnrollment({ browsers = false, returnToSettings }: UsePubchiEnrollmentOptions = {}) {
   const t = useAsyncTranslations('usePubchiEnrollment');
   const enabled = isPubchiEnabled();
   const owner = useAuthStore((state) => state.currentUserPubky);
@@ -68,22 +100,35 @@ export function usePubchiEnrollment() {
   const storedContext = usePubchiStore((state) => state.context);
   const storedOwner = usePubchiStore((state) => state.ownerPubky);
   const ownsStore = owner !== null && storedOwner === owner;
+  const contextEditable = sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY);
 
   const [browser, setBrowser] = useState(EMPTY_BROWSER_STATE);
-  const [load, setLoad] = useState<{ owner: Pubky | null; state: PubchiLoadState; contextLoaded: boolean }>({
-    owner: null,
-    state: 'loading',
-    contextLoaded: false,
-  });
+  const [load, setLoad] = useState<PubchiLoad>({ owner: null, state: 'loading', context: 'unread' });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const canShowWords = returnToSettings !== undefined;
+  // A creation outlives the page that started it, so Settings also follows one it finds running or finished.
+  const creatingOwner = useSyncExternalStore(
+    canShowWords ? subscribeToCreation : subscribeToNothing,
+    getCreatingOwner,
+    getNothing,
+  );
+  const waitingBot = useSyncExternalStore(
+    canShowWords ? subscribeToCreation : subscribeToNothing,
+    getWaitingBot,
+    getNothing,
+  );
   const [backupOpen, setBackupOpen] = useState(false);
   // The recovery phrase lives only in memory, from creation until it is confirmed, dismissed or timed out.
   const [backupAvailable, setBackupAvailable] = useState(false);
   const [backupPositions, setBackupPositions] = useState<number[]>([]);
+  const [backupMinutesLeft, setBackupMinutesLeft] = useState(RECOVERY_PHRASE_TTL_MINUTES);
   const [backupController] = useState(() => new BotPhraseRevealController());
   const phraseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const phraseExpiresAtRef = useRef(0);
+  const phraseBotRef = useRef('');
+  const wordsOpenedAtRef = useRef(0);
+  const mountedRef = useRef(false);
   const approvalCancelRef = useRef<(() => void) | null>(null);
   const approvalFlowRef = useRef<Promise<boolean> | null>(null);
   const approvalGenerationRef = useRef(0);
@@ -93,13 +138,22 @@ export function usePubchiEnrollment() {
     status: 'idle',
   });
   const retrySyncRef = useRef<(() => void) | null>(null);
+  const repeatReadRef = useRef<(() => void) | null>(null);
   const browserLoadedForRef = useRef<Pubky | null>(null);
+  const browserChangedAtRef = useRef(0);
   const reloadTimestampsByOwnerRef = useRef(new Map<Pubky, number[]>());
 
   const nothingToLoad = !enabled || !owner;
   const loadState: PubchiLoadState = nothingToLoad ? 'ready' : load.owner === owner ? load.state : 'loading';
+  const contextUnread = loadState === 'ready' && !nothingToLoad && load.context === 'unread' && contextEditable;
   const contextState: PubchiLoadState =
-    loadState === 'ready' && !nothingToLoad && !load.contextLoaded ? 'error' : loadState;
+    loadState !== 'ready' || nothingToLoad
+      ? loadState
+      : load.context === 'failed'
+        ? 'error'
+        : contextUnread
+          ? 'loading'
+          : 'ready';
 
   const cancelReapproval = () => {
     approvalGenerationRef.current += 1;
@@ -108,12 +162,12 @@ export function usePubchiEnrollment() {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       cancelReapproval();
-      backupController.clear();
-      if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
     };
-  }, [backupController]);
+  }, []);
 
   const form = useLocalizedForm<EnrollPubchiFormData>(enrollPubchiFormSchema, {
     defaultValues: enrollPubchiFormDefaults,
@@ -122,22 +176,143 @@ export function usePubchiEnrollment() {
     defaultValues: backupConfirmationDefaults,
   });
 
-  /** The store keeps its private text when the snapshot could not read it. */
-  const applySnapshot = (ownerAtStart: Pubky, snapshot: PubchiSnapshot): void => {
-    const { pubchi, config, context } = snapshot;
+  const sayWordsCleared = () =>
+    toast({
+      variant: 'warning',
+      title: t('wordsCleared', { minutes: RECOVERY_PHRASE_TTL_MINUTES }),
+      dismissButton: true,
+    });
+
+  const forgetPhrase = (): void => {
+    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    phraseTimerRef.current = undefined;
+    backupController.clear();
+    backupForm.reset(backupConfirmationDefaults);
+    setBackupAvailable(false);
+    setBackupOpen(false);
+  };
+
+  const keepPhrase = ({ bot, phrase, expiresAt }: Pick<WaitingWords, 'bot' | 'phrase' | 'expiresAt'>): void => {
+    backupController.set(phrase);
+    setBackupAvailable(true);
+    phraseBotRef.current = bot;
+    phraseExpiresAtRef.current = expiresAt;
+    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    phraseTimerRef.current = setTimeout(() => {
+      forgetPhrase();
+      sayWordsCleared();
+    }, expiresAt - Date.now());
+  };
+
+  const openBackup = (): void => {
+    if (!backupController.reveal()) {
+      toast({ variant: 'warning', title: t('wordsUnavailable'), dismissButton: true });
+      return;
+    }
+    setBackupPositions(randomWordPositions());
+    setBackupMinutesLeft(minutesUntil(phraseExpiresAtRef.current));
+    backupForm.reset(backupConfirmationDefaults);
+    wordsOpenedAtRef.current = Date.now();
+    setBackupOpen(true);
+  };
+
+  /** The user left while the Pubchi was being created and has not seen its words. */
+  const leavePhraseForSettings = (words: WaitingWords): void => {
+    if (isSettingsOpen()) {
+      // The user is back already, and Settings opens the words by itself.
+      toast({ variant: 'default', title: t('created'), dismissButton: true });
+      letWordsWait(words, { onExpired: sayWordsCleared, onEnd: () => undefined });
+      return;
+    }
+    const notice = toast({
+      variant: 'warning',
+      title: t('wordsWaiting'),
+      description: t('wordsWaitingDescription', { minutes: minutesUntil(words.expiresAt) }),
+      // One button only: with two, a phone has no room left for the text. It closes by itself when the time is up.
+      persistent: true,
+      ...(returnToSettings
+        ? { action: { label: t('openSettings'), altText: t('openSettingsForWords'), onClick: returnToSettings } }
+        : {}),
+    });
+    letWordsWait(words, { onExpired: sayWordsCleared, onEnd: notice.dismiss });
+  };
+
+  // The words belong to one account and to this visit. A link pressed during the creation can take the page away right
+  // after the words opened, and then they wait like the words of a page that was already gone.
+  const forgetPhraseOnLeave = useEffectEvent((visitor: Pubky | null) => {
+    const phrase = backupController.phraseForConfirmation();
+    const unread = Date.now() - wordsOpenedAtRef.current < WORDS_UNREAD_MS;
+    const words =
+      phrase && unread && visitor && isCurrentOwner(visitor)
+        ? { owner: visitor, bot: phraseBotRef.current, phrase, expiresAt: phraseExpiresAtRef.current }
+        : undefined;
+    forgetPhrase();
+    // Later, because this page still counts as open while it is being taken away.
+    if (!words) return;
+    queueMicrotask(() => {
+      if (isCurrentOwner(words.owner)) leavePhraseForSettings(words);
+    });
+  });
+  useEffect(() => () => forgetPhraseOnLeave(owner), [owner]);
+
+  const forgetRemovedPhrase = useEffectEvent(() => forgetPhrase());
+
+  const showWaitingWords = useEffectEvent((bot: string) => {
+    const words = owner && takeWaitingWords(owner, bot);
+    if (!words) return;
+    keepPhrase(words);
+    openBackup();
+  });
+  const ownBot = ownsStore ? storedPubchi?.bot : undefined;
+  useEffect(() => {
+    if (!canShowWords || !waitingBot || waitingBot !== ownBot) return;
+    let active = true;
+    // In development React mounts twice, and the cleanup of the first mount would wipe words that were taken at once.
+    queueMicrotask(() => {
+      if (active) showWaitingWords(waitingBot);
+    });
+    return () => {
+      active = false;
+    };
+  }, [canShowWords, ownBot, waitingBot]);
+
+  /**
+   * The store keeps its private text when the snapshot could not read it. Returns `false`, and changes nothing, when
+   * something was saved since the read began: the store has the newer values, and a reload has to follow.
+   */
+  const applySnapshot = (ownerAtStart: Pubky, snapshot: PubchiSnapshot): boolean => {
+    const { pubchi, config, context, contextResult } = snapshot;
     const store = usePubchiStore.getState();
+    if (snapshot.saveRevision !== store.saveRevision) return false;
     store.setPubchi(pubchi && config ? { ...pubchi, displayName: config.display_name } : pubchi, ownerAtStart);
     store.setConfig(config, ownerAtStart);
     if (context !== undefined) store.setContext(context, ownerAtStart);
-    if (snapshot.browser) {
+    // A list read before a revocation or a setup here would undo it on the screen.
+    if (snapshot.browser && snapshot.startedAt > browserChangedAtRef.current) {
       setBrowser(snapshot.browser);
       browserLoadedForRef.current = ownerAtStart;
     }
-    setLoad((current) => ({
-      owner: ownerAtStart,
-      state: 'ready',
-      contextLoaded: context !== undefined || (current.owner === ownerAtStart && current.contextLoaded),
-    }));
+    setLoad((current) => {
+      const stillKnown = contextResult === 'failed' && current.owner === ownerAtStart && current.context === 'loaded';
+      return {
+        owner: ownerAtStart,
+        state: 'ready',
+        context: contextResult === 'read' || stillKnown ? 'loaded' : contextResult === 'withheld' ? 'unread' : 'failed',
+      };
+    });
+    return true;
+  };
+
+  /** Ends the waiting that only a finished read could have ended. */
+  const markReloadFailed = (ownerAtStart: Pubky): void => {
+    setLoad((current) => {
+      if (current.owner !== ownerAtStart) return current;
+      return {
+        owner: ownerAtStart,
+        state: current.overtaken ? 'error' : current.state,
+        context: current.context === 'unread' && canReadPrivateText() ? 'failed' : current.context,
+      };
+    });
   };
 
   useEffect(() => {
@@ -149,22 +324,28 @@ export function usePubchiEnrollment() {
       return;
     }
     let disposed = false;
-    setLoad({ owner, state: 'loading', contextLoaded: false });
-    loadPubchiSnapshot(owner, { scope: 'setup' }).then(
+    setLoad({ owner, state: 'loading', context: 'unread' });
+    loadPubchiSnapshot(owner, { setup: true, browsers }).then(
       (snapshot) => {
         if (disposed || !snapshot || !isCurrentOwner(owner)) return;
-        applySnapshot(owner, snapshot);
         if (snapshot.deviceSetupFailed) {
           toast({ variant: 'error', title: t('couldNotSetUpBrowser'), dismissButton: true });
         }
-        if (snapshot.context === undefined) {
+        if (!applySnapshot(owner, snapshot)) {
+          // A reload that began after the save may have finished the load already.
+          setLoad((current) =>
+            current.owner === owner && current.state === 'ready' ? current : { ...current, overtaken: true },
+          );
+          return;
+        }
+        if (snapshot.contextResult === 'failed' || snapshot.contextResult === 'refused') {
           toast({ variant: 'error', title: t('couldNotLoadContext'), dismissButton: true });
         }
       },
       () => {
         if (disposed || !isCurrentOwner(owner)) return;
         // The store keeps what it has: an open panel and its conversation must survive a dropped connection.
-        setLoad({ owner, state: 'error', contextLoaded: false });
+        setLoad({ owner, state: 'error', context: 'unread' });
         toast({ variant: 'error', title: t('couldNotLoad'), dismissButton: true });
       },
     );
@@ -221,14 +402,21 @@ export function usePubchiEnrollment() {
       reloadTimestamps.push(now);
       usePubchiStore.getState().recordSyncReload();
       try {
-        const scope = browsersChanged || browserLoadedForRef.current !== owner ? 'everything' : 'documents';
+        const withBrowsers = browsers && (browsersChanged || browserLoadedForRef.current !== owner);
         browsersChanged = false;
-        const snapshot = await loadPubchiSnapshot(owner, { scope, changedAt });
+        const snapshot = await loadPubchiSnapshot(owner, { browsers: withBrowsers, changedAt });
         if (!snapshot || !isCurrent()) return;
-        applySnapshot(owner, snapshot);
-        updateSyncStatus(snapshot.context === undefined ? 'error' : 'idle');
+        if (!applySnapshot(owner, snapshot)) {
+          // Repeated through the same wait and limit as every other reload.
+          browsersChanged ||= withBrowsers;
+          reloadPending = true;
+          return;
+        }
+        const contextFailed = snapshot.contextResult === 'failed' || snapshot.contextResult === 'refused';
+        updateSyncStatus(contextFailed ? 'error' : 'idle');
       } catch {
         browsersChanged = true;
+        if (isCurrent()) markReloadFailed(owner);
         updateSyncStatus('error');
       } finally {
         reloadInFlight = false;
@@ -250,7 +438,12 @@ export function usePubchiEnrollment() {
       }, PUBCHI_SYNC_DEBOUNCE_MS);
     };
     const retrySync = () => scheduleReload(true);
+    // For a read that a save overtook. A reload that is waiting or running already sees that save, or repeats itself.
+    const repeatRead = () => {
+      if (!reloadTimer && !rateLimitTimer && !reloadInFlight) scheduleReload(true);
+    };
     retrySyncRef.current = retrySync;
+    repeatReadRef.current = repeatRead;
     const unsubscribe = subscribeToPubchiSync((message) => {
       if (!isCurrent() || message.owner !== owner) return;
       if (message.kind === 'signed-out') {
@@ -258,39 +451,57 @@ export function usePubchiEnrollment() {
         usePubchiStore.getState().clear();
         return;
       }
+      if (message.kind === 'removed') forgetRemovedPhrase();
       scheduleReload(message.kind !== 'config-saved');
     });
     const refreshIfStale = () => {
       if (document.visibilityState !== 'visible') return;
       const lastUpdatedAt = usePubchiStore.getState().lastUpdatedAt;
-      if (lastUpdatedAt === null || Date.now() - lastUpdatedAt > PUBCHI_SYNC_MAX_AGE_MS) scheduleReload();
+      // Another device sends no message when it removes the Pubchi or revokes this browser.
+      if (lastUpdatedAt === null || Date.now() - lastUpdatedAt > PUBCHI_SYNC_MAX_AGE_MS) scheduleReload(true);
     };
     document.addEventListener('visibilitychange', refreshIfStale);
     window.addEventListener('focus', refreshIfStale);
     return () => {
       disposed = true;
       if (retrySyncRef.current === retrySync) retrySyncRef.current = null;
+      if (repeatReadRef.current === repeatRead) repeatReadRef.current = null;
       unsubscribe();
       if (reloadTimer) clearTimeout(reloadTimer);
       if (rateLimitTimer) clearTimeout(rateLimitTimer);
       document.removeEventListener('visibilitychange', refreshIfStale);
       window.removeEventListener('focus', refreshIfStale);
     };
-  }, [owner, generation]);
+  }, [owner, generation, browsers]);
+
+  // The controller empties the stored text of a session without access. After an approval, possibly in another tab,
+  // it has to be read again before anyone can edit it.
+  useEffect(() => {
+    setLoad((current) => (current.context === 'unread' ? current : { ...current, context: 'unread' }));
+  }, [contextEditable]);
+
+  const overtaken = load.owner === owner && load.overtaken === true;
+  useEffect(() => {
+    if (contextUnread) retrySyncRef.current?.();
+    else if (overtaken) repeatReadRef.current?.();
+  }, [contextUnread, overtaken, generation]);
 
   /** Reads everything again without hiding the page, so text the user is typing stays. */
   const refresh = async (ownerAtStart: Pubky, created?: LoadedPubchi): Promise<boolean> => {
     try {
-      const snapshot = await readPubchiSnapshot(ownerAtStart, { scope: 'setup', created });
-      if (snapshot) applySnapshot(ownerAtStart, snapshot);
+      const snapshot = await readPubchiSnapshot(ownerAtStart, { setup: true, browsers, created });
+      if (snapshot && !applySnapshot(ownerAtStart, snapshot)) repeatReadRef.current?.();
       return snapshot !== undefined;
     } catch {
+      markReloadFailed(ownerAtStart);
       setSyncState({ owner: ownerAtStart, generation: useAuthStore.getState().generation, status: 'error' });
       return false;
     }
   };
 
+  /** Call it after a change to this account's browsers. */
   const refreshBrowser = async (ownerAtStart: Pubky, known?: Pick<PubchiBrowserState, 'browserReady'>) => {
+    browserChangedAtRef.current = Date.now();
     const next = { ...(await readBrowserState()), ...known };
     if (isCurrentOwner(ownerAtStart)) setBrowser((current) => ({ ...current, ...next }));
     return next;
@@ -342,11 +553,16 @@ export function usePubchiEnrollment() {
 
     // The bot exists now, and its words exist only here. Show them before anything else can fail.
     const { phrase, browserReady: _browserReady, ...pubchi } = created;
-    keepPhrase(phrase);
+    const expiresAt = phraseExpiry();
+    if (mountedRef.current) {
+      keepPhrase({ bot: pubchi.bot, phrase, expiresAt });
+      openBackup();
+      form.reset(enrollPubchiFormDefaults);
+      toast({ variant: 'default', title: t('created'), dismissButton: true });
+    } else {
+      leavePhraseForSettings({ owner: ownerAtStart, bot: pubchi.bot, phrase, expiresAt });
+    }
     usePubchiStore.getState().setPubchi(pubchi, ownerAtStart);
-    form.reset(enrollPubchiFormDefaults);
-    openBackup();
-    toast({ variant: 'default', title: t('created'), dismissButton: true });
     setLoading(false);
     await refresh(ownerAtStart, pubchi);
     return true;
@@ -358,11 +574,11 @@ export function usePubchiEnrollment() {
       async (values) => {
         if (!owner || !isCurrentOwner(owner)) return;
         setLoading(true);
-        setCreating(true);
+        setCreatingOwner(owner);
         try {
           ok = await createPubchi(owner, values[ENROLL_FORM_FIELDS.DISPLAY_NAME]);
         } finally {
-          setCreating(false);
+          if (getCreatingOwner() === owner) setCreatingOwner(undefined);
           setLoading(false);
         }
       },
@@ -382,6 +598,7 @@ export function usePubchiEnrollment() {
       usePubchiStore.getState().clear();
       setBrowser(EMPTY_BROWSER_STATE);
       forgetPhrase();
+      dropWaitingWords();
       toast({ variant: 'default', title: t('removed'), dismissButton: true });
       return true;
     } catch {
@@ -392,50 +609,16 @@ export function usePubchiEnrollment() {
     }
   };
 
-  const keepPhrase = (phrase: string): void => {
-    backupController.set(phrase);
-    setBackupAvailable(true);
-    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
-    phraseTimerRef.current = setTimeout(
-      () => {
-        forgetPhrase();
-        toast({
-          variant: 'warning',
-          title: t('wordsCleared', { minutes: RECOVERY_PHRASE_TTL_MINUTES }),
-          dismissButton: true,
-        });
-      },
-      RECOVERY_PHRASE_TTL_MINUTES * 60 * 1000,
-    );
-  };
-
-  const forgetPhrase = (): void => {
-    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
-    phraseTimerRef.current = undefined;
-    backupController.clear();
-    backupForm.reset(backupConfirmationDefaults);
-    setBackupAvailable(false);
-    setBackupOpen(false);
-  };
-
-  const openBackup = (): void => {
-    if (!backupController.reveal()) {
-      toast({ variant: 'warning', title: t('wordsUnavailable'), dismissButton: true });
-      return;
-    }
-    setBackupPositions(randomWordPositions());
-    backupForm.reset(backupConfirmationDefaults);
-    setBackupOpen(true);
-  };
-
   /** Hides the words but keeps them in memory, so "Not now" does not throw away the only copy. */
   const closeBackup = (): void => {
+    wordsOpenedAtRef.current = 0;
     backupForm.reset(backupConfirmationDefaults);
     backupController.hide();
     setBackupOpen(false);
   };
 
   const confirmBackup = async (): Promise<boolean> => {
+    wordsOpenedAtRef.current = 0; // The user has read them.
     let ok = false;
     await backupForm.handleSubmit(async (values) => {
       const phrase = backupController.phraseForConfirmation();
@@ -480,6 +663,7 @@ export function usePubchiEnrollment() {
       return true;
     } catch {
       // The browser is already locked out here even when its homeserver record could not be deleted.
+      browserChangedAtRef.current = Date.now();
       setBrowser((current) => ({ ...current, pendingRevocations: PubchiController.getPendingRevocations() }));
       toast({ variant: 'error', title: t('couldNotRevoke'), dismissButton: true });
       return false;
@@ -503,6 +687,29 @@ export function usePubchiEnrollment() {
     } catch {
       toast({ variant: 'error', title: t('couldNotRevokeAll'), dismissButton: true });
       return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Deletes the records of revoked browsers that the homeserver has not confirmed yet. Needs the Pubchi grant. */
+  const finishRevoking = async (): Promise<boolean> => {
+    if (!owner || !isCurrentOwner(owner)) return false;
+    const count = browser.pendingRevocations.length;
+    setLoading(true);
+    try {
+      // It retries them and hides its failures. What is left afterwards tells whether it worked.
+      await PubchiController.reconcileActiveBinding().catch(() => undefined);
+      if (!isCurrentOwner(owner)) return false;
+      const pendingRevocations = PubchiController.getPendingRevocations();
+      setBrowser((current) => ({ ...current, pendingRevocations }));
+      await refreshBrowser(owner).catch(() => undefined);
+      if (pendingRevocations.length > 0) {
+        toast({ variant: 'error', title: t('couldNotFinishRevoking'), dismissButton: true });
+        return false;
+      }
+      toast({ variant: 'default', title: t('revokingFinished', { count }), dismissButton: true });
+      return true;
     } finally {
       setLoading(false);
     }
@@ -586,18 +793,20 @@ export function usePubchiEnrollment() {
     remove,
     revokeDevice,
     revokeAllDevices,
+    finishRevoking,
     setUpBrowser,
     pubchi: ownsStore ? storedPubchi : undefined,
     config: ownsStore ? storedConfig : null,
     context: ownsStore ? storedContext : null,
-    contextEditable: sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY),
+    contextEditable,
     contextState,
     saveContext,
     saveConfig,
-    creating,
+    creating: owner !== null && creatingOwner === owner,
     backupOpen,
     backupAvailable,
     backupPositions,
+    backupMinutesLeft,
     backupController,
     needsReapproval: !capabilitiesCoverPubchi(capabilities),
     reapprove,

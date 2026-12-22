@@ -18,6 +18,7 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     loadPubchi: vi.fn().mockResolvedValue(undefined),
     ensureDeviceReady: vi.fn().mockResolvedValue(true),
+    openPubchi: vi.fn().mockResolvedValue({ pubchi: undefined, ready: true }),
     reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),
     listDeviceKeys: vi.fn().mockResolvedValue([]),
     getCurrentDeviceSigner: vi.fn().mockResolvedValue(undefined),

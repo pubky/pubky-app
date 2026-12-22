@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/libs/pubchi/flags', () => ({
   isPubchiEnabled: () => true,
 }));
@@ -22,6 +23,7 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     commitDeleteBinding: vi.fn(),
     listDeviceKeys: (...args: unknown[]) => mocks.devices(...args),
     ensureDeviceReady: vi.fn().mockResolvedValue(true),
+    openPubchi: vi.fn().mockResolvedValue({ pubchi: undefined, ready: true }),
     loadPubchiConfig: vi.fn().mockResolvedValue(null),
     loadPubchiContext: vi.fn().mockResolvedValue(null),
     hadDeviceListingFailures: vi.fn().mockReturnValue(false),

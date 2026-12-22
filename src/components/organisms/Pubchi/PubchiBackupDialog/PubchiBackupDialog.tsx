@@ -21,6 +21,7 @@ export function PubchiBackupDialog({
   open,
   words,
   positions,
+  minutesLeft = RECOVERY_PHRASE_TTL_MINUTES,
   form,
   loading,
   onConfirm,
@@ -33,7 +34,7 @@ export function PubchiBackupDialog({
       <DialogContent className="sentry-block w-xl" showCloseButton={!loading} data-testid="pubchi-backup-reveal">
         <DialogHeader>
           <DialogTitle>{ui('title')}</DialogTitle>
-          <DialogDescription>{ui('description', { minutes: RECOVERY_PHRASE_TTL_MINUTES })}</DialogDescription>
+          <DialogDescription>{ui('explanation', { minutes: minutesLeft })}</DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-6"

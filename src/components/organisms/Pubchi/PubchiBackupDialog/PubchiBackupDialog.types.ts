@@ -6,6 +6,8 @@ export interface PubchiBackupDialogProps {
   words: string[];
   /** Zero-based positions of the three words the user has to type back. */
   positions: number[];
+  /** Less than the full time when the words waited for the user to come back. */
+  minutesLeft?: number;
   form: UseFormReturn<BackupConfirmationData>;
   loading: boolean;
   onConfirm: () => Promise<boolean>;

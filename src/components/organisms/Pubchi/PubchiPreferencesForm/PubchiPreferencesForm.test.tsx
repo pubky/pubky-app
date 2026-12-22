@@ -75,6 +75,38 @@ describe('PubchiPreferencesForm', () => {
     expect(PubchiController.savePubchiConfig).not.toHaveBeenCalled();
   });
 
+  it('locks every control and says why while the session may not save', async () => {
+    const user = userEvent.setup();
+    render(<PubchiPreferencesForm lockedReason="Approve access in Pubky Ring first." />);
+
+    expect(screen.getByText('Approve access in Pubky Ring first.')).toBeInTheDocument();
+    const controls = [
+      screen.getByLabelText('Name'),
+      ...screen.getAllByRole('combobox'),
+      ...screen.getAllByRole('radio'),
+      ...screen.getAllByRole('switch'),
+      screen.getByRole('button', { name: 'Save preferences' }),
+    ];
+    expect(controls).toHaveLength(11);
+    for (const control of controls) expect(control).toBeDisabled();
+    // The saved values stay readable.
+    expect(screen.getByLabelText('Name')).toHaveValue('Scout');
+    await user.type(screen.getByLabelText('Name'), ' II{Enter}');
+    expect(PubchiController.savePubchiConfig).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unfinished edit through the lock and saves it afterwards', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<PubchiPreferencesForm />);
+    await user.type(screen.getByLabelText('Name'), ' II');
+    rerender(<PubchiPreferencesForm lockedReason="Approve access in Pubky Ring first." />);
+    expect(screen.getByRole('button', { name: 'Save preferences' })).toBeDisabled();
+
+    rerender(<PubchiPreferencesForm />);
+    await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({ display_name: 'Scout II' });
+  });
+
   it('leaves out what has no effect: interests, excluded topics, follower history and the daily limit', () => {
     render(<PubchiPreferencesForm />);
     for (const text of [/interest/i, /excluded/i, /pottery/, /golf/, /follower/i, /maximum/i]) {

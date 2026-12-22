@@ -10,8 +10,11 @@ import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 
 export type PubchiBuiltFeed = { feed: FeedModelSchema; createdAt: Date };
 
-/** The user's feeds that have a private Pubchi record. Feeds deleted elsewhere are left out. */
-export function usePubchiBuiltFeeds() {
+/**
+ * The user's feeds that have a private Pubchi record. Feeds deleted elsewhere are left out. The homeserver refuses
+ * the records to a session without the Pubchi approval, so nothing is requested until it is there.
+ */
+export function usePubchiBuiltFeeds({ approved }: { approved: boolean }) {
   const owner = useAuthStore((state) => state.currentUserPubky);
   // Saving in the builder changes this list, and this tab gets no sync message about its own changes.
   const builderOpen = usePubchiStore((state) => state.feedBuilder.open);
@@ -21,7 +24,7 @@ export function usePubchiBuiltFeeds() {
   const reload = () => setAttempt((value) => value + 1);
 
   useEffect(() => {
-    if (!owner) {
+    if (!owner || !approved) {
       setFeeds([]);
       setFailed(false);
       return;
@@ -47,7 +50,7 @@ export function usePubchiBuiltFeeds() {
     return () => {
       active = false;
     };
-  }, [attempt, builderOpen, owner]);
+  }, [approved, attempt, builderOpen, owner]);
 
   useEffect(() => {
     if (!owner) return;

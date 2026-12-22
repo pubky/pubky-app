@@ -8,6 +8,7 @@ import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent, CardHeader } from '@/atoms/Card/Card';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Link } from '@/atoms/Link/Link';
+import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { usePubchiBuiltFeeds } from '@/hooks/usePubchiBuiltFeeds/usePubchiBuiltFeeds';
@@ -62,27 +63,41 @@ export function PubchiProfile() {
 
 function PubchiProfileContent() {
   const ui = useTranslations('PubchiProfile');
-  const { pubchi, config, context, devices, needsReapproval, loadState, retryLoad } = usePubchiEnrollment();
+  const {
+    pubchi,
+    config,
+    context,
+    contextState,
+    devices,
+    deviceListingHadFailures,
+    needsReapproval,
+    loadState,
+    retryLoad,
+  } = usePubchiEnrollment({ browsers: true });
+  const loadError =
+    loadState === 'error' ? (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3">
+          <Typography role="alert">{ui('loadFailed')}</Typography>
+          <Button type="button" variant="secondary" onClick={retryLoad}>
+            {ui('retry')}
+          </Button>
+        </CardContent>
+      </Card>
+    ) : null;
 
+  // The bot is in the store from app start, long before its settings. Until they were read, their defaults are a guess.
+  if (loadState !== 'ready' && (!pubchi || !config)) return loadError ?? <PubchiProfileSkeleton />;
   if (!pubchi) {
-    if (loadState === 'loading') return <PubchiProfileSkeleton />;
     return (
       <Card>
         <CardContent className="flex flex-col items-start gap-3">
-          <Typography role={loadState === 'error' ? 'alert' : undefined}>
-            {ui(loadState === 'error' ? 'loadFailed' : 'notCreated')}
-          </Typography>
-          {loadState === 'error' ? (
-            <Button type="button" variant="secondary" onClick={retryLoad}>
-              {ui('retry')}
-            </Button>
-          ) : (
-            <Button asChild>
-              <Link href={SETTINGS_ROUTES.PUBCHI} overrideDefaults>
-                {ui('create')} <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          )}
+          <Typography>{ui('notCreated')}</Typography>
+          <Button asChild>
+            <Link href={SETTINGS_ROUTES.PUBCHI} overrideDefaults>
+              {ui('create')} <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
         </CardContent>
       </Card>
     );
@@ -98,6 +113,7 @@ function PubchiProfileContent() {
 
   return (
     <>
+      {loadError}
       <PubchiProfileCard
         bot={pubchi.bot}
         displayName={pubchi.displayName}
@@ -112,12 +128,30 @@ function PubchiProfileContent() {
           <CardHeading icon={<Brain aria-hidden="true" />}>{ui('brain')}</CardHeading>
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-3">
-          <Typography size="sm" className="wrap-anywhere">
-            {ui.rich('about', { label, text: preview(context?.about) })}
-          </Typography>
-          <Typography size="sm" className="wrap-anywhere">
-            {ui.rich('instructions', { label, text: preview(context?.instructions) })}
-          </Typography>
+          {!context && contextState === 'loading' ? (
+            <Skeleton className="h-10 w-full" data-testid="pubchi-brain-loading" />
+          ) : !context && contextState === 'error' ? (
+            <>
+              <Typography size="sm">{ui('textFailed')}</Typography>
+              {/* After a failed load the card at the top has the same button. */}
+              {loadState === 'ready' ? (
+                <Button type="button" variant="secondary" size="sm" onClick={retryLoad}>
+                  {ui('retry')}
+                </Button>
+              ) : null}
+            </>
+          ) : !context && needsReapproval ? (
+            <Typography size="sm">{ui('textNeedsApproval')}</Typography>
+          ) : (
+            <>
+              <Typography size="sm" className="wrap-anywhere">
+                {ui.rich('about', { label, text: preview(context?.about) })}
+              </Typography>
+              <Typography size="sm" className="wrap-anywhere">
+                {ui.rich('instructions', { label, text: preview(context?.instructions) })}
+              </Typography>
+            </>
+          )}
           <Button asChild variant="secondary" size="sm">
             <Link href={APP_ROUTES.PUBCHI_BRAIN} overrideDefaults>
               {ui('editBrain')} <ArrowRight aria-hidden="true" />
@@ -132,13 +166,21 @@ function PubchiProfileContent() {
         }
         onBuildFeed={() => PubchiController.openFeedBuilder()}
       />
-      <BuiltFeeds />
+      <BuiltFeeds approved={!needsReapproval} />
       <Card data-testid="pubchi-devices">
         <CardHeader>
           <CardHeading icon={<Smartphone aria-hidden="true" />}>{ui('devices')}</CardHeading>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <Typography size="sm">{ui('deviceCount', { count: devices.length })}</Typography>
+          {loadState === 'loading' ? (
+            <Skeleton className="h-5 w-48" data-testid="pubchi-devices-loading" />
+          ) : (
+            <Typography size="sm">
+              {loadState === 'error' || deviceListingHadFailures
+                ? ui('browsersFailed')
+                : ui('browserCount', { count: devices.length })}
+            </Typography>
+          )}
           <Button asChild variant="secondary" size="sm">
             <Link href={`${SETTINGS_ROUTES.PUBCHI}#devices`} overrideDefaults>
               {ui('manageDevices')} <ArrowRight aria-hidden="true" />
@@ -164,9 +206,9 @@ function PubchiProfileContent() {
   );
 }
 
-function BuiltFeeds() {
+function BuiltFeeds({ approved }: { approved: boolean }) {
   const ui = useTranslations('PubchiProfile');
-  const { feeds, failed, reload } = usePubchiBuiltFeeds();
+  const { feeds, failed, reload } = usePubchiBuiltFeeds({ approved });
 
   return (
     <Card data-testid="pubchi-built-feeds">
@@ -174,7 +216,18 @@ function BuiltFeeds() {
         <CardHeading>{ui('feeds')}</CardHeading>
       </CardHeader>
       <CardContent>
-        {failed ? (
+        {!approved ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Typography size="sm" className="text-muted-foreground">
+              {ui('feedsNeedApproval')}
+            </Typography>
+            <Button asChild variant="secondary" size="sm">
+              <Link href={SETTINGS_ROUTES.PUBCHI} overrideDefaults>
+                {ui('approveInSettings')} <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        ) : failed ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Typography role="alert" size="sm" className="text-muted-foreground">
               {ui('feedsFailed')}

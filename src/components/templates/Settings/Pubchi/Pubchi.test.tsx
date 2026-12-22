@@ -4,9 +4,13 @@ import type { PubchiLoadState } from '@/hooks/usePubchiEnrollment/usePubchiEnrol
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { PUBCHI_SETTINGS_SURFACE, PubchiSettings, toBrainConfig } from './Pubchi';
 
+const hookOptions = vi.hoisted(() => vi.fn());
 const dialogState = vi.hoisted(() => ({
   approvalResult: undefined as boolean | undefined,
 }));
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 vi.mock('@/organisms/RingApprovalDialog/RingApprovalDialog', () => ({
   RingApprovalDialog: ({ open, onApproved }: { open: boolean; onApproved: (session: never) => Promise<boolean> }) =>
@@ -33,6 +37,7 @@ const hookState = vi.hoisted(() => ({
   remove: vi.fn(),
   revokeDevice: vi.fn(),
   revokeAllDevices: vi.fn(),
+  finishRevoking: vi.fn(),
   reapprove: vi.fn(),
   needsReapproval: false,
   binding: undefined,
@@ -80,7 +85,10 @@ const hookState = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
-  usePubchiEnrollment: () => hookState,
+  usePubchiEnrollment: (...args: unknown[]) => {
+    hookOptions(...args);
+    return hookState;
+  },
 }));
 
 vi.mock('@/libs/pubchi/flags', () => ({
@@ -91,10 +99,6 @@ vi.mock('@/molecules/ControlledInputField/ControlledInputField', () => ({
   ControlledInputField: ({ label, placeholder }: { label: string; placeholder?: string }) => (
     <input aria-label={label} placeholder={placeholder} />
   ),
-}));
-
-vi.mock('@/organisms/Pubchi/PubchiPreferencesForm/PubchiPreferencesForm', () => ({
-  PubchiPreferencesForm: () => null,
 }));
 
 const PUBCHI = {
@@ -112,6 +116,7 @@ describe('PubchiSettings', () => {
     hookState.reapprove.mockReset();
     hookState.saveConfig.mockReset().mockResolvedValue(true);
     hookState.revokeDevice.mockReset();
+    hookState.finishRevoking.mockReset();
     hookState.devices = [];
     hookState.pendingRevocations = [];
     hookState.currentSigner = undefined;
@@ -265,7 +270,63 @@ describe('PubchiSettings', () => {
       'One browser you revoked may still have access. The homeserver has not confirmed it yet.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Finish revoking' }));
+    expect(hookState.finishRevoking).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('ring-approval-dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks for the approval first when the session cannot finish a revocation', () => {
+    hookState.pendingRevocations = ['yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'];
+    hookState.needsReapproval = true;
+
+    render(<PubchiSettings />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish revoking' }));
     expect(screen.getByTestId('ring-approval-dialog')).toBeInTheDocument();
+    expect(hookState.finishRevoking).not.toHaveBeenCalled();
+  });
+
+  it('locks the preferences like the other controls until the approval', () => {
+    hookState.pubchi = PUBCHI;
+    hookState.config = { display_name: 'Pubchi', tier: 'read-only', brain: { execution: 'synonym-hosted' } };
+    hookState.needsReapproval = true;
+    const { rerender } = render(<PubchiSettings />);
+    const preferences = within(screen.getByTestId('pubchi-preferences'));
+    expect(preferences.getByText('Approve access in Pubky Ring first.')).toBeInTheDocument();
+    expect(preferences.getByRole('switch', { name: 'Daily catch-up' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Assisted/ })).toBeDisabled();
+
+    hookState.needsReapproval = false;
+    rerender(<PubchiSettings />);
+    expect(preferences.queryByText('Approve access in Pubky Ring first.')).not.toBeInTheDocument();
+    expect(preferences.getByRole('switch', { name: 'Daily catch-up' })).toBeEnabled();
+  });
+
+  it('asks the user to stay while the recovery words are not shown yet', () => {
+    hookState.creating = true;
+    render(<PubchiSettings />);
+    expect(screen.getByTestId('pubchi-create-progress')).toHaveTextContent(
+      'Stay on this page. The recovery words open here as soon as your Pubchi is ready.',
+    );
+  });
+
+  it('does not offer to remove the Pubchi that is being created', () => {
+    hookState.creating = true;
+    hookState.binding = { bot: PUBCHI.bot } as never;
+    const { rerender } = render(<PubchiSettings />);
+    expect(screen.queryByTestId('pubchi-remove-bot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-not-enrolled')).not.toBeInTheDocument();
+
+    hookState.creating = false;
+    rerender(<PubchiSettings />);
+    expect(screen.getByTestId('pubchi-remove-bot')).toBeInTheDocument();
+  });
+
+  it('reads the browsers again on focus and can bring the user back without a page load', () => {
+    render(<PubchiSettings />);
+    const [options] = hookOptions.mock.lastCall as [{ browsers: boolean; returnToSettings: () => void }];
+    expect(options.browsers).toBe(true);
+    options.returnToSettings();
+    expect(push).toHaveBeenCalledExactlyOnceWith('/settings/pubchi');
   });
 
   it('offers to set up a browser that is not ready, but not while a new Pubchi is being finished', () => {

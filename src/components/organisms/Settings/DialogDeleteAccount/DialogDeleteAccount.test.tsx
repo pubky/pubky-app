@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
+import { isPubchiEnabled } from '@/libs/pubchi/flags';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { DialogDeleteAccount } from './DialogDeleteAccount';
@@ -135,6 +137,10 @@ vi.mock('@/hooks/useDeleteAccount/useDeleteAccount', () => ({
     progress: mockProgress,
   }),
 }));
+
+vi.mock('@/libs/pubchi/flags', () => ({ isPubchiEnabled: vi.fn(() => false), isPubchiPanelEnabled: () => false }));
+
+const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 
 const defaultProps = {
   isOpen: true,
@@ -281,6 +287,7 @@ describe('DialogDeleteAccount', () => {
       });
 
     beforeEach(() => {
+      vi.mocked(isPubchiEnabled).mockReturnValue(false);
       usePubchiStore.setState({ pubchi });
     });
 
@@ -289,6 +296,82 @@ describe('DialogDeleteAccount', () => {
       render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
       expect(screen.getByTestId('delete-account-pubchi-notice')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'remove your Pubchi' })).toHaveAttribute('href', '/settings/pubchi');
+    });
+
+    describe('when the App has not found a Pubchi', () => {
+      const loadPubchi = vi.spyOn(PubchiController, 'loadPubchi');
+      const notice = () => screen.queryByTestId('delete-account-pubchi-notice');
+
+      beforeEach(() => {
+        vi.mocked(isPubchiEnabled).mockReturnValue(true);
+        usePubchiStore.getState().clear();
+        useAuthStore.setState({ currentUserPubky: OWNER });
+        signInWith(['/pub/pubky.app/:rw']);
+        loadPubchi.mockReset();
+      });
+
+      it('says that data may stay while it cannot find out', async () => {
+        loadPubchi.mockRejectedValue(new Error('offline'));
+        render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+
+        await waitFor(() => expect(loadPubchi).toHaveBeenCalledOnce());
+        expect(notice()).toHaveTextContent('If you have a Pubchi');
+        expect(screen.getByRole('link', { name: 'remove your Pubchi' })).toHaveAttribute('href', '/settings/pubchi');
+        expect(screen.getByRole('button', { name: /delete account/i })).toBeEnabled();
+      });
+
+      it('finds one that was created on another device', async () => {
+        usePubchiStore.getState().setPubchi(undefined, OWNER);
+        loadPubchi.mockImplementation(async () => {
+          usePubchiStore.getState().setPubchi(pubchi, OWNER);
+          return pubchi;
+        });
+        render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+
+        await waitFor(() => expect(notice()).toHaveTextContent("can't delete your Pubchi data"));
+      });
+
+      it('says so too when a slow homeserver has not confirmed an earlier answer', async () => {
+        vi.useFakeTimers();
+        usePubchiStore.getState().setPubchi(undefined, OWNER);
+        loadPubchi.mockReturnValue(new Promise(() => {}));
+        render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+        expect(notice()).not.toBeInTheDocument();
+
+        act(() => void vi.advanceTimersByTime(1_000));
+
+        expect(notice()).toHaveTextContent('If you have a Pubchi');
+        vi.useRealTimers();
+      });
+
+      it('claims nothing about a sign-in that is still being restored', () => {
+        useAuthStore.setState({ session: null });
+        render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+
+        expect(loadPubchi).not.toHaveBeenCalled();
+        expect(notice()).not.toBeInTheDocument();
+      });
+
+      it('says nothing once it knows that there is none', async () => {
+        loadPubchi.mockImplementation(async () => {
+          usePubchiStore.getState().setPubchi(undefined, OWNER);
+          return undefined;
+        });
+        render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+
+        await waitFor(() => expect(notice()).not.toBeInTheDocument());
+      });
+
+      it.each([
+        { name: 'the dialog is closed', isOpen: false, enabled: true },
+        { name: 'Pubchi is turned off', isOpen: true, enabled: false },
+      ])('sends no request while $name', ({ isOpen, enabled }) => {
+        vi.mocked(isPubchiEnabled).mockReturnValue(enabled);
+        render(<DialogDeleteAccount isOpen={isOpen} onOpenChangeAction={vi.fn()} />);
+
+        expect(loadPubchi).not.toHaveBeenCalled();
+        expect(notice()).not.toBeInTheDocument();
+      });
     });
 
     it('says nothing when the data is deleted too, or when there is no Pubchi', () => {

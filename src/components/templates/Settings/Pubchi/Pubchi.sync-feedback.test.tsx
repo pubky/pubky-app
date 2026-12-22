@@ -12,12 +12,14 @@ const mocks = vi.hoisted(() => ({
   onSync: undefined as ((message: PubchiSyncMessage) => void) | undefined,
 }));
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/libs/pubchi/flags', () => ({ isPubchiEnabled: () => true }));
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     loadPubchi: (...args: unknown[]) => mocks.load(...args),
     reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),
     ensureDeviceReady: vi.fn().mockResolvedValue(true),
+    openPubchi: async () => ({ pubchi: await mocks.load(), ready: true }),
     listDeviceKeys: vi.fn().mockResolvedValue([]),
     hadDeviceListingFailures: vi.fn().mockReturnValue(false),
     getCurrentDeviceSigner: vi.fn().mockResolvedValue(undefined),

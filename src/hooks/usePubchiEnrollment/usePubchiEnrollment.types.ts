@@ -3,6 +3,19 @@ import type { PubchiController } from '@/controllers/pubchi/pubchi';
 import { scanForbiddenPublicState } from '@/libs/pubchi/schemas/forbidden';
 import type { OwnerBindingV1 } from '@/libs/pubchi/schemas/tenant';
 
+export type UsePubchiEnrollmentOptions = {
+  /**
+   * The page shows the binding and the browsers. Without it they are neither read nor returned, which saves the panel
+   * and the brain page several requests.
+   */
+  browsers?: boolean;
+  /**
+   * Only for Settings, the one page that shows the recovery words. Brings the user back to it without a page load,
+   * which would lose the words.
+   */
+  returnToSettings?: () => void;
+};
+
 export type PubchiLoadState = 'loading' | 'ready' | 'error';
 export type PubchiSyncStatus = 'idle' | 'syncing' | 'rate-limited' | 'error';
 

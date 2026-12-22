@@ -22,10 +22,16 @@ import { quietHourOptions } from './PubchiPreferencesForm.utils';
 
 export const PUBCHI_PREFERENCES_SURFACE = 'pubchi-preferences';
 
-export function PubchiPreferencesForm() {
+type PubchiPreferencesFormProps = {
+  /** Shown while the session may not save. The fields stay readable but cannot be changed. */
+  lockedReason?: string;
+};
+
+export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormProps) {
   const ui = useTranslations('PubchiPreferencesForm');
   const format = useFormatter();
   const { form, submit, loading, canSave } = usePubchiPreferences();
+  const disabled = loading || lockedReason !== undefined;
   const languageLabels = {
     en: ui('english'),
     es: ui('spanish'),
@@ -56,6 +62,7 @@ export function PubchiPreferencesForm() {
         <Typography size="sm" className="text-muted-foreground">
           {ui('public')}
         </Typography>
+        {lockedReason ? <Typography size="sm">{lockedReason}</Typography> : null}
       </CardHeader>
       <CardContent>
         <form
@@ -70,7 +77,7 @@ export function PubchiPreferencesForm() {
             control={form.control}
             label={ui('name')}
             maxLength={40}
-            disabled={loading}
+            disabled={disabled}
           />
 
           <Controller
@@ -79,7 +86,7 @@ export function PubchiPreferencesForm() {
             render={({ field }) => (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="pubchi-language">{ui('language')}</Label>
-                <Select value={field.value} onValueChange={field.onChange} disabled={loading}>
+                <Select value={field.value} onValueChange={field.onChange} disabled={disabled}>
                   <SelectTrigger id="pubchi-language" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -99,12 +106,12 @@ export function PubchiPreferencesForm() {
             control={form.control}
             name="summary_length"
             render={({ field }) => (
-              <fieldset className="flex min-w-0 flex-col gap-3" disabled={loading}>
+              <fieldset className="flex min-w-0 flex-col gap-3" disabled={disabled}>
                 <legend className="mb-3 text-sm font-medium">{ui('summaryLength')}</legend>
                 <RadioGroup
                   value={field.value}
                   onValueChange={field.onChange}
-                  disabled={loading}
+                  disabled={disabled}
                   aria-label={ui('summaryLength')}
                   className="flex flex-wrap gap-x-6"
                 >
@@ -120,40 +127,40 @@ export function PubchiPreferencesForm() {
             control={form.control}
             name="include_disagreement"
             label={ui('includeMinorityViews')}
-            disabled={loading}
+            disabled={disabled}
           />
           <Typography size="sm" className="text-muted-foreground">
             {ui('writtenAnswersOnly')}
           </Typography>
 
-          <SwitchField control={form.control} name="include_sources" label={ui('showSources')} disabled={loading} />
+          <SwitchField control={form.control} name="include_sources" label={ui('showSources')} disabled={disabled} />
 
           <SwitchField
             control={form.control}
             name="proactive_enabled"
             label={ui('dailyCatchUp')}
             description={ui('dailyCatchUpDescription')}
-            disabled={loading}
+            disabled={disabled}
           />
           <HourField
             control={form.control}
             name="quiet_hours_start"
             label={ui('quietHoursStart')}
             options={hourOptions}
-            disabled={loading}
+            disabled={disabled}
           />
           <HourField
             control={form.control}
             name="quiet_hours_end"
             label={ui('quietHoursEnd')}
             options={hourOptions}
-            disabled={loading}
+            disabled={disabled}
           />
           <Typography size="sm" className="text-muted-foreground">
             {ui('quietHoursDescription')}
           </Typography>
 
-          <Button type="submit" className="self-start" disabled={!canSave}>
+          <Button type="submit" className="self-start" disabled={disabled || !canSave}>
             {ui('save')}
           </Button>
         </form>

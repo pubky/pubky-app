@@ -1,7 +1,8 @@
-import { createElement } from 'react';
+import { createElement, StrictMode } from 'react';
 import type { Session } from '@synonymdev/pubky';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PubchiCoordinator } from '@/coordinators/pubchi/pubchi';
 import { ClientErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -11,6 +12,7 @@ import { RingApprovalDialog } from '@/organisms/RingApprovalDialog/RingApprovalD
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { usePubchiEnrollment } from './usePubchiEnrollment';
 import { ENROLL_FORM_FIELDS } from './usePubchiEnrollment.types';
+import { dropWaitingWords, getWaitingBot } from './usePubchiEnrollment.words';
 
 const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 
@@ -48,7 +50,14 @@ const CONFIG: PubchiConfigV1 = {
   },
 };
 
+const PUBCHI = { bot: OWNER, displayName: 'Scout', createdAt: 1, backupConfirmedAt: null, verified: true };
+const CONTEXT = { schema: 'pubchi-owner-context' as const, version: 1 as const, updated_at: 1, about: 'Developer' };
+const GRANT = ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
+
 const mocks = vi.hoisted(() => ({
+  runProactive: vi.fn(),
+  openedConfig: undefined as unknown,
+  authListeners: new Set<(state: { currentUserPubky: string | null }) => void>(),
   reconcile: vi.fn(),
   load: vi.fn(),
   loadConfig: vi.fn(),
@@ -113,6 +122,7 @@ class TestBroadcastChannel {
 
 vi.mock('@/libs/pubchi/flags', () => ({
   isPubchiEnabled: () => true,
+  isPubchiPanelEnabled: () => true,
 }));
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
@@ -126,6 +136,16 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     commitDeleteBinding: (...args: unknown[]) => mocks.remove(...args),
     listDeviceKeys: (...args: unknown[]) => mocks.devices(...args),
     ensureDeviceReady: (...args: unknown[]) => mocks.ensureDeviceReady(...args),
+    // One pass that brings the bot, this browser's permission and often the config.
+    openPubchi: async () => {
+      const pubchi = await mocks.load();
+      const opened = { pubchi, ...(mocks.openedConfig === undefined ? {} : { config: mocks.openedConfig }) };
+      try {
+        return { ...opened, ready: await mocks.ensureDeviceReady() };
+      } catch (setupError) {
+        return { ...opened, ready: false, setupError };
+      }
+    },
     setUpDevice: (...args: unknown[]) => mocks.setUpDevice(...args),
     revokeDevice: (...args: unknown[]) => mocks.revokeDevice(...args),
     revokeAllDevices: (...args: unknown[]) => mocks.revokeAllDevices(...args),
@@ -136,6 +156,9 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     savePubchiContext: (...args: unknown[]) => mocks.saveContext(...args),
     getCapabilityApprovalUrl: (...args: unknown[]) => mocks.getUrl(...args),
     adoptCapabilityApproval: (...args: unknown[]) => mocks.adopt(...args),
+    runAppOpenProactive: (...args: unknown[]) => mocks.runProactive(...args),
+    subscribeDatabaseBlocked: () => () => undefined,
+    subscribeSavedRulesChanged: () => () => undefined,
   },
 }));
 
@@ -159,8 +182,30 @@ vi.mock('@/stores/auth/auth.store', () => {
     if (!Object.is(value, selector(getState()))) throw new Error('The selector returns a new value on every read');
     return value;
   };
-  return { useAuthStore: Object.assign(useAuthStore, { getState }) };
+  const subscribe = (listener: (state: { currentUserPubky: string | null }) => void) => {
+    mocks.authListeners.add(listener);
+    return () => mocks.authListeners.delete(listener);
+  };
+  return { useAuthStore: Object.assign(useAuthStore, { getState, subscribe }) };
 });
+
+function switchAccount(owner: string | null): void {
+  mocks.owner = owner;
+  for (const listener of mocks.authListeners) listener({ currentUserPubky: owner });
+}
+
+/** What the controller does around a save, and what the coordinator does when another tab reports one. */
+function save(change: () => void = () => {}): void {
+  usePubchiStore.getState().bumpSaveRevision();
+  change();
+  usePubchiStore.getState().bumpSaveRevision();
+}
+
+function returnToStaleTab(): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  usePubchiStore.setState({ lastUpdatedAt: Date.now() - 15_001 });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
 
 describe('usePubchiEnrollment', () => {
   beforeEach(() => {
@@ -185,7 +230,10 @@ describe('usePubchiEnrollment', () => {
     mocks.pendingRevocations.mockReset().mockReturnValue([]);
     mocks.saveConfig.mockReset();
     mocks.saveContext.mockReset();
-    mocks.toast.mockReset();
+    mocks.toast.mockReset().mockReturnValue({ dismiss: vi.fn() });
+    mocks.runProactive.mockReset().mockResolvedValue([]);
+    mocks.openedConfig = undefined;
+    dropWaitingWords();
     mocks.getUrl.mockReset();
     mocks.adopt.mockReset();
     mocks.capabilities = [];
@@ -203,7 +251,7 @@ describe('usePubchiEnrollment', () => {
     mocks.loadConfig.mockResolvedValue(CONFIG);
     mocks.loadContext.mockRejectedValue(new Error('context unavailable'));
 
-    renderHook(() => usePubchiEnrollment());
+    renderHook(() => usePubchiEnrollment({ browsers: true }));
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith(
@@ -222,7 +270,7 @@ describe('usePubchiEnrollment', () => {
     usePubchiStore.setState({ pubchi: stored, ownerPubky: OWNER, flyout: { open: true }, conversation: { turns } });
     mocks.load.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(stored);
 
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     expect(result.current.loadState).toBe('loading');
     await waitFor(() => expect(result.current.loadState).toBe('error'));
 
@@ -238,7 +286,7 @@ describe('usePubchiEnrollment', () => {
 
   it('reports private text that could not be read until a retry succeeds', async () => {
     mocks.loadContext.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     expect(result.current.contextState).toBe('loading');
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
     expect(result.current.contextState).toBe('error');
@@ -250,8 +298,8 @@ describe('usePubchiEnrollment', () => {
   it('loads once for two mounted instances and once more for a sync message', async () => {
     // Every real read takes longer than the gap between the two instances.
     mocks.load.mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    const first = renderHook(() => usePubchiEnrollment());
-    const second = renderHook(() => usePubchiEnrollment());
+    const first = renderHook(() => usePubchiEnrollment({ browsers: true }));
+    const second = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(first.result.current.loadState).toBe('ready'));
     await waitFor(() => expect(second.result.current.loadState).toBe('ready'));
     for (const load of [mocks.load, mocks.loadConfig, mocks.loadContext, mocks.devices]) {
@@ -273,7 +321,7 @@ describe('usePubchiEnrollment', () => {
     mocks.load.mockRejectedValueOnce(new Error('offline'));
     mocks.currentSigner.mockResolvedValue(signer);
     mocks.devices.mockResolvedValue([{ signer, purposes: ['ask'], created_at: 1, expires_at: 2_000_000_000 }]);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.loadState).toBe('error'));
 
     act(() => postSyncMessage(OWNER, 'config-saved'));
@@ -288,12 +336,12 @@ describe('usePubchiEnrollment', () => {
       .mockResolvedValueOnce(CONFIG)
       .mockReturnValueOnce(new Promise((resolve) => (finishStaleLoad = resolve)))
       .mockResolvedValue({ ...CONFIG, display_name: 'Renamed' });
-    const first = renderHook(() => usePubchiEnrollment());
+    const first = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(first.result.current.loadState).toBe('ready'));
     act(() => postSyncMessage(OWNER, 'config-saved'));
     await waitFor(() => expect(mocks.loadConfig).toHaveBeenCalledTimes(2));
 
-    const second = renderHook(() => usePubchiEnrollment());
+    const second = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(second.result.current.loadState).toBe('ready'));
     act(() => postSyncMessage(OWNER, 'config-saved'));
     await waitFor(() => expect(mocks.loadConfig).toHaveBeenCalledTimes(4));
@@ -305,7 +353,7 @@ describe('usePubchiEnrollment', () => {
     mocks.reconcile.mockResolvedValueOnce(ACTIVE).mockResolvedValue(undefined);
     mocks.devices.mockResolvedValueOnce([device]).mockResolvedValue([]);
     mocks.currentSigner.mockResolvedValueOnce(device.signer).mockResolvedValue(undefined);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.binding).toEqual(ACTIVE));
     expect(result.current.browserReady).toBe(true);
 
@@ -318,7 +366,7 @@ describe('usePubchiEnrollment', () => {
   it('locks the settings while one is being saved', async () => {
     let finishSave!: (value: PubchiConfigV1) => void;
     mocks.saveConfig.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
 
     let saving!: Promise<boolean>;
@@ -340,8 +388,8 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('synchronizes a store update to another mounted instance', async () => {
-    const first = renderHook(() => usePubchiEnrollment());
-    const second = renderHook(() => usePubchiEnrollment());
+    const first = renderHook(() => usePubchiEnrollment({ browsers: true }));
+    const second = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     act(() => {
@@ -363,7 +411,7 @@ describe('usePubchiEnrollment', () => {
       verified: true,
     });
     mocks.loadConfig.mockResolvedValue({ ...CONFIG, display_name: 'Scout III' });
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     act(() => postSyncMessage(OWNER, 'config-saved'));
@@ -376,7 +424,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('limits a one-second burst of fifty sync messages to five reloads', async () => {
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     for (let index = 0; index < 50; index += 1) {
@@ -390,7 +438,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('shows a pause after five spaced reloads and resumes automatically without bypassing the limit', async () => {
-    const { result, unmount } = renderHook(() => usePubchiEnrollment());
+    const { result, unmount } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
     vi.useFakeTimers();
     try {
@@ -429,7 +477,7 @@ describe('usePubchiEnrollment', () => {
       backupConfirmedAt: null,
       verified: true,
     });
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
     mocks.load.mockRejectedValueOnce(new Error('sync unavailable'));
 
@@ -451,7 +499,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it.each(['owner', 'generation'])('ignores an old sync failure after the %s changes', async (changed) => {
-    const { result, rerender } = renderHook(() => usePubchiEnrollment());
+    const { result, rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
     let rejectReload!: (error: Error) => void;
     mocks.load.mockImplementationOnce(
@@ -472,7 +520,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('keeps sync reloads serialized across local cache timestamp changes', async () => {
-    const { result, unmount } = renderHook(() => usePubchiEnrollment());
+    const { result, unmount } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
     let finishReload!: (value: undefined) => void;
     mocks.load.mockImplementationOnce(
@@ -507,7 +555,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('ignores messages for a different owner without reloading', async () => {
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     act(() => postSyncMessage('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'config-saved'));
@@ -518,7 +566,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('ignores unknown and stale sync messages', async () => {
-    renderHook(() => usePubchiEnrollment());
+    renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     act(() => {
@@ -533,7 +581,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('does not reload from a foreign-owner sign-out message after signing out', async () => {
-    const { rerender } = renderHook(() => usePubchiEnrollment());
+    const { rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     mocks.owner = null;
@@ -546,7 +594,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('reloads once after stale visibility regain and debounces rapid toggles', async () => {
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
     mocks.load.mockResolvedValue({
       bot: OWNER,
@@ -573,7 +621,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('does not reload when visibility regain is younger than fifteen seconds', async () => {
-    renderHook(() => usePubchiEnrollment());
+    renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     act(() => {
@@ -587,7 +635,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('catches a rejected sync reload', async () => {
-    renderHook(() => usePubchiEnrollment());
+    renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
     mocks.load.mockRejectedValueOnce(new Error('sync unavailable'));
     const unhandled = vi.fn();
@@ -604,7 +652,7 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('clears the receiving tab on a signed-out message', async () => {
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
     act(() => {
       usePubchiStore
@@ -630,7 +678,7 @@ describe('usePubchiEnrollment', () => {
         resolveLoad = resolve;
       }),
     );
-    const { rerender } = renderHook(() => usePubchiEnrollment());
+    const { rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     mocks.owner = null;
@@ -671,7 +719,7 @@ describe('usePubchiEnrollment', () => {
           resolveB = resolve;
         }),
       );
-    const { result, rerender } = renderHook(() => usePubchiEnrollment());
+    const { result, rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     mocks.owner = otherOwner;
@@ -701,7 +749,7 @@ describe('usePubchiEnrollment', () => {
 
   it('reconciles the Dexie binding with the homeserver on load', async () => {
     mocks.reconcile.mockResolvedValue(ACTIVE);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => {
       expect(result.current.binding).toEqual(ACTIVE);
     });
@@ -723,7 +771,7 @@ describe('usePubchiEnrollment', () => {
       signature: 'a'.repeat(128),
     };
     mocks.devices.mockResolvedValue([remoteDevice]);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.devices).toEqual([remoteDevice]));
 
     await act(async () => {
@@ -748,7 +796,7 @@ describe('usePubchiEnrollment', () => {
     };
     mocks.devices.mockResolvedValueOnce([device]).mockResolvedValueOnce([device]);
     mocks.revokeAllDevices.mockResolvedValue({ revoked: [device.signer], failed: [], unlisted: 1 });
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.devices).toEqual([device]));
 
     await act(async () => {
@@ -777,7 +825,7 @@ describe('usePubchiEnrollment', () => {
       signature: 'a'.repeat(128),
     };
     mocks.devices.mockResolvedValueOnce([device]).mockResolvedValueOnce([]);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.devices).toEqual([device]));
 
     await act(async () => {
@@ -798,14 +846,14 @@ describe('usePubchiEnrollment', () => {
       calls.push('reconcile');
       return undefined;
     });
-    renderHook(() => usePubchiEnrollment());
+    renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalledOnce());
     expect(calls).toEqual(['load', 'reconcile']);
   });
 
   it('shows not enrolled when reconcile finds no homeserver object', async () => {
     mocks.reconcile.mockResolvedValue(undefined);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => {
       expect(result.current.binding).toBeUndefined();
     });
@@ -815,7 +863,7 @@ describe('usePubchiEnrollment', () => {
   it('handles initial load rejection without an unhandled promise', async () => {
     mocks.reconcile.mockResolvedValue(undefined);
     mocks.load.mockRejectedValue(new Error('unavailable'));
-    renderHook(() => usePubchiEnrollment());
+    renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Pubchi could not be loaded', variant: 'error' }),
@@ -834,7 +882,7 @@ describe('usePubchiEnrollment', () => {
       phrase: 'test phrase held only by this mock',
     });
     mocks.reconcile.mockResolvedValueOnce(undefined).mockResolvedValueOnce(ACTIVE);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -859,7 +907,7 @@ describe('usePubchiEnrollment', () => {
         resolveCreate = resolve;
       }),
     );
-    const { result, rerender } = renderHook(() => usePubchiEnrollment());
+    const { result, rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
     act(() => {
       result.current.form.setValue(ENROLL_FORM_FIELDS.DISPLAY_NAME, 'Pubchi');
@@ -887,7 +935,7 @@ describe('usePubchiEnrollment', () => {
 
   it('passes the discovered binding bot through remove before showing success', async () => {
     mocks.reconcile.mockResolvedValue(ACTIVE);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.binding).toEqual(ACTIVE));
 
     await act(async () => {
@@ -906,7 +954,7 @@ describe('usePubchiEnrollment', () => {
         operation: 'commitDeleteBinding',
       }),
     );
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.binding).toBeUndefined());
 
     await act(async () => {
@@ -937,7 +985,7 @@ describe('usePubchiEnrollment', () => {
       backupConfirmedAt: 2,
       verified: true,
     });
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -976,7 +1024,7 @@ describe('usePubchiEnrollment', () => {
       backupConfirmedAt: null,
       verified: true,
     });
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalledOnce());
 
     await act(async () => {
@@ -1001,7 +1049,7 @@ describe('usePubchiEnrollment', () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {
-      const { result } = renderHook(() => usePubchiEnrollment());
+      const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
       await waitFor(() => expect(mocks.reconcile).toHaveBeenCalledOnce());
       await act(async () => {
         await result.current.submit();
@@ -1027,7 +1075,7 @@ describe('usePubchiEnrollment', () => {
       verified: true,
       phrase,
     });
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
     expect(result.current.backupAvailable).toBe(false);
 
@@ -1048,7 +1096,7 @@ describe('usePubchiEnrollment', () => {
 
   it('shows the words even when everything after the creation fails', async () => {
     const phrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
     mocks.create.mockResolvedValue({
       bot: OWNER,
@@ -1075,7 +1123,7 @@ describe('usePubchiEnrollment', () => {
 
   it('knows this browser right after the creation', async () => {
     const signer = 'y'.repeat(52);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
     mocks.create.mockResolvedValue({
       bot: OWNER,
@@ -1101,7 +1149,7 @@ describe('usePubchiEnrollment', () => {
   it('shows a revocation the homeserver did not confirm', async () => {
     const signer = 'y'.repeat(52);
     mocks.revokeDevice.mockRejectedValue(new Error('offline'));
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
     mocks.pendingRevocations.mockReturnValue([signer]);
 
@@ -1115,7 +1163,7 @@ describe('usePubchiEnrollment', () => {
   it('registers this browser again only through the explicit setup', async () => {
     mocks.reconcile.mockResolvedValue(ACTIVE);
     mocks.ensureDeviceReady.mockResolvedValue(false);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
     expect(mocks.setUpDevice).not.toHaveBeenCalled();
 
@@ -1141,7 +1189,7 @@ describe('usePubchiEnrollment', () => {
         operation: 'test',
       }),
     );
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
     await act(async () => {
       await result.current.submit();
@@ -1175,7 +1223,7 @@ describe('usePubchiEnrollment', () => {
       phrase: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
     });
     mocks.confirm.mockRejectedValue(new Error('homeserver unavailable'));
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
     await act(async () => {
       await result.current.submit();
@@ -1200,7 +1248,7 @@ describe('usePubchiEnrollment', () => {
 
   it('surfaces the schema message when create is submitted with an empty name', async () => {
     mocks.reconcile.mockResolvedValue(undefined);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     void result.current.form.formState.errors;
@@ -1216,7 +1264,7 @@ describe('usePubchiEnrollment', () => {
 
   it('rejects secret-shaped names with the public-state message', async () => {
     mocks.reconcile.mockResolvedValue(undefined);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     void result.current.form.formState.errors;
@@ -1234,14 +1282,14 @@ describe('usePubchiEnrollment', () => {
   it('does not ask a root /:rw session to re-approve Ring', async () => {
     mocks.capabilities = ['/:rw'];
     mocks.reconcile.mockResolvedValue(undefined);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
     expect(result.current.needsReapproval).toBe(false);
   });
 
   it('asks a session with only the public Pubchi folder to re-approve', async () => {
     mocks.capabilities = ['/pub/:rw'];
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
     expect(result.current.needsReapproval).toBe(true);
   });
@@ -1249,7 +1297,7 @@ describe('usePubchiEnrollment', () => {
   it('asks a Ring-default /pub/pubky.app/:rw session to re-approve', async () => {
     mocks.capabilities = ['/pub/pubky.app/:rw'];
     mocks.reconcile.mockResolvedValue(undefined);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
     expect(result.current.needsReapproval).toBe(true);
   });
@@ -1258,7 +1306,7 @@ describe('usePubchiEnrollment', () => {
     mocks.reconcile.mockResolvedValue(undefined);
     mocks.getUrl.mockResolvedValue(null);
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -1282,7 +1330,7 @@ describe('usePubchiEnrollment', () => {
     });
     mocks.adopt.mockResolvedValue(undefined);
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -1308,7 +1356,7 @@ describe('usePubchiEnrollment', () => {
     mocks.adopt.mockResolvedValue(undefined);
 
     function ApprovalDialogWithEnrollment() {
-      const { reapprove } = usePubchiEnrollment();
+      const { reapprove } = usePubchiEnrollment({ browsers: true });
       return createElement(RingApprovalDialog, {
         open: true,
         onOpenChange: vi.fn(),
@@ -1320,7 +1368,7 @@ describe('usePubchiEnrollment', () => {
     }
 
     render(createElement(ApprovalDialogWithEnrollment));
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Authorize with Pubky Ring' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Authorize with Pubky Ring' })).toBeInTheDocument());
 
     const session = { info: { publicKey: { z32: () => OWNER } } } as Session;
     act(() => {
@@ -1345,7 +1393,7 @@ describe('usePubchiEnrollment', () => {
     });
 
     function ApprovalDialogWithEnrollment() {
-      const { reapprove } = usePubchiEnrollment();
+      const { reapprove } = usePubchiEnrollment({ browsers: true });
       return createElement(RingApprovalDialog, { open: true, onOpenChange: vi.fn(), onApproved: reapprove });
     }
 
@@ -1371,7 +1419,7 @@ describe('usePubchiEnrollment', () => {
     });
     mocks.adopt.mockResolvedValue(undefined);
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     let first!: Promise<boolean>;
@@ -1399,7 +1447,7 @@ describe('usePubchiEnrollment', () => {
     });
     mocks.adopt.mockResolvedValue(undefined);
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -1420,7 +1468,7 @@ describe('usePubchiEnrollment', () => {
     });
     mocks.adopt.mockRejectedValue(new Error('adoption failed'));
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -1445,7 +1493,7 @@ describe('usePubchiEnrollment', () => {
       mocks.capabilities = ['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
     });
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result, rerender } = renderHook(() => usePubchiEnrollment());
+    const { result, rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.needsReapproval).toBe(true));
 
     await act(async () => {
@@ -1468,7 +1516,7 @@ describe('usePubchiEnrollment', () => {
       cancelAuthFlow: cancel,
     }));
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
@@ -1491,7 +1539,7 @@ describe('usePubchiEnrollment', () => {
       cancelAuthFlow: cancel,
     });
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     act(() => {
@@ -1523,7 +1571,7 @@ describe('usePubchiEnrollment', () => {
       cancelAuthFlow: cancel,
     });
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment());
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     let approval!: Promise<boolean>;
@@ -1556,7 +1604,7 @@ describe('usePubchiEnrollment', () => {
       cancelAuthFlow: cancel,
     });
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result, unmount } = renderHook(() => usePubchiEnrollment());
+    const { result, unmount } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     let approval!: Promise<boolean>;
@@ -1570,5 +1618,624 @@ describe('usePubchiEnrollment', () => {
       await expect(approval).resolves.toBe(false);
     });
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  describe('what a page asks for', () => {
+    it.each([
+      ['a saved config', CONFIG],
+      ['no saved config', null],
+    ])('takes %s from the opening instead of reading it again', async (_name, config) => {
+      mocks.load.mockResolvedValue(PUBCHI);
+      mocks.openedConfig = config;
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+
+      expect(result.current.config).toEqual(config);
+      expect(mocks.loadConfig).not.toHaveBeenCalled();
+      expect(mocks.load).toHaveBeenCalledOnce();
+      expect(mocks.loadContext).toHaveBeenCalledOnce();
+    });
+
+    it('reads neither the binding nor the browsers for a page that shows none, also after an approval', async () => {
+      mocks.getUrl.mockResolvedValue(null);
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+      act(() => postSyncMessage(OWNER, 'devices-changed'));
+      await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        await result.current.reapprove();
+      });
+
+      expect(mocks.load).toHaveBeenCalledTimes(3);
+      expect(mocks.reconcile).not.toHaveBeenCalled();
+      expect(mocks.devices).not.toHaveBeenCalled();
+      expect(mocks.currentSigner).not.toHaveBeenCalled();
+    });
+
+    it('still finishes waiting revocations when such a page opens', async () => {
+      mocks.pendingRevocations.mockReturnValue(['y'.repeat(52)]);
+      mocks.reconcile.mockResolvedValue(undefined);
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+      expect(mocks.reconcile).toHaveBeenCalledOnce();
+      expect(mocks.devices).not.toHaveBeenCalled();
+    });
+
+    it('does not answer a page that shows browsers with a load that left them out', async () => {
+      mocks.load.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(PUBCHI), 20)));
+      mocks.reconcile.mockResolvedValue(ACTIVE);
+      const panel = renderHook(() => usePubchiEnrollment());
+      const settings = renderHook(() => usePubchiEnrollment({ browsers: true }));
+      await waitFor(() => expect(settings.result.current.binding).toEqual(ACTIVE));
+      expect(panel.result.current.loadState).toBe('ready');
+    });
+  });
+
+  describe('when the tab comes back after a while', () => {
+    const DEVICE = { signer: 'y'.repeat(52), purposes: ['ask'], created_at: 1, expires_at: 2_000_000_000 };
+
+    beforeEach(() => {
+      mocks.capabilities = GRANT;
+      mocks.load.mockResolvedValue(PUBCHI);
+      mocks.loadConfig.mockResolvedValue(CONFIG);
+      mocks.reconcile.mockResolvedValue(ACTIVE);
+      mocks.devices.mockResolvedValue([DEVICE]);
+      mocks.currentSigner.mockResolvedValue(DEVICE.signer);
+    });
+
+    it('notices a removal and a revocation from another device where the browsers are shown', async () => {
+      const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+      await waitFor(() => expect(result.current.browserReady).toBe(true));
+      expect(result.current.binding).toEqual(ACTIVE);
+
+      mocks.load.mockResolvedValue(undefined);
+      mocks.reconcile.mockResolvedValue(undefined);
+      mocks.devices.mockResolvedValue([]);
+      mocks.currentSigner.mockResolvedValue(undefined);
+      act(returnToStaleTab);
+
+      await waitFor(() => expect(result.current.binding).toBeUndefined());
+      expect(result.current.pubchi).toBeUndefined();
+      expect(result.current.devices).toEqual([]);
+      expect(result.current.browserReady).toBe(false);
+    });
+
+    it('reads only the documents for a caller that does not show browsers', async () => {
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+
+      act(returnToStaleTab);
+      await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.syncStatus).toBe('idle'));
+      expect(mocks.devices).not.toHaveBeenCalled();
+      expect(mocks.reconcile).not.toHaveBeenCalled();
+    });
+
+    it('is not taken for up to date because the app checked for a daily suggestion first', async () => {
+      // The coordinator starts with the app, so it hears that the tab is visible before this hook does.
+      mocks.runProactive.mockImplementation(async () => {
+        usePubchiStore.getState().setProactiveSuggestions([], OWNER);
+        return [];
+      });
+      PubchiCoordinator.getInstance().start();
+      try {
+        const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+        await waitFor(() => expect(result.current.browserReady).toBe(true));
+        mocks.runProactive.mockClear();
+        mocks.reconcile.mockResolvedValue(undefined);
+
+        act(returnToStaleTab);
+
+        expect(mocks.runProactive).toHaveBeenCalledOnce();
+        await waitFor(() => expect(result.current.binding).toBeUndefined());
+      } finally {
+        PubchiCoordinator.resetInstance();
+      }
+    });
+
+    it('does not bring back a browser that was revoked while the list was being read', async () => {
+      const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+      await waitFor(() => expect(result.current.devices).toHaveLength(1));
+      let finishOldList!: (devices: unknown[]) => void;
+      mocks.devices.mockReturnValueOnce(new Promise((resolve) => (finishOldList = resolve))).mockResolvedValue([]);
+      act(returnToStaleTab);
+      await waitFor(() => expect(mocks.devices).toHaveBeenCalledTimes(2));
+
+      await act(async () => {
+        await result.current.revokeDevice(DEVICE.signer);
+      });
+      await act(async () => finishOldList([DEVICE]));
+
+      await waitFor(() => expect(result.current.syncStatus).toBe('idle'));
+      expect(result.current.devices).toEqual([]);
+    });
+  });
+
+  describe('when something is saved during a read', () => {
+    const OLD = { ...CONTEXT, about: 'Old' };
+    const NEW = { ...CONTEXT, about: 'New' };
+
+    beforeEach(() => {
+      mocks.capabilities = GRANT;
+      mocks.load.mockResolvedValue(PUBCHI);
+      mocks.loadConfig.mockResolvedValue(CONFIG);
+      mocks.loadContext.mockResolvedValue(OLD);
+    });
+
+    it('keeps the saved values and reads once more', async () => {
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.context).toEqual(OLD));
+      let finishOldRead!: (context: typeof OLD) => void;
+      mocks.loadContext.mockReturnValueOnce(new Promise((resolve) => (finishOldRead = resolve))).mockResolvedValue(NEW);
+      act(returnToStaleTab);
+      await waitFor(() => expect(mocks.loadContext).toHaveBeenCalledTimes(2));
+
+      const saved = { ...CONFIG, tier: 'read-only' as const, display_name: 'Renamed' };
+      mocks.loadConfig.mockResolvedValue(saved);
+      const seen: unknown[] = [];
+      const unsubscribe = usePubchiStore.subscribe((state) => seen.push(state.context?.about, state.config?.tier));
+      act(() =>
+        save(() => {
+          usePubchiStore.getState().setContext(NEW, OWNER);
+          usePubchiStore.getState().setConfig(saved, OWNER);
+        }),
+      );
+      seen.length = 0;
+      await act(async () => finishOldRead(OLD));
+      expect(result.current.context).toEqual(NEW);
+
+      await waitFor(() => expect(mocks.loadContext).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(result.current.syncStatus).toBe('idle'));
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      unsubscribe();
+      expect(mocks.loadContext).toHaveBeenCalledTimes(3);
+      expect(seen).not.toContain('Old');
+      expect(seen).not.toContain('assisted');
+      expect(result.current.pubchi?.displayName).toBe('Renamed');
+    });
+
+    it('finishes the first load with one more read, also when the change came from another tab', async () => {
+      let finishOldRead!: (context: typeof OLD) => void;
+      mocks.loadContext.mockReturnValueOnce(new Promise((resolve) => (finishOldRead = resolve))).mockResolvedValue(NEW);
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(mocks.loadContext).toHaveBeenCalledOnce());
+
+      act(() => save());
+      act(() => postSyncMessage(OWNER, 'config-saved'));
+      await act(async () => finishOldRead(OLD));
+      expect(result.current.loadState).toBe('loading');
+      expect(result.current.context).toBeNull();
+
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+      expect(result.current.context).toEqual(NEW);
+      expect(result.current.contextState).toBe('ready');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(mocks.loadContext).toHaveBeenCalledTimes(2);
+    });
+
+    it('offers a retry when that second read fails', async () => {
+      mocks.loadConfig.mockImplementationOnce(async () => {
+        save();
+        return CONFIG;
+      });
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(mocks.loadConfig).toHaveBeenCalledOnce());
+      mocks.load.mockRejectedValue(new Error('offline'));
+
+      await waitFor(() => expect(result.current.loadState).toBe('error'));
+      mocks.load.mockResolvedValue(PUBCHI);
+      act(() => result.current.retryLoad());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    });
+
+    it('stays within the reload limit when every read is overtaken', async () => {
+      const { result, unmount } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+      mocks.loadConfig.mockImplementation(async () => {
+        save();
+        return CONFIG;
+      });
+      vi.useFakeTimers();
+      try {
+        await act(async () => {
+          postSyncMessage(OWNER, 'config-saved');
+          await vi.advanceTimersByTimeAsync(5_000);
+        });
+        // The first load and five reloads.
+        expect(mocks.loadConfig).toHaveBeenCalledTimes(6);
+        expect(result.current.syncStatus).toBe('rate-limited');
+      } finally {
+        unmount();
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('private text that needs an approval', () => {
+    beforeEach(() => {
+      mocks.load.mockResolvedValue(PUBCHI);
+      mocks.loadConfig.mockResolvedValue(CONFIG);
+      // Like the application: without the grant it asks for nothing and says so.
+      mocks.loadContext.mockImplementation(async () => (mocks.capabilities.length ? CONTEXT : undefined));
+      mocks.getUrl.mockResolvedValue(null);
+    });
+
+    it('is no failure while the approval is missing', async () => {
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+      expect(result.current.contextEditable).toBe(false);
+      expect(result.current.contextState).toBe('ready');
+
+      act(() => postSyncMessage(OWNER, 'config-saved'));
+      await waitFor(() => expect(mocks.loadContext).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.syncStatus).toBe('idle'));
+      expect(mocks.toast).not.toHaveBeenCalled();
+    });
+
+    it.each(['the text', 'everything'])('stays closed when reading %s fails after the approval', async (failing) => {
+      const { result, rerender } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+
+      mocks.loadContext.mockRejectedValue(new Error('offline'));
+      if (failing === 'everything') mocks.load.mockRejectedValue(new Error('offline'));
+      const states: string[] = [];
+      mocks.capabilities = GRANT;
+      rerender();
+      states.push(result.current.contextState);
+      await act(async () => {
+        await expect(result.current.reapprove()).resolves.toBe(true);
+      });
+      states.push(result.current.contextState);
+
+      // Fields are editable only in the state `ready`.
+      expect(result.current.contextEditable).toBe(true);
+      expect(states).toEqual(['loading', 'error']);
+
+      mocks.load.mockResolvedValue(PUBCHI);
+      mocks.loadContext.mockResolvedValue(CONTEXT);
+      act(() => result.current.retryLoad());
+      await waitFor(() => expect(result.current.contextState).toBe('ready'));
+      expect(result.current.context).toEqual(CONTEXT);
+    });
+
+    it('is read when the approval arrives from another tab without a message', async () => {
+      const { result, rerender } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+
+      mocks.capabilities = GRANT;
+      mocks.generation = 'second';
+      rerender();
+      expect(result.current.contextState).toBe('loading');
+
+      await waitFor(() => expect(result.current.contextState).toBe('ready'));
+      expect(result.current.context).toEqual(CONTEXT);
+    });
+
+    it('is read again after a session without access emptied the store', async () => {
+      mocks.capabilities = GRANT;
+      const { result, rerender } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.context).toEqual(CONTEXT));
+
+      mocks.capabilities = [];
+      rerender();
+      act(() => usePubchiStore.getState().setContext(null, OWNER));
+      mocks.loadContext.mockRejectedValue(new Error('offline'));
+      mocks.capabilities = GRANT;
+      rerender();
+      expect(result.current.contextState).toBe('loading');
+      await waitFor(() => expect(result.current.contextState).toBe('error'));
+    });
+
+    it('is not taken for empty when the homeserver refuses it', async () => {
+      mocks.capabilities = GRANT;
+      mocks.loadContext.mockResolvedValue(undefined);
+      const { result } = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+
+      expect(result.current.contextState).toBe('error');
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Your private Pubchi text could not be loaded' }),
+      );
+    });
+  });
+
+  describe('finishing a revocation', () => {
+    const signer = 'y'.repeat(52);
+
+    it('says that it worked and updates the list', async () => {
+      mocks.pendingRevocations.mockReturnValue([signer]);
+      mocks.devices.mockResolvedValue([{ signer }]);
+      const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+      await waitFor(() => expect(result.current.pendingRevocations).toEqual([signer]));
+      mocks.reconcile.mockImplementation(async () => {
+        mocks.pendingRevocations.mockReturnValue([]);
+        mocks.devices.mockResolvedValue([]);
+      });
+
+      await act(async () => {
+        await expect(result.current.finishRevoking()).resolves.toBe(true);
+      });
+
+      expect(mocks.getUrl).not.toHaveBeenCalled();
+      expect(result.current.pendingRevocations).toEqual([]);
+      expect(result.current.devices).toEqual([]);
+      expect(result.current.loading).toBe(false);
+      expect(mocks.toast).toHaveBeenLastCalledWith(
+        expect.objectContaining({ variant: 'default', title: 'The browser you revoked no longer has access' }),
+      );
+    });
+
+    it.each(['hidden', 'thrown'])('says that it did not work when the failure is %s', async (failure) => {
+      mocks.pendingRevocations.mockReturnValue([signer]);
+      mocks.reconcile.mockResolvedValue(undefined);
+      const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+      await waitFor(() => expect(result.current.pendingRevocations).toEqual([signer]));
+      if (failure === 'thrown') {
+        mocks.reconcile.mockRejectedValue(new Error('offline'));
+        mocks.devices.mockRejectedValue(new Error('offline'));
+      }
+
+      await act(async () => {
+        await expect(result.current.finishRevoking()).resolves.toBe(false);
+      });
+
+      expect(result.current.pendingRevocations).toEqual([signer]);
+      expect(result.current.loading).toBe(false);
+      expect(mocks.toast).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          variant: 'error',
+          title: 'Some revoked browsers may still have access. Try again.',
+        }),
+      );
+    });
+  });
+
+  describe('leaving Settings while the Pubchi is being created', () => {
+    const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    const returnToSettings = vi.fn();
+    const settings = () => renderHook(() => usePubchiEnrollment({ browsers: true, returnToSettings }));
+    const waitingToast = () =>
+      mocks.toast.mock.calls.find(([options]) => (options as { persistent?: boolean }).persistent)?.[0];
+
+    /** Creates a Pubchi and leaves before the homeserver answered. */
+    async function createAndLeave() {
+      let finish!: (value: unknown) => void;
+      mocks.create.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const page = settings();
+      await waitFor(() => expect(page.result.current.loadState).toBe('ready'));
+      let creation!: Promise<boolean>;
+      act(() => {
+        creation = page.result.current.submit();
+      });
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+      page.unmount();
+      return {
+        page,
+        finish: async () => {
+          mocks.load.mockResolvedValue(PUBCHI);
+          await act(async () => {
+            finish({ ...PUBCHI, browserReady: true, phrase });
+            await creation;
+          });
+        },
+      };
+    }
+
+    it('says where the words wait, opens them on return and keeps no second copy', async () => {
+      const { page, finish } = await createAndLeave();
+      await finish();
+      expect(page.result.current.backupController.reveal()).toBe(false);
+      expect(waitingToast()).toMatchObject({
+        title: 'Save your Pubchi’s recovery words',
+        action: { label: 'Show words', onClick: returnToSettings },
+      });
+      const [notice] = mocks.toast.mock.results.map((result) => result.value as { dismiss: () => void });
+
+      const back = settings();
+      await waitFor(() => expect(back.result.current.backupOpen).toBe(true));
+      expect(back.result.current.backupController.words().join(' ')).toBe(phrase);
+      expect(notice!.dismiss).toHaveBeenCalled();
+      expect(getWaitingBot()).toBeUndefined();
+
+      // They were shown long enough to be written down, so leaving clears them as always.
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+      back.unmount();
+      expect(back.result.current.backupController.reveal()).toBe(false);
+      const again = settings();
+      await waitFor(() => expect(again.result.current.loadState).toBe('ready'));
+      expect(again.result.current.backupAvailable).toBe(false);
+    });
+
+    it('lets the words wait when the page is taken away right after they opened', async () => {
+      mocks.create.mockResolvedValue({ ...PUBCHI, browserReady: true, phrase });
+      const page = settings();
+      await waitFor(() => expect(page.result.current.loadState).toBe('ready'));
+      mocks.load.mockResolvedValue(PUBCHI);
+      await act(async () => void (await page.result.current.submit()));
+      expect(page.result.current.backupOpen).toBe(true);
+
+      page.unmount();
+      await act(async () => {});
+
+      expect(waitingToast()).toMatchObject({ action: { onClick: returnToSettings } });
+      const back = settings();
+      await waitFor(() => expect(back.result.current.backupOpen).toBe(true));
+      expect(back.result.current.backupController.words().join(' ')).toBe(phrase);
+    });
+
+    it('forgets words that are open when another tab removes the Pubchi', async () => {
+      mocks.create.mockResolvedValue({ ...PUBCHI, browserReady: true, phrase });
+      const page = settings();
+      await waitFor(() => expect(page.result.current.loadState).toBe('ready'));
+      mocks.load.mockResolvedValue(PUBCHI);
+      await act(async () => void (await page.result.current.submit()));
+      mocks.load.mockResolvedValue(undefined);
+
+      act(() => postSyncMessage(OWNER, 'removed'));
+
+      await waitFor(() => expect(page.result.current.backupOpen).toBe(false));
+      page.unmount();
+      await act(async () => {});
+      expect(getWaitingBot()).toBeUndefined();
+      expect(waitingToast()).toBeUndefined();
+    });
+
+    it('does not let words wait for an account that signs out with the page', async () => {
+      mocks.create.mockResolvedValue({ ...PUBCHI, browserReady: true, phrase });
+      const page = settings();
+      await waitFor(() => expect(page.result.current.loadState).toBe('ready'));
+      mocks.load.mockResolvedValue(PUBCHI);
+      await act(async () => void (await page.result.current.submit()));
+
+      page.unmount();
+      mocks.owner = null;
+      await act(async () => {});
+
+      expect(getWaitingBot()).toBeUndefined();
+      expect(waitingToast()).toBeUndefined();
+    });
+
+    it('says how long the words still wait when the user leaves again', async () => {
+      const { finish } = await createAndLeave();
+      await finish();
+      const start = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(start + 8.5 * 60_000);
+      const back = settings();
+      await waitFor(() => expect(back.result.current.backupOpen).toBe(true));
+      mocks.toast.mockClear();
+
+      back.unmount();
+      await act(async () => {});
+
+      expect(waitingToast()).toMatchObject({ description: expect.stringContaining('in 2 minutes') });
+    });
+
+    it('forgets the words of a page that is left after "Not now"', async () => {
+      mocks.create.mockResolvedValue({ ...PUBCHI, browserReady: true, phrase });
+      const page = settings();
+      await waitFor(() => expect(page.result.current.loadState).toBe('ready'));
+      mocks.load.mockResolvedValue(PUBCHI);
+      await act(async () => void (await page.result.current.submit()));
+      act(() => page.result.current.closeBackup());
+
+      page.unmount();
+      await act(async () => {});
+
+      expect(getWaitingBot()).toBeUndefined();
+      expect(waitingToast()).toBeUndefined();
+    });
+
+    it('writes the words nowhere else', async () => {
+      const { finish } = await createAndLeave();
+      await finish();
+      const outside = JSON.stringify([
+        usePubchiStore.getState(),
+        { ...localStorage },
+        { ...sessionStorage },
+        mocks.toast.mock.calls,
+        getWaitingBot(),
+      ]);
+      expect(outside).not.toContain('abandon');
+    });
+
+    it('does not hand the words to a page that cannot show them', async () => {
+      const { finish } = await createAndLeave();
+      await finish();
+      const panel = renderHook(() => usePubchiEnrollment());
+      await waitFor(() => expect(panel.result.current.loadState).toBe('ready'));
+      expect(panel.result.current.backupAvailable).toBe(false);
+      panel.unmount();
+      expect(getWaitingBot()).toBe(OWNER);
+    });
+
+    it('keeps the words through the double mount of development', async () => {
+      const { finish } = await createAndLeave();
+      await finish();
+      const back = renderHook(() => usePubchiEnrollment({ returnToSettings }), { wrapper: StrictMode });
+      await waitFor(() => expect(back.result.current.backupOpen).toBe(true));
+      expect(back.result.current.backupController.words()).toHaveLength(12);
+    });
+
+    it('follows the creation when the user is back before it ends', async () => {
+      const { finish } = await createAndLeave();
+      const back = settings();
+      await waitFor(() => expect(back.result.current.loadState).toBe('ready'));
+      expect(back.result.current.creating).toBe(true);
+
+      await finish();
+      await waitFor(() => expect(back.result.current.backupOpen).toBe(true));
+      expect(back.result.current.backupController.words().join(' ')).toBe(phrase);
+      expect(back.result.current.creating).toBe(false);
+      expect(waitingToast()).toBeUndefined();
+      expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pubchi created' }));
+    });
+
+    it('keeps one limit of ten minutes for the wait and the open words', async () => {
+      const { finish } = await createAndLeave();
+      vi.useFakeTimers();
+      try {
+        await finish();
+        await act(async () => vi.advanceTimersByTimeAsync(6 * 60_000));
+        const back = settings();
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        expect(back.result.current.backupOpen).toBe(true);
+        expect(back.result.current.backupMinutesLeft).toBe(4);
+
+        await act(async () => vi.advanceTimersByTimeAsync(4 * 60_000));
+        expect(back.result.current.backupOpen).toBe(false);
+        expect(back.result.current.backupController.reveal()).toBe(false);
+        expect(mocks.toast).toHaveBeenLastCalledWith(
+          expect.objectContaining({ title: 'The recovery words were cleared after 10 minutes' }),
+        );
+        back.unmount();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('forgets waiting words after ten minutes and says so', async () => {
+      const { finish } = await createAndLeave();
+      vi.useFakeTimers();
+      try {
+        await finish();
+        await act(async () => vi.advanceTimersByTimeAsync(10 * 60_000));
+        expect(getWaitingBot()).toBeUndefined();
+        expect(mocks.toast).toHaveBeenLastCalledWith(
+          expect.objectContaining({ title: 'The recovery words were cleared after 10 minutes' }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([
+      ['sign-out', () => switchAccount(null)],
+      ['a change of account', () => switchAccount('a'.repeat(52))],
+      ['a removal in another tab', () => postSyncMessage(OWNER, 'removed')],
+    ])('forgets waiting words on %s', async (_reason, happen) => {
+      const { finish } = await createAndLeave();
+      await finish();
+      expect(getWaitingBot()).toBe(OWNER);
+      await act(async () => happen());
+      await waitFor(() => expect(getWaitingBot()).toBeUndefined());
+      expect(mocks.authListeners.size).toBe(0);
+    });
+
+    it('forgets words that are open when the account changes', async () => {
+      mocks.create.mockResolvedValue({ ...PUBCHI, browserReady: true, phrase });
+      const { result, rerender } = settings();
+      await waitFor(() => expect(result.current.loadState).toBe('ready'));
+      await act(async () => {
+        await result.current.submit();
+      });
+      expect(result.current.backupOpen).toBe(true);
+      expect(waitingToast()).toBeUndefined();
+
+      switchAccount('a'.repeat(52));
+      rerender();
+      expect(result.current.backupOpen).toBe(false);
+      expect(result.current.backupAvailable).toBe(false);
+      expect(result.current.backupController.reveal()).toBe(false);
+    });
   });
 });

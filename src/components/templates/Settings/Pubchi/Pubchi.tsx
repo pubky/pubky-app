@@ -1,8 +1,10 @@
 'use client';
 
 import { type ComponentProps, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Bot } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
+import { SETTINGS_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent, CardHeader } from '@/atoms/Card/Card';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -37,6 +39,7 @@ const ANCHOR_CLASS =
 
 export function PubchiSettings() {
   const ui = useTranslations('PubchiSettings');
+  const router = useRouter();
   const [previousBrain, setPreviousBrain] = useState<PubchiBrainChoice | undefined>();
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -50,6 +53,7 @@ export function PubchiSettings() {
     remove,
     revokeDevice,
     revokeAllDevices,
+    finishRevoking,
     setUpBrowser,
     reapprove,
     context,
@@ -65,6 +69,7 @@ export function PubchiSettings() {
     backupOpen,
     backupAvailable,
     backupPositions,
+    backupMinutesLeft,
     backupController,
     devices,
     pendingRevocations,
@@ -77,7 +82,7 @@ export function PubchiSettings() {
     syncStatus,
     retrySync,
     enabled,
-  } = usePubchiEnrollment();
+  } = usePubchiEnrollment({ browsers: true, returnToSettings: () => router.push(SETTINGS_ROUTES.PUBCHI) });
   const loaded = loadState === 'ready';
 
   // The sections appear only after the load, too late for the browser's own jump to `#tier` and the others.
@@ -139,7 +144,11 @@ export function PubchiSettings() {
           {pendingRevocations.length ? (
             <Notice
               testId="pubchi-pending-revocations"
-              action={{ label: ui('finishRevoking'), run: () => setApprovalOpen(true), disabled: loading }}
+              action={{
+                label: ui('finishRevoking'),
+                run: () => (needsReapproval ? setApprovalOpen(true) : void finishRevoking()),
+                disabled: loading,
+              }}
             >
               {ui('revocationsPending', { count: pendingRevocations.length })}
             </Notice>
@@ -150,6 +159,7 @@ export function PubchiSettings() {
               <Typography size="xs" className="text-muted-foreground">
                 {ui('creatingSteps')}
               </Typography>
+              <Typography size="sm">{ui('creatingStay')}</Typography>
             </div>
           ) : null}
           {loadState === 'loading' && !showPubchi ? <PubchiSettingsSkeleton /> : null}
@@ -221,7 +231,7 @@ export function PubchiSettings() {
               {/* The name is the first field of the preferences. */}
               <section id="preferences" className={ANCHOR_CLASS}>
                 <div id="rename" className={ANCHOR_CLASS}>
-                  <PubchiPreferencesForm />
+                  <PubchiPreferencesForm lockedReason={needsReapproval ? ui('tierNeedsApproval') : undefined} />
                 </div>
               </section>
               {loaded ? (
@@ -230,7 +240,7 @@ export function PubchiSettings() {
                 </section>
               ) : null}
             </>
-          ) : loaded && binding ? (
+          ) : loaded && binding && !creating ? (
             <>
               <Typography size="sm">
                 {ui.rich('sharedPubchi', {
@@ -280,6 +290,7 @@ export function PubchiSettings() {
         open={backupOpen}
         words={backupOpen ? backupController.words() : []}
         positions={backupPositions}
+        minutesLeft={backupMinutesLeft}
         form={backupForm}
         loading={loading}
         onConfirm={confirmBackup}
