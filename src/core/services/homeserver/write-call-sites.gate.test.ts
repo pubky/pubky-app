@@ -136,6 +136,9 @@ describe('homeserver write call sites', () => {
         'an idempotent DELETE has no read-derived body and owns its retry loop',
       'PostApplication.commitCreate': 'the first version of a post, built from the composer, not a read',
       'PostApplication.commitDeleteUnderLock': 'a DELETE has no body to go stale',
+      'DraftApplication.deleteReplacedVersions': 'the versions a save replaced: a DELETE has no body to go stale',
+      'DraftApplication.deleteVersions': 'a deleted draft: a DELETE has no body to go stale',
+      'DraftApplication.deleteUnreferencedMedia': 'media no draft references: a DELETE has no body to go stale',
     };
     const offenders = files
       .filter(({ path, code }) => path !== HOMESERVER_SERVICE && /\bretryHomeserverWriteAfterReread\s*\(/.test(code))

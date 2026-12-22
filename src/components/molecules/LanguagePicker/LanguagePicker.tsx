@@ -17,7 +17,7 @@ import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { isLanguage, type Language, LANGUAGES } from '@/i18n/locales';
 import { useLanguagePreference } from '@/i18n/useLanguagePreference';
 
-const flags: Record<Language, string> = { 'en-US': '🇺🇸', 'pt-BR': '🇧🇷', 'pt-PT': '🇵🇹', es: '🇪🇸', tr: '🇹🇷', id: '🇮🇩' };
+const flags: Record<Language, string> = { 'en-US': '🇺🇸', 'pt-PT': '🇵🇹', es: '🇪🇸', tr: '🇹🇷', id: '🇮🇩' };
 const languages = Object.keys(LANGUAGES).filter(isLanguage);
 
 function LanguageName({ code }: { code: Language }) {
@@ -68,7 +68,8 @@ export function LanguagePicker({
       title={t('title')}
       data-cy={placement === 'footer' ? 'footer-nav-language-btn' : 'header-language-btn'}
     >
-      <Globe aria-hidden="true" />
+      {/* An explicit size opts out of Button's SVG fallback so the guest navigation can override it with size-6. */}
+      <Globe aria-hidden="true" className="size-4" />
     </Button>
   );
   if (showSheet) {

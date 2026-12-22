@@ -20,10 +20,12 @@ import {
   POST_ATTACHMENT_MAX_FILES,
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
+import { DraftController } from '@/controllers/draft/draft';
 import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
+import { useDraftAutosave } from '@/hooks/useDraftAutosave/useDraftAutosave';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { useEmojiInsert } from '@/hooks/useEmojiInsert/useEmojiInsert';
 import { useMentionAutocomplete } from '@/hooks/useMentionAutocomplete/useMentionAutocomplete';
@@ -44,6 +46,7 @@ import { isViewerExcludedWotStream } from '@/models/stream/post/postStream.types
 import { toast } from '@/molecules/Toaster/toast';
 import { POST_INPUT_PLACEHOLDER, POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
+import type { Draft } from '@/pipes/draft/draft.types';
 import { postBelongsToStream } from '@/stores/home/home.utils';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import type { UsePostInputOptions, UsePostInputReturn } from './usePostInput.types';
@@ -125,6 +128,9 @@ export function usePostInput({
   // State
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [isExpanded, setIsExpanded] = useState(expanded);
+  // The article editor reads its `markdown` prop only when it mounts, and its Markdown mode keeps a copy of
+  // its own: a loaded draft mounts it again under a new key
+  const [articleEditorKey, setArticleEditorKey] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   // Caret of the composer textarea, or null until it is known. Mention detection
   // and insertion are anchored here, so a mention completes anywhere in the text
@@ -156,6 +162,8 @@ export function usePostInput({
     lockTitle,
     setLockTitle,
     restoreComposerDraft,
+    captureDraft,
+    restoreDraft,
     reply,
     post,
     repost,
@@ -388,6 +396,33 @@ export function usePostInput({
   // the state has caught up.
   const pendingArticleTitleRef = useRef<string | null>(null);
   const pendingArticleBodyRef = useRef<string | null>(null);
+  // The saved draft this composer was loaded from: saving again updates it, publishing deletes it
+  const loadedDraftIdRef = useRef<string | null>(null);
+  // An edit already has its post, so it keeps no draft
+  const draftTarget = variant === POST_INPUT_VARIANT.EDIT ? null : variant;
+  const autosave = useDraftAutosave({
+    enabled: draftTarget !== null && active,
+    // A lock holds its body outside the composer, so the autosave would keep only the teaser
+    isPaused: () => Boolean(hasExternalContent?.()),
+    draft: captureDraft(),
+    unsent: () => {
+      if (!isArticle) return null;
+      const latest = getLatestArticle();
+      return latest.title === articleTitle && latest.body === content ? null : captureDraft(latest);
+    },
+  });
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the React Compiler memoizes it, so no useCallback
+  const clearPublishedDraft = () => {
+    const publishedDraftId = loadedDraftIdRef.current;
+    loadedDraftIdRef.current = null;
+    void autosave.clear();
+    if (publishedDraftId) {
+      DraftController.commitDelete(publishedDraftId).catch((error: unknown) =>
+        Logger.warn('[usePostInput] Could not delete the published draft', { error }),
+      );
+    }
+  };
 
   // Handle click outside to collapse (only when expanded prop is false)
   useEffect(() => {
@@ -463,6 +498,7 @@ export function usePostInput({
     title: pendingArticleTitleRef.current ?? articleTitle,
     body: pendingArticleBodyRef.current ?? content,
   });
+  const captureLatestDraft = () => captureDraft(isArticle ? getLatestArticle() : undefined);
 
   // Leaving article mode means the composer was emptied (a publish, a lock capture, a reset); the
   // pending values went out with it, and a commit still on its timer must not write them back
@@ -522,6 +558,8 @@ export function usePostInput({
     // index-aligned with the attachment list and the cover gets its own
     // entry, which only usePost knows. Seeding here would overwrite it.
     const handleSuccess = (createdPostId: string) => {
+      clearPublishedDraft();
+
       if (variant === POST_INPUT_VARIANT.EDIT) {
         if (!isArticle) {
           // Replace the optimistic store entry with the resulting attachment set:
@@ -665,6 +703,7 @@ export function usePostInput({
     onSuccess,
     timelineFeed,
     undoRepost,
+    clearPublishedDraft,
   ]);
 
   // Handle textarea change with validation
@@ -717,6 +756,147 @@ export function usePostInput({
     pendingArticleTitleRef.current = null;
     pendingArticleBodyRef.current = null;
   };
+
+  // An article composer stays one: a post draft becomes its body, under the title it has, if any. One with files
+  // opens as a post, since an article takes a single cover image and no other file
+  const toComposerDraft = (draft: Draft): Draft =>
+    isArticle && !draft.isArticle && draft.attachments.length === 0 ? { ...draft, isArticle: true } : draft;
+
+  const loadDraft = (draft: Draft): boolean => {
+    if (!draftTarget) return false;
+    if (!DraftController.canLoad(draft, draftTarget)) {
+      toast({ variant: 'warning', title: ui('draftCannotBeLoaded'), description: ui('articleDraftsLoadInNewPost') });
+      return false;
+    }
+    discardPendingArticle();
+    setArticleEditorKey((key) => key + 1);
+    const loaded = toComposerDraft(draft);
+    restoreDraft(loaded);
+    // Publishing or discarding it then deletes the autosave, unless a mounted composer still shows that text
+    if (draft.isAutosave) autosave.claim();
+    // A post draft turned into an article is not linked, so a save makes a new draft instead of overwriting the post
+    loadedDraftIdRef.current = draft.isAutosave || loaded !== draft ? null : draft.id;
+    setIsExpanded(true);
+    return true;
+  };
+
+  // A save past the drafts limit waits here for the user to agree to delete the oldest
+  const [trimPrompt, setTrimPrompt] = useState<{ count: number; answer: (confirmed: boolean) => void } | null>(null);
+  const confirmTrim = (count: number) => new Promise<boolean>((answer) => setTrimPrompt({ count, answer }));
+  const answerTrimPrompt = (confirmed: boolean) => {
+    trimPrompt?.answer(confirmed);
+    setTrimPrompt(null);
+  };
+
+  /**
+   * Saves the composer to the drafts list; the autosave goes only once the save landed. False when it did
+   * not, a refusal to delete the oldest drafts included, so the composer stays open.
+   */
+  const saveDraft = async (): Promise<boolean> => {
+    const draft = captureLatestDraft();
+    if (DraftController.isEmpty(draft)) return true;
+    let saved: boolean;
+    try {
+      const isCurrent = DraftController.captureSignedIn();
+      const trim = await DraftController.getOrFetchOverflow(loadedDraftIdRef.current);
+      if (!trim || !isCurrent?.()) return false;
+      if (trim.length > 0 && (!(await confirmTrim(trim.length)) || !isCurrent())) return false;
+      if (loadedDraftIdRef.current) {
+        saved = await DraftController.commitUpdate(loadedDraftIdRef.current, draft, trim);
+      } else {
+        const id = await DraftController.commitCreate(draft, trim);
+        if (id) loadedDraftIdRef.current = id;
+        saved = id !== null;
+      }
+    } catch {
+      saved = false;
+    }
+    if (!saved) {
+      toast({ variant: 'error', title: ui('draftNotSaved') });
+      return false;
+    }
+    await autosave.clear();
+    toast({ title: ui('draftSaved') });
+    return true;
+  };
+
+  const discardDraft = () => autosave.clear();
+
+  const hasDraftContent = () => !DraftController.isEmpty(captureLatestDraft());
+
+  const deleteDraft = (id: string) => {
+    // The composer keeps its text, and a save then makes a new draft of it
+    if (loadedDraftIdRef.current === id) loadedDraftIdRef.current = null;
+    DraftController.commitDelete(id).catch((error: unknown) =>
+      Logger.warn('[usePostInput] Could not delete the draft', { error }),
+    );
+  };
+
+  // Loading over the composer would let the autosave overwrite its work, so that work is saved or discarded first
+  const [draftToLoad, setDraftToLoad] = useState<Draft | null>(null);
+
+  const selectDraft = (draft: Draft): boolean => {
+    if (!draftTarget) return false;
+    if (!DraftController.canLoad(draft, draftTarget)) return loadDraft(draft);
+    const picked = toComposerDraft(draft);
+    const current = captureLatestDraft();
+    // Holding the picked draft already (restored from the autosave), there is nothing to load: a saved draft
+    // links the composer to it, which a save then updates, and the autosave's copy keeps the link it has
+    if (DraftController.isSameContent(current, picked)) {
+      if (!draft.isAutosave && picked === draft) loadedDraftIdRef.current = draft.id;
+      return true;
+    }
+    if (DraftController.isEmpty(current)) return loadDraft(draft);
+    setDraftToLoad(draft);
+    return true;
+  };
+
+  // The prompt stays open until the save or discard settles, so nothing is typed into a composer about to be replaced
+  const resolveDraftLoad = async (choice: 'save' | 'discard' | 'cancel') => {
+    const draft = draftToLoad;
+    try {
+      if (!draft || choice === 'cancel') return;
+      if (choice === 'save') {
+        if (!(await saveDraft())) return;
+        // The edits just went into the picked draft, so the composer already holds it; the list's copy is older
+        if (draft.id === loadedDraftIdRef.current) return;
+      } else {
+        await discardDraft();
+      }
+      loadDraft(draft);
+    } finally {
+      setDraftToLoad(null);
+    }
+  };
+
+  // New post composers pick up the autosave; replies and reposts load it from the list, since it does
+  // not record which post it answers. The latest render decides, so a share target's text or a
+  // keystroke made while the read was out is never replaced.
+  const restoreAutosaveRef = useRef<(draft: Draft) => void>(() => {});
+  useEffect(() => {
+    restoreAutosaveRef.current = (draft) => {
+      if (!hasDraftContent() && autosave.claim()) loadDraft(draft);
+    };
+  });
+  // Waits for the user: an article's images are staged under the author's URIs
+  useEffect(() => {
+    if (variant !== POST_INPUT_VARIANT.POST || !active || !currentUserPubky) return;
+    let live = true;
+    DraftController.getAutosaveToRestore()
+      .then((draft) => {
+        if (live && draft) restoreAutosaveRef.current(draft);
+      })
+      .catch((error: unknown) => Logger.warn('[usePostInput] Could not read the autosave', { error }));
+    return () => {
+      live = false;
+    };
+  }, [variant, active, currentUserPubky]);
+
+  // In the background, so a save past the limit also counts the drafts other devices saved since the page loaded
+  useEffect(() => {
+    if (!draftTarget || !isExpanded || !active || !currentUserPubky) return;
+    void DraftController.fetchDrafts();
+  }, [draftTarget, isExpanded, active, currentUserPubky]);
 
   // Handle article body change - length validation is handled via MDXEditor's maxLength plugin.
   // Rich text and markdown mode both report here; the rich text editor knows nothing of markdown mode.
@@ -980,6 +1160,7 @@ export function usePostInput({
     fileInputRef,
 
     // State
+    articleEditorKey,
     content,
     setContent,
     tags,
@@ -1005,6 +1186,17 @@ export function usePostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    loadDraft,
+    selectDraft,
+    draftToLoad,
+    resolveDraftLoad,
+    hasDraftContent,
+    saveDraft,
+    discardDraft,
+    deleteDraft,
+    trimPromptCount: trimPrompt?.count ?? null,
+    answerTrimPrompt,
+    clearPublishedDraft,
 
     // Mention autocomplete state
     mentionUsers,

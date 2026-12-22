@@ -16,7 +16,9 @@ import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { usePostInput } from '@/hooks/usePostInput/usePostInput';
 import { usePostInputAuthHandlers } from '@/hooks/usePostInputAuthHandlers/usePostInputAuthHandlers';
 import { canSubmitPost, cn, getEnforcedCharacterCount } from '@/libs/utils/utils';
+import { DraftsMenu } from '@/organisms/DraftsMenu/DraftsMenu';
 import { POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
+import { PostInputDraftPrompts } from '@/organisms/PostInputDraftPrompts/PostInputDraftPrompts';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { QUICK_REPLY_CONNECTOR_HEIGHT_OFFSET, QUICK_REPLY_PROMPTS } from './QuickReply.constants';
@@ -60,6 +62,12 @@ export function QuickReply({
     handleDrop,
     handlePaste,
     setTags,
+    selectDraft,
+    deleteDraft,
+    draftToLoad,
+    resolveDraftLoad,
+    trimPromptCount,
+    answerTrimPrompt,
     // Mention autocomplete
     mentionUsers,
     mentionIsOpen,
@@ -164,6 +172,9 @@ export function QuickReply({
     onImageClick: handleFileClickWithAuth,
     isPostDisabled: isAuthenticated ? !isValid() : false,
     characterLimit,
+    draftsMenu: (
+      <DraftsMenu onSelect={selectDraft} onDelete={deleteDraft} disabled={isSubmitting || !isAuthenticated} />
+    ),
   };
 
   return (
@@ -231,6 +242,13 @@ export function QuickReply({
           </Container>
         </motion.div>
       </Container>
+
+      <PostInputDraftPrompts
+        draftToLoad={draftToLoad}
+        resolveDraftLoad={resolveDraftLoad}
+        trimPromptCount={trimPromptCount}
+        answerTrimPrompt={answerTrimPrompt}
+      />
     </Container>
   );
 }

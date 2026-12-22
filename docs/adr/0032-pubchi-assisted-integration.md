@@ -1,4 +1,4 @@
-# ADR 0031: Pubchi Assisted Integration and Durable Local State
+# ADR 0032: Pubchi Assisted Integration and Durable Local State
 
 ## Status
 

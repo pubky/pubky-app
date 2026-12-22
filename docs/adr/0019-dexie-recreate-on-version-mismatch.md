@@ -6,9 +6,10 @@ Accepted — 2026-09-15
 Updated — 2026-10-30 (`DB_VERSION` 3 → 4 for the social v1 port; mixed-build tabs and the recreate loop-breaker)  
 Updated — 2026-11-10 (the loop-breaker never fired: the unexpected-close path probes without `Dexie.exists()`; see _Amendment_)  
 Updated — 2026-11-11 (QA-4 A.5's verification of the reworked probe on production builds, run 2026-11-10, recorded; see _Amendment_)  
-Updated — 2026-11-18 (residual recorded: the connection recovery from #3129 reopens without the version check; see _Amendment_)
+Updated — 2026-11-18 (residual recorded: the connection recovery from #3129 reopens without the version check; see _Amendment_)  
+Updated — 2026-12-09 (`DB_VERSION` 4 → 5 for the `drafts` table, ADR-0031)
 
-The proposed [ADR 0031](0031-pubchi-assisted-integration.md) limits this policy to the
+The proposed [ADR 0032](0032-pubchi-assisted-integration.md) limits this policy to the
 main App cache and introduces an isolated durable Pubchi database for device keys
 and pending write records. Main-cache recreation must not erase that state.
 
@@ -257,7 +258,8 @@ with snapshot tests.
   `src/components/molecules/DatabaseErrorScreen/DatabaseErrorScreen.tsx`.
 - Version history: 3 → 4 on 2026-10-30 for the social v1 port (feed enums become strings, file ids
   become `owner:hash`, post `uri` spellings change, bookmarks become locally owned). The index map did
-  not change, so the recreate is the only way to guarantee that every client starts clean.
+  not change, so the recreate is the only way to guarantee that every client starts clean. 4 → 5 on
+  2026-12-09 for the `drafts` table (ADR-0031).
 
 ## Related Decisions
 

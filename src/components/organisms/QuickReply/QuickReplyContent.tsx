@@ -50,6 +50,7 @@ export function QuickReplyContent({
   onImageClick,
   isPostDisabled,
   characterLimit,
+  draftsMenu,
   ...composerRowProps
 }: QuickReplyContentComponentProps) {
   const headerSize = POST_INPUT_HEADER_SIZE_BY_TAGS_LAYOUT[layout];
@@ -161,6 +162,7 @@ export function QuickReplyContent({
                 onImageClick={onImageClick}
                 isPostDisabled={isPostDisabled}
                 submitMode={POST_INPUT_VARIANT.REPLY}
+                draftsMenu={draftsMenu}
               />
             </motion.div>
           )}

@@ -12,7 +12,7 @@ subsequent App changes are merged into the same integration branch.
 It retains the current App's grant authentication, Shop integration, local-first data
 paths, runtime configuration, and test conventions. The source fork's historical
 Phase 0 proof documents describe earlier contracts and are not the operational guide
-for this port. The architecture decision is [ADR 0031](adr/0031-pubchi-assisted-integration.md).
+for this port. The architecture decision is [ADR 0032](adr/0032-pubchi-assisted-integration.md).
 
 ## Enablement and deployment
 
@@ -178,7 +178,7 @@ documents, their exact UTF-8 hashes, and owner relationships. Its optional histo
 means public request/suggestion/run records, not chat history. It excludes `/priv/`
 documents, including brain context and private receipts, and device private keys.
 There is no export/import UI or guided move flow yet, and a browser-local signer does
-not become portable custody. See [ADR 0031](adr/0031-pubchi-assisted-integration.md)
+not become portable custody. See [ADR 0032](adr/0032-pubchi-assisted-integration.md)
 for storage and layer boundaries.
 
 ## Scope and verification

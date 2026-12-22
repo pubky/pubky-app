@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   commitCreate: vi.fn(),
   clearSession: vi.fn(),
   handleSubmit: vi.fn(), // the normal (non-lock) publish path
+  clearPublishedDraft: vi.fn(),
   toast: vi.fn(),
   hasExternalContent: undefined as (() => boolean) | undefined,
   locksAuthed: false,
@@ -104,6 +105,11 @@ vi.mock('@/hooks/usePostInput/usePostInput', async () => {
         serializeArticleForLock: vi.fn(),
         getLatestArticle: () => ({ title: articleTitle, body: content }),
         discardPendingArticle: () => {},
+        draftToLoad: null,
+        clearPublishedDraft: mocks.clearPublishedDraft,
+        deleteDraft: () => {},
+        trimPromptCount: null,
+        answerTrimPrompt: () => {},
         isArticle,
         setIsArticle,
         handleArticleClick: vi.fn(),
@@ -376,6 +382,7 @@ describe('PostInput lock flow (integration)', () => {
 
     expect(mocks.handleSubmit).not.toHaveBeenCalled(); // never the normal path
     expect(onSuccess).toHaveBeenCalledWith('alice:POST1');
+    expect(mocks.clearPublishedDraft).toHaveBeenCalledTimes(1); // the draft it came from goes, as after a normal publish
     expect(mocks.composer.content).toBe(''); // composer emptied for the next post
   });
 

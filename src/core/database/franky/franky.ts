@@ -12,6 +12,7 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
 import { type BookmarkModelSchema, bookmarkTableSchema } from '@/models/bookmark/bookmark.schema';
+import { type DraftModelSchema, draftTableSchema } from '@/models/draft/draft.schema';
 import { type FeedModelSchema, feedTableSchema } from '@/models/feed/feed.schema';
 import { type FileDetailsModelSchema, fileDetailsTableSchema } from '@/models/file/fileDetails.schema';
 import { type HotTagsModelSchema, hotTagsTableSchema } from '@/models/hot/hot.schema';
@@ -155,6 +156,8 @@ export class AppDatabase extends Dexie {
   hot_tags!: Dexie.Table<HotTagsModelSchema>;
   // Feeds
   feeds!: Dexie.Table<FeedModelSchema>;
+  // Composer drafts
+  drafts!: Dexie.Table<DraftModelSchema>;
   // Moderation
   moderation!: Dexie.Table<ModerationModelSchema>;
   locks!: Dexie.Table<LockModelSchema>;
@@ -191,6 +194,8 @@ export class AppDatabase extends Dexie {
         hot_tags: hotTagsTableSchema,
         // Feeds
         feeds: feedTableSchema,
+        // Composer drafts
+        drafts: draftTableSchema,
         // Moderation
         moderation: moderationTableSchema,
         locks: lockTableSchema,

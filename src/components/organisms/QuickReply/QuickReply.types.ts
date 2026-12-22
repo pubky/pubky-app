@@ -3,6 +3,7 @@ import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/Post
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import type { PostHeaderProps } from '../PostHeader/PostHeader.types';
+import type { PostInputExpandableSectionProps } from '../PostInputExpandableSection/PostInputExpandableSection.types';
 
 export interface QuickReplyProps {
   parentPostId: string;
@@ -54,4 +55,5 @@ export interface QuickReplyContentProps {
   onImageClick: () => void;
   isPostDisabled: boolean;
   characterLimit?: PostHeaderProps['characterLimit'];
+  draftsMenu?: PostInputExpandableSectionProps['draftsMenu'];
 }

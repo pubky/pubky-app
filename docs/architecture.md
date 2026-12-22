@@ -122,7 +122,7 @@ Modules are imported directly through the path aliases in `tsconfig.json`. Keep 
 - The main App cache has one Dexie schema version (`DB_VERSION`), with safe initialization and recovery
 - Bounded runtime reconnect and one replay for eligible local reads or fully aborted local transactions, preserving each caller's Dexie scope and lifecycle fences ([ADR-0030](adr/0030-bounded-indexeddb-connection-recovery.md))
 - A version mismatch deletes and recreates the main cache; there is no migration chain (ADR-0019, `docs/data-patterns.md` — _Schema changes_)
-- Proposed with the Pubchi draft integration: the isolated `pubchi` database holds durable device keys and pending write records, preserves its version history, and survives main-cache recreation. Owner-scoped logout cleanup is separate; see [ADR 0031](adr/0031-pubchi-assisted-integration.md). This does not change the main `DB_VERSION` policy.
+- Proposed with the Pubchi draft integration: the isolated `pubchi` database holds durable device keys and pending write records, preserves its version history, and survives main-cache recreation. Owner-scoped logout cleanup is separate; see [ADR 0032](adr/0032-pubchi-assisted-integration.md). This does not change the main `DB_VERSION` policy.
 
 ## Allowed Dependencies
 
@@ -183,7 +183,7 @@ PostApplication | NotificationApplication | TtlApplication
 PostApplication → FileApplication → ImageProcessorApplication  // VIOLATION
 ```
 
-The two root-node orchestrators, `BootstrapApplication` and `MigrationApplication` (the DB-reset resync), also call the leaf `BookmarkApplication.fetchBookmarks` beside the mute and feed fetches, still at depth 1 (ADR-0028's note on ADR-0009). `SocialMigrationApplication` (the migration gate's leaf, ADR-0026) calls no other Application and is called by its controller only.
+The two root-node orchestrators, `BootstrapApplication` and `MigrationApplication` (the DB-reset resync), also call the leaves `BookmarkApplication.fetchBookmarks` and `DraftApplication.fetchDrafts` beside the mute and feed fetches, still at depth 1 (ADR-0028's note on ADR-0009, ADR-0031). `SocialMigrationApplication` (the migration gate's leaf, ADR-0026) calls no other Application and is called by its controller only.
 
 Since the architecture uses static classes without dependency injection, these constraints **cannot be enforced at compile time**. They are enforced through code reviews and documentation. See ADR-0009.
 
@@ -301,7 +301,7 @@ src/core/
 ├── pipes/[domain]/        # Data transformation
 ├── models/[domain]/       # Dexie tables
 ├── stores/[domain]/       # UI state (Zustand)
-├── database/              # Main-cache schema; isolated durable Pubchi state (proposed ADR-0031)
+├── database/              # Main-cache schema; isolated durable Pubchi state (proposed ADR-0032)
 └── utils/                 # Utility functions
 ```
 
@@ -356,7 +356,8 @@ ADRs capture the _why_ behind key architectural decisions. Stored in `docs/adr/`
 | 0028 | Private, locally owned bookmarks                                          |
 | 0029 | Cross-device notification `last_read` sync                                |
 | 0030 | Bounded IndexedDB connection recovery                                     |
-| 0031 | Pubchi assisted integration and durable local state (proposed)            |
+| 0031 | Composer drafts                                                           |
+| 0032 | Pubchi assisted integration and durable local state (proposed)            |
 
 ## Quick Checklist
 
