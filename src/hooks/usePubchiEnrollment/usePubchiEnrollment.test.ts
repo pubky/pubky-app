@@ -58,9 +58,14 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   devices: vi.fn(),
   ensureDeviceReady: vi.fn(),
+  setUpDevice: vi.fn(),
   revokeDevice: vi.fn(),
   revokeAllDevices: vi.fn(),
   hadDeviceListingFailures: vi.fn(),
+  currentSigner: vi.fn(),
+  pendingRevocations: vi.fn(),
+  saveConfig: vi.fn(),
+  saveContext: vi.fn(),
   toast: vi.fn(),
   getUrl: vi.fn(),
   adopt: vi.fn(),
@@ -121,9 +126,14 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     commitDeleteBinding: (...args: unknown[]) => mocks.remove(...args),
     listDeviceKeys: (...args: unknown[]) => mocks.devices(...args),
     ensureDeviceReady: (...args: unknown[]) => mocks.ensureDeviceReady(...args),
+    setUpDevice: (...args: unknown[]) => mocks.setUpDevice(...args),
     revokeDevice: (...args: unknown[]) => mocks.revokeDevice(...args),
     revokeAllDevices: (...args: unknown[]) => mocks.revokeAllDevices(...args),
     hadDeviceListingFailures: (...args: unknown[]) => mocks.hadDeviceListingFailures(...args),
+    getCurrentDeviceSigner: (...args: unknown[]) => mocks.currentSigner(...args),
+    getPendingRevocations: (...args: unknown[]) => mocks.pendingRevocations(...args),
+    savePubchiConfig: (...args: unknown[]) => mocks.saveConfig(...args),
+    savePubchiContext: (...args: unknown[]) => mocks.saveContext(...args),
     getCapabilityApprovalUrl: (...args: unknown[]) => mocks.getUrl(...args),
     adoptCapabilityApproval: (...args: unknown[]) => mocks.adopt(...args),
   },
@@ -133,33 +143,24 @@ vi.mock('@/molecules/Toaster/toast', () => ({
   toast: (...args: unknown[]) => mocks.toast(...args),
 }));
 
-vi.mock('@/libs/pubchi/device-key', () => ({
-  getCurrentDeviceKey: async () => undefined,
-}));
-
-vi.mock('@/stores/auth/auth.store', () => ({
-  useAuthStore: Object.assign(
-    (
-      selector: (state: {
-        currentUserPubky: string | null;
-        generation: string;
-        session: { info: { capabilities: string[] } };
-      }) => unknown,
-    ) =>
-      selector({
-        currentUserPubky: mocks.owner,
-        generation: mocks.generation,
-        session: { info: { capabilities: mocks.capabilities } },
-      }),
-    {
-      getState: () => ({
-        currentUserPubky: mocks.owner,
-        generation: mocks.generation,
-        session: { info: { capabilities: mocks.capabilities } },
-      }),
+vi.mock('@/stores/auth/auth.store', () => {
+  // Like the SDK, which returns a new array on every read.
+  const session = {
+    info: {
+      get capabilities() {
+        return [...mocks.capabilities];
+      },
     },
-  ),
-}));
+  };
+  const getState = () => ({ currentUserPubky: mocks.owner, generation: mocks.generation, session });
+  const useAuthStore = (selector: (state: ReturnType<typeof getState>) => unknown) => {
+    const value = selector(getState());
+    // The real store renders in a loop when a selector answers with a new object each time.
+    if (!Object.is(value, selector(getState()))) throw new Error('The selector returns a new value on every read');
+    return value;
+  };
+  return { useAuthStore: Object.assign(useAuthStore, { getState }) };
+});
 
 describe('usePubchiEnrollment', () => {
   beforeEach(() => {
@@ -176,9 +177,14 @@ describe('usePubchiEnrollment', () => {
     mocks.remove.mockReset();
     mocks.devices.mockReset().mockResolvedValue([]);
     mocks.ensureDeviceReady.mockReset().mockResolvedValue(true);
+    mocks.setUpDevice.mockReset().mockResolvedValue(true);
     mocks.revokeDevice.mockReset().mockResolvedValue(undefined);
     mocks.revokeAllDevices.mockReset().mockResolvedValue({ revoked: [], failed: [], unlisted: 0 });
     mocks.hadDeviceListingFailures.mockReset().mockReturnValue(false);
+    mocks.currentSigner.mockReset().mockResolvedValue(undefined);
+    mocks.pendingRevocations.mockReset().mockReturnValue([]);
+    mocks.saveConfig.mockReset();
+    mocks.saveContext.mockReset();
     mocks.toast.mockReset();
     mocks.getUrl.mockReset();
     mocks.adopt.mockReset();
@@ -201,13 +207,136 @@ describe('usePubchiEnrollment', () => {
 
     await waitFor(() => {
       expect(mocks.toast).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Pubchi context could not be loaded', variant: 'error' }),
+        expect.objectContaining({ title: 'Your private Pubchi text could not be loaded', variant: 'error' }),
       );
     });
     expect(usePubchiStore.getState().pubchi).toBeDefined();
     expect(usePubchiStore.getState().config).toEqual(CONFIG);
     expect(usePubchiStore.getState().context).toBeNull();
     expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Pubchi could not be loaded' }));
+  });
+
+  it('keeps the open panel, the conversation and the stored Pubchi when a load fails, and loads again on retry', async () => {
+    const stored = { bot: OWNER, displayName: 'Scout', createdAt: 1, backupConfirmedAt: null, verified: true };
+    const turns = [{ role: 'user' as const, text: 'Who tagged me?' }];
+    usePubchiStore.setState({ pubchi: stored, ownerPubky: OWNER, flyout: { open: true }, conversation: { turns } });
+    mocks.load.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(stored);
+
+    const { result } = renderHook(() => usePubchiEnrollment());
+    expect(result.current.loadState).toBe('loading');
+    await waitFor(() => expect(result.current.loadState).toBe('error'));
+
+    expect(result.current.enrollmentLoaded).toBe(true);
+    expect(result.current.pubchi).toEqual(stored);
+    expect(usePubchiStore.getState().flyout.open).toBe(true);
+    expect(usePubchiStore.getState().conversation.turns).toEqual(turns);
+
+    act(() => result.current.retryLoad());
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports private text that could not be read until a retry succeeds', async () => {
+    mocks.loadContext.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
+    const { result } = renderHook(() => usePubchiEnrollment());
+    expect(result.current.contextState).toBe('loading');
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    expect(result.current.contextState).toBe('error');
+
+    act(() => result.current.retryLoad());
+    await waitFor(() => expect(result.current.contextState).toBe('ready'));
+  });
+
+  it('loads once for two mounted instances and once more for a sync message', async () => {
+    // Every real read takes longer than the gap between the two instances.
+    mocks.load.mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const first = renderHook(() => usePubchiEnrollment());
+    const second = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(first.result.current.loadState).toBe('ready'));
+    await waitFor(() => expect(second.result.current.loadState).toBe('ready'));
+    for (const load of [mocks.load, mocks.loadConfig, mocks.loadContext, mocks.devices]) {
+      expect(load).toHaveBeenCalledOnce();
+    }
+
+    act(() => postSyncMessage(OWNER, 'config-saved'));
+    await waitFor(() => expect(mocks.loadConfig).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(second.result.current.syncStatus).toBe('idle'));
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+    expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce();
+    // A saved setting says nothing about the browsers, so they are not listed again.
+    expect(mocks.devices).toHaveBeenCalledOnce();
+    expect(mocks.reconcile).toHaveBeenCalledOnce();
+  });
+
+  it('recovers from a failed load on the next sync with everything the page needs', async () => {
+    const signer = 'y'.repeat(52);
+    mocks.load.mockRejectedValueOnce(new Error('offline'));
+    mocks.currentSigner.mockResolvedValue(signer);
+    mocks.devices.mockResolvedValue([{ signer, purposes: ['ask'], created_at: 1, expires_at: 2_000_000_000 }]);
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.loadState).toBe('error'));
+
+    act(() => postSyncMessage(OWNER, 'config-saved'));
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    expect(result.current.browserReady).toBe(true);
+    expect(result.current.devices).toHaveLength(1);
+  });
+
+  it('does not answer a sync message with a load that began before the change', async () => {
+    let finishStaleLoad!: (value: null) => void;
+    mocks.loadConfig
+      .mockResolvedValueOnce(CONFIG)
+      .mockReturnValueOnce(new Promise((resolve) => (finishStaleLoad = resolve)))
+      .mockResolvedValue({ ...CONFIG, display_name: 'Renamed' });
+    const first = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(first.result.current.loadState).toBe('ready'));
+    act(() => postSyncMessage(OWNER, 'config-saved'));
+    await waitFor(() => expect(mocks.loadConfig).toHaveBeenCalledTimes(2));
+
+    const second = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(second.result.current.loadState).toBe('ready'));
+    act(() => postSyncMessage(OWNER, 'config-saved'));
+    await waitFor(() => expect(mocks.loadConfig).toHaveBeenCalledTimes(4));
+    await act(async () => finishStaleLoad(null));
+  });
+
+  it('follows a removal and a revocation made in another tab', async () => {
+    const device = { signer: 'y'.repeat(52), purposes: ['ask'], created_at: 1, expires_at: 2_000_000_000 };
+    mocks.reconcile.mockResolvedValueOnce(ACTIVE).mockResolvedValue(undefined);
+    mocks.devices.mockResolvedValueOnce([device]).mockResolvedValue([]);
+    mocks.currentSigner.mockResolvedValueOnce(device.signer).mockResolvedValue(undefined);
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.binding).toEqual(ACTIVE));
+    expect(result.current.browserReady).toBe(true);
+
+    act(() => postSyncMessage(OWNER, 'removed'));
+    await waitFor(() => expect(result.current.binding).toBeUndefined());
+    expect(result.current.devices).toEqual([]);
+    expect(result.current.browserReady).toBe(false);
+  });
+
+  it('locks the settings while one is being saved', async () => {
+    let finishSave!: (value: PubchiConfigV1) => void;
+    mocks.saveConfig.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = result.current.saveConfig({ tier: 'assisted' });
+    });
+    expect(result.current.loading).toBe(true);
+    await act(async () => {
+      finishSave(CONFIG);
+      await expect(saving).resolves.toBe(true);
+    });
+    expect(result.current.loading).toBe(false);
+
+    mocks.saveConfig.mockRejectedValue(new Error('offline'));
+    await act(async () => {
+      await expect(result.current.saveConfig({ tier: 'read-only' })).resolves.toBe(false);
+    });
+    expect(mocks.toast).toHaveBeenLastCalledWith(expect.objectContaining({ variant: 'error' }));
   });
 
   it('synchronizes a store update to another mounted instance', async () => {
@@ -629,10 +758,10 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.devices).toEqual([device]);
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Some device records could not be loaded; homeserver revocation is pending re-approval.',
+        title: 'Some browsers may still have access. Try again or revoke them one by one.',
       }),
     );
-    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'All devices revoked' }));
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'All browsers revoked' }));
   });
 
   it('clears devices and shows success after revoke-all completes', async () => {
@@ -656,26 +785,7 @@ describe('usePubchiEnrollment', () => {
     });
 
     expect(result.current.devices).toEqual([]);
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'All devices revoked' }));
-  });
-
-  it('updates the loaded profile name from the saved controller result', async () => {
-    mocks.load.mockResolvedValue({
-      bot: OWNER,
-      displayName: 'Scout',
-      createdAt: 1,
-      backupConfirmedAt: null,
-      verified: true,
-    });
-    const { result } = renderHook(() => usePubchiEnrollment());
-    await waitFor(() => expect(result.current.pubchi?.displayName).toBe('Scout'));
-
-    act(() => {
-      result.current.acceptSavedConfig({ ...CONFIG, display_name: 'Scout II' });
-    });
-
-    expect(result.current.pubchi?.displayName).toBe('Scout II');
-    expect(result.current.config?.display_name).toBe('Scout II');
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'All browsers revoked' }));
   });
 
   it('loads the pointer before reconciling the local binding', async () => {
@@ -785,9 +895,7 @@ describe('usePubchiEnrollment', () => {
     });
 
     expect(mocks.remove).toHaveBeenCalledWith({ bot: OWNER });
-    expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Pubchi bot removed', variant: 'default' }),
-    );
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pubchi removed', variant: 'default' }));
   });
 
   it('does not show removal success when no bot can be resolved', async () => {
@@ -808,7 +916,7 @@ describe('usePubchiEnrollment', () => {
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Could not remove Pubchi. Try again.', variant: 'error' }),
     );
-    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Pubchi bot removed' }));
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Pubchi removed' }));
   });
 
   it('passes the three typed backup words to confirmBackup', async () => {
@@ -908,6 +1016,115 @@ describe('usePubchiEnrollment', () => {
     }
   });
 
+  it('opens the backup right after creation and keeps the words when the user postpones it', async () => {
+    const phrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+    mocks.reconcile.mockResolvedValue(undefined);
+    mocks.create.mockResolvedValue({
+      bot: OWNER,
+      displayName: 'Pubchi',
+      createdAt: 1,
+      backupConfirmedAt: null,
+      verified: true,
+      phrase,
+    });
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    expect(result.current.backupAvailable).toBe(false);
+
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(result.current.backupOpen).toBe(true);
+    expect(result.current.backupController.words()).toHaveLength(12);
+
+    act(() => result.current.closeBackup());
+    expect(result.current.backupOpen).toBe(false);
+    expect(result.current.backupAvailable).toBe(true);
+    expect(result.current.backupController.words()).toEqual([]);
+
+    act(() => result.current.openBackup());
+    expect(result.current.backupController.words()).toHaveLength(12);
+  });
+
+  it('shows the words even when everything after the creation fails', async () => {
+    const phrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    mocks.create.mockResolvedValue({
+      bot: OWNER,
+      displayName: 'Pubchi',
+      createdAt: 1,
+      backupConfirmedAt: null,
+      verified: true,
+      browserReady: false,
+      phrase,
+    });
+    mocks.ensureDeviceReady.mockResolvedValue(false);
+    mocks.reconcile.mockRejectedValue(new Error('offline'));
+
+    await act(async () => {
+      await expect(result.current.submit()).resolves.toBe(true);
+    });
+
+    expect(result.current.backupOpen).toBe(true);
+    expect(result.current.backupController.words().join(' ')).toBe(phrase);
+    expect(result.current.pubchi?.bot).toBe(OWNER);
+    expect(result.current.syncStatus).toBe('error');
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'error' }));
+  });
+
+  it('knows this browser right after the creation', async () => {
+    const signer = 'y'.repeat(52);
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    mocks.create.mockResolvedValue({
+      bot: OWNER,
+      displayName: 'Pubchi',
+      createdAt: 1,
+      backupConfirmedAt: null,
+      verified: true,
+      browserReady: true,
+      phrase: 'phrase',
+    });
+    mocks.currentSigner.mockResolvedValue(signer);
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(result.current.currentSigner).toBe(signer);
+    expect(result.current.browserReady).toBe(true);
+    // The bot was verified when it was created. Reading it again could still answer "not found".
+    expect(mocks.load).toHaveBeenCalledOnce();
+  });
+
+  it('shows a revocation the homeserver did not confirm', async () => {
+    const signer = 'y'.repeat(52);
+    mocks.revokeDevice.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    mocks.pendingRevocations.mockReturnValue([signer]);
+
+    await act(async () => {
+      await expect(result.current.revokeDevice(signer)).resolves.toBe(false);
+    });
+
+    expect(result.current.pendingRevocations).toEqual([signer]);
+  });
+
+  it('registers this browser again only through the explicit setup', async () => {
+    mocks.reconcile.mockResolvedValue(ACTIVE);
+    mocks.ensureDeviceReady.mockResolvedValue(false);
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    expect(mocks.setUpDevice).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await expect(result.current.setUpBrowser()).resolves.toBe(true);
+    });
+    expect(mocks.setUpDevice).toHaveBeenCalledOnce();
+  });
+
   it('drops the phrase after three typed-word mismatches', async () => {
     mocks.reconcile.mockResolvedValueOnce(undefined).mockResolvedValueOnce(ACTIVE);
     mocks.create.mockResolvedValue({
@@ -943,7 +1160,7 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.backupOpen).toBe(false);
     expect(result.current.backupController.phraseForConfirmation()).toBeUndefined();
     expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Too many mismatches. The recovery phrase has been cleared.' }),
+      expect.objectContaining({ title: 'Too many wrong words. The recovery words have been cleared.' }),
     );
   });
 
@@ -977,7 +1194,7 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.backupOpen).toBe(true);
     expect(result.current.backupController.phraseForConfirmation()).toBeDefined();
     expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Could not verify the recovery phrase. Try again.' }),
+      expect.objectContaining({ title: 'Could not check the words. Try again.' }),
     );
   });
 
@@ -1010,28 +1227,9 @@ describe('usePubchiEnrollment', () => {
 
     expect(mocks.create).not.toHaveBeenCalled();
     expect(result.current.form.formState.errors[ENROLL_FORM_FIELDS.DISPLAY_NAME]?.message).toBe(
-      'That looks like a secret or recovery phrase. Bot state is public — choose something else.',
+      'That looks like a secret or recovery phrase. This is public, so choose something else.',
     );
   });
-
-  it.each(['owner', 'generation', 'response owner'] as const)(
-    'ignores an old preferences callback after %s changes',
-    async (change) => {
-      mocks.reconcile.mockResolvedValue(undefined);
-      const { result } = renderHook(() => usePubchiEnrollment());
-      await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
-      const accept = result.current.acceptSavedConfig;
-      if (change === 'owner') mocks.owner = 'c'.repeat(52);
-      if (change === 'generation') mocks.generation = 'second';
-      const current = { ...CONFIG, owner: mocks.owner!, display_name: 'Current settings' };
-      usePubchiStore.getState().setConfig(current, mocks.owner);
-
-      act(() => accept(change === 'response owner' ? { ...CONFIG, owner: 'c'.repeat(52) } : CONFIG));
-
-      expect(usePubchiStore.getState().ownerPubky).toBe(mocks.owner);
-      expect(usePubchiStore.getState().config).toBe(current);
-    },
-  );
 
   it('does not ask a root /:rw session to re-approve Ring', async () => {
     mocks.capabilities = ['/:rw'];
@@ -1039,6 +1237,13 @@ describe('usePubchiEnrollment', () => {
     const { result } = renderHook(() => usePubchiEnrollment());
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
     expect(result.current.needsReapproval).toBe(false);
+  });
+
+  it('asks a session with only the public Pubchi folder to re-approve', async () => {
+    mocks.capabilities = ['/pub/:rw'];
+    const { result } = renderHook(() => usePubchiEnrollment());
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
+    expect(result.current.needsReapproval).toBe(true);
   });
 
   it('asks a Ring-default /pub/pubky.app/:rw session to re-approve', async () => {
@@ -1049,13 +1254,12 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.needsReapproval).toBe(true);
   });
 
-  it('refreshes device readiness without opening Ring when capabilities are already granted', async () => {
+  it('checks this browser after an approval without registering a revoked one again', async () => {
     mocks.reconcile.mockResolvedValue(undefined);
     mocks.getUrl.mockResolvedValue(null);
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     const { result } = renderHook(() => usePubchiEnrollment());
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
-    mocks.ensureDeviceReady.mockClear();
 
     await act(async () => {
       await expect(result.current.reapprove()).resolves.toBe(true);
@@ -1063,7 +1267,8 @@ describe('usePubchiEnrollment', () => {
 
     expect(openSpy).not.toHaveBeenCalled();
     expect(mocks.adopt).not.toHaveBeenCalled();
-    expect(mocks.ensureDeviceReady).toHaveBeenCalled();
+    expect(mocks.ensureDeviceReady).toHaveBeenCalledTimes(2);
+    expect(mocks.setUpDevice).not.toHaveBeenCalled();
   });
 
   it('adopts a successful Ring approval via adoptCapabilityApproval', async () => {
@@ -1237,7 +1442,7 @@ describe('usePubchiEnrollment', () => {
       cancelAuthFlow: cancel,
     });
     mocks.adopt.mockImplementation(async () => {
-      mocks.capabilities = ['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw'];
+      mocks.capabilities = ['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
     });
     vi.spyOn(window, 'open').mockReturnValue(null);
     const { result, rerender } = renderHook(() => usePubchiEnrollment());

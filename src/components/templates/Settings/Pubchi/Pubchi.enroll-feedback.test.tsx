@@ -21,6 +21,12 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     createPubchi: (...args: unknown[]) => mocks.create(...args),
     commitDeleteBinding: vi.fn(),
     listDeviceKeys: (...args: unknown[]) => mocks.devices(...args),
+    ensureDeviceReady: vi.fn().mockResolvedValue(true),
+    loadPubchiConfig: vi.fn().mockResolvedValue(null),
+    loadPubchiContext: vi.fn().mockResolvedValue(null),
+    hadDeviceListingFailures: vi.fn().mockReturnValue(false),
+    getCurrentDeviceSigner: vi.fn().mockResolvedValue(undefined),
+    getPendingRevocations: vi.fn().mockReturnValue([]),
     revokeDevice: vi.fn(),
     revokeAllDevices: vi.fn(),
     getCapabilityApprovalUrl: vi.fn(),
@@ -35,7 +41,7 @@ vi.mock('@/stores/auth/auth.store', () => {
   const state = {
     currentUserPubky: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
     generation: 'enroll-feedback-session',
-    session: { info: { capabilities: ['/pub/app.pubchi/v1/:rw'] } },
+    session: { info: { capabilities: ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'] } },
   };
   return {
     useAuthStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), {

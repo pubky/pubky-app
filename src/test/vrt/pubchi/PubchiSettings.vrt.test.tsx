@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PubchiSyncStatus } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
+import type { PubchiLoadState, PubchiSyncStatus } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 import { PUBCHI_SETTINGS_SURFACE, PubchiSettings } from '@/templates/Settings/Pubchi/Pubchi';
 import { matchVrtElementScreenshot, renderForVRT } from '@/test-utils/vrt';
 import { VRT_FROZEN_NOW_MS } from '@/test-utils/vrt.clock';
@@ -12,8 +12,10 @@ const OTHER_SIGNER = 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy';
 
 const enrollment = {
   form: { control: {} },
+  backupForm: { control: {} },
   submit: vi.fn(),
   remove: vi.fn(),
+  setUpBrowser: vi.fn(),
   revokeDevice: vi.fn(),
   revokeAllDevices: vi.fn(),
   reapprove: vi.fn(),
@@ -38,23 +40,31 @@ const enrollment = {
         verified: boolean;
       }
     | undefined,
-  config: undefined as
-    | {
-        display_name: string;
-        tier: 'read-only' | 'assisted' | 'autonomous';
-        brain: {
-          execution: 'synonym-hosted';
-          provider_id: 'moonshot';
-          model_id: string;
-          endpoint: null;
-          adapter: 'vercel-ai';
-          send_public_graph_context: boolean;
-          send_public_web_context: boolean;
-        };
-      }
-    | undefined,
+  config: null as {
+    display_name: string;
+    tier: 'read-only' | 'assisted' | 'autonomous';
+    brain: {
+      execution: 'synonym-hosted';
+      provider_id: 'moonshot';
+      model_id: string;
+      endpoint: null;
+      adapter: 'vercel-ai';
+      send_public_graph_context: boolean;
+      send_public_web_context: boolean;
+    };
+  } | null,
   saveConfig: vi.fn(),
-  acceptSavedConfig: vi.fn(),
+  saveContext: vi.fn(),
+  context: null,
+  contextEditable: true,
+  contextState: 'ready' as PubchiLoadState,
+  creating: false,
+  backupOpen: false,
+  backupPositions: [],
+  backupController: { words: () => [] },
+  pendingRevocations: [] as string[],
+  deviceListingHadFailures: false,
+  browserReady: true,
   devices: [] as Array<{
     owner: string;
     signer: string;
@@ -68,7 +78,8 @@ const enrollment = {
   }>,
   currentSigner: THIS_SIGNER as string | undefined,
   loading: false,
-  enrollmentLoaded: true,
+  loadState: 'ready' as PubchiLoadState,
+  retryLoad: vi.fn(),
   syncStatus: 'idle' as PubchiSyncStatus,
   retrySync: vi.fn(),
   enabled: true,
@@ -84,7 +95,6 @@ vi.mock('@/libs/pubchi/flags', () => ({
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
-    loadPubchiConfig: vi.fn().mockResolvedValue(null),
     savePubchiConfig: vi.fn().mockResolvedValue(null),
   },
 }));
@@ -147,7 +157,7 @@ function botWithPanels() {
       adapter: 'vercel-ai',
       execution: 'synonym-hosted',
       provider_id: 'moonshot',
-      model_id: 'kimi-k3',
+      model_id: 'kimi-k3.1-pro',
       endpoint: null,
       send_public_graph_context: true,
       send_public_web_context: true,
@@ -159,14 +169,17 @@ function botWithPanels() {
 describe('PubchiSettings — visual regression', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Quiet hours are shown in the time zone of the machine that takes the picture.
+    const options = new Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ ...options, timeZone: 'UTC' });
     enrollment.needsReapproval = false;
     enrollment.binding = undefined;
     enrollment.pubchi = undefined;
-    enrollment.config = undefined;
+    enrollment.config = null;
     enrollment.devices = [];
     enrollment.currentSigner = THIS_SIGNER;
     enrollment.loading = false;
-    enrollment.enrollmentLoaded = true;
+    enrollment.loadState = 'ready';
     enrollment.syncStatus = 'idle';
     enrollment.enabled = true;
   });
@@ -187,7 +200,7 @@ describe('PubchiSettings — visual regression', () => {
   it('captures the no-bot production settings surface', async () => {
     enrollment.binding = undefined;
     enrollment.pubchi = undefined;
-    enrollment.config = undefined;
+    enrollment.config = null;
     enrollment.devices = [];
     enrollment.currentSigner = undefined;
     const screen = await renderForVRT(<PubchiSettings />, { viewport: VRT_VIEWPORT_DESKTOP });
@@ -209,7 +222,7 @@ describe('PubchiSettings — visual regression', () => {
       async (syncStatus) => {
         enrollment.binding = undefined;
         enrollment.pubchi = undefined;
-        enrollment.config = undefined;
+        enrollment.config = null;
         enrollment.devices = [];
         enrollment.currentSigner = undefined;
         enrollment.needsReapproval = false;
@@ -224,13 +237,37 @@ describe('PubchiSettings — visual regression', () => {
     );
   }
 
+  it('fits a phone with every section, a long key and the technical details open', async () => {
+    botWithPanels();
+    const { pubchi, config } = enrollment;
+    bindWithDevices();
+    Object.assign(enrollment, { pubchi, config, needsReapproval: true });
+    const phone = VRT_VIEWPORT_MOBILE;
+    const screen = await renderForVRT(
+      <div className="px-4">
+        <PubchiSettings />
+      </div>,
+      { viewport: phone },
+    );
+    await screen.getByText('Technical details').click();
+    await expect.element(screen.getByText(/also need the bot/)).toBeVisible();
+
+    const surface = screen.getByTestId(PUBCHI_SETTINGS_SURFACE).element();
+    const limit = surface.getBoundingClientRect().right;
+    const tooWide = [...surface.querySelectorAll('*')].filter((node) => node.getBoundingClientRect().right > limit + 1);
+    expect(limit).toBeLessThanOrEqual(phone.width);
+    expect(tooWide).toEqual([]);
+  });
+
   it('captures Ring re-approval on the production settings surface', async () => {
     botWithPanels();
     bindWithDevices();
     enrollment.needsReapproval = true;
     const screen = await renderForVRT(<PubchiSettings />, { viewport: VRT_VIEWPORT_DESKTOP });
     await expect.element(screen.getByTestId('pubchi-degraded-session')).toBeVisible();
-    await expect.element(screen.getByRole('button', { name: 'Re-approve', exact: true })).toBeVisible();
+    await expect
+      .element(screen.getByTestId('pubchi-degraded-session').getByRole('button', { name: 'Approve in Pubky Ring' }))
+      .toBeVisible();
     for (const surface of ['pubchi-profile-card', 'pubchi-tier-panel', 'pubchi-brain-panel', 'pubchi-device-signers']) {
       await expect.element(screen.getByTestId(surface)).toBeInTheDocument();
     }

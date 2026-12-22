@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Avatar, AvatarFallback } from '@/atoms/Avatar/Avatar';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/atoms/Card/Card';
+import { Card, CardContent, CardFooter, CardHeader } from '@/atoms/Card/Card';
+import { Heading } from '@/atoms/Heading/Heading';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipProvider, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
@@ -22,16 +23,11 @@ export type PubchiProfileCardProps = {
   verified: boolean;
   backupConfirmed: boolean;
   tier?: 'read-only' | 'assisted' | 'autonomous';
+  /** The model that answers. Left out, no model is named. */
   brainLabel?: string;
   onBackup?: () => void;
   onRemove?: () => void;
 };
-
-const tierLabels = {
-  'read-only': 'Read-only',
-  assisted: 'Assisted',
-  autonomous: 'Autonomous',
-} as const;
 
 export function PubchiProfileCard({
   bot,
@@ -40,14 +36,17 @@ export function PubchiProfileCard({
   verified,
   backupConfirmed,
   tier = 'read-only',
-  brainLabel = 'Kimi K3 (Synonym-hosted)',
+  brainLabel,
   onBackup,
   onRemove,
 }: PubchiProfileCardProps) {
   const ui = useTranslations('PubchiProfileCard');
-  const { copyToClipboard } = useCopyToClipboard();
+  const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const displayBot = formatPublicKey({ key: bot });
   const fallbackInitial = initialFromName(displayName);
+  const tierLabels = { 'read-only': ui('readOnly'), assisted: ui('assisted'), autonomous: ui('autonomous') };
+  // Only the settings page manages the key. Elsewhere the card is a summary.
+  const showCustody = verified && (backupConfirmed || onBackup !== undefined || onRemove !== undefined);
 
   return (
     <Card
@@ -62,7 +61,9 @@ export function PubchiProfileCard({
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <CardTitle className="truncate text-lg">{displayName}</CardTitle>
+          <Heading level={3} size="sm" className="truncate">
+            {displayName}
+          </Heading>
           <Typography
             size="sm"
             className={
@@ -72,11 +73,11 @@ export function PubchiProfileCard({
             }
           >
             {verified ? (
-              <Check aria-hidden="true" className="size-4" />
+              <Check aria-hidden="true" className="size-4 shrink-0" />
             ) : (
-              <CircleAlert aria-hidden="true" className="size-4" />
+              <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
             )}
-            <span>{verified ? 'Operated by you — verified' : 'Ownership unverified'}</span>
+            <span>{verified ? ui('ownershipVerified') : ui('ownershipUnverified')}</span>
           </Typography>
         </div>
       </CardHeader>
@@ -91,7 +92,7 @@ export function PubchiProfileCard({
                   variant="ghost"
                   size="sm"
                   className="max-w-full truncate px-2 font-mono text-xs"
-                  aria-label={`Copy bot public key ${bot}`}
+                  aria-label={ui('copyKey', { key: bot })}
                   title={bot}
                   onClick={() => {
                     void copyToClipboard(bot);
@@ -108,34 +109,38 @@ export function PubchiProfileCard({
             </Tooltip>
           </TooltipProvider>
           <Badge variant="outline">{tierLabels[tier]}</Badge>
-          <Badge variant="secondary">{brainLabel}</Badge>
+          {brainLabel ? <Badge variant="secondary">{brainLabel}</Badge> : null}
         </div>
 
         <div className="flex flex-col gap-1">
           <Typography size="sm">{ui('createdOn', { date: new Date(createdAt * 1000) })}</Typography>
           <Typography size="xs" className="text-muted-foreground">
-            Public bot state — anyone can read this.
+            {ui('public')}
           </Typography>
         </div>
       </CardContent>
 
-      {backupConfirmed || onBackup || onRemove ? (
-        <CardFooter className="flex flex-wrap gap-2">
-          {onBackup && !backupConfirmed ? (
-            <Button type="button" variant="secondary" onClick={onBackup}>
-              <KeyRound aria-hidden="true" />
-              Back up key
-            </Button>
-          ) : backupConfirmed ? (
+      {showCustody || onRemove ? (
+        <CardFooter className="flex flex-wrap items-center gap-2">
+          {!showCustody ? null : backupConfirmed ? (
             <Typography size="sm" className="flex items-center gap-1 text-muted-foreground">
               <Check aria-hidden="true" className="size-4" />
-              Backed up
+              {ui('backedUp')}
             </Typography>
-          ) : null}
+          ) : onBackup ? (
+            <Button type="button" variant="secondary" onClick={onBackup}>
+              <KeyRound aria-hidden="true" />
+              {ui('backUp')}
+            </Button>
+          ) : (
+            <Typography size="sm" className="basis-full text-muted-foreground" data-testid="pubchi-backup-missed">
+              {ui('backupMissed')}
+            </Typography>
+          )}
           {onRemove ? (
             <Button type="button" variant="destructive-soft" onClick={onRemove}>
               <Trash2 aria-hidden="true" />
-              Remove Pubchi
+              {ui('remove')}
             </Button>
           ) : null}
         </CardFooter>

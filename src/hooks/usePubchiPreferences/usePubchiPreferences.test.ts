@@ -5,6 +5,7 @@ import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { usePubchiPreferences } from './usePubchiPreferences';
 
 const OWNER = 'a'.repeat(52);
@@ -18,9 +19,9 @@ const config: PubchiConfigV1 = {
   tier: 'assisted',
   language: 'en',
   summary: { length: 'short', include_sources: true, include_disagreement: true },
-  interests: { topics: [], excluded_topics: [] },
-  proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
-  follower_history_opt_in: false,
+  interests: { topics: [{ label: 'pottery', weight: 3 }], excluded_topics: ['golf'] },
+  proactive: { enabled: false, max_suggestions_per_day: 4, quiet_hours_utc: { start: 22, end: 7 } },
+  follower_history_opt_in: true,
   brain: {
     adapter: 'vercel-ai',
     execution: 'synonym-hosted',
@@ -32,28 +33,94 @@ const config: PubchiConfigV1 = {
   },
 };
 vi.mock('@/controllers/pubchi/pubchi', () => ({
-  PubchiController: { loadPubchiConfig: vi.fn(), loadPubchi: vi.fn(), savePubchiConfig: vi.fn() },
+  PubchiController: { savePubchiConfig: vi.fn() },
 }));
 vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 
-describe('usePubchiPreferences ownership', () => {
+type Hook = { current: ReturnType<typeof usePubchiPreferences> };
+
+function edit(hook: Hook, field: 'language' | 'include_disagreement' | 'proactive_enabled', value: string | boolean) {
+  act(() => hook.current.form.setValue(field, value as never, { shouldDirty: true }));
+}
+
+describe('usePubchiPreferences', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({ ...authInitialState, currentUserPubky: OWNER, generation: 'first' });
-    vi.mocked(PubchiController.loadPubchiConfig).mockResolvedValue(config);
-    vi.mocked(PubchiController.loadPubchi).mockResolvedValue(undefined);
+    usePubchiStore.getState().clear();
+    usePubchiStore.getState().setConfig(config, OWNER);
+    vi.mocked(PubchiController.savePubchiConfig).mockResolvedValue(config);
   });
 
-  it('accepts a save for the current account and generation', async () => {
-    vi.mocked(PubchiController.savePubchiConfig).mockResolvedValue(config);
-    const onSaved = vi.fn();
-    const { result } = renderHook(() => usePubchiPreferences(onSaved));
-    await waitFor(() => expect(result.current.loading).toBe(false));
+  it('sends only the edited preference', async () => {
+    const { result } = renderHook(() => usePubchiPreferences());
+    expect(result.current.canSave).toBe(false);
+    edit(result, 'language', 'es');
+    expect(result.current.canSave).toBe(true);
+
     await act(async () => {
       await expect(result.current.submit()).resolves.toBe(true);
     });
-    expect(onSaved).toHaveBeenCalledWith(config);
-    expect(result.current.saved).toBe(true);
+
+    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({ language: 'es' });
+    expect(result.current.canSave).toBe(false);
+    expect(result.current.form.getValues('language')).toBe('es');
+  });
+
+  it('keeps the values this form does not show when it saves their group', async () => {
+    const { result } = renderHook(() => usePubchiPreferences());
+    edit(result, 'proactive_enabled', true);
+    edit(result, 'include_disagreement', false);
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(PubchiController.savePubchiConfig).toHaveBeenCalledWith({
+      summary: { length: 'short', include_sources: true, include_disagreement: false },
+      proactive: { enabled: true, max_suggestions_per_day: 4, quiet_hours_utc: { start: 22, end: 7 } },
+    });
+  });
+
+  it('shows the daily catch-up as off when the stored limit blocks it, and lifts the limit when it is turned on', async () => {
+    const blocked = { ...config, proactive: { ...config.proactive, enabled: true, max_suggestions_per_day: 0 } };
+    usePubchiStore.getState().setConfig(blocked, OWNER);
+    const { result } = renderHook(() => usePubchiPreferences());
+    expect(result.current.form.getValues('proactive_enabled')).toBe(false);
+    edit(result, 'proactive_enabled', true);
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(PubchiController.savePubchiConfig).toHaveBeenCalledWith({
+      proactive: expect.objectContaining({ enabled: true, max_suggestions_per_day: 1 }),
+    });
+  });
+
+  it('follows a change from another tab without touching the field being edited', async () => {
+    const { result } = renderHook(() => usePubchiPreferences());
+    edit(result, 'language', 'es');
+
+    act(() => usePubchiStore.getState().setConfig({ ...config, language: 'de', display_name: 'Renamed' }, OWNER));
+
+    await waitFor(() => expect(result.current.form.getValues('display_name')).toBe('Renamed'));
+    expect(result.current.form.getValues('language')).toBe('es');
+    expect(result.current.canSave).toBe(true);
+  });
+
+  it('keeps the edits after a failed save', async () => {
+    vi.mocked(PubchiController.savePubchiConfig).mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => usePubchiPreferences());
+    edit(result, 'language', 'es');
+
+    await act(async () => {
+      await expect(result.current.submit()).resolves.toBe(false);
+    });
+
+    expect(result.current.form.getValues('language')).toBe('es');
+    expect(result.current.canSave).toBe(true);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'error' }));
   });
 
   it.each(['owner', 'generation', 'unmount', 'response owner'] as const)(
@@ -66,9 +133,8 @@ describe('usePubchiPreferences ownership', () => {
             resolveSave = resolve;
           }),
       );
-      const onSaved = vi.fn();
-      const { result, unmount } = renderHook(() => usePubchiPreferences(onSaved));
-      await waitFor(() => expect(result.current.loading).toBe(false));
+      const { result, unmount } = renderHook(() => usePubchiPreferences());
+      edit(result, 'language', 'es');
       let saving!: Promise<boolean>;
       act(() => {
         saving = result.current.submit();
@@ -82,7 +148,6 @@ describe('usePubchiPreferences ownership', () => {
         resolveSave(change === 'response owner' ? { ...config, owner: 'c'.repeat(52) } : config);
         await expect(saving).resolves.toBe(false);
       });
-      expect(onSaved).not.toHaveBeenCalled();
       expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Preferences saved' }));
     },
   );

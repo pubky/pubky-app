@@ -1,58 +1,82 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PUBCHI_TIER_PANEL_SURFACE, type PubchiTier, PubchiTierPanel } from './PubchiTierPanel';
 
 const defaultProps = {
-  desiredTier: 'assisted' as const,
-  effectiveTier: 'assisted' as const,
+  desiredTier: 'read-only' as PubchiTier,
+  effectiveTier: 'read-only' as PubchiTier,
   availableTiers: ['read-only', 'assisted'] as PubchiTier[],
-  autonomousDisabledReason: 'Autonomous publishing arrives after homeserver session revocation ships.',
+  autonomousDisabledReason: 'Not available yet.',
   onChangeDesired: vi.fn(),
 };
 
 describe('PubchiTierPanel', () => {
-  it('renders the disabled autonomous tier and its reason', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('renders the disabled autonomous level and its reason', () => {
     render(<PubchiTierPanel {...defaultProps} />);
 
     expect(screen.getByTestId(PUBCHI_TIER_PANEL_SURFACE)).toHaveAttribute('data-surface', PUBCHI_TIER_PANEL_SURFACE);
-    expect(screen.getByLabelText('Pubchi permission tier')).toBeInTheDocument();
-    expect(screen.getByLabelText('Autonomous')).toBeDisabled();
-    expect(screen.getByText(defaultProps.autonomousDisabledReason)).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Permission level' })).toBeInTheDocument();
+    const autonomous = screen.getByRole('radio', { name: 'Autonomous' });
+    expect(autonomous).toBeDisabled();
+    expect(autonomous).toHaveAccessibleDescription('Not available yet.');
   });
 
-  it('describes the current assisted capabilities truthfully', () => {
+  it('describes what each level lets the user approve', () => {
     render(<PubchiTierPanel {...defaultProps} />);
 
-    expect(screen.getByText('Answers and proposes; you approve.')).toBeInTheDocument();
-    expect(screen.getByText('Answers questions about your graph and proposes feeds you approve.')).toBeInTheDocument();
-    expect(screen.getByText('Act unattended; nothing is published without you.')).toBeInTheDocument();
-    expect(screen.queryByText('Drafts posts, tags, and feed changes you approve.')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Read-only' })).toHaveAccessibleDescription(
+      'Answers questions and shows suggestions. You can’t approve posts, tags or feeds.',
+    );
+    expect(screen.getByRole('radio', { name: 'Assisted' })).toHaveAccessibleDescription(
+      'You can also approve the posts, tags and feeds it prepares. Nothing is saved without your approval.',
+    );
   });
 
-  it('shows the effective-tier alert when the effective tier is lower', () => {
+  it('explains why Pubchi works below the chosen level', () => {
     render(
       <PubchiTierPanel
         {...defaultProps}
-        effectiveTier="read-only"
-        effectiveReason="Session lacks /pub/app.pubchi/v1/:rw"
+        desiredTier="assisted"
+        effectiveReason="Approve access in Pubky Ring first."
       />,
     );
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Session lacks /pub/app.pubchi/v1/:rw');
-    expect(screen.getByText('Desired: Assisted · Effective: Read-only')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You chose Assisted, but Pubchi works as Read-only for now. Approve access in Pubky Ring first.',
+    );
   });
 
-  it('shows exact technical capabilities and downgrade copy', () => {
-    const onChangeDesired = vi.fn();
-    render(<PubchiTierPanel {...defaultProps} onChangeDesired={onChangeDesired} />);
+  it('shows the chosen level at once, saves it once and locks the choice until the save ends', async () => {
+    let finishSave!: (saved: boolean) => void;
+    const onChangeDesired = vi.fn(() => new Promise<boolean>((resolve) => (finishSave = resolve)));
+    const { rerender } = render(<PubchiTierPanel {...defaultProps} onChangeDesired={onChangeDesired} />);
 
+    fireEvent.click(screen.getByRole('radio', { name: 'Assisted' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Assisted' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Read-only' }));
+
+    expect(onChangeDesired).toHaveBeenCalledExactlyOnceWith('assisted');
+    expect(screen.getByRole('radio', { name: 'Assisted' })).toBeChecked();
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled();
+
+    rerender(<PubchiTierPanel {...defaultProps} desiredTier="assisted" onChangeDesired={onChangeDesired} />);
+    await act(async () => finishSave(true));
+    expect(screen.getByRole('radio', { name: 'Assisted' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Read-only' })).toBeEnabled();
+  });
+
+  it('returns to the stored level when the save failed', async () => {
+    render(<PubchiTierPanel {...defaultProps} onChangeDesired={vi.fn().mockResolvedValue(false)} />);
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: 'Assisted' })));
+    expect(screen.getByRole('radio', { name: 'Read-only' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Assisted' })).toBeEnabled();
+  });
+
+  it('shows the exact technical access', () => {
+    render(<PubchiTierPanel {...defaultProps} />);
     fireEvent.click(screen.getByText('Technical details'));
-    expect(screen.getAllByText('/pub/app.pubchi/v1/:rw', { exact: true })).toHaveLength(3);
-    expect(screen.getByText('/pub/social/v1/posts/:w', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('/pub/social/v1/tags/:w', { exact: false })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByLabelText('Read-only'));
-    expect(onChangeDesired).toHaveBeenCalledWith('read-only');
-    expect(screen.getByRole('status')).toHaveTextContent('Switching down revokes access first, then saves.');
+    expect(screen.getByText('/pub/app.pubchi/v1/:rw, /priv/app.pubchi/v1/:rw')).toBeInTheDocument();
+    expect(screen.getByText('/pub/social/v1/posts/:w, /pub/social/v1/tags/:w')).toBeInTheDocument();
   });
 });

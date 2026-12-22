@@ -1,63 +1,47 @@
 'use client';
 
 import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { type Control, Controller, useWatch } from 'react-hook-form';
+import { useFormatter, useTranslations } from 'next-intl';
+import { type Control, Controller } from 'react-hook-form';
 import { Button } from '@/atoms/Button/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/atoms/Card/Card';
+import { Card, CardContent, CardHeader } from '@/atoms/Card/Card';
+import { Heading } from '@/atoms/Heading/Heading';
 import { Label } from '@/atoms/Label/Label';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/atoms/Select/Select';
 import { Switch } from '@/atoms/Switch/Switch';
 import { Typography } from '@/atoms/Typography/Typography';
 import { usePubchiPreferences } from '@/hooks/usePubchiPreferences/usePubchiPreferences';
-import type { PubchiPreferencesFormData } from '@/hooks/usePubchiPreferences/usePubchiPreferences.types';
-import { type PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
-import { scanForbiddenPublicState } from '@/libs/pubchi/schemas/forbidden';
+import {
+  PUBCHI_LANGUAGES,
+  PUBCHI_SUMMARY_LENGTHS,
+  type PubchiPreferencesFormData,
+} from '@/hooks/usePubchiPreferences/usePubchiPreferences.types';
 import { ControlledInputField } from '@/molecules/ControlledInputField/ControlledInputField';
+import { quietHourOptions } from './PubchiPreferencesForm.utils';
 
 export const PUBCHI_PREFERENCES_SURFACE = 'pubchi-preferences';
 
-const languages = [
-  ['en', 'English'],
-  ['es', 'Spanish'],
-  ['de', 'German'],
-  ['fr', 'French'],
-  ['pt', 'Portuguese'],
-] as const;
-
-export function PubchiPreferencesForm({ onSaved }: { onSaved?: (config: PubchiConfigV1) => void }) {
-  const { form, submit, loading } = usePubchiPreferences(onSaved);
-  const [topicInput, setTopicInput] = useState('');
-  const [excludedInput, setExcludedInput] = useState('');
-  const [topicError, setTopicError] = useState('');
-  const [excludedError, setExcludedError] = useState('');
-  const topics = useWatch({ control: form.control, name: 'topics' }) ?? [];
-  const excludedTopics = useWatch({ control: form.control, name: 'excluded_topics' }) ?? [];
-
-  const addTopic = () => {
-    const label = topicInput.trim();
-    if (!scanForbiddenPublicState(label).ok) {
-      setTopicError('That looks like a secret or recovery phrase. Bot state is public — choose something else.');
-      return;
-    }
-    setTopicError('');
-    if (!label || topics.length >= 20 || topics.some((topic) => topic.label === label)) return;
-    form.setValue('topics', [...topics, { label, weight: 3 }], { shouldDirty: true });
-    setTopicInput('');
+export function PubchiPreferencesForm() {
+  const ui = useTranslations('PubchiPreferencesForm');
+  const format = useFormatter();
+  const { form, submit, loading, canSave } = usePubchiPreferences();
+  const languageLabels = {
+    en: ui('english'),
+    es: ui('spanish'),
+    de: ui('german'),
+    fr: ui('french'),
+    pt: ui('portuguese'),
   };
-
-  const addExcludedTopic = () => {
-    const label = excludedInput.trim();
-    if (!scanForbiddenPublicState(label).ok) {
-      setExcludedError('That looks like a secret or recovery phrase. Bot state is public — choose something else.');
-      return;
-    }
-    setExcludedError('');
-    if (!label || excludedTopics.length >= 20 || excludedTopics.includes(label)) return;
-    form.setValue('excluded_topics', [...excludedTopics, label], { shouldDirty: true });
-    setExcludedInput('');
-  };
+  const lengthLabels = { short: ui('short'), medium: ui('medium'), long: ui('long') };
+  const [{ timeZone, hours }] = useState(() => {
+    const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return { timeZone: localZone, hours: quietHourOptions(localZone, new Date()) };
+  });
+  const hourOptions = hours.map(({ utcHour, date }) => ({
+    value: String(utcHour),
+    label: format.dateTime(date, { hour: 'numeric', minute: '2-digit', timeZone }),
+  }));
 
   return (
     <Card
@@ -66,9 +50,11 @@ export function PubchiPreferencesForm({ onSaved }: { onSaved?: (config: PubchiCo
       className="border border-border"
     >
       <CardHeader>
-        <CardTitle>Pubchi preferences</CardTitle>
-        <Typography className="rounded-md border border-border bg-muted p-3 text-sm">
-          Public bot state — anyone can read this.
+        <Heading level={3} size="sm">
+          {ui('title')}
+        </Heading>
+        <Typography size="sm" className="text-muted-foreground">
+          {ui('public')}
         </Typography>
       </CardHeader>
       <CardContent>
@@ -79,10 +65,10 @@ export function PubchiPreferencesForm({ onSaved }: { onSaved?: (config: PubchiCo
             void submit();
           }}
         >
-          <ControlledInputField<PubchiPreferencesFormData>
+          <ControlledInputField
             name="display_name"
             control={form.control}
-            label="Display name"
+            label={ui('name')}
             maxLength={40}
             disabled={loading}
           />
@@ -92,15 +78,15 @@ export function PubchiPreferencesForm({ onSaved }: { onSaved?: (config: PubchiCo
             name="language"
             render={({ field }) => (
               <div className="flex flex-col gap-2">
-                <Label htmlFor="pubchi-language">Language</Label>
+                <Label htmlFor="pubchi-language">{ui('language')}</Label>
                 <Select value={field.value} onValueChange={field.onChange} disabled={loading}>
                   <SelectTrigger id="pubchi-language" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {languages.map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
+                    {PUBCHI_LANGUAGES.map((language) => (
+                      <SelectItem key={language} value={language}>
+                        {languageLabels[language]}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -113,103 +99,62 @@ export function PubchiPreferencesForm({ onSaved }: { onSaved?: (config: PubchiCo
             control={form.control}
             name="summary_length"
             render={({ field }) => (
-              <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-medium">Summary length</legend>
-                <RadioGroup value={field.value} onValueChange={field.onChange} className="grid-cols-3">
-                  <RadioGroupItem value="short" label="Short" />
-                  <RadioGroupItem value="medium" label="Medium" />
-                  <RadioGroupItem value="long" label="Long" />
+              <fieldset className="flex min-w-0 flex-col gap-3" disabled={loading}>
+                <legend className="mb-3 text-sm font-medium">{ui('summaryLength')}</legend>
+                <RadioGroup
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  disabled={loading}
+                  aria-label={ui('summaryLength')}
+                  className="flex flex-wrap gap-x-6"
+                >
+                  {PUBCHI_SUMMARY_LENGTHS.map((length) => (
+                    <RadioGroupItem key={length} value={length} label={lengthLabels[length]} />
+                  ))}
                 </RadioGroup>
               </fieldset>
             )}
           />
 
-          <SwitchField control={form.control} name="include_sources" label="Include sources" disabled={loading} />
           <SwitchField
             control={form.control}
             name="include_disagreement"
-            label="Include disagreement"
+            label={ui('includeMinorityViews')}
             disabled={loading}
           />
+          <Typography size="sm" className="text-muted-foreground">
+            {ui('writtenAnswersOnly')}
+          </Typography>
 
-          <TopicField
-            label="Interests"
-            input={topicInput}
-            setInput={setTopicInput}
-            onAdd={addTopic}
-            error={topicError}
-            values={topics.map((topic, index) => (
-              <span
-                key={topic.label}
-                className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-sm"
-              >
-                {topic.label}
-                <select
-                  aria-label={`Weight for ${topic.label}`}
-                  value={topic.weight}
-                  onChange={(event) => {
-                    const next = [...topics];
-                    next[index] = { ...topic, weight: Number(event.target.value) };
-                    form.setValue('topics', next, { shouldDirty: true });
-                  }}
-                >
-                  {[1, 2, 3, 4, 5].map((weight) => (
-                    <option key={weight} value={weight}>
-                      {weight}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            ))}
-          />
-
-          <TopicField
-            label="Excluded topics"
-            input={excludedInput}
-            setInput={setExcludedInput}
-            onAdd={addExcludedTopic}
-            error={excludedError}
-            values={excludedTopics.map((topic) => (
-              <span key={topic} className="rounded-full border border-border px-2 py-1 text-sm">
-                {topic}
-              </span>
-            ))}
-          />
+          <SwitchField control={form.control} name="include_sources" label={ui('showSources')} disabled={loading} />
 
           <SwitchField
             control={form.control}
             name="proactive_enabled"
-            label="Enable proactive suggestions"
+            label={ui('dailyCatchUp')}
+            description={ui('dailyCatchUpDescription')}
             disabled={loading}
           />
-          <SelectField
-            control={form.control}
-            name="max_suggestions_per_day"
-            label="Maximum suggestions per day"
-            options={Array.from({ length: 11 }, (_, index) => index)}
-          />
-          <SelectField
+          <HourField
             control={form.control}
             name="quiet_hours_start"
-            label="Quiet hours start (UTC)"
-            options={Array.from({ length: 24 }, (_, index) => index)}
-          />
-          <SelectField
-            control={form.control}
-            name="quiet_hours_end"
-            label="Quiet hours end (UTC)"
-            options={Array.from({ length: 24 }, (_, index) => index)}
-          />
-          <SwitchField
-            control={form.control}
-            name="follower_history_opt_in"
-            label="Store follower history"
-            description="Stores a public snapshot of your follower list on your homeserver"
+            label={ui('quietHoursStart')}
+            options={hourOptions}
             disabled={loading}
           />
+          <HourField
+            control={form.control}
+            name="quiet_hours_end"
+            label={ui('quietHoursEnd')}
+            options={hourOptions}
+            disabled={loading}
+          />
+          <Typography size="sm" className="text-muted-foreground">
+            {ui('quietHoursDescription')}
+          </Typography>
 
-          <Button type="submit" disabled={loading || !form.formState.isDirty}>
-            Save
+          <Button type="submit" className="self-start" disabled={!canSave}>
+            {ui('save')}
           </Button>
         </form>
       </CardContent>
@@ -225,9 +170,50 @@ function SwitchField({
   disabled,
 }: {
   control: Control<PubchiPreferencesFormData>;
-  name: 'include_sources' | 'include_disagreement' | 'proactive_enabled' | 'follower_history_opt_in';
+  name: 'include_sources' | 'include_disagreement' | 'proactive_enabled';
   label: string;
   description?: string;
+  disabled: boolean;
+}) {
+  const id = `pubchi-${name}`;
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <Label htmlFor={id}>{label}</Label>
+            {description ? (
+              <Typography size="sm" id={`${id}-description`} className="text-muted-foreground">
+                {description}
+              </Typography>
+            ) : null}
+          </div>
+          <Switch
+            id={id}
+            checked={field.value}
+            onCheckedChange={field.onChange}
+            disabled={disabled}
+            aria-describedby={description ? `${id}-description` : undefined}
+          />
+        </div>
+      )}
+    />
+  );
+}
+
+function HourField({
+  control,
+  name,
+  label,
+  options,
+  disabled,
+}: {
+  control: Control<PubchiPreferencesFormData>;
+  name: 'quiet_hours_start' | 'quiet_hours_end';
+  label: string;
+  options: Array<{ value: string; label: string }>;
   disabled: boolean;
 }) {
   return (
@@ -236,43 +222,19 @@ function SwitchField({
       name={name}
       render={({ field }) => (
         <div className="flex items-center justify-between gap-4">
-          <div>
-            <Label htmlFor={`pubchi-${name}`}>{label}</Label>
-            {description ? <Typography className="text-sm text-muted-foreground">{description}</Typography> : null}
-          </div>
-          <Switch id={`pubchi-${name}`} checked={field.value} onCheckedChange={field.onChange} disabled={disabled} />
-        </div>
-      )}
-    />
-  );
-}
-
-function SelectField({
-  control,
-  name,
-  label,
-  options,
-}: {
-  control: Control<PubchiPreferencesFormData>;
-  name: 'max_suggestions_per_day' | 'quiet_hours_start' | 'quiet_hours_end';
-  label: string;
-  options: number[];
-}) {
-  return (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <div className="flex items-center justify-between gap-4">
           <Label htmlFor={`pubchi-${name}`}>{label}</Label>
-          <Select value={String(field.value)} onValueChange={(value) => field.onChange(Number(value))}>
+          <Select
+            value={String(field.value)}
+            onValueChange={(value) => field.onChange(Number(value))}
+            disabled={disabled}
+          >
             <SelectTrigger id={`pubchi-${name}`} className="w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {options.map((option) => (
-                <SelectItem key={option} value={String(option)}>
-                  {option}
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -280,46 +242,5 @@ function SelectField({
         </div>
       )}
     />
-  );
-}
-
-function TopicField({
-  label,
-  input,
-  setInput,
-  onAdd,
-  error,
-  values,
-}: {
-  label: string;
-  input: string;
-  setInput: (value: string) => void;
-  onAdd: () => void;
-  error: string;
-  values: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label>{label}</Label>
-      <div className="flex gap-2">
-        <input
-          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 text-sm"
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              onAdd();
-            }
-          }}
-          placeholder="Add a topic"
-        />
-        <Button type="button" variant="secondary" onClick={onAdd}>
-          Add
-        </Button>
-      </div>
-      {error ? <Typography className="text-sm text-destructive">{error}</Typography> : null}
-      <div className="flex flex-wrap gap-2">{values}</div>
-    </div>
   );
 }

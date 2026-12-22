@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Session } from '@synonymdev/pubky';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -174,7 +175,7 @@ describe('RingApprovalDialog', () => {
       />,
     );
 
-    expect(await screen.findByText(/Could not apply the Ring approval/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not apply the Ring approval');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
@@ -182,6 +183,39 @@ describe('RingApprovalDialog', () => {
       title: 'Could not apply Ring approval',
       dismissButton: true,
     });
+  });
+
+  it('offers a new request instead of the used one when the approval could not be applied', async () => {
+    vi.mocked(PubchiController.getCapabilityApprovalUrl).mockResolvedValue({
+      authorizationUrl: 'pubkyauth://approve?token=used',
+      awaitApproval: Promise.resolve(asOpaque<Session>({ pubky: 'owner' })),
+      cancelAuthFlow: vi.fn(),
+    });
+    const onApproved = vi.fn().mockResolvedValue(false);
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return <RingApprovalDialog open={open} onOpenChange={setOpen} onApproved={onApproved} />;
+    }
+    render(<Host />);
+
+    const newRequest = await screen.findByRole('button', { name: 'Generate a new request' });
+    expect(screen.queryByRole('link', { name: 'Authorize with Pubky Ring' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy authentication link' })).not.toBeInTheDocument();
+
+    onApproved.mockResolvedValue(true);
+    fireEvent.click(newRequest);
+    await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(2));
+    expect(PubchiController.getCapabilityApprovalUrl).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('says what the approval allows without a guess about the sign-in', async () => {
+    vi.mocked(PubchiController.getCapabilityApprovalUrl).mockReturnValue(new Promise(() => {}));
+    render(<RingApprovalDialog open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
+
+    const description = await screen.findByText(/Pubchi needs one more approval/);
+    expect(description).toHaveTextContent('read and write these folders on your homeserver');
+    expect(description).not.toHaveTextContent('predates');
   });
 
   it('reloads the expired approval QR from its keyboard-accessible control', async () => {

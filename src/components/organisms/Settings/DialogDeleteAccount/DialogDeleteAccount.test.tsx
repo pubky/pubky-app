@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { DialogDeleteAccount } from './DialogDeleteAccount';
 
 // Capture the onOpenChange handler passed to Dialog so dismissal behavior can be tested
@@ -262,5 +264,42 @@ describe('DialogDeleteAccount', () => {
     const deleteButton = screen.getByRole('button', { name: /delete account/i });
     const trashIcon = deleteButton.querySelector('svg');
     expect(trashIcon).toBeInTheDocument();
+  });
+
+  describe('Pubchi data', () => {
+    const pubchi = { bot: 'bot', displayName: 'Pubchi', createdAt: 1, backupConfirmedAt: null, verified: true };
+    const signInWith = (capabilities: string[]) =>
+      // Like the SDK, which returns a new array on every read.
+      useAuthStore.setState({
+        session: {
+          info: {
+            get capabilities() {
+              return [...capabilities];
+            },
+          },
+        } as never,
+      });
+
+    beforeEach(() => {
+      usePubchiStore.setState({ pubchi });
+    });
+
+    it('says before deletion that this sign-in leaves the Pubchi data behind', () => {
+      signInWith(['/pub/pubky.app/:rw']);
+      render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+      expect(screen.getByTestId('delete-account-pubchi-notice')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'remove your Pubchi' })).toHaveAttribute('href', '/settings/pubchi');
+    });
+
+    it('says nothing when the data is deleted too, or when there is no Pubchi', () => {
+      signInWith(['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw']);
+      const { rerender } = render(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+      expect(screen.queryByTestId('delete-account-pubchi-notice')).not.toBeInTheDocument();
+
+      signInWith(['/pub/pubky.app/:rw']);
+      usePubchiStore.setState({ pubchi: undefined });
+      rerender(<DialogDeleteAccount isOpen onOpenChangeAction={vi.fn()} />);
+      expect(screen.queryByTestId('delete-account-pubchi-notice')).not.toBeInTheDocument();
+    });
   });
 });

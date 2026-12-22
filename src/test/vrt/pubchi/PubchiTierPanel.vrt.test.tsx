@@ -5,7 +5,7 @@ import { VRT_VIEWPORT_DESKTOP } from '@/test-utils/vrt.viewports';
 
 const baseProps = {
   availableTiers: ['read-only', 'assisted'] as ('read-only' | 'assisted' | 'autonomous')[],
-  autonomousDisabledReason: 'Autonomous publishing arrives after homeserver session revocation ships.',
+  autonomousDisabledReason: 'Not available yet.',
   onChangeDesired: () => {},
 };
 
@@ -35,7 +35,7 @@ describe('PubchiTierPanel — visual regression', () => {
         {...baseProps}
         desiredTier="assisted"
         effectiveTier="read-only"
-        effectiveReason="Session lacks /pub/app.pubchi/v1/:rw"
+        effectiveReason="Approve access in Pubky Ring first."
       />,
       { viewport: VRT_VIEWPORT_DESKTOP },
     );

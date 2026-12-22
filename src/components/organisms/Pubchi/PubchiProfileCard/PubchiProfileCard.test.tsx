@@ -40,19 +40,24 @@ describe('PubchiProfileCard', () => {
       'data-surface',
       PUBCHI_PROFILE_CARD_SURFACE,
     );
-    expect(screen.getByText('Research Pubchi')).toBeInTheDocument();
-    expect(screen.getByText('Operated by you — verified')).toBeInTheDocument();
-    expect(screen.getByText('Public bot state — anyone can read this.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Research Pubchi' })).toBeInTheDocument();
+    expect(screen.getByText('Verified. You run this Pubchi.')).toBeInTheDocument();
+    expect(screen.getByText('This information is public.')).toBeInTheDocument();
     expect(screen.getByText('Read-only')).toBeInTheDocument();
-    expect(screen.getByText('Kimi K3 (Synonym-hosted)')).toBeInTheDocument();
+    expect(screen.queryByText(/kimi/i)).not.toBeInTheDocument();
     expect(screen.getByText('Created 01/15/2026')).toBeInTheDocument();
   });
 
   it('renders unverified ownership with warning tone', () => {
     renderCard({ verified: false, backupConfirmed: false });
 
-    expect(screen.getByText('Ownership unverified').parentElement).toHaveClass('text-destructive');
-    expect(screen.queryByText('Operated by you — verified')).not.toBeInTheDocument();
+    expect(screen.getByText('Ownership could not be verified').parentElement).toHaveClass('text-destructive');
+    expect(screen.queryByText('Verified. You run this Pubchi.')).not.toBeInTheDocument();
+  });
+
+  it('names the model it is given', () => {
+    renderCard({ brainLabel: 'Kimi K3.1 Pro' });
+    expect(screen.getByText('Kimi K3.1 Pro')).toBeInTheDocument();
   });
 
   it('formats the creation date in the selected interface language', () => {
@@ -65,7 +70,7 @@ describe('PubchiProfileCard', () => {
   it('shows the truncated key and full key in the accessible copy control', () => {
     renderCard();
 
-    const copyButton = screen.getByRole('button', { name: `Copy bot public key ${bot}` });
+    const copyButton = screen.getByRole('button', { name: `Copy Pubchi key ${bot}` });
     expect(copyButton).toHaveTextContent('9o6x...444y');
     expect(copyButton).toHaveAttribute('title', bot);
   });
@@ -76,8 +81,8 @@ describe('PubchiProfileCard', () => {
     const user = userEvent.setup();
 
     renderCard({ backupConfirmed: false, onBackup, onRemove });
-    await user.click(screen.getByRole('button', { name: /back up key/i }));
-    await user.click(screen.getByRole('button', { name: /remove pubchi/i }));
+    await user.click(screen.getByRole('button', { name: 'Save recovery words' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Pubchi' }));
 
     expect(onBackup).toHaveBeenCalledOnce();
     expect(onRemove).toHaveBeenCalledOnce();
@@ -86,8 +91,8 @@ describe('PubchiProfileCard', () => {
   it('shows backed up status and hides unavailable actions', () => {
     renderCard({ backupConfirmed: true });
 
-    expect(screen.getByText('Backed up')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /back up key/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /remove pubchi/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Recovery words saved')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save recovery words' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Pubchi' })).not.toBeInTheDocument();
   });
 });

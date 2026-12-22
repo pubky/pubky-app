@@ -6,7 +6,7 @@ import { VRT_VIEWPORT_DESKTOP } from '@/test-utils/vrt.viewports';
 const hosted = {
   execution: 'synonym-hosted' as const,
   provider_id: 'moonshot' as const,
-  model_id: 'kimi-k3' as const,
+  model_id: 'kimi-k3.1-pro',
   endpoint: null,
 };
 

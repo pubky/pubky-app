@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PubchiSettings } from './Pubchi';
 
@@ -30,8 +30,15 @@ vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
     backupOpen: true,
     backupPositions: [1, 5, 9],
     backupController: { words: () => WORDS },
+    config: null,
+    context: null,
+    contextState: 'ready',
     devices: [],
+    pendingRevocations: [],
+    deviceListingHadFailures: false,
+    browserReady: true,
     loading: false,
+    loadState: 'ready',
     enabled: true,
   }),
 }));
@@ -47,8 +54,9 @@ describe('Pubchi backup reveal', () => {
       value: { writeText: clipboardWrite },
     });
     render(<PubchiSettings />);
-    expect(screen.getByTestId('pubchi-backup-reveal')).toHaveClass('select-none', { exact: false });
-    expect(screen.getByLabelText('Pubchi recovery words').querySelectorAll('span')).toHaveLength(12);
+    const words = screen.getByRole('list', { name: 'Pubchi recovery words' });
+    expect(words).toHaveClass('select-none', { exact: false });
+    expect(within(words).getAllByRole('listitem')).toHaveLength(12);
     for (const input of screen.getAllByRole('textbox')) {
       expect(input).toHaveValue('');
     }

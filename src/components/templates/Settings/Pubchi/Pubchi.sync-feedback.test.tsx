@@ -7,19 +7,23 @@ import { PubchiSettings } from './Pubchi';
 const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
+  loadConfig: vi.fn(),
+  loadContext: vi.fn(),
   onSync: undefined as ((message: PubchiSyncMessage) => void) | undefined,
 }));
 
 vi.mock('@/libs/pubchi/flags', () => ({ isPubchiEnabled: () => true }));
-vi.mock('@/libs/pubchi/device-key', () => ({ getCurrentDeviceKey: async () => undefined }));
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     loadPubchi: (...args: unknown[]) => mocks.load(...args),
     reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),
     ensureDeviceReady: vi.fn().mockResolvedValue(true),
     listDeviceKeys: vi.fn().mockResolvedValue([]),
-    loadPubchiConfig: vi.fn().mockResolvedValue(null),
-    loadPubchiContext: vi.fn().mockResolvedValue(null),
+    hadDeviceListingFailures: vi.fn().mockReturnValue(false),
+    getCurrentDeviceSigner: vi.fn().mockResolvedValue(undefined),
+    getPendingRevocations: vi.fn().mockReturnValue([]),
+    loadPubchiConfig: (...args: unknown[]) => mocks.loadConfig(...args),
+    loadPubchiContext: (...args: unknown[]) => mocks.loadContext(...args),
   },
 }));
 vi.mock('@/controllers/pubchi/pubchi-sync', async (importOriginal) => ({
@@ -52,7 +56,60 @@ describe('PubchiSettings sync feedback', () => {
   beforeEach(() => {
     usePubchiStore.getState().clear();
     mocks.load.mockReset().mockResolvedValue(undefined);
+    mocks.loadConfig.mockReset().mockResolvedValue(null);
+    mocks.loadContext.mockReset().mockResolvedValue(null);
     mocks.onSync = undefined;
+  });
+
+  it('keeps unsaved private text and a chosen model when another tab saves something', async () => {
+    const context = { schema: 'pubchi-owner-context', version: 1, about: 'Developer', instructions: '', updated_at: 1 };
+    mocks.load.mockResolvedValue({
+      bot: OWNER,
+      displayName: 'Scout',
+      createdAt: 1,
+      backupConfirmedAt: null,
+      verified: true,
+    });
+    mocks.loadContext.mockImplementation(async () => ({ ...context }));
+    render(<PubchiSettings />);
+    fireEvent.change(await screen.findByLabelText('About you'), { target: { value: 'Developer in Lisbon' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'My own endpoint' }));
+    fireEvent.change(screen.getByLabelText('Model ID'), { target: { value: 'qwen3' } });
+
+    act(sync);
+    await waitFor(() => expect(mocks.loadContext).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(usePubchiStore.getState().context).toEqual(context));
+
+    expect(screen.getByLabelText('About you')).toHaveValue('Developer in Lisbon');
+    expect(screen.getByLabelText('Model ID')).toHaveValue('qwen3');
+  });
+
+  it('offers a retry instead of the Create form when the load failed', async () => {
+    mocks.load.mockRejectedValueOnce(new Error('offline'));
+    render(<PubchiSettings />);
+
+    expect(await screen.findByTestId('pubchi-load-error')).toHaveTextContent('Your Pubchi could not be loaded');
+    expect(screen.queryByTestId('pubchi-create')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByTestId('pubchi-create')).toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-load-error')).not.toBeInTheDocument();
+  });
+
+  it('shows no settings that were never read after a failed load', async () => {
+    mocks.load.mockResolvedValue({
+      bot: OWNER,
+      displayName: 'Scout',
+      createdAt: 1,
+      backupConfirmedAt: null,
+      verified: true,
+    });
+    mocks.loadConfig.mockRejectedValue(new Error('offline'));
+    render(<PubchiSettings />);
+
+    expect(await screen.findByTestId('pubchi-load-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-preferences')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-tier-panel')).not.toBeInTheDocument();
   });
 
   it('shows a failed sync with the flyout closed and clears it after Retry sync succeeds', async () => {

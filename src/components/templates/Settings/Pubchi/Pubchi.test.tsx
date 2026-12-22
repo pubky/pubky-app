@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PubchiLoadState } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
-import { PUBCHI_SETTINGS_SURFACE, PubchiSettings, saveBrain } from './Pubchi';
+import { PUBCHI_SETTINGS_SURFACE, PubchiSettings, toBrainConfig } from './Pubchi';
 
 const dialogState = vi.hoisted(() => ({
   approvalResult: undefined as boolean | undefined,
@@ -60,20 +61,22 @@ const hookState = vi.hoisted(() => ({
     signature: string;
   }>,
   pendingRevocations: [] as string[],
+  deviceListingHadFailures: false,
+  browserReady: true,
+  setUpBrowser: vi.fn(),
   currentSigner: undefined as string | undefined,
   loading: false,
   saveConfig: vi.fn(),
-  enrollmentLoaded: true,
+  loadState: 'ready' as PubchiLoadState,
+  contextState: 'ready' as PubchiLoadState,
   enabled: true,
   context: null,
   contextEditable: true,
-  config: undefined as
-    | {
-        display_name: string;
-        tier: 'read-only' | 'assisted' | 'autonomous';
-        brain: Pick<PubchiConfigV1['brain'], 'execution'> & Partial<PubchiConfigV1['brain']>;
-      }
-    | undefined,
+  config: null as {
+    display_name: string;
+    tier: 'read-only' | 'assisted' | 'autonomous';
+    brain: Pick<PubchiConfigV1['brain'], 'execution'> & Partial<PubchiConfigV1['brain']>;
+  } | null,
 }));
 
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
@@ -94,34 +97,44 @@ vi.mock('@/organisms/Pubchi/PubchiPreferencesForm/PubchiPreferencesForm', () => 
   PubchiPreferencesForm: () => null,
 }));
 
+const PUBCHI = {
+  bot: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  displayName: 'Pubchi',
+  createdAt: 1,
+  verified: true,
+  backupConfirmedAt: null,
+};
+
 describe('PubchiSettings', () => {
   beforeEach(() => {
     dialogState.approvalResult = undefined;
     hookState.needsReapproval = false;
     hookState.reapprove.mockReset();
-    hookState.saveConfig.mockReset();
+    hookState.saveConfig.mockReset().mockResolvedValue(true);
     hookState.revokeDevice.mockReset();
     hookState.devices = [];
     hookState.pendingRevocations = [];
     hookState.currentSigner = undefined;
     hookState.context = null;
     hookState.contextEditable = true;
-    hookState.config = undefined;
-    hookState.enrollmentLoaded = true;
+    hookState.config = null;
+    hookState.loadState = 'ready';
+    hookState.browserReady = true;
+    hookState.creating = false;
     hookState.pubchi = undefined;
   });
 
   it('mounts the production settings surface', () => {
     render(<PubchiSettings />);
     expect(screen.getByTestId(PUBCHI_SETTINGS_SURFACE)).toHaveAttribute('data-surface', PUBCHI_SETTINGS_SURFACE);
-    expect(screen.getByText('Pubchi')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pubchi' })).toBeInTheDocument();
     expect(screen.getByTestId('pubchi-create')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Name your Pubchi')).toBeInTheDocument();
-    expect(screen.getByTestId('pubchi-not-enrolled')).toHaveTextContent('Create a Pubchi');
+    expect(screen.getByTestId('pubchi-not-enrolled')).toHaveTextContent('Create a personal bot');
   });
 
   it('shows a skeleton until enrollment has resolved', () => {
-    hookState.enrollmentLoaded = false;
+    hookState.loadState = 'loading';
 
     render(<PubchiSettings />);
 
@@ -135,35 +148,28 @@ describe('PubchiSettings', () => {
     render(<PubchiSettings />);
 
     expect(screen.getByTestId('pubchi-degraded-session')).toHaveTextContent(
-      "Your sign-in predates Pubchi and can't reach its folders yet. Tap Re-approve and confirm in Pubky Ring.",
+      'Pubchi needs one more approval in Pubky Ring. It lets this app read and write two Pubchi folders',
     );
     expect(screen.getByTestId('pubchi-create')).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Re-approve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve in Pubky Ring' }));
     expect(screen.getByTestId('ring-approval-dialog')).toBeInTheDocument();
   });
 
   it('uses one approval dialog host for both reapproval triggers', () => {
     hookState.needsReapproval = true;
     hookState.contextEditable = false;
-    hookState.pubchi = {
-      bot: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      displayName: 'Pubchi',
-      createdAt: 1,
-      verified: true,
-      backupConfirmedAt: null,
-    };
-    hookState.config = {
-      display_name: 'Pubchi',
-      tier: 'read-only',
-      brain: { execution: 'synonym-hosted' },
-    };
+    hookState.pubchi = PUBCHI;
+    hookState.config = { display_name: 'Pubchi', tier: 'read-only', brain: { execution: 'synonym-hosted' } };
 
     render(<PubchiSettings />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Re-approve' }));
-    expect(screen.getAllByTestId('ring-approval-dialog')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Re-approve in Ring' }));
-    expect(screen.getAllByTestId('ring-approval-dialog')).toHaveLength(1);
+    const triggers = screen.getAllByRole('button', { name: 'Approve in Pubky Ring' });
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      expect(trigger).toBeEnabled();
+      fireEvent.click(trigger);
+      expect(screen.getAllByTestId('ring-approval-dialog')).toHaveLength(1);
+    }
   });
 
   it.each([
@@ -175,39 +181,23 @@ describe('PubchiSettings', () => {
 
     render(<PubchiSettings />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Re-approve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve in Pubky Ring' }));
     fireEvent.click(screen.getByTestId('ring-approval-dialog'));
 
     await waitFor(() => expect(dialogState.approvalResult).toBe(result));
   });
 
-  it('keeps the default public web context disabled on the first brain save', async () => {
-    const saveConfig = vi.fn().mockResolvedValue(undefined);
-
-    await saveBrain(
-      {
-        execution: 'synonym-hosted',
-        provider_id: 'moonshot',
-        model_id: 'kimi-k3.1-pro',
-        endpoint: null,
-      },
-      null,
-      saveConfig,
-    );
-
-    expect(saveConfig).toHaveBeenCalledWith({
-      brain: expect.objectContaining({ model_id: 'kimi-k3.1-pro', send_public_web_context: false }),
-    });
+  it('keeps public web context off when a model is saved for the first time', () => {
+    expect(
+      toBrainConfig(
+        { execution: 'synonym-hosted', provider_id: 'moonshot', model_id: 'kimi-k3.1-pro', endpoint: null },
+        undefined,
+      ),
+    ).toMatchObject({ model_id: 'kimi-k3.1-pro', send_public_graph_context: true, send_public_web_context: false });
   });
 
-  it('restores the old hosted model and context permissions when rolling back a brain change', () => {
-    hookState.pubchi = {
-      bot: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      displayName: 'Pubchi',
-      createdAt: 1,
-      verified: true,
-      backupConfirmedAt: 2,
-    };
+  it('restores the old hosted model and context permissions when rolling back a brain change', async () => {
+    hookState.pubchi = PUBCHI;
     const oldBrain = {
       adapter: 'vercel-ai',
       execution: 'synonym-hosted',
@@ -223,7 +213,8 @@ describe('PubchiSettings', () => {
     fireEvent.click(panel.getByLabelText('My own endpoint'));
     fireEvent.change(panel.getByLabelText('Endpoint URL'), { target: { value: 'http://localhost:11434/v1' } });
     fireEvent.change(panel.getByLabelText('Model ID'), { target: { value: 'local-model' } });
-    fireEvent.click(panel.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(panel.getByRole('button', { name: 'Save model' })).toBeEnabled());
+    fireEvent.click(panel.getByRole('button', { name: 'Save model' }));
 
     const localBrain = {
       ...oldBrain,
@@ -232,10 +223,10 @@ describe('PubchiSettings', () => {
       model_id: 'local-model',
       endpoint: 'http://localhost:11434/v1',
     } as const;
-    expect(hookState.saveConfig).toHaveBeenLastCalledWith({ brain: localBrain });
-    hookState.config = { ...hookState.config, brain: localBrain };
+    await waitFor(() => expect(hookState.saveConfig).toHaveBeenLastCalledWith({ brain: localBrain }));
+    hookState.config = { ...hookState.config!, brain: localBrain };
     rerender(<PubchiSettings />);
-    fireEvent.click(panel.getByRole('button', { name: 'Roll back to previous brain' }));
+    fireEvent.click(await panel.findByRole('button', { name: 'Use the previous model' }));
     expect(hookState.saveConfig).toHaveBeenLastCalledWith({ brain: oldBrain });
   });
 
@@ -250,16 +241,18 @@ describe('PubchiSettings', () => {
       signer,
       bot: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       purposes: ['ask', 'who-tagged-me', 'build-feed'],
-      created_at: 1,
-      expires_at: 2_000_000,
+      created_at: Date.UTC(2026, 11, 20) / 1000,
+      expires_at: Date.UTC(2026, 11, 27) / 1000,
       signature: 'a'.repeat(128),
     }));
 
     render(<PubchiSettings />);
 
-    expect(screen.getByTestId('pubchi-device-signers')).toHaveTextContent(`${localSigner} (this browser)`);
-    expect(screen.getByTestId('pubchi-device-signers')).toHaveTextContent('Purposes: ask, who-tagged-me, build-feed');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Revoke' })[1]!);
+    const browsers = screen.getByTestId('pubchi-device-signers');
+    expect(browsers).toHaveTextContent(`This browser${localSigner}`);
+    expect(browsers).toHaveTextContent('Added 12/20/2026, expires 12/27/2026');
+    expect(browsers).toHaveTextContent('Used for: questions, who tagged you, and feeds');
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke yyyy...yyyy' }));
     expect(hookState.revokeDevice).toHaveBeenCalledWith(remoteSigner);
   });
 
@@ -269,9 +262,55 @@ describe('PubchiSettings', () => {
     render(<PubchiSettings />);
 
     expect(screen.getByTestId('pubchi-pending-revocations')).toHaveTextContent(
-      'Revoked on this device — homeserver revocation pending re-approval.',
+      'One browser you revoked may still have access. The homeserver has not confirmed it yet.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Re-approve to finish revocation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish revoking' }));
     expect(screen.getByTestId('ring-approval-dialog')).toBeInTheDocument();
+  });
+
+  it('offers to set up a browser that is not ready, but not while a new Pubchi is being finished', () => {
+    hookState.pubchi = PUBCHI;
+    hookState.browserReady = false;
+    hookState.creating = true;
+    const { rerender } = render(<PubchiSettings />);
+    expect(screen.queryByTestId('pubchi-browser-not-set-up')).not.toBeInTheDocument();
+
+    hookState.creating = false;
+    rerender(<PubchiSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set up this browser' }));
+    expect(hookState.setUpBrowser).toHaveBeenCalledOnce();
+
+    hookState.browserReady = true;
+    rerender(<PubchiSettings />);
+    expect(screen.queryByTestId('pubchi-browser-not-set-up')).not.toBeInTheDocument();
+  });
+
+  it('names the saved model on the card', () => {
+    hookState.pubchi = PUBCHI;
+    hookState.config = {
+      display_name: 'Pubchi',
+      tier: 'read-only',
+      brain: { execution: 'synonym-hosted', model_id: 'kimi-k3.1-pro' },
+    };
+    render(<PubchiSettings />);
+    expect(within(screen.getByTestId('pubchi-profile-card')).getByText('Kimi K3.1 Pro')).toBeInTheDocument();
+  });
+
+  it('scrolls to the section in the address once it exists', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    window.history.replaceState(null, '', '#tier');
+    hookState.pubchi = PUBCHI;
+    hookState.loadState = 'loading';
+    const { container, rerender } = render(<PubchiSettings />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    hookState.loadState = 'ready';
+    rerender(<PubchiSettings />);
+    expect(scrollIntoView.mock.contexts).toEqual([container.querySelector('#tier')]);
+    for (const anchor of ['rename', 'tier', 'brain', 'preferences', 'devices']) {
+      expect(container.querySelector(`#${anchor}`)).toBeInTheDocument();
+    }
+    window.history.replaceState(null, '', window.location.pathname);
   });
 });

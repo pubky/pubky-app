@@ -1,24 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
 import type { Session } from '@synonymdev/pubky';
-import { useForm } from 'react-hook-form';
+import type { LoadedPubchi } from '@/application/pubchi/pubchi.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import {
   PUBCHI_SYNC_DEBOUNCE_MS,
   PUBCHI_SYNC_MAX_AGE_MS,
   subscribeToPubchiSync,
 } from '@/controllers/pubchi/pubchi-sync';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { AppError } from '@/libs/error/error';
 import { BotPhraseRevealController } from '@/libs/pubchi/bot-phrase-reveal';
-import { capabilitiesCoverPubchiWrite, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
-import { getCurrentDeviceKey } from '@/libs/pubchi/device-key';
+import { capabilitiesCoverPubchi, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { isPubchiEnabled } from '@/libs/pubchi/flags';
-import { readPendingDelegationDeletes } from '@/libs/pubchi/pending-delegation-deletes';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
-import type { OwnerBindingV1 } from '@/libs/pubchi/schemas/tenant';
 import type { Pubky } from '@/models/models.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -31,36 +29,61 @@ import {
   type EnrollPubchiFormData,
   enrollPubchiFormDefaults,
   enrollPubchiFormSchema,
+  type PubchiBrowserState,
+  type PubchiLoadState,
   type PubchiSyncStatus,
+  RECOVERY_PHRASE_TTL_MINUTES,
 } from './usePubchiEnrollment.types';
+import {
+  loadPubchiSnapshot,
+  type PubchiSnapshot,
+  readBrowserState,
+  readPubchiSnapshot,
+} from './usePubchiEnrollment.utils';
 
 const PUBCHI_SYNC_RELOAD_LIMIT = 5;
 const PUBCHI_SYNC_RELOAD_WINDOW_MS = 60_000;
 
+const EMPTY_BROWSER_STATE: PubchiBrowserState = {
+  binding: undefined,
+  devices: [],
+  deviceListingHadFailures: false,
+  pendingRevocations: [],
+  currentSigner: undefined,
+  browserReady: false,
+};
+
+const isCurrentOwner = (owner: Pubky | null) => useAuthStore.getState().currentUserPubky === owner;
+
 export function usePubchiEnrollment() {
+  const t = useAsyncTranslations('usePubchiEnrollment');
+  const enabled = isPubchiEnabled();
   const owner = useAuthStore((state) => state.currentUserPubky);
+  // The SDK builds a new array on every read, so it must not be selected from the store directly.
   const session = useAuthStore((state) => state.session);
+  const capabilities = session?.info?.capabilities ?? [];
   const generation = useAuthStore((state) => state.generation);
-  const [binding, setBinding] = useState<OwnerBindingV1 | undefined>(undefined);
   const storedPubchi = usePubchiStore((state) => state.pubchi);
   const storedConfig = usePubchiStore((state) => state.config);
   const storedContext = usePubchiStore((state) => state.context);
   const storedOwner = usePubchiStore((state) => state.ownerPubky);
-  const pubchi = owner && storedOwner === owner ? storedPubchi : undefined;
-  const config = owner && storedOwner === owner ? storedConfig : null;
+  const ownsStore = owner !== null && storedOwner === owner;
+
+  const [browser, setBrowser] = useState(EMPTY_BROWSER_STATE);
+  const [load, setLoad] = useState<{ owner: Pubky | null; state: PubchiLoadState; contextLoaded: boolean }>({
+    owner: null,
+    state: 'loading',
+    contextLoaded: false,
+  });
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [enrollmentLoaded, setEnrollmentLoaded] = useState(false);
   const [creating, setCreating] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  // The recovery phrase lives only in memory, from creation until it is confirmed, dismissed or timed out.
+  const [backupAvailable, setBackupAvailable] = useState(false);
   const [backupPositions, setBackupPositions] = useState<number[]>([]);
   const [backupController] = useState(() => new BotPhraseRevealController());
   const phraseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [devices, setDevices] = useState<Awaited<ReturnType<typeof PubchiController.listDeviceKeys>>>([]);
-  const [pendingRevocations, setPendingRevocations] = useState<string[]>([]);
-  const [deviceListingHadFailures, setDeviceListingHadFailures] = useState(false);
-  const [currentSigner, setCurrentSigner] = useState<string | undefined>(undefined);
-  const needsReapproval = !capabilitiesCoverPubchiWrite(session?.info?.capabilities ?? []);
-  const contextEditable = sessionCovers(session?.info?.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY);
   const approvalCancelRef = useRef<(() => void) | null>(null);
   const approvalFlowRef = useRef<Promise<boolean> | null>(null);
   const approvalGenerationRef = useRef(0);
@@ -70,7 +93,13 @@ export function usePubchiEnrollment() {
     status: 'idle',
   });
   const retrySyncRef = useRef<(() => void) | null>(null);
+  const browserLoadedForRef = useRef<Pubky | null>(null);
   const reloadTimestampsByOwnerRef = useRef(new Map<Pubky, number[]>());
+
+  const nothingToLoad = !enabled || !owner;
+  const loadState: PubchiLoadState = nothingToLoad ? 'ready' : load.owner === owner ? load.state : 'loading';
+  const contextState: PubchiLoadState =
+    loadState === 'ready' && !nothingToLoad && !load.contextLoaded ? 'error' : loadState;
 
   const cancelReapproval = () => {
     approvalGenerationRef.current += 1;
@@ -86,98 +115,70 @@ export function usePubchiEnrollment() {
     };
   }, [backupController]);
 
-  const form = useForm<EnrollPubchiFormData>({
-    resolver: zodResolver(enrollPubchiFormSchema),
+  const form = useLocalizedForm<EnrollPubchiFormData>(enrollPubchiFormSchema, {
     defaultValues: enrollPubchiFormDefaults,
   });
-  const backupForm = useForm<BackupConfirmationData>({
-    resolver: zodResolver(backupConfirmationSchema),
+  const backupForm = useLocalizedForm<BackupConfirmationData>(backupConfirmationSchema, {
     defaultValues: backupConfirmationDefaults,
   });
 
-  useEffect(() => {
-    if (!isPubchiEnabled()) {
-      setBinding(undefined);
-      setEnrollmentLoaded(true);
-      return;
+  /** The store keeps its private text when the snapshot could not read it. */
+  const applySnapshot = (ownerAtStart: Pubky, snapshot: PubchiSnapshot): void => {
+    const { pubchi, config, context } = snapshot;
+    const store = usePubchiStore.getState();
+    store.setPubchi(pubchi && config ? { ...pubchi, displayName: config.display_name } : pubchi, ownerAtStart);
+    store.setConfig(config, ownerAtStart);
+    if (context !== undefined) store.setContext(context, ownerAtStart);
+    if (snapshot.browser) {
+      setBrowser(snapshot.browser);
+      browserLoadedForRef.current = ownerAtStart;
     }
+    setLoad((current) => ({
+      owner: ownerAtStart,
+      state: 'ready',
+      contextLoaded: context !== undefined || (current.owner === ownerAtStart && current.contextLoaded),
+    }));
+  };
+
+  useEffect(() => {
+    if (!enabled) return;
+    setBrowser(EMPTY_BROWSER_STATE);
+    browserLoadedForRef.current = null;
     if (!owner) {
       usePubchiStore.getState().clear();
-      setBinding(undefined);
-      setPendingRevocations([]);
-      setEnrollmentLoaded(true);
       return;
     }
-    setEnrollmentLoaded(false);
-    const ownerAtStart = owner;
-    const isCurrentOwner = () => readCurrentOwner(ownerAtStart) === ownerAtStart;
-    void (async () => {
-      try {
-        const nextPubchi =
-          typeof PubchiController.loadPubchi === 'function' ? await PubchiController.loadPubchi() : undefined;
-        if (!isCurrentOwner()) return;
-        if (typeof PubchiController.ensureDeviceReady === 'function') {
-          try {
-            await PubchiController.ensureDeviceReady();
-            if (!isCurrentOwner()) return;
-          } catch {
-            if (!isCurrentOwner()) return;
-            toast({ variant: 'error', title: 'Could not set up this browser', dismissButton: true });
-          }
+    let disposed = false;
+    setLoad({ owner, state: 'loading', contextLoaded: false });
+    loadPubchiSnapshot(owner, { scope: 'setup' }).then(
+      (snapshot) => {
+        if (disposed || !snapshot || !isCurrentOwner(owner)) return;
+        applySnapshot(owner, snapshot);
+        if (snapshot.deviceSetupFailed) {
+          toast({ variant: 'error', title: t('couldNotSetUpBrowser'), dismissButton: true });
         }
-        const nextBinding = await PubchiController.reconcileActiveBinding();
-        if (!isCurrentOwner()) return;
-        const [nextDevices, nextConfig] = await Promise.all([
-          typeof PubchiController.listDeviceKeys === 'function'
-            ? PubchiController.listDeviceKeys()
-            : Promise.resolve([]),
-          typeof PubchiController.loadPubchiConfig === 'function'
-            ? PubchiController.loadPubchiConfig()
-            : Promise.resolve(null),
-        ]);
-        let nextContext: PubchiOwnerContextV1 | null = null;
-        if (typeof PubchiController.loadPubchiContext === 'function') {
-          try {
-            nextContext = await PubchiController.loadPubchiContext();
-          } catch {
-            if (!isCurrentOwner()) return;
-            toast({ variant: 'error', title: 'Pubchi context could not be loaded', dismissButton: true });
-          }
+        if (snapshot.context === undefined) {
+          toast({ variant: 'error', title: t('couldNotLoadContext'), dismissButton: true });
         }
-        if (!isCurrentOwner()) return;
-        setBinding(nextBinding);
-        usePubchiStore.getState().setPubchi(nextPubchi, ownerAtStart);
-        setDevices(nextDevices);
-        setPendingRevocations(readPendingDelegationDeletes(ownerAtStart).map((item) => item.signer));
-        setDeviceListingHadFailures(
-          typeof PubchiController.hadDeviceListingFailures === 'function' &&
-            PubchiController.hadDeviceListingFailures(),
-        );
-        usePubchiStore.getState().setConfig(nextConfig, ownerAtStart);
-        usePubchiStore.getState().setContext(nextContext, ownerAtStart);
-        if (owner) {
-          void getCurrentDeviceKey(owner).then((key) => {
-            if (isCurrentOwner()) setCurrentSigner(key?.signer);
-          });
-        }
-        setEnrollmentLoaded(true);
-      } catch {
-        if (!isCurrentOwner()) return;
-        setBinding(undefined);
-        usePubchiStore.getState().clear();
-        setDevices([]);
-        setEnrollmentLoaded(true);
-        toast({ variant: 'error', title: 'Pubchi could not be loaded', dismissButton: true });
-      }
-    })();
-  }, [owner]);
+      },
+      () => {
+        if (disposed || !isCurrentOwner(owner)) return;
+        // The store keeps what it has: an open panel and its conversation must survive a dropped connection.
+        setLoad({ owner, state: 'error', contextLoaded: false });
+        toast({ variant: 'error', title: t('couldNotLoad'), dismissButton: true });
+      },
+    );
+    return () => {
+      disposed = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` reads the current language when it is called; a new one must not load again
+  }, [enabled, owner, loadAttempt]);
 
   useEffect(() => {
     if (!owner) return;
 
     let disposed = false;
-    const isCurrent = () =>
-      !disposed && readCurrentOwner(owner) === owner && useAuthStore.getState().generation === generation;
+    const isCurrent = () => !disposed && isCurrentOwner(owner) && useAuthStore.getState().generation === generation;
     const updateSyncStatus = (status: PubchiSyncStatus) => {
       if (isCurrent()) setSyncState({ owner, generation, status });
     };
@@ -186,6 +187,8 @@ export function usePubchiEnrollment() {
     let rateLimitTimer: ReturnType<typeof setTimeout> | undefined;
     let reloadInFlight = false;
     let reloadPending = false;
+    let changedAt = 0;
+    let browsersChanged = false;
     const reloadTimestamps = reloadTimestampsByOwnerRef.current.get(owner) ?? [];
     reloadTimestampsByOwnerRef.current.set(owner, reloadTimestamps);
     const reload = async (): Promise<void> => {
@@ -218,25 +221,14 @@ export function usePubchiEnrollment() {
       reloadTimestamps.push(now);
       usePubchiStore.getState().recordSyncReload();
       try {
-        const [nextPubchi, nextConfig, nextContext] = await Promise.all([
-          PubchiController.loadPubchi(),
-          typeof PubchiController.loadPubchiConfig === 'function'
-            ? PubchiController.loadPubchiConfig()
-            : Promise.resolve(usePubchiStore.getState().config),
-          typeof PubchiController.loadPubchiContext === 'function'
-            ? PubchiController.loadPubchiContext()
-            : Promise.resolve(usePubchiStore.getState().context),
-        ]);
-        if (!isCurrent()) return;
-        const store = usePubchiStore.getState();
-        store.setPubchi(nextPubchi, owner);
-        store.setConfig(nextConfig, owner);
-        store.setContext(nextContext, owner);
-        if (nextConfig && store.pubchi) {
-          store.setPubchi({ ...store.pubchi, displayName: nextConfig.display_name }, owner);
-        }
-        updateSyncStatus('idle');
+        const scope = browsersChanged || browserLoadedForRef.current !== owner ? 'everything' : 'documents';
+        browsersChanged = false;
+        const snapshot = await loadPubchiSnapshot(owner, { scope, changedAt });
+        if (!snapshot || !isCurrent()) return;
+        applySnapshot(owner, snapshot);
+        updateSyncStatus(snapshot.context === undefined ? 'error' : 'idle');
       } catch {
+        browsersChanged = true;
         updateSyncStatus('error');
       } finally {
         reloadInFlight = false;
@@ -246,15 +238,19 @@ export function usePubchiEnrollment() {
         }
       }
     };
-    const scheduleReload = () => {
-      if (!isCurrent() || rateLimitTimer) return;
+    const scheduleReload = (withBrowsers = false) => {
+      if (!isCurrent()) return;
+      changedAt = Date.now();
+      browsersChanged ||= withBrowsers;
+      if (rateLimitTimer) return;
       if (reloadTimer) clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => {
         reloadTimer = undefined;
         void reload();
       }, PUBCHI_SYNC_DEBOUNCE_MS);
     };
-    retrySyncRef.current = scheduleReload;
+    const retrySync = () => scheduleReload(true);
+    retrySyncRef.current = retrySync;
     const unsubscribe = subscribeToPubchiSync((message) => {
       if (!isCurrent() || message.owner !== owner) return;
       if (message.kind === 'signed-out') {
@@ -262,7 +258,7 @@ export function usePubchiEnrollment() {
         usePubchiStore.getState().clear();
         return;
       }
-      scheduleReload();
+      scheduleReload(message.kind !== 'config-saved');
     });
     const refreshIfStale = () => {
       if (document.visibilityState !== 'visible') return;
@@ -273,7 +269,7 @@ export function usePubchiEnrollment() {
     window.addEventListener('focus', refreshIfStale);
     return () => {
       disposed = true;
-      if (retrySyncRef.current === scheduleReload) retrySyncRef.current = null;
+      if (retrySyncRef.current === retrySync) retrySyncRef.current = null;
       unsubscribe();
       if (reloadTimer) clearTimeout(reloadTimer);
       if (rateLimitTimer) clearTimeout(rateLimitTimer);
@@ -282,115 +278,89 @@ export function usePubchiEnrollment() {
     };
   }, [owner, generation]);
 
-  const saveConfig = async (partial: Partial<PubchiConfigV1>): Promise<PubchiConfigV1 | undefined> => {
-    if (typeof PubchiController.savePubchiConfig !== 'function') return undefined;
-    const ownerAtStart = readCurrentOwner(owner);
-    if (!ownerAtStart) return undefined;
-    const next = await PubchiController.savePubchiConfig(partial);
-    if (readCurrentOwner(ownerAtStart) !== ownerAtStart) return next;
-    usePubchiStore.getState().setConfig(next, ownerAtStart);
-    if (usePubchiStore.getState().pubchi) {
-      usePubchiStore
-        .getState()
-        .setPubchi({ ...usePubchiStore.getState().pubchi!, displayName: next.display_name }, ownerAtStart);
+  /** Reads everything again without hiding the page, so text the user is typing stays. */
+  const refresh = async (ownerAtStart: Pubky, created?: LoadedPubchi): Promise<boolean> => {
+    try {
+      const snapshot = await readPubchiSnapshot(ownerAtStart, { scope: 'setup', created });
+      if (snapshot) applySnapshot(ownerAtStart, snapshot);
+      return snapshot !== undefined;
+    } catch {
+      setSyncState({ owner: ownerAtStart, generation: useAuthStore.getState().generation, status: 'error' });
+      return false;
     }
+  };
+
+  const refreshBrowser = async (ownerAtStart: Pubky, known?: Pick<PubchiBrowserState, 'browserReady'>) => {
+    const next = { ...(await readBrowserState()), ...known };
+    if (isCurrentOwner(ownerAtStart)) setBrowser((current) => ({ ...current, ...next }));
     return next;
   };
 
-  const saveContext = async (
-    partial: Pick<PubchiOwnerContextV1, 'about' | 'instructions'>,
-  ): Promise<PubchiOwnerContextV1> => {
-    const ownerAtStart = readCurrentOwner(owner);
+  const saveConfig = async (partial: Partial<PubchiConfigV1>): Promise<boolean> => {
     setLoading(true);
     try {
-      const next = await PubchiController.savePubchiContext(partial);
-      if (ownerAtStart && readCurrentOwner(ownerAtStart) === ownerAtStart) {
-        usePubchiStore.getState().setContext(next, ownerAtStart);
-      }
-      toast({ variant: 'default', title: 'Private context saved', dismissButton: true });
-      return next;
+      await PubchiController.savePubchiConfig(partial);
+      toast({ variant: 'default', title: t('settingsSaved'), dismissButton: true });
+      return true;
+    } catch {
+      toast({ variant: 'error', title: t('couldNotSaveSettings'), dismissButton: true });
+      return false;
     } finally {
       setLoading(false);
     }
   };
 
-  const acceptSavedConfig = (next: PubchiConfigV1): void => {
-    const auth = useAuthStore.getState();
-    if (!owner || next.owner !== owner || auth.currentUserPubky !== owner || auth.generation !== generation) return;
-    usePubchiStore.getState().setConfig(next, owner);
-    const current = usePubchiStore.getState().pubchi;
-    if (current) usePubchiStore.getState().setPubchi({ ...current, displayName: next.display_name }, owner);
+  const saveContext = async (partial: Pick<PubchiOwnerContextV1, 'about' | 'instructions'>): Promise<boolean> => {
+    setLoading(true);
+    try {
+      await PubchiController.savePubchiContext(partial);
+      toast({ variant: 'default', title: t('contextSaved'), dismissButton: true });
+      return true;
+    } catch {
+      toast({ variant: 'error', title: t('couldNotSaveContext'), dismissButton: true });
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const createPubchi = async (ownerAtStart: Pubky, displayName: string): Promise<boolean> => {
+    let created: Awaited<ReturnType<typeof PubchiController.createPubchi>>;
+    try {
+      created = await PubchiController.createPubchi({ displayName });
+    } catch (error) {
+      if (!isCurrentOwner(ownerAtStart)) return false;
+      if (error instanceof AppError && error.message === 'PUBCHI_ALREADY_EXISTS') {
+        if (await refresh(ownerAtStart)) toast({ variant: 'info', title: t('alreadyExists'), dismissButton: true });
+        else toast({ variant: 'error', title: t('couldNotLoad'), dismissButton: true });
+      } else {
+        toast({ variant: 'error', title: t('couldNotCreate'), dismissButton: true });
+      }
+      return false;
+    }
+    if (!isCurrentOwner(ownerAtStart)) return false;
+
+    // The bot exists now, and its words exist only here. Show them before anything else can fail.
+    const { phrase, browserReady: _browserReady, ...pubchi } = created;
+    keepPhrase(phrase);
+    usePubchiStore.getState().setPubchi(pubchi, ownerAtStart);
+    form.reset(enrollPubchiFormDefaults);
+    openBackup();
+    toast({ variant: 'default', title: t('created'), dismissButton: true });
+    setLoading(false);
+    await refresh(ownerAtStart, pubchi);
+    return true;
   };
 
   const submit = async (): Promise<boolean> => {
     let ok = false;
     await form.handleSubmit(
       async (values) => {
+        if (!owner || !isCurrentOwner(owner)) return;
         setLoading(true);
         setCreating(true);
-        const ownerAtStart = readCurrentOwner(owner);
         try {
-          if (!ownerAtStart) return;
-          const next = await PubchiController.createPubchi({
-            displayName: values[ENROLL_FORM_FIELDS.DISPLAY_NAME],
-          });
-          if (readCurrentOwner(ownerAtStart) !== ownerAtStart) return;
-          backupController.set(next.phrase);
-          if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
-          phraseTimerRef.current = setTimeout(
-            () => {
-              backupController.clear();
-              setBackupOpen(false);
-              backupForm.reset(backupConfirmationDefaults);
-            },
-            5 * 60 * 1000,
-          );
-          usePubchiStore.getState().setPubchi(
-            {
-              bot: next.bot,
-              displayName: next.displayName,
-              createdAt: next.createdAt,
-              backupConfirmedAt: next.backupConfirmedAt,
-              verified: next.verified,
-            },
-            ownerAtStart,
-          );
-          const nextBinding = await PubchiController.reconcileActiveBinding();
-          if (readCurrentOwner(ownerAtStart) !== ownerAtStart) return;
-          setBinding(nextBinding);
-          const nextDevices = await PubchiController.listDeviceKeys();
-          if (readCurrentOwner(ownerAtStart) !== ownerAtStart) return;
-          setDevices(nextDevices);
-          form.reset(enrollPubchiFormDefaults);
-          toast({ variant: 'default', title: 'Pubchi created', dismissButton: true });
-          ok = true;
-        } catch (error) {
-          if (error instanceof AppError && error.message === 'PUBCHI_ALREADY_EXISTS') {
-            try {
-              const loaded = await PubchiController.loadPubchi();
-              if (ownerAtStart && readCurrentOwner(ownerAtStart) === ownerAtStart) {
-                usePubchiStore.getState().setPubchi(loaded, ownerAtStart);
-              }
-              setBinding(await PubchiController.reconcileActiveBinding());
-              toast({
-                variant: 'info',
-                title: 'You already have a Pubchi on this account. It is shown below.',
-                dismissButton: true,
-              });
-            } catch {
-              toast({
-                variant: 'error',
-                title: 'Pubchi could not be loaded',
-                dismissButton: true,
-              });
-            }
-          } else {
-            toast({
-              variant: 'error',
-              title: 'Pubchi could not be created because the homeserver state could not be verified',
-              dismissButton: true,
-            });
-          }
+          ok = await createPubchi(owner, values[ENROLL_FORM_FIELDS.DISPLAY_NAME]);
         } finally {
           setCreating(false);
           setLoading(false);
@@ -404,33 +374,53 @@ export function usePubchiEnrollment() {
   };
 
   const remove = async (): Promise<boolean> => {
+    if (!owner || !isCurrentOwner(owner)) return false;
     setLoading(true);
-    const ownerAtStart = readCurrentOwner(owner);
-    if (!ownerAtStart) {
-      setLoading(false);
-      return false;
-    }
     try {
-      await PubchiController.commitDeleteBinding({ bot: binding?.bot });
-      if (readCurrentOwner(ownerAtStart) !== ownerAtStart) return false;
-      setBinding(undefined);
+      await PubchiController.commitDeleteBinding({ bot: browser.binding?.bot });
+      if (!isCurrentOwner(owner)) return false;
       usePubchiStore.getState().clear();
-      backupController.clear();
-      if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
-      setBackupOpen(false);
-      toast({ variant: 'default', title: 'Pubchi bot removed', dismissButton: true });
+      setBrowser(EMPTY_BROWSER_STATE);
+      forgetPhrase();
+      toast({ variant: 'default', title: t('removed'), dismissButton: true });
       return true;
     } catch {
-      toast({ variant: 'error', title: 'Could not remove Pubchi. Try again.', dismissButton: true });
+      toast({ variant: 'error', title: t('couldNotRemove'), dismissButton: true });
       return false;
     } finally {
       setLoading(false);
     }
   };
 
+  const keepPhrase = (phrase: string): void => {
+    backupController.set(phrase);
+    setBackupAvailable(true);
+    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    phraseTimerRef.current = setTimeout(
+      () => {
+        forgetPhrase();
+        toast({
+          variant: 'warning',
+          title: t('wordsCleared', { minutes: RECOVERY_PHRASE_TTL_MINUTES }),
+          dismissButton: true,
+        });
+      },
+      RECOVERY_PHRASE_TTL_MINUTES * 60 * 1000,
+    );
+  };
+
+  const forgetPhrase = (): void => {
+    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    phraseTimerRef.current = undefined;
+    backupController.clear();
+    backupForm.reset(backupConfirmationDefaults);
+    setBackupAvailable(false);
+    setBackupOpen(false);
+  };
+
   const openBackup = (): void => {
     if (!backupController.reveal()) {
-      toast({ variant: 'warning', title: 'This key is no longer available', dismissButton: true });
+      toast({ variant: 'warning', title: t('wordsUnavailable'), dismissButton: true });
       return;
     }
     setBackupPositions(randomWordPositions());
@@ -438,10 +428,10 @@ export function usePubchiEnrollment() {
     setBackupOpen(true);
   };
 
+  /** Hides the words but keeps them in memory, so "Not now" does not throw away the only copy. */
   const closeBackup = (): void => {
     backupForm.reset(backupConfirmationDefaults);
-    backupController.clear();
-    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    backupController.hide();
     setBackupOpen(false);
   };
 
@@ -449,23 +439,17 @@ export function usePubchiEnrollment() {
     let ok = false;
     await backupForm.handleSubmit(async (values) => {
       const phrase = backupController.phraseForConfirmation();
-      if (!phrase) return;
+      if (!phrase || !owner || !isCurrentOwner(owner)) return;
       setLoading(true);
       try {
         const entered = [values.wordOne, values.wordTwo, values.wordThree];
-        const ownerAtStart = readCurrentOwner(owner);
-        if (!ownerAtStart) return;
         const next = await PubchiController.confirmBackup({
           phrase,
           confirmations: backupPositions.map((position, index) => ({ position, word: entered[index] ?? '' })),
         });
-        if (readCurrentOwner(ownerAtStart) === ownerAtStart) {
-          usePubchiStore.getState().setPubchi(next, ownerAtStart);
-        }
-        backupController.clear();
-        if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
-        closeBackup();
-        toast({ variant: 'default', title: 'Pubchi key backup confirmed', dismissButton: true });
+        if (isCurrentOwner(owner)) usePubchiStore.getState().setPubchi(next, owner);
+        forgetPhrase();
+        toast({ variant: 'default', title: t('backupConfirmed'), dismissButton: true });
         ok = true;
       } catch (error) {
         backupForm.reset(backupConfirmationDefaults);
@@ -473,17 +457,12 @@ export function usePubchiEnrollment() {
           error instanceof AppError && (error.message === 'SIGNATURE_INVALID' || error.message === 'BOT_MISMATCH');
         const locked = isMismatch && backupController.recordMismatch();
         if (locked) {
-          if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
-          setBackupOpen(false);
-          toast({
-            variant: 'warning',
-            title: 'Too many mismatches. The recovery phrase has been cleared.',
-            dismissButton: true,
-          });
+          forgetPhrase();
+          toast({ variant: 'warning', title: t('tooManyMismatches'), dismissButton: true });
         } else if (isMismatch) {
-          toast({ variant: 'error', title: 'Those words did not match', dismissButton: true });
+          toast({ variant: 'error', title: t('wordsDidNotMatch'), dismissButton: true });
         } else {
-          toast({ variant: 'error', title: 'Could not verify the recovery phrase. Try again.', dismissButton: true });
+          toast({ variant: 'error', title: t('couldNotCheckWords'), dismissButton: true });
         }
       } finally {
         setLoading(false);
@@ -493,14 +472,16 @@ export function usePubchiEnrollment() {
   };
 
   const revokeDevice = async (signer: string): Promise<boolean> => {
+    if (!owner) return false;
     setLoading(true);
     try {
       await PubchiController.revokeDevice(signer);
-      setDevices(await PubchiController.listDeviceKeys());
-      setPendingRevocations(owner ? readPendingDelegationDeletes(owner).map((item) => item.signer) : []);
+      await refreshBrowser(owner);
       return true;
     } catch {
-      toast({ variant: 'error', title: 'Could not revoke this device. Try again.', dismissButton: true });
+      // The browser is already locked out here even when its homeserver record could not be deleted.
+      setBrowser((current) => ({ ...current, pendingRevocations: PubchiController.getPendingRevocations() }));
+      toast({ variant: 'error', title: t('couldNotRevoke'), dismissButton: true });
       return false;
     } finally {
       setLoading(false);
@@ -508,41 +489,47 @@ export function usePubchiEnrollment() {
   };
 
   const revokeAllDevices = async (): Promise<boolean> => {
+    if (!owner) return false;
     setLoading(true);
     try {
       const result = await PubchiController.revokeAllDevices();
-      const nextDevices = await PubchiController.listDeviceKeys();
-      const listingHadFailures =
-        typeof PubchiController.hadDeviceListingFailures === 'function' && PubchiController.hadDeviceListingFailures();
-      setDevices(nextDevices);
-      setPendingRevocations(owner ? readPendingDelegationDeletes(owner).map((item) => item.signer) : []);
-      setDeviceListingHadFailures(listingHadFailures);
-      if (result.unlisted > 0 || result.failed.length > 0 || listingHadFailures) {
-        toast({
-          variant: 'warning',
-          title: contextEditable
-            ? 'Some device records could not be loaded, so they may still be active. Try again or revoke them individually.'
-            : 'Some device records could not be loaded; homeserver revocation is pending re-approval.',
-          dismissButton: true,
-        });
+      const next = await refreshBrowser(owner);
+      if (result.unlisted > 0 || result.failed.length > 0 || next.deviceListingHadFailures) {
+        toast({ variant: 'warning', title: t('someStillActive'), dismissButton: true });
         return false;
       }
-      setDevices([]);
-      setDeviceListingHadFailures(false);
-      toast({ variant: 'default', title: 'All devices revoked', dismissButton: true });
+      toast({ variant: 'default', title: t('allRevoked'), dismissButton: true });
       return true;
     } catch {
-      toast({ variant: 'error', title: 'Could not revoke devices. Try again.', dismissButton: true });
+      toast({ variant: 'error', title: t('couldNotRevokeAll'), dismissButton: true });
       return false;
     } finally {
       setLoading(false);
     }
   };
 
+  /** Registers this browser after it was revoked, or when the automatic setup failed. */
+  const setUpBrowser = async (): Promise<boolean> => {
+    if (!owner || !isCurrentOwner(owner)) return false;
+    setLoading(true);
+    let ready = false;
+    try {
+      ready = await PubchiController.setUpDevice();
+      if (!isCurrentOwner(owner)) return false;
+      if (ready) await refreshBrowser(owner, { browserReady: true });
+    } catch {
+      ready = false;
+    } finally {
+      setLoading(false);
+    }
+    if (!ready) toast({ variant: 'error', title: t('couldNotSetUpBrowser'), dismissButton: true });
+    return ready;
+  };
+
   const reapprove = async (approvedSession?: Session): Promise<boolean> => {
     if (approvalFlowRef.current) return approvalFlowRef.current;
-    const generation = approvalGenerationRef.current;
-    const ownerAtStart = readCurrentOwner(owner);
+    const approvalGeneration = approvalGenerationRef.current;
+    const ownerAtStart = useAuthStore.getState().currentUserPubky;
     let flow!: Promise<boolean>;
     flow = Promise.resolve().then(async (): Promise<boolean> => {
       try {
@@ -555,10 +542,10 @@ export function usePubchiEnrollment() {
           cancelAuthFlow: () => {},
         };
         const isCurrentApproval = () =>
-          approvalGenerationRef.current === generation &&
+          approvalGenerationRef.current === approvalGeneration &&
           approvalFlowRef.current === flow &&
-          readCurrentOwner(ownerAtStart) === ownerAtStart;
-        if (!isCurrentApproval()) {
+          isCurrentOwner(ownerAtStart);
+        if (!ownerAtStart || !isCurrentApproval()) {
           cancelAuthFlow();
           return false;
         }
@@ -569,21 +556,9 @@ export function usePubchiEnrollment() {
           if (!isCurrentApproval()) return false;
           if (approved) await PubchiController.adoptCapabilityApproval(approved);
           if (!isCurrentApproval()) return false;
-          await PubchiController.ensureDeviceReady();
-          if (!isCurrentApproval()) return false;
-          setDevices(await PubchiController.listDeviceKeys());
-          if (!isCurrentApproval()) return false;
-          setPendingRevocations(owner ? readPendingDelegationDeletes(owner).map((item) => item.signer) : []);
-          setDeviceListingHadFailures(
-            typeof PubchiController.hadDeviceListingFailures === 'function' &&
-              PubchiController.hadDeviceListingFailures(),
-          );
-          if (owner) {
-            const key = await getCurrentDeviceKey(owner);
-            if (!isCurrentApproval()) return false;
-            setCurrentSigner(key?.signer);
-          }
-          return true;
+          // Checks this browser without registering it again: it may be the one the user has just revoked.
+          await refresh(ownerAtStart);
+          return isCurrentApproval();
         } finally {
           cancelAuthFlow();
           if (approvalCancelRef.current === cancelAuthFlow) {
@@ -601,6 +576,7 @@ export function usePubchiEnrollment() {
   };
 
   return {
+    ...browser,
     form,
     backupForm,
     submit,
@@ -610,30 +586,29 @@ export function usePubchiEnrollment() {
     remove,
     revokeDevice,
     revokeAllDevices,
-    binding,
-    pubchi,
-    config,
-    context: owner && storedOwner === owner ? storedContext : null,
-    contextEditable,
+    setUpBrowser,
+    pubchi: ownsStore ? storedPubchi : undefined,
+    config: ownsStore ? storedConfig : null,
+    context: ownsStore ? storedContext : null,
+    contextEditable: sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY),
+    contextState,
     saveContext,
     saveConfig,
-    acceptSavedConfig,
     creating,
     backupOpen,
+    backupAvailable,
     backupPositions,
     backupController,
-    devices,
-    deviceListingHadFailures,
-    pendingRevocations,
-    currentSigner,
-    needsReapproval,
+    needsReapproval: !capabilitiesCoverPubchi(capabilities),
     reapprove,
     cancelReapproval,
     loading,
-    enrollmentLoaded,
+    loadState,
+    enrollmentLoaded: loadState !== 'loading',
+    retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
     syncStatus: syncState.owner === owner && syncState.generation === generation ? syncState.status : 'idle',
     retrySync: () => retrySyncRef.current?.(),
-    enabled: isPubchiEnabled(),
+    enabled,
   };
 }
 
@@ -646,10 +621,4 @@ function randomWordPositions(): number[] {
     value.fill(0);
   }
   return [...positions].sort((a, b) => a - b);
-}
-
-function readCurrentOwner(fallback: Pubky | null): Pubky | null {
-  const getState = (useAuthStore as typeof useAuthStore & { getState?: () => { currentUserPubky: Pubky | null } })
-    .getState;
-  return getState ? getState().currentUserPubky : fallback;
 }

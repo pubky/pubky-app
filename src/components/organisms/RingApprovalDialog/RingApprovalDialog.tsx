@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import type { Session } from '@synonymdev/pubky';
 import { Copy, Key, Loader2, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { PUBCHI_CAPABILITIES } from '@/config/auth';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { AuthQrCopyButton } from '@/molecules/AuthQrCopyButton/AuthQrCopyButton';
 import { BalancedQrCard } from '@/molecules/BalancedQrCard/BalancedQrCard';
@@ -32,6 +34,9 @@ export function RingApprovalDialog({
   onApproved,
   capabilities = PUBCHI_RING_CAPABILITIES,
 }: RingApprovalDialogProps) {
+  const ui = useTranslations('RingApprovalDialog');
+  // The approval can arrive minutes later. A ref keeps a language change from restarting the request.
+  const asyncUiRef = useRef(useAsyncTranslations('RingApprovalDialog'));
   const onApprovedRef = useRef(onApproved);
   const onOpenChangeRef = useRef(onOpenChange);
   const grantedCapabilities = capabilities
@@ -100,16 +105,16 @@ export function RingApprovalDialog({
               if (result === false) {
                 if (!isCurrentApproval()) return;
                 setAdoptionError(true);
-                toast({ variant: 'error', title: 'Could not apply Ring approval', dismissButton: true });
+                toast({ variant: 'error', title: asyncUiRef.current('couldNotApply'), dismissButton: true });
                 return;
               }
               if (!isCurrentApproval()) return;
-              toast({ variant: 'default', title: 'Ring approval applied', dismissButton: true });
+              toast({ variant: 'default', title: asyncUiRef.current('applied'), dismissButton: true });
               onOpenChangeRef.current(false);
             } catch {
               if (!isCurrentApproval()) return;
               setAdoptionError(true);
-              toast({ variant: 'error', title: 'Could not apply Ring approval', dismissButton: true });
+              toast({ variant: 'error', title: asyncUiRef.current('couldNotApply'), dismissButton: true });
             }
           })
           .catch(() => {
@@ -132,6 +137,9 @@ export function RingApprovalDialog({
     };
   }, [capabilities, open]);
 
+  // A request can be approved once. After a failed one the same code would lead nowhere.
+  const needsNewRequest = expired || adoptionError;
+
   const reload = () => {
     onOpenChangeRef.current(false);
     setTimeout(() => onOpenChangeRef.current(true), 0);
@@ -141,15 +149,17 @@ export function RingApprovalDialog({
     <Dialog open={open} onOpenChange={(nextOpen) => (nextOpen ? onOpenChangeRef.current(true) : cancel())}>
       <DialogContent centered className="w-full max-w-md" data-testid="pubchi-reapprove-dialog">
         <DialogHeader>
-          <DialogTitle>Approve Pubchi in Ring</DialogTitle>
+          <DialogTitle>{ui('title')}</DialogTitle>
           <DialogDescription>
-            Your sign-in predates Pubchi. Scan with Pubky Ring to grant these folders:
-            <span className="mt-2 flex flex-col gap-1">
+            {ui('description')}
+            <span className="my-2 flex flex-col gap-1">
               {grantedCapabilities.map((capability) => (
-                <code key={capability}>{capability}</code>
+                <code key={capability} className="break-all">
+                  {capability}
+                </code>
               ))}
             </span>
-            Nothing else changes.
+            {ui('otherPermissions')}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-4">
@@ -160,7 +170,7 @@ export function RingApprovalDialog({
               <Image
                 priority
                 src="/images/scan.webp"
-                alt="Pubky Ring phone scanning a QR code"
+                alt={ui('illustration')}
                 width={192}
                 height={192}
                 className="size-48"
@@ -170,55 +180,50 @@ export function RingApprovalDialog({
             <AuthQrCopyButton
               url={approval?.authorizationUrl ?? ''}
               isLoading={loading && !approval}
-              isExpired={expired}
+              isExpired={needsNewRequest}
               onCopy={() => copyToClipboard({ text: approval?.authorizationUrl ?? '' })}
               onReload={reload}
-              reloadAriaLabel="Reload approval QR code"
+              reloadAriaLabel={ui('reloadQr')}
             />
           </BalancedQrCard>
-          {approval?.authorizationUrl ? (
+          {approval?.authorizationUrl && !needsNewRequest ? (
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button
                 type="button"
                 variant="secondary"
                 onClick={() => {
                   void copyToClipboard({ text: approval.authorizationUrl }).then(
-                    () => toast({ variant: 'info', title: 'Authentication link copied' }),
-                    () => toast({ variant: 'error', title: 'Could not copy to clipboard' }),
+                    () => toast({ variant: 'info', title: ui('linkCopied') }),
+                    () => toast({ variant: 'error', title: ui('couldNotCopy') }),
                   );
                 }}
-                aria-label="Copy authentication link"
               >
-                <Copy /> Copy authentication link
+                <Copy /> {ui('copyLink')}
               </Button>
               <Button asChild type="button">
                 <Link href={approval.authorizationUrl} target="_blank" rel="noopener noreferrer">
-                  <Key /> Authorize with Pubky Ring
+                  <Key /> {ui('authorize')}
                 </Link>
               </Button>
             </div>
           ) : null}
           {loading ? (
             <Typography size="sm" className="flex items-center gap-2 text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Waiting for approval…
+              <Loader2 className="size-4 animate-spin" /> {ui('waiting')}
             </Typography>
-          ) : adoptionError ? (
-            <Typography size="sm" className="text-center text-destructive">
-              Could not apply the Ring approval. Keep this dialog open and try again.
-            </Typography>
-          ) : expired ? (
-            <Button type="button" variant="secondary" onClick={reload}>
-              <RefreshCw /> Generate a new request
-            </Button>
+          ) : needsNewRequest ? (
+            <>
+              <Typography size="sm" role="alert" className="text-center">
+                {adoptionError ? ui('applyFailed') : ui('timedOut')}
+              </Typography>
+              <Button type="button" variant="secondary" onClick={reload}>
+                <RefreshCw /> {ui('newRequest')}
+              </Button>
+            </>
           ) : null}
         </div>
-        {expired ? (
-          <Typography size="sm" className="text-center text-muted-foreground">
-            This Ring request timed out. Generate a new request to try again.
-          </Typography>
-        ) : null}
         <Button type="button" variant="secondary" data-testid="pubchi-reapprove-cancel" onClick={cancel}>
-          Cancel
+          {ui('cancel')}
         </Button>
       </DialogContent>
     </Dialog>
