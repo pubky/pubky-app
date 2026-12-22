@@ -29,6 +29,7 @@ const png = v1File(1, 'image/png');
 const mp4 = v1File(2, 'video/mp4');
 const mp3 = v1File(3, 'audio/mpeg');
 const pdf = v1File(4, 'application/pdf');
+const secondMp4 = v1File(5, 'video/mp4');
 const LEGACY_ID = '0034A0X7NJ52C';
 const legacyUri = `pubky://${OTHER}/pub/pubky.app/files/${LEGACY_ID}`;
 
@@ -166,6 +167,39 @@ describe('PostAttachments for another user v1 attachments', () => {
     expect(screen.getByRole('link', { name: 'Preview file' })).toHaveAttribute('href', v1Url(pdf, 'pdf', 'main'));
     expect(byIds).not.toHaveBeenCalled();
   });
+
+  it.each(['default', 'list'] as const)(
+    'keeps the playing video, in its window, when an edit removes the one before it, in the %s variant',
+    async (mediaVariant) => {
+      const exit = vi.fn(() => Promise.resolve());
+      Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+      const post = (attachments: string[]) => (
+        <PostAttachments attachments={attachments} localAttachments={undefined} mediaVariant={mediaVariant} />
+      );
+      try {
+        const { rerender } = render(post([mp4.url, secondMp4.url]));
+        const playing = (await screen.findAllByTestId('video'))[1] as HTMLVideoElement;
+        const pause = vi.spyOn(playing, 'pause').mockImplementation(() => {});
+        fireEvent.play(playing);
+        Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: playing });
+
+        // The post's row has the new list before its files are read again
+        rerender(post([secondMp4.url]));
+        expect(playing.isConnected).toBe(true);
+        await waitFor(() => expect(screen.getAllByTestId('video')).toEqual([playing]));
+        expect(playing.isConnected).toBe(true);
+        expect(pause).not.toHaveBeenCalled();
+        expect(exit).not.toHaveBeenCalled();
+
+        // None of the files of a post shown in its place
+        rerender(post([png.url]));
+        await waitFor(() => expect(screen.queryByTestId('video')).not.toBeInTheDocument());
+      } finally {
+        delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+        delete (document as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+      }
+    },
+  );
 
   it('names a playing file in the media session by the name it was uploaded under, never by its address', async () => {
     const session = { metadata: null as unknown, playbackState: 'none', setActionHandler: vi.fn() };

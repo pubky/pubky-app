@@ -43,6 +43,16 @@ export const collapsedTileClass = (index: number) =>
 export const REMAINING_OVERLAY_CLASS =
   'absolute right-3 bottom-3 z-10 flex size-10 items-center justify-center rounded-full border border-secondary-foreground/40 bg-black/80 text-base font-bold text-white shadow-md';
 
+/**
+ * A video tile's key: its file, not its place, so a playing one stays the same element when an edit removes an
+ * attachment before it, and another one taking its place gets a player of its own, without the removed one's media
+ * session or picture-in-picture. A file attached more than once is told apart by which of them it is.
+ */
+const getVideoKey = (media: readonly AttachmentConstructed[], index: number) => {
+  const { main } = media[index].urls;
+  return `${main}#${media.slice(0, index).filter((each) => each.urls.main === main).length}`;
+};
+
 /** Movement under this is still a tap, not a pan. */
 const TAP_SLOP_PX = 10;
 
@@ -209,10 +219,8 @@ export const PostAttachmentsImagesAndVideos = ({
                   </Button>
                 </DialogTrigger>
               ) : isListVariant ? (
-                // Keyed by the video too, as the lightbox's slides: another one taking this slot after an edit gets
-                // a fresh player, without the removed one's media session or picture-in-picture.
                 <Container
-                  key={`${i}-${media.urls.main}`}
+                  key={getVideoKey(visibleMedia, i)}
                   overrideDefaults
                   className={cn(LIST_TILE_CLASS, LIST_TILE_FRAME_CLASS, 'only:max-h-[theme(spacing.27)]')}
                 >
@@ -231,7 +239,7 @@ export const PostAttachmentsImagesAndVideos = ({
                 </Container>
               ) : (
                 <VideoWithPictureInPicture
-                  key={`${i}-${media.urls.main}`}
+                  key={getVideoKey(visibleMedia, i)}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}

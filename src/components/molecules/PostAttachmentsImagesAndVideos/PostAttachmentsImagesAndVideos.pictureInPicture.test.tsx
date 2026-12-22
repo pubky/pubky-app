@@ -75,6 +75,97 @@ describe('PostAttachmentsImagesAndVideos - a removed video in its picture-in-pic
   );
 });
 
+describe('PostAttachmentsImagesAndVideos - a playing video when an edit removes an attachment before it', () => {
+  const exit = vi.fn(() => Promise.resolve());
+  const request = vi.fn(() => Promise.resolve({} as PictureInPictureWindow));
+  const session = {
+    metadata: null as unknown,
+    playbackState: 'none',
+    setActionHandler: vi.fn(),
+    setPositionState: vi.fn(),
+  };
+  const setWindow = (value: HTMLVideoElement | null) =>
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, writable: true, value });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    session.metadata = null;
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(init: object) {
+          Object.assign(this, init);
+        }
+      },
+    );
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: session });
+    Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: true });
+    Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+    Object.defineProperty(HTMLVideoElement.prototype, 'requestPictureInPicture', {
+      configurable: true,
+      value: request,
+    });
+    setWindow(null);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as { mediaSession?: unknown }).mediaSession;
+    delete (HTMLVideoElement.prototype as { requestPictureInPicture?: unknown }).requestPictureInPicture;
+    delete (document as { pictureInPictureEnabled?: unknown }).pictureInPictureEnabled;
+    delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    delete (document as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+  });
+
+  describe.each(['default', 'list'] as const)('in the %s variant', (variant) => {
+    it.each([
+      ['a video', [video(1), video(2)], [video(2)]],
+      ['an image', [image(1), video(2)], [video(2)]],
+      ['the same video, attached twice, further on', [video(1), video(2), video(2)], [video(2), video(2)]],
+    ])('keeps its element, window and session when that is %s', (_name, before, after) => {
+      const { rerender } = render(<PostAttachmentsImagesAndVideos imagesAndVideos={before} variant={variant} />);
+      const playing = (screen.getAllByTestId('video') as HTMLVideoElement[]).find((each) =>
+        each.src.endsWith('blob:clip-2'),
+      )!;
+      const pause = vi.spyOn(playing, 'pause').mockImplementation(() => {});
+      fireEvent.play(playing);
+      setWindow(playing);
+      const { metadata } = session;
+      expect(metadata).not.toBeNull();
+
+      rerender(<PostAttachmentsImagesAndVideos imagesAndVideos={after} variant={variant} />);
+
+      expect(screen.getAllByTestId('video')[0]).toBe(playing);
+      expect(pause).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+      expect(session.metadata).toBe(metadata);
+    });
+
+    it('keeps it while its window is still being asked for', async () => {
+      let open: (window: PictureInPictureWindow) => void = () => {};
+      request.mockReturnValueOnce(new Promise((resolve) => (open = resolve)));
+      const { rerender } = render(
+        <PostAttachmentsImagesAndVideos imagesAndVideos={[video(1), video(2)]} variant={variant} />,
+      );
+      const playing = screen.getAllByTestId('video')[1] as HTMLVideoElement;
+      const pause = vi.spyOn(playing, 'pause').mockImplementation(() => {});
+      fireEvent.play(playing);
+      const { metadata } = session;
+      fireEvent.click(screen.getByRole('button', { name: 'Picture in picture' }));
+      expect(request).toHaveBeenCalledTimes(1);
+
+      rerender(<PostAttachmentsImagesAndVideos imagesAndVideos={[video(2)]} variant={variant} />);
+      setWindow(playing);
+      await act(async () => open({} as PictureInPictureWindow));
+
+      expect(screen.getByTestId('video')).toBe(playing);
+      expect(pause).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+      expect(session.metadata).toBe(metadata);
+    });
+  });
+});
+
 describe('PostAttachmentsImagesAndVideos - picture-in-picture in the list variant', () => {
   const request = vi.fn(() => Promise.resolve({} as PictureInPictureWindow));
 
