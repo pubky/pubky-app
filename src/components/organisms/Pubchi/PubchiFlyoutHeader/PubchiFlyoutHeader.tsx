@@ -1,126 +1,85 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { Brain, Check, Clipboard, KeyRound } from 'lucide-react';
-import type { MouseEvent } from 'react';
-import { APP_ROUTES } from '@/app/routes';
+import { Brain, KeyRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { APP_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
 import { Avatar, AvatarFallback } from '@/atoms/Avatar/Avatar';
 import { Badge } from '@/atoms/Badge/Badge';
-import { Card, CardContent } from '@/atoms/Card/Card';
 import { Link } from '@/atoms/Link/Link';
+import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
-import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
-import { formatPublicKey } from '@/libs/utils/utils';
+import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
 import { FacehashAvatar } from '@/molecules/FacehashAvatar/FacehashAvatar';
 import { initialFromName } from '@/organisms/AvatarWithFallback/AvatarWithFallback.utils';
-import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
-
-type PubchiSummary = {
-  bot: string;
-  displayName: string;
-  verified: boolean;
-  backupConfirmedAt?: number | null;
-};
 
 export type PubchiFlyoutHeaderProps = {
-  pubchi?: PubchiSummary;
-  tier?: 'read-only' | 'assisted' | 'autonomous';
-  brainLabel?: string;
+  pubchi?: { bot: string; displayName: string; verified: boolean };
+  /** Still loading, so a missing Pubchi does not mean there is none. */
+  loading?: boolean;
+  tier?: EffectiveTier;
   missedCount?: number;
 };
 
-export function PubchiFlyoutHeader({
-  pubchi,
-  tier = 'read-only',
-  brainLabel = 'Hosted Kimi',
-  missedCount = 0,
-}: PubchiFlyoutHeaderProps) {
-  const { copyToClipboard } = useCopyToClipboard();
-  const router = useRouter();
-  const closeFlyout = usePubchiStore((state) => state.closeFlyout);
-  const navigateFromFlyout = (event: MouseEvent, href: string) => {
-    event.preventDefault();
-    closeFlyout();
-    router.push(href);
-  };
+/** One line that says which Pubchi this is and what it may do. The full profile is on `/pubchi`. */
+export function PubchiFlyoutHeader({ pubchi, loading = false, tier, missedCount = 0 }: PubchiFlyoutHeaderProps) {
+  const ui = useTranslations('PubchiFlyoutHeader');
 
   if (!pubchi?.bot) {
+    if (loading) return <Skeleton className="h-8 w-full" data-testid="pubchi-flyout-header-loading" />;
     return (
-      <Link href="/settings/pubchi" className="block" data-testid="pubchi-create-header">
-        <Card className="border-dashed">
-          <CardContent className="flex items-center gap-3 p-4">
-            <Avatar>
-              <AvatarFallback>
-                <KeyRound aria-hidden="true" />
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <Typography className="font-medium">Create your Pubchi</Typography>
-              <Typography size="sm" className="text-muted-foreground">
-                Give your graph a personal assistant.
-              </Typography>
-            </div>
-          </CardContent>
-        </Card>
+      <Link
+        href={SETTINGS_ROUTES.PUBCHI}
+        className="flex items-center gap-3 rounded-lg border border-dashed p-3"
+        data-testid="pubchi-create-header"
+      >
+        <Avatar>
+          <AvatarFallback>
+            <KeyRound aria-hidden="true" className="size-4" />
+          </AvatarFallback>
+        </Avatar>
+        <span className="flex flex-col">
+          <span className="font-semibold">{ui('create')}</span>
+          <span className="text-muted-foreground">{ui('createText')}</span>
+        </span>
       </Link>
     );
   }
 
-  const tierLabel = tier === 'assisted' ? 'Assisted' : tier === 'autonomous' ? 'Autonomous' : 'Read-only';
   const displayName = pubchi.displayName || 'Pubchi';
   return (
-    <Card className="border-border transition-colors hover:border-brand" data-testid="pubchi-flyout-header">
-      <CardContent className="flex items-center gap-3 p-4">
-        <Link
-          href={APP_ROUTES.PUBCHI}
-          className="flex min-w-0 flex-1 items-center gap-3"
-          onClick={(event) => navigateFromFlyout(event, APP_ROUTES.PUBCHI)}
-        >
-          <Avatar size="lg" className="shrink-0">
+    <div className="flex flex-col gap-1" data-testid="pubchi-flyout-header">
+      <div className="flex min-w-0 items-center gap-2">
+        <Link href={APP_ROUTES.PUBCHI} className="flex min-w-0 items-center gap-2 text-foreground">
+          <Avatar className="size-8 shrink-0">
             <AvatarFallback className="overflow-hidden border-none">
               <FacehashAvatar seed={pubchi.bot} initial={initialFromName(displayName)} />
             </AvatarFallback>
           </Avatar>
-          <div className="min-w-0 flex-1">
-            <Typography className="truncate font-medium">{displayName}</Typography>
-            <div className="mt-1 flex flex-wrap gap-1">
-              <Badge variant="outline">{tierLabel}</Badge>
-              <Badge variant="secondary">{brainLabel}</Badge>
-              {missedCount > 0 ? <Badge data-testid="pubchi-missed-badge">{missedCount} missed</Badge> : null}
-            </div>
-            <Typography
-              size="xs"
-              className={
-                pubchi.verified ? 'mt-1 flex items-center gap-1 text-muted-foreground' : 'mt-1 text-destructive'
-              }
-            >
-              {pubchi.verified ? <Check aria-hidden="true" className="size-3" /> : null}
-              {pubchi.verified ? 'Operated by you — verified' : 'Ownership unverified'}
-            </Typography>
-            <button
-              type="button"
-              className="mt-1 flex max-w-full items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground"
-              title={pubchi.bot}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                void copyToClipboard(pubchi.bot);
-              }}
-            >
-              <span className="truncate">{formatPublicKey({ key: pubchi.bot })}</span>
-              <Clipboard aria-hidden="true" className="size-3 shrink-0" />
-            </button>
-          </div>
+          <span className="truncate font-semibold">{displayName}</span>
         </Link>
+        {tier ? <Badge variant="outline">{ui(tier)}</Badge> : null}
+        {missedCount > 0 ? (
+          <Badge data-testid="pubchi-missed-badge">{ui('missed', { count: missedCount })}</Badge>
+        ) : null}
         <Link
           href={APP_ROUTES.PUBCHI_BRAIN}
-          className="inline-flex shrink-0 items-center gap-1 text-sm font-medium hover:text-brand"
-          onClick={(event) => navigateFromFlyout(event, APP_ROUTES.PUBCHI_BRAIN)}
+          className="ml-auto inline-flex shrink-0 items-center gap-1 py-1 text-foreground"
         >
           <Brain aria-hidden="true" className="size-4" />
-          <span className="sr-only sm:not-sr-only">Edit brain</span>
+          {ui('editBrain')}
         </Link>
-      </CardContent>
-    </Card>
+      </div>
+      {pubchi.verified ? null : (
+        <Typography size="xs" className="text-destructive">
+          {ui.rich('unverified', {
+            settings: (chunks) => (
+              <Link href={SETTINGS_ROUTES.PUBCHI} className="text-xs underline">
+                {chunks}
+              </Link>
+            ),
+          })}
+        </Typography>
+      )}
+    </div>
   );
 }

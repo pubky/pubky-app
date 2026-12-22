@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { PubchiProfile } from '@/templates/Pubchi/PubchiProfile/PubchiProfile';
 import { matchVrtElementScreenshot, renderForVRT } from '@/test-utils/vrt';
@@ -7,6 +8,9 @@ const BOT = vi.hoisted(() => '9o6xw6h5r4n3m2k1j0hgfedcba987654321zyxwvutsrqpox44
 
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
   usePubchiEnrollment: () => ({
+    loadState: 'ready',
+    retryLoad: vi.fn(),
+    context: null,
     pubchi: {
       bot: BOT,
       displayName: 'Research Pubchi',
@@ -29,6 +33,11 @@ vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
     devices: [],
     needsReapproval: false,
   }),
+}));
+
+// The capture covers only the page content. The real layout brings the mobile bars and their data.
+vi.mock('@/organisms/ContentLayout/ContentLayout', () => ({
+  ContentLayout: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock('@/controllers/feed/feed', () => ({
@@ -67,6 +76,7 @@ vi.mock('@/controllers/feed/feed', () => ({
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     openFlyout: vi.fn(),
+    openFeedBuilder: vi.fn(),
     fetchBuiltFeedProvenance: async () => [
       {
         schema: 'pubchi-feed-provenance',

@@ -1,69 +1,94 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
+import { type PubchiFailureCode, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { isPubchiEnabled } from '@/libs/pubchi/flags';
 
+/**
+ * The state of each tag suggestion in one answer, keyed by its position. `errors` says why an approval did not go
+ * through, for `pubchiErrorCopy`: after `PROPOSAL_EXPIRED` or `TARGET_CHANGED` the user has to ask again.
+ */
 export function useTagSuggestionApplication(recordId?: string, visible = true) {
   const [statuses, setStatuses] = useState<Record<number, string>>({});
+  const [errors, setErrors] = useState<Record<number, PubchiFailureCode | undefined>>({});
+  const inFlightRef = useRef(new Map<number, Promise<void>>());
+
+  const setStatus = (index: number, status: string) => setStatuses((current) => ({ ...current, [index]: status }));
 
   useEffect(() => {
     let active = true;
-    if (!visible || !recordId || !isPubchiEnabled()) {
-      setStatuses({});
-      return;
-    }
-    void PubchiController.getTagSuggestionStatuses(recordId).then(async (stored) => {
+    const inFlight = inFlightRef.current;
+    setStatuses({});
+    setErrors({});
+    if (!visible || !recordId || !isPubchiEnabled()) return;
+    // An action the user started meanwhile owns that suggestion's state, so a late load must not overwrite it.
+    const show = (index: number, status: string) => {
+      if (active && !inFlight.has(index)) setStatus(index, status);
+    };
+    const reconcileStored = async (index: number) => {
+      show(index, 'reconciling');
+      show(index, await PubchiController.reconcileTagSuggestion(recordId, index).catch(() => 'reconciliation-pending'));
+    };
+    void (async () => {
+      const stored = await PubchiController.getTagSuggestionStatuses(recordId).catch(() => ({}));
       if (!active) return;
-      setStatuses(stored);
+      setStatuses((current) => ({ ...stored, ...current }));
       for (const [key, status] of Object.entries(stored)) {
-        if (status !== 'applying' && status !== 'reconciliation-pending') continue;
-        const index = Number(key);
-        setStatuses((current) => ({ ...current, [index]: 'reconciling' }));
-        const reconciled = await PubchiController.reconcileTagSuggestion(recordId, index);
-        if (active) setStatuses((current) => ({ ...current, [index]: reconciled }));
+        if (!active) return;
+        if (status === 'applying' || status === 'reconciliation-pending') await reconcileStored(Number(key));
       }
-    });
+    })();
     return () => {
       active = false;
     };
   }, [recordId, visible]);
 
-  const approve = async (index: number) => {
+  const runExclusive = (index: number, work: (id: string) => Promise<void>): Promise<void> => {
     if (!recordId) {
-      setStatuses((current) => ({ ...current, [index]: 'failed' }));
-      return;
+      setErrors((current) => ({ ...current, [index]: 'SCHEMA_INVALID' }));
+      return Promise.resolve();
     }
-    setStatuses((current) => ({ ...current, [index]: 'applying' }));
-    try {
-      const status = await PubchiController.applyTagSuggestion(recordId, index);
-      setStatuses((current) => ({ ...current, [index]: status }));
-    } catch {
-      const stored = await PubchiController.getTagSuggestionStatuses(recordId);
-      setStatuses((current) => ({ ...current, [index]: stored[index] ?? 'failed' }));
-    }
+    const running = inFlightRef.current.get(index);
+    if (running) return running;
+    setErrors((current) => ({ ...current, [index]: undefined }));
+    const run = work(recordId).finally(() => {
+      inFlightRef.current.delete(index);
+    });
+    inFlightRef.current.set(index, run);
+    return run;
   };
 
-  const revert = async (index: number) => {
-    if (!recordId) {
-      setStatuses((current) => ({ ...current, [index]: 'reconciliation-pending' }));
-      return;
-    }
-    setStatuses((current) => ({ ...current, [index]: 'reconciling' }));
-    try {
-      await PubchiController.revertTagSuggestion(recordId, index);
-      setStatuses((current) => ({ ...current, [index]: 'reverted' }));
-    } catch {
-      setStatuses((current) => ({ ...current, [index]: 'reconciliation-pending' }));
-    }
-  };
+  const approve = (index: number) =>
+    runExclusive(index, async (id) => {
+      setStatus(index, 'applying');
+      try {
+        setStatus(index, await PubchiController.applyTagSuggestion(id, index));
+      } catch (cause) {
+        setErrors((current) => ({ ...current, [index]: pubchiQueryErrorCode(cause) }));
+        const { [index]: stored } = await PubchiController.getTagSuggestionStatuses(id).catch(
+          (): Record<number, string> => ({}),
+        );
+        // `applying` means unfinished here: the action already ended.
+        setStatus(index, !stored || stored === 'applying' ? 'reconciliation-pending' : stored);
+      }
+    });
 
-  const reconcile = async (index: number) => {
-    if (!recordId) return;
-    setStatuses((current) => ({ ...current, [index]: 'reconciling' }));
-    const status = await PubchiController.reconcileTagSuggestion(recordId, index);
-    setStatuses((current) => ({ ...current, [index]: status }));
-  };
+  const revert = (index: number) =>
+    runExclusive(index, async (id) => {
+      setStatus(index, 'reconciling');
+      try {
+        setStatus(index, await PubchiController.revertTagSuggestion(id, index));
+      } catch {
+        setStatus(index, 'reconciliation-pending');
+      }
+    });
 
-  return { statuses, approve, revert, reconcile };
+  const reconcile = (index: number) =>
+    runExclusive(index, async (id) => {
+      setStatus(index, 'reconciling');
+      setStatus(index, await PubchiController.reconcileTagSuggestion(id, index).catch(() => 'reconciliation-pending'));
+    });
+
+  return { statuses, errors, approve, revert, reconcile };
 }

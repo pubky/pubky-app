@@ -146,6 +146,47 @@ describe('useDiscoveredTagSuggestions', () => {
 
     expect(result.current.suggestions).toEqual([first]);
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Could not remove this tag. Try again.' });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: "Couldn't remove this tag. Try again." });
+  });
+
+  it('shows an error when nothing was removed', async () => {
+    vi.mocked(PubchiController.revertDiscoveredTagSuggestion).mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() => useDiscoveredTagSuggestions('owner-1', first.target.uri, true));
+    await waitFor(() => expect(result.current.suggestions).toHaveLength(1));
+
+    await act(async () => result.current.revert(first.applicationId));
+
+    expect(result.current.suggestions).toEqual([first]);
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: "Couldn't remove this tag. Try again." });
+  });
+
+  it('does not tie the undo to the panel, so closing it cannot stop the undo halfway', async () => {
+    vi.mocked(PubchiController.revertDiscoveredTagSuggestion).mockResolvedValueOnce({ ...first, status: 'reverted' });
+    const { result } = renderHook(() => useDiscoveredTagSuggestions('owner-1', first.target.uri, true));
+    await waitFor(() => expect(result.current.suggestions).toHaveLength(1));
+
+    await act(async () => result.current.revert(first.applicationId));
+
+    expect(PubchiController.revertDiscoveredTagSuggestion).toHaveBeenCalledExactlyOnceWith(
+      first.target.uri,
+      first.applicationId,
+    );
+  });
+
+  it('keeps both results when two tags are removed at the same time', async () => {
+    const second = { ...first, applicationId: 'b'.repeat(64), label: 'writer' };
+    vi.mocked(PubchiController.discoverTagSuggestions).mockResolvedValue([first, second]);
+    vi.mocked(PubchiController.revertDiscoveredTagSuggestion).mockImplementation(async (_uri, applicationId) => ({
+      ...(applicationId === first.applicationId ? first : second),
+      status: 'reverted',
+    }));
+    const { result } = renderHook(() => useDiscoveredTagSuggestions('owner-1', first.target.uri, true));
+    await waitFor(() => expect(result.current.suggestions).toHaveLength(2));
+
+    await act(async () => {
+      await Promise.all([result.current.revert(first.applicationId), result.current.revert(second.applicationId)]);
+    });
+
+    expect(result.current.suggestions.map(({ status }) => status)).toEqual(['reverted', 'reverted']);
   });
 });

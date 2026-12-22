@@ -31,6 +31,8 @@ describe('PubchiProactiveSuggestions', () => {
       'pubchi-proactive-suggestions',
     );
     expect(screen.getByText('Three threads worth revisiting')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile 1' })).toHaveAttribute('href', '/profile');
+    expect(screen.queryByText(suggestion.source_uris[0])).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismiss).toHaveBeenCalledWith('what-i-missed-20260921');
   });

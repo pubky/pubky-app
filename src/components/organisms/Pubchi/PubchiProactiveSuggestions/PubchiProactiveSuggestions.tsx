@@ -1,11 +1,12 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/atoms/Card/Card';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import type { PubchiSuggestionV1 } from '@/libs/pubchi/schemas/suggestion';
-import { pubkyUriToAppHref } from '@/libs/pubchi/uri';
+import { parsePublicSocialUri, pubkyUriToAppHref } from '@/libs/pubchi/uri';
+import { PubchiAnswerText } from '../PubchiAnswerText/PubchiAnswerText';
 
 export const PUBCHI_PROACTIVE_SURFACE = 'pubchi-proactive-suggestions';
 
@@ -20,48 +21,51 @@ export function PubchiProactiveSuggestions({
   currentUserPubky,
   onDismiss,
 }: PubchiProactiveSuggestionsProps) {
+  const ui = useTranslations('PubchiProactiveSuggestions');
   if (suggestions.length === 0) return null;
 
   return (
-    <Card data-surface={PUBCHI_PROACTIVE_SURFACE} data-testid={PUBCHI_PROACTIVE_SURFACE}>
-      <CardHeader>
-        <CardTitle>What you missed</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {suggestions.map((suggestion) => (
-          <div
-            key={suggestion.suggestion_id}
-            data-testid={`pubchi-proactive-${suggestion.suggestion_id}`}
-            className="flex flex-col gap-2 rounded-md border p-3"
-          >
-            <Typography className="font-medium">{suggestion.title}</Typography>
-            <Typography size="sm">{suggestion.summary}</Typography>
-            <div className="flex flex-col gap-1">
-              {suggestion.source_uris.map((uri) => {
-                const href = pubkyUriToAppHref(uri, currentUserPubky);
-                return href ? (
-                  <Link key={uri} href={href} className="truncate text-sm underline">
-                    {uri}
-                  </Link>
-                ) : (
-                  <Typography key={uri} size="sm" className="truncate">
-                    {uri}
-                  </Typography>
-                );
-              })}
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid={`pubchi-proactive-dismiss-${suggestion.suggestion_id}`}
-              onClick={() => onDismiss(suggestion.suggestion_id)}
-            >
-              Dismiss
-            </Button>
+    <section
+      data-surface={PUBCHI_PROACTIVE_SURFACE}
+      data-testid={PUBCHI_PROACTIVE_SURFACE}
+      className="flex flex-col gap-3 rounded-lg border p-3"
+    >
+      <Typography as="h2" size="sm" className="font-semibold">
+        {ui('title')}
+      </Typography>
+      {suggestions.map((suggestion) => (
+        <div
+          key={suggestion.suggestion_id}
+          data-testid={`pubchi-proactive-${suggestion.suggestion_id}`}
+          className="flex flex-col gap-2 border-t pt-3"
+        >
+          <Typography size="sm" className="font-semibold">
+            {suggestion.title}
+          </Typography>
+          <PubchiAnswerText text={suggestion.summary} currentUserPubky={currentUserPubky} />
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {suggestion.source_uris.map((uri, index) => {
+              const href = pubkyUriToAppHref(uri, currentUserPubky);
+              const isPost = parsePublicSocialUri(uri)?.kind === 'post';
+              return href ? (
+                <Link key={uri} href={href} title={uri} className="underline">
+                  {ui(isPost ? 'post' : 'profile', { number: index + 1 })}
+                </Link>
+              ) : null;
+            })}
           </div>
-        ))}
-      </CardContent>
-    </Card>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="self-start"
+            data-testid={`pubchi-proactive-dismiss-${suggestion.suggestion_id}`}
+            onClick={() => onDismiss(suggestion.suggestion_id)}
+          >
+            {ui('dismiss')}
+          </Button>
+        </div>
+      ))}
+    </section>
   );
 }

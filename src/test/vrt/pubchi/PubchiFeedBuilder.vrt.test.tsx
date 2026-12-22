@@ -52,12 +52,8 @@ vi.mock('@/controllers/stream/posts/posts', () => ({
   StreamPostsController: { getLocalStream: vi.fn().mockResolvedValue({ stream: ['post-a', 'post-b'] }) },
 }));
 
-vi.mock('@/controllers/feed/feed', () => ({
-  FeedController: { commitCreate: vi.fn(), commitUpdate: vi.fn() },
-}));
-
 vi.mock('@/controllers/pubchi/pubchi', () => ({
-  PubchiController: { commitRecordBuiltFeed: vi.fn() },
+  PubchiController: { commitApplyFeed: vi.fn() },
 }));
 
 const existingFeed: FeedModelSchema = {
@@ -80,6 +76,7 @@ describe('PubchiFeedBuilder — visual regression', () => {
       <PubchiFeedBuilder
         proposal={proposal('following')}
         open
+        tier="assisted"
         onOpenChange={() => undefined}
         onInterpret={async () => undefined}
       />,
@@ -106,6 +103,7 @@ describe('PubchiFeedBuilder — visual regression', () => {
         proposal={{ ...proposal('following'), mode: 'update', target_feed_id: existingFeed.id }}
         existingFeed={existingFeed}
         open
+        tier="assisted"
         onOpenChange={() => undefined}
         onInterpret={async () => undefined}
       />,
@@ -123,17 +121,15 @@ describe('PubchiFeedBuilder — visual regression', () => {
       .toHaveAttribute('placeholder', 'Describe what to change…');
   });
 
-  it('captures the blocked followers proposal with unmapped likes notice', async () => {
+  it('captures a proposal with wishes the service could not map', async () => {
     const screen = await renderForVRT(
       <PubchiFeedBuilder
         proposal={proposal('followers', [
-          {
-            request: 'likes',
-            reason: 'likes_unavailable',
-            suggestion: "Feeds can't filter by likes because Pubky doesn't model likes; closest: Popularity or Recent",
-          },
+          { request: 'likes', reason: 'likes_unavailable' },
+          { request: 'followers', reason: 'followers_not_authorable' },
         ])}
         open
+        tier="assisted"
         onOpenChange={() => undefined}
         onInterpret={async () => undefined}
       />,
@@ -143,9 +139,13 @@ describe('PubchiFeedBuilder — visual regression', () => {
     await expect.element(surface).toHaveAttribute('data-surface', 'pubchi-feed-builder');
     await expect.element(surface).toBeVisible();
     await expect
-      .element(screen.getByRole('alert'))
-      .toHaveTextContent('Followers was requested but is not available in this App — choose another reach.');
-    await expect.element(screen.getByTestId('save-feed-button')).toBeDisabled();
+      .element(
+        screen.getByText("Your followers can't be the audience of a feed, so All is selected. You can change it.", {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    await expect.element(screen.getByTestId('save-feed-button')).toBeEnabled();
     await matchVrtElementScreenshot(surface, 'pubchi-feed-builder-blocked');
   });
 });

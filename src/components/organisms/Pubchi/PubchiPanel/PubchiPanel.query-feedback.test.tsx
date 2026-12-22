@@ -6,12 +6,9 @@ import { PubchiPanel } from '@/organisms/Pubchi/PubchiPanel/PubchiPanel';
 const mocks = vi.hoisted(() => ({
   fetchPubchiQuery: vi.fn(),
   toast: vi.fn(),
-  signingAvailable: true,
 }));
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}));
+vi.mock('@/hooks/usePubchiFollowsNobody/usePubchiFollowsNobody', () => ({ usePubchiFollowsNobody: () => false }));
 
 vi.mock('@/libs/pubchi/flags', () => ({
   isPubchiPanelEnabled: () => true,
@@ -30,7 +27,11 @@ vi.mock('@/controllers/pubchi/pubchi', async (importOriginal) => {
       ensureDeviceReady: vi.fn().mockResolvedValue(true),
       reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),
       listDeviceKeys: vi.fn().mockResolvedValue([]),
+      hadDeviceListingFailures: () => false,
       loadPubchiConfig: vi.fn().mockResolvedValue(null),
+      loadPubchiContext: vi.fn().mockResolvedValue(null),
+      getCurrentDeviceSigner: vi.fn().mockResolvedValue('signer'),
+      getPendingRevocations: () => [],
       getCapabilityApprovalUrl: vi.fn(),
       adoptCapabilityApproval: vi.fn(),
     },
@@ -43,10 +44,6 @@ vi.mock('@/controllers/feed/feed', () => ({
 
 vi.mock('@/molecules/Toaster/toast', () => ({
   toast: (...args: unknown[]) => mocks.toast(...args),
-}));
-
-vi.mock('@/libs/pubchi/device-key', () => ({
-  getCurrentDeviceKey: () => Promise.resolve(mocks.signingAvailable ? {} : undefined),
 }));
 
 vi.mock('@/stores/auth/auth.store', () => {
@@ -66,7 +63,6 @@ describe('PubchiPanel query validation', () => {
   beforeEach(() => {
     mocks.fetchPubchiQuery.mockReset();
     mocks.toast.mockReset();
-    mocks.signingAvailable = true;
   });
 
   it.each(['', '   '])('rejects a blank question (%j) before sending a request', async (question) => {

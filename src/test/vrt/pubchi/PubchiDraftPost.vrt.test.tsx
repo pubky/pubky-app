@@ -21,8 +21,8 @@ vi.mock('@/libs/pubchi/flags', () => ({
   isPubchiEnabled: () => true,
 }));
 
-vi.mock('@/controllers/user/user', () => ({
-  UserController: { getOrFetch: vi.fn(async () => undefined) },
+vi.mock('@/hooks/useUserDetailsFromIds/useUserDetailsFromIds', () => ({
+  useUserDetailsFromIds: () => ({ users: [], isLoading: false }),
 }));
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
@@ -50,7 +50,12 @@ describe('Pubchi C6 draft post — visual regression', () => {
   it('renders the production draft card on desktop', async () => {
     vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('proposed');
     const screen = await renderForVRT(
-      <PubchiAnswerCard answer={typedAnswer} binding={binding} currentUserPubky={answerFixture.owner} />,
+      <PubchiAnswerCard
+        answer={typedAnswer}
+        binding={binding}
+        tier="assisted"
+        currentUserPubky={answerFixture.owner}
+      />,
       { viewport: VRT_VIEWPORT_DESKTOP },
     );
     await expect.element(screen.getByTestId('pubchi-draft-post')).toBeVisible();
@@ -62,7 +67,12 @@ describe('Pubchi C6 draft post — visual regression', () => {
   it('renders the production draft card on mobile', async () => {
     vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('proposed');
     await renderForVRT(
-      <PubchiAnswerCard answer={typedAnswer} binding={binding} currentUserPubky={answerFixture.owner} />,
+      <PubchiAnswerCard
+        answer={typedAnswer}
+        binding={binding}
+        tier="assisted"
+        currentUserPubky={answerFixture.owner}
+      />,
       { viewport: VRT_VIEWPORT_MOBILE },
     );
     await matchVrtFrameScreenshot('pubchi-draft-post-proposed-mobile');
@@ -71,7 +81,12 @@ describe('Pubchi C6 draft post — visual regression', () => {
   it('renders the applied draft card on desktop', async () => {
     vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('applied');
     const screen = await renderForVRT(
-      <PubchiAnswerCard answer={typedAnswer} binding={binding} currentUserPubky={answerFixture.owner} />,
+      <PubchiAnswerCard
+        answer={typedAnswer}
+        binding={binding}
+        tier="assisted"
+        currentUserPubky={answerFixture.owner}
+      />,
       { viewport: VRT_VIEWPORT_DESKTOP },
     );
     await expect.element(screen.getByTestId('pubchi-draft-post-revert')).toBeVisible();
@@ -81,7 +96,12 @@ describe('Pubchi C6 draft post — visual regression', () => {
   it('renders the rejected draft card on desktop', async () => {
     vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('rejected');
     const screen = await renderForVRT(
-      <PubchiAnswerCard answer={typedAnswer} binding={binding} currentUserPubky={answerFixture.owner} />,
+      <PubchiAnswerCard
+        answer={typedAnswer}
+        binding={binding}
+        tier="assisted"
+        currentUserPubky={answerFixture.owner}
+      />,
       { viewport: VRT_VIEWPORT_DESKTOP },
     );
     await expect.element(screen.getByTestId('pubchi-draft-post-rejected')).toBeVisible();

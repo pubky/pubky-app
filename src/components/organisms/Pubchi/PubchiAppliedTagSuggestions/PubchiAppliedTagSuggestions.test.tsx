@@ -43,8 +43,8 @@ describe('PubchiAppliedTagSuggestions', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Revert' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Revert/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check again for tag builder' })).toBeInTheDocument();
   });
 
   it('passes only the application id to actions', () => {
@@ -52,7 +52,7 @@ describe('PubchiAppliedTagSuggestions', () => {
     const onReconcile = vi.fn();
     render(<PubchiAppliedTagSuggestions suggestions={[base]} onRevert={onRevert} onReconcile={onReconcile} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revert tag builder' }));
     expect(onRevert).toHaveBeenCalledWith(base.applicationId);
     expect(onReconcile).not.toHaveBeenCalled();
   });

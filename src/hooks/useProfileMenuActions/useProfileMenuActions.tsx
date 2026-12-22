@@ -15,6 +15,7 @@ import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
 import { actionErrorMessage } from '@/i18n/actionErrorMessage';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
+import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import { truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -78,7 +79,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
       icon: Bot,
       onClick: () => {
         PubchiController.openFlyout({
-          question: 'Suggest tags for this user',
+          question: PUBCHI_QUESTIONS.suggestUserTags,
           source: 'chip',
           target: { kind: 'user', uri: buildUri(userId, 'user') },
         });

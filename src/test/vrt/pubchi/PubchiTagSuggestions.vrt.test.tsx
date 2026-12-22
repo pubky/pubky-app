@@ -16,19 +16,14 @@ vi.mock('@/stores/auth/auth.store', () => ({
     }),
 }));
 
-vi.mock('@/libs/pubchi/tag-application', () => ({
-  canApplyTagSuggestion: vi.fn(() => false),
-  tagApplicationBinding: vi.fn(),
-}));
-
-vi.mock('@/controllers/user/user', () => ({
-  UserController: { getOrFetch: vi.fn(async () => undefined) },
+vi.mock('@/hooks/useUserDetailsFromIds/useUserDetailsFromIds', () => ({
+  useUserDetailsFromIds: () => ({ users: [], isLoading: false }),
 }));
 
 const answer = {
   ...answerFixture,
   summary: 'One safe tag suggestion was found for this profile.',
-  evidence: [answerFixture.target.uri],
+  evidence: [],
   tag_suggestions: [
     {
       label: 'pubky-app',
@@ -74,7 +69,7 @@ const discoveredSuggestions: DiscoveredTagSuggestion[] = [
 describe('Pubchi C5 tag suggestions — visual regression', () => {
   it('renders the production answer card on desktop', async () => {
     const screen = await renderForVRT(
-      <PubchiAnswerCard answer={typedAnswer} binding={binding} currentUserPubky={answer.owner} />,
+      <PubchiAnswerCard answer={typedAnswer} binding={binding} tier="assisted" currentUserPubky={answer.owner} />,
       { viewport: VRT_VIEWPORT_DESKTOP },
     );
     await expect.element(screen.getByTestId('pubchi-tag-suggestion-0')).toBeVisible();
@@ -83,9 +78,12 @@ describe('Pubchi C5 tag suggestions — visual regression', () => {
   });
 
   it('renders the production answer card on mobile', async () => {
-    await renderForVRT(<PubchiAnswerCard answer={typedAnswer} binding={binding} currentUserPubky={answer.owner} />, {
-      viewport: VRT_VIEWPORT_MOBILE,
-    });
+    await renderForVRT(
+      <PubchiAnswerCard answer={typedAnswer} binding={binding} tier="assisted" currentUserPubky={answer.owner} />,
+      {
+        viewport: VRT_VIEWPORT_MOBILE,
+      },
+    );
     await matchVrtFrameScreenshot('pubchi-tag-suggestions-mobile');
   });
 

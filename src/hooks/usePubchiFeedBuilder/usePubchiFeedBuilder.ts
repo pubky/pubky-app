@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
-import { SETTINGS_ROUTES } from '@/app/routes';
+import { usePathname, useRouter } from 'next/navigation';
+import { APP_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
 import { SOCIAL_V1_FEEDS_DIRECTORY } from '@/config/auth';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
-import { FeedController } from '@/controllers/feed/feed';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
-import { publishPubchiSync } from '@/controllers/pubchi/pubchi-sync';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
-import { CUSTOM_FEED_CONTENT_ALL, type CustomFeedFormData } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
-import { PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
+import {
+  CUSTOM_FEED_CONTENT_ALL,
+  type CustomFeedFormData,
+  customFeedFormDefaults,
+  customFeedFormValuesFromFeed,
+} from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { sessionCovers } from '@/libs/pubchi/capabilities';
+import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { feedProposalV2ToCreateParams } from '@/libs/pubchi/feed-map';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import { buildFeedStreamId } from '@/models/feed/feed.helpers';
@@ -15,50 +21,64 @@ import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
-export function usePubchiFeedBuilder({
-  proposal,
-  existingFeed,
-  onOpenChange,
-}: {
-  proposal: FeedProposalV2;
+type UsePubchiFeedBuilderParams = {
+  /** Missing while the user fills in the feed by hand. */
+  proposal?: FeedProposalV2;
+  /** The feed being changed. Missing for a new feed. */
   existingFeed?: FeedModelSchema;
   onOpenChange: (open: boolean) => void;
-}) {
-  const mapped = feedProposalV2ToCreateParams(proposal);
-  const owner = useAuthStore((state) => state.currentUserPubky);
-  const initialValues: CustomFeedFormData = {
-    ...mapped.params,
-    reach: mapped.params.reach === 'followers' ? 'all' : mapped.params.reach,
-    content: mapped.params.content ?? CUSTOM_FEED_CONTENT_ALL,
+};
+
+/** `count` is null when this browser could not read its saved posts. */
+type FeedPreview = { count: number | null };
+
+const PREVIEW_DELAY_MS = 250;
+
+function toFeedSettings({ reach, content, ...rest }: CustomFeedFormData) {
+  return {
+    ...rest,
+    reach: reach === TAGGED_AS_FILTER_KEY ? ('wot' as const) : reach,
+    content: content === CUSTOM_FEED_CONTENT_ALL ? null : content,
   };
+}
+
+export function usePubchiFeedBuilder({ proposal, existingFeed, onOpenChange }: UsePubchiFeedBuilderParams) {
+  const toastText = useAsyncTranslations('usePubchiFeedBuilder');
+  const errorText = useAsyncTranslations('PubchiErrors');
+  const pathname = usePathname();
+  const router = useRouter();
+  const owner = useAuthStore((state) => state.currentUserPubky);
+  // The form is created once per builder revision, so these are its starting values and not live ones.
+  const [initialValues] = useState<CustomFeedFormData>(() => {
+    if (proposal) {
+      const params = feedProposalV2ToCreateParams(proposal);
+      return customFeedFormValuesFromFeed({ ...params, id: '', created_at: 0, updated_at: 0 });
+    }
+    return existingFeed ? customFeedFormValuesFromFeed(existingFeed) : customFeedFormDefaults;
+  });
   const [draft, setDraft] = useState(initialValues);
-  const [preview, setPreview] = useState<{ ids: string[]; error: boolean }>({ ids: [], error: false });
+  const [preview, setPreview] = useState<FeedPreview>({ count: 0 });
 
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       if (!owner) {
-        setPreview({ ids: [], error: true });
+        setPreview({ count: null });
         return;
       }
-      const feed: FeedModelSchema = {
-        id: existingFeed?.id ?? 'pubchi-preview',
-        ...draft,
-        reach: draft.reach === TAGGED_AS_FILTER_KEY ? 'wot' : draft.reach,
-        content: draft.content === CUSTOM_FEED_CONTENT_ALL ? null : draft.content,
-        created_at: 0,
-        updated_at: 0,
-      };
       void (async () => {
         try {
-          const streamId = buildFeedStreamId(feed, owner);
+          const streamId = buildFeedStreamId(
+            { ...toFeedSettings(draft), id: existingFeed?.id ?? 'pubchi-preview', created_at: 0, updated_at: 0 },
+            owner,
+          );
           const cached = await StreamPostsController.getLocalStream({ streamId });
-          if (!cancelled) setPreview({ ids: (cached?.stream ?? []).slice(0, 5), error: false });
+          if (!cancelled) setPreview({ count: cached?.stream.length ?? 0 });
         } catch {
-          if (!cancelled) setPreview({ ids: [], error: true });
+          if (!cancelled) setPreview({ count: null });
         }
       })();
-    }, 250);
+    }, PREVIEW_DELAY_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -66,68 +86,53 @@ export function usePubchiFeedBuilder({
   }, [draft, existingFeed?.id, owner]);
 
   const save = async (data: CustomFeedFormData): Promise<boolean> => {
-    if (!mapped.canApply) {
-      toast({ variant: 'error', title: 'Choose supported settings before applying the feed.' });
-      return false;
-    }
-    const session = useAuthStore.getState().selectSession();
-    const capabilities = session?.info.capabilities ?? [];
-    const sessionOwner = session?.info.publicKey?.z32?.();
-    const canWriteFeed =
-      Boolean(owner) &&
-      sessionOwner === owner &&
-      sessionCovers(capabilities, SOCIAL_V1_FEEDS_DIRECTORY) &&
-      sessionCovers(capabilities, PUBCHI_HOMESERVER_DIRECTORY) &&
-      sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY);
-    if (!canWriteFeed) {
+    if (!owner) return false;
+    const capabilities = useAuthStore.getState().selectSession()?.info.capabilities ?? [];
+    // An old sign-in can cover Pubchi and still lack the folder where feeds are kept.
+    if (!sessionCovers(capabilities, SOCIAL_V1_FEEDS_DIRECTORY)) {
       toast({
         variant: 'error',
-        title: 'Re-approve Pubchi in Ring to record this feed',
+        title: toastText('approvalNeeded'),
         action: {
-          label: 'Re-approve',
-          altText: 'Re-approve Pubchi in Ring',
-          onClick: () => {
-            window.location.assign(SETTINGS_ROUTES.PUBCHI);
-          },
+          label: toastText('openSettings'),
+          altText: toastText('openSettings'),
+          onClick: () => router.push(SETTINGS_ROUTES.PUBCHI),
         },
       });
       return false;
     }
-    let feed: FeedModelSchema | null;
+
+    let applied: Awaited<ReturnType<typeof PubchiController.commitApplyFeed>>;
     try {
-      const changes = {
-        ...data,
-        reach: data.reach === TAGGED_AS_FILTER_KEY ? 'wot' : data.reach,
-        content: data.content === CUSTOM_FEED_CONTENT_ALL ? null : data.content,
-      };
-      feed = existingFeed
-        ? await FeedController.commitUpdate({ feedId: existingFeed.id, changes })
-        : await FeedController.commitCreate(changes);
-    } catch {
-      toast({ variant: 'error', title: "Couldn't save the feed. Try again." });
+      applied = await PubchiController.commitApplyFeed({
+        params: toFeedSettings(data),
+        ...(existingFeed ? { existingFeedId: existingFeed.id } : {}),
+        ...(proposal ? { proposal } : {}),
+      });
+    } catch (error) {
+      const code = pubchiQueryErrorCode(error);
+      toast({
+        variant: 'error',
+        title: code === 'PUBCHI_READ_ONLY' ? errorText(pubchiErrorCopy(code).messageKey) : toastText('feedNotSaved'),
+      });
       return false;
     }
+    const { feed, provenanceSaved } = applied;
+    // The account changed while the write waited: nothing was saved, and nobody is here to tell.
     if (!feed || useAuthStore.getState().currentUserPubky !== owner) return false;
-    let provenanceRecorded = true;
-    try {
-      provenanceRecorded = await PubchiController.commitRecordBuiltFeed({
-        proposal,
-        feed,
-        provenanceFeedId: existingFeed?.id,
-      });
-    } catch {
-      provenanceRecorded = false;
-    }
-    if (useAuthStore.getState().currentUserPubky !== owner) return false;
-    publishPubchiSync(owner!, 'created');
+
     toast(
-      provenanceRecorded
-        ? { title: 'Feed applied' }
-        : { variant: 'warning', title: "Feed applied, but couldn't save its Pubchi record" },
+      proposal && !provenanceSaved
+        ? { variant: 'warning', title: toastText('recordNotSaved') }
+        : { title: toastText(existingFeed ? 'feedUpdated' : 'feedCreated') },
     );
+    // Changed settings give a feed a new ID, and with it a new address. Move only a reader who is on the old one.
+    if (existingFeed && feed.id !== existingFeed.id && pathname === `${APP_ROUTES.FEED}/${existingFeed.id}`) {
+      router.replace(`${APP_ROUTES.FEED}/${feed.id}`);
+    }
     onOpenChange(false);
     return true;
   };
 
-  return { mapped, initialValues, preview, save, setDraft };
+  return { initialValues, preview, save, setDraft };
 }

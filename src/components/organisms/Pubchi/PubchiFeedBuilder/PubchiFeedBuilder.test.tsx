@@ -1,14 +1,32 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FeedController } from '@/controllers/feed/feed';
+import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
-import { publishPubchiSync } from '@/controllers/pubchi/pubchi-sync';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
+import { ValidationErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
-import { PubchiFeedBuilder } from './PubchiFeedBuilder';
+import { toast } from '@/molecules/Toaster/toast';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { mockRingSession } from '@/test-utils/pubky';
+import { PubchiFeedBuilder, type PubchiFeedBuilderProps } from './PubchiFeedBuilder';
 
 const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-const authState = vi.hoisted(() => ({ capabilities: [] as string[] }));
+const navigation = vi.hoisted(() => ({ pathname: '/home', push: vi.fn(), replace: vi.fn() }));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => navigation.pathname,
+  useRouter: () => ({ push: navigation.push, replace: navigation.replace }),
+}));
+vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useRequireAuth: () => ({ waitForAuth: async () => true }),
+}));
+vi.mock('@/hooks/useTagSuggestions/useTagSuggestions', () => ({
+  useTagSuggestions: () => ({ suggestions: [] }),
+}));
 
 const proposal: FeedProposalV2 = {
   schema: 'pubchi-feed-proposal',
@@ -21,7 +39,7 @@ const proposal: FeedProposalV2 = {
   feed: {
     name: 'Builders',
     icon: 'rss',
-    feed: { reach: 'following', sort: 'recent', layout: 'columns' },
+    feed: { reach: 'following', sort: 'recent', layout: 'columns', tags: ['bitcoin'] },
   },
   mapping: { status: 'exact', unmapped: [] },
   warnings: [],
@@ -31,7 +49,8 @@ const proposal: FeedProposalV2 = {
 const feed: FeedModelSchema = {
   id: 'feed-1',
   name: 'Builders',
-  tags: [],
+  icon: 'rss',
+  tags: ['bitcoin'],
   domain_tags: [],
   reach: 'following',
   sort: 'recent',
@@ -41,104 +60,186 @@ const feed: FeedModelSchema = {
   updated_at: 1,
 };
 
-vi.mock('@/controllers/feed/feed', () => ({
-  FeedController: {
-    commitCreate: vi.fn(),
-    commitUpdate: vi.fn(),
-  },
-}));
+function renderBuilder(props: Partial<PubchiFeedBuilderProps> = {}) {
+  const onOpenChange = vi.fn();
+  const onInterpret = vi.fn(async () => {});
+  render(
+    <TooltipProvider>
+      <PubchiFeedBuilder open tier="assisted" onOpenChange={onOpenChange} onInterpret={onInterpret} {...props} />
+    </TooltipProvider>,
+  );
+  return { onOpenChange, onInterpret };
+}
 
-vi.mock('@/controllers/pubchi/pubchi-sync', () => ({ publishPubchiSync: vi.fn() }));
-vi.mock('@/controllers/pubchi/pubchi', () => ({ PubchiController: { commitRecordBuiltFeed: vi.fn() } }));
-vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
-vi.mock('@/controllers/stream/posts/posts', () => ({
-  StreamPostsController: { getLocalStream: vi.fn().mockResolvedValue({ stream: [] }) },
-}));
-vi.mock('@/atoms/Button/Button', () => ({
-  Button: ({ children, ...props }: { children: React.ReactNode }) => <button {...props}>{children}</button>,
-}));
-vi.mock('@/atoms/Typography/Typography', () => ({
-  Typography: ({ children, ...props }: { children: React.ReactNode }) => <div {...props}>{children}</div>,
-}));
-vi.mock('@/organisms/CustomFeedDialog/CustomFeedDialog', () => ({
-  CustomFeedDialog: ({
-    onSubmitOverride,
-    extraContent,
-  }: {
-    onSubmitOverride: (data: Record<string, unknown>) => Promise<boolean>;
-    extraContent: React.ReactNode;
-  }) => (
-    <div>
-      <button
-        type="button"
-        onClick={() => void onSubmitOverride({ name: 'Builders', icon: 'rss', tags: [], domain_tags: [] })}
-      >
-        Apply feed
-      </button>
-      {extraContent}
-    </div>
-  ),
-}));
-
-vi.mock('@/stores/auth/auth.store', () => ({
-  useAuthStore: Object.assign(
-    (selector: (state: { currentUserPubky: string }) => unknown) => selector({ currentUserPubky: OWNER }),
-    {
-      getState: () => ({
-        currentUserPubky: OWNER,
-        selectSession: () => ({
-          info: {
-            publicKey: { z32: () => OWNER },
-            capabilities: authState.capabilities,
-          },
-        }),
-      }),
-    },
-  ),
-}));
+async function save(name: string) {
+  await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name }));
+}
 
 describe('PubchiFeedBuilder', () => {
   beforeEach(() => {
-    authState.capabilities = [];
-    vi.clearAllMocks();
+    navigation.pathname = '/home';
+    navigation.push.mockReset();
+    navigation.replace.mockReset();
+    vi.mocked(toast).mockReset();
+    useAuthStore.setState({ currentUserPubky: OWNER, session: mockRingSession(['/:rw'], OWNER) });
+    vi.spyOn(PubchiController, 'commitApplyFeed').mockResolvedValue({ feed, provenanceSaved: true });
+    vi.spyOn(StreamPostsController, 'getLocalStream').mockResolvedValue(null);
   });
 
-  it('denies a legacy grant with Pubchi permissions but no private Social feed write', async () => {
-    authState.capabilities = ['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
-    render(<PubchiFeedBuilder proposal={proposal} open onOpenChange={vi.fn()} onInterpret={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Apply feed' }));
-
-    await vi.waitFor(() => expect(vi.mocked(FeedController.commitCreate)).not.toHaveBeenCalled());
-    expect(vi.mocked(PubchiController.commitRecordBuiltFeed)).not.toHaveBeenCalled();
-    expect(vi.mocked(publishPubchiSync)).not.toHaveBeenCalled();
-  });
-
-  it('skips provenance when the guarded feed write returns no row', async () => {
-    authState.capabilities = ['/:rw'];
-    vi.mocked(FeedController.commitCreate).mockResolvedValue(null);
-    render(<PubchiFeedBuilder proposal={proposal} open onOpenChange={vi.fn()} onInterpret={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Apply feed' }));
-
-    await vi.waitFor(() => expect(FeedController.commitCreate).toHaveBeenCalledOnce());
-    expect(PubchiController.commitRecordBuiltFeed).not.toHaveBeenCalled();
-    expect(publishPubchiSync).not.toHaveBeenCalled();
-  });
-
-  it('reports a provenance failure as a warning after applying the feed', async () => {
-    authState.capabilities = ['/:rw'];
-    vi.mocked(FeedController.commitCreate).mockResolvedValue(feed);
-    vi.mocked(PubchiController.commitRecordBuiltFeed).mockRejectedValue(new Error('provenance unavailable'));
-
-    render(<PubchiFeedBuilder proposal={proposal} open onOpenChange={vi.fn()} onInterpret={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Apply feed' }));
-
-    await vi.waitFor(() => expect(vi.mocked(publishPubchiSync)).toHaveBeenCalledWith(OWNER, 'created'));
-    const { toast } = await import('@/molecules/Toaster/toast');
-    expect(toast).toHaveBeenCalledWith({
-      variant: 'warning',
-      title: "Feed applied, but couldn't save its Pubchi record",
+  it('saves an interpreted feed with its proposal', async () => {
+    const { onOpenChange } = renderBuilder({ proposal });
+    await save('Apply feed');
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(PubchiController.commitApplyFeed).toHaveBeenCalledExactlyOnceWith({
+      params: {
+        name: 'Builders',
+        icon: 'rss',
+        tags: ['bitcoin'],
+        domain_tags: [],
+        reach: 'following',
+        sort: 'recent',
+        content: null,
+        layout: 'columns',
+      },
+      proposal,
     });
+    expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'Feed created' });
+  });
+
+  it('shows wishes the service could not map as notices that never block saving', async () => {
+    renderBuilder({
+      proposal: {
+        ...proposal,
+        feed: { ...proposal.feed, icon: '', feed: { ...proposal.feed.feed, reach: 'followers' } },
+        mapping: {
+          status: 'adjusted',
+          unmapped: [
+            { request: 'likes', reason: 'likes_unavailable' },
+            { request: 'my followers', reason: 'followers_not_authorable' },
+            { request: 'only on Mondays', reason: 'ambiguous' },
+          ],
+        },
+      },
+    });
+    const notices = screen.getByTestId('pubchi-feed-notices');
+    expect(notices).toHaveTextContent("Feeds can't filter by likes. The closest order is Popularity or Recent.");
+    expect(notices).toHaveTextContent("Your followers can't be the audience of a feed, so All is selected.");
+    expect(notices).toHaveTextContent("Pubchi couldn't turn this into a filter: only on Mondays");
+    await save('Apply feed');
+    await waitFor(() =>
+      expect(PubchiController.commitApplyFeed).toHaveBeenCalledWith(
+        expect.objectContaining({ params: expect.objectContaining({ reach: 'all' }) }),
+      ),
+    );
+  });
+
+  it('warns when the feed is saved without its Pubchi record', async () => {
+    vi.mocked(PubchiController.commitApplyFeed).mockResolvedValue({ feed, provenanceSaved: false });
+    const { onOpenChange } = renderBuilder({ proposal });
+    await save('Apply feed');
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      variant: 'warning',
+      title: "Feed saved, but it won't be listed under your Pubchi's feeds.",
+    });
+  });
+
+  it.each([
+    ['/feed/feed-1', 1],
+    ['/home', 0],
+  ])(
+    'after a change that gives the feed a new address, a reader on %s is moved %i time(s)',
+    async (pathname, moves) => {
+      navigation.pathname = pathname;
+      vi.mocked(PubchiController.commitApplyFeed).mockResolvedValue({
+        feed: { ...feed, id: 'feed-2' },
+        provenanceSaved: true,
+      });
+      const { onOpenChange } = renderBuilder({ existingFeed: feed });
+      await save('Update feed');
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(vi.mocked(PubchiController.commitApplyFeed).mock.calls[0][0]).toEqual({
+        params: expect.objectContaining({ name: 'Builders' }),
+        existingFeedId: 'feed-1',
+      });
+      expect(navigation.replace).toHaveBeenCalledTimes(moves);
+      if (moves) expect(navigation.replace).toHaveBeenCalledWith('/feed/feed-2');
+      expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'Feed updated' });
+    },
+  );
+
+  it('stays open and says why when the save is refused', async () => {
+    vi.mocked(PubchiController.commitApplyFeed).mockRejectedValue(
+      Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_READ_ONLY', {
+        service: ErrorService.Pubchi,
+        operation: 'commitApplyFeed',
+        context: { pubchiCode: 'PUBCHI_READ_ONLY' },
+      }),
+    );
+    const { onOpenChange } = renderBuilder({ proposal });
+    await save('Apply feed');
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledExactlyOnceWith({
+        variant: 'error',
+        title: expect.stringContaining('Your Pubchi is Read-only'),
+      }),
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the account changed during the save', async () => {
+    vi.mocked(PubchiController.commitApplyFeed).mockResolvedValue({ feed: null, provenanceSaved: false });
+    const { onOpenChange } = renderBuilder({ proposal });
+    await save('Apply feed');
+    await waitFor(() => expect(PubchiController.commitApplyFeed).toHaveBeenCalledOnce());
+    expect(toast).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('asks for approval when the sign-in does not cover the feeds folder', async () => {
+    useAuthStore.setState({
+      session: mockRingSession(['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'], OWNER),
+    });
+    renderBuilder({ proposal });
+    await save('Apply feed');
+    await waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    const { action } = vi.mocked(toast).mock.calls[0][0];
+    action?.onClick();
+    expect(navigation.push).toHaveBeenCalledWith('/settings/pubchi');
+    expect(PubchiController.commitApplyFeed).not.toHaveBeenCalled();
+  });
+
+  it('shows a Read-only user the proposal without a save button', () => {
+    renderBuilder({ proposal, tier: 'read-only' });
+    expect(screen.getByTestId('feed-name-input')).toHaveValue('Builders');
+    expect(screen.queryByTestId('save-feed-button')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Change its permission level' })).toHaveAttribute(
+      'href',
+      '/settings/pubchi#tier',
+    );
+  });
+
+  it('cannot save while the permission level is unknown', async () => {
+    renderBuilder({ proposal, tier: undefined });
+    await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeDisabled());
+    expect(screen.queryByTestId('pubchi-read-only-notice')).not.toBeInTheDocument();
+  });
+
+  it('counts saved posts for the preview without printing their ids', async () => {
+    vi.mocked(StreamPostsController.getLocalStream).mockResolvedValue({ stream: ['author:post-a', 'author:post-b'] });
+    renderBuilder({ proposal });
+    await waitFor(() =>
+      expect(screen.getByTestId('pubchi-feed-preview')).toHaveTextContent('2 saved posts on this device match.'),
+    );
+    expect(screen.queryByText(/author:post/)).not.toBeInTheDocument();
+  });
+
+  it('sends the description only when asked to', () => {
+    const { onInterpret } = renderBuilder({ initialDescription: 'Posts about chess' });
+    expect(screen.getByLabelText('Feed description')).toHaveValue('Posts about chess');
+    expect(onInterpret).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the filters' }));
+    expect(onInterpret).toHaveBeenCalledExactlyOnceWith('Posts about chess');
   });
 });

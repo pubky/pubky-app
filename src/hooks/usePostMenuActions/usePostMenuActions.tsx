@@ -42,6 +42,7 @@ import { actionErrorMessage } from '@/i18n/actionErrorMessage';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
+import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import { stripPubkyPrefix, truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
@@ -146,7 +147,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
       icon: Bot,
       onClick: () => {
         PubchiController.openFlyout({
-          question: 'Summarize this thread',
+          question: PUBCHI_QUESTIONS.summarizeThread,
           source: 'post-menu',
           target: { kind: 'post', uri: buildUri(postAuthorId, 'post', parsedId.id) },
         });

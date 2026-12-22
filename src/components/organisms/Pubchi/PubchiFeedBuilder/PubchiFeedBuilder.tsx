@@ -1,23 +1,36 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
+import { Label } from '@/atoms/Label/Label';
+import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
 import { usePubchiFeedBuilder } from '@/hooks/usePubchiFeedBuilder/usePubchiFeedBuilder';
+import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
+import { PUBCHI_QUESTION_MAX_LENGTH } from '@/libs/pubchi/limits';
+import { isSamePageLinkClick } from '@/libs/pubchi/same-page-link';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { CustomFeedDialog } from '@/organisms/CustomFeedDialog/CustomFeedDialog';
+import { PubchiReadOnlyNotice } from '../PubchiReadOnlyNotice/PubchiReadOnlyNotice';
 
 export type PubchiFeedBuilderProps = {
-  proposal: FeedProposalV2;
+  /** Missing while the user fills in the feed by hand. */
+  proposal?: FeedProposalV2;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onInterpret: (question: string, replaceAll: boolean) => Promise<void>;
+  onInterpret: (description: string) => Promise<void>;
+  /** The feed being changed. Missing for a new feed. */
   existingFeed?: FeedModelSchema;
-  initialQuestion?: string;
+  initialDescription?: string;
   interpreting?: boolean;
   interpretationError?: string;
+  /** Unknown while the settings load. Only `assisted` may save. */
+  tier?: EffectiveTier;
 };
+
+const INPUT_ID = 'pubchi-feed-interpret-input';
 
 export function PubchiFeedBuilder({
   proposal,
@@ -25,28 +38,17 @@ export function PubchiFeedBuilder({
   onOpenChange,
   onInterpret,
   existingFeed,
-  initialQuestion = '',
+  initialDescription = '',
   interpreting = false,
   interpretationError,
+  tier,
 }: PubchiFeedBuilderProps) {
-  const [question, setQuestion] = useState(initialQuestion);
-  const [replaceAll, setReplaceAll] = useState(false);
-  const { mapped, initialValues, preview, save, setDraft } = usePubchiFeedBuilder({
-    proposal,
-    existingFeed,
-    onOpenChange,
-  });
-  const hasFollowers = proposal.feed.feed.reach === 'followers';
-
-  const notices = proposal.mapping.unmapped.map((entry) => (
-    <Typography key={`${entry.request}-${entry.reason}`} size="xs" className="text-muted-foreground">
-      {entry.reason === 'likes_unavailable'
-        ? "Feeds can't filter by likes because Pubky doesn't model likes; closest: Popularity or Recent"
-        : entry.reason === 'followers_not_authorable'
-          ? 'Followers reach is not available in this App'
-          : (entry.suggestion ?? entry.request)}
-    </Typography>
-  ));
+  const ui = useTranslations('PubchiFeedBuilder');
+  const reach = useTranslations('FilterReach');
+  const sort = useTranslations('FilterSort');
+  const [description, setDescription] = useState(initialDescription);
+  const { initialValues, preview, save, setDraft } = usePubchiFeedBuilder({ proposal, existingFeed, onOpenChange });
+  const readOnly = tier !== undefined && tier !== 'assisted';
 
   return (
     <CustomFeedDialog
@@ -55,88 +57,80 @@ export function PubchiFeedBuilder({
       onOpenChange={onOpenChange}
       initialValues={initialValues}
       onSubmitOverride={save}
-      canSave={mapped.canApply && !interpreting}
+      canSave={tier === 'assisted' && !interpreting}
+      hideSave={readOnly}
       surfaceId="pubchi-feed-builder"
       onValuesChange={setDraft}
-      saveLabel={mapped.canApply ? (existingFeed ? 'Update feed' : 'Apply feed') : 'Choose supported settings'}
+      saveLabel={ui(existingFeed ? 'update' : 'apply')}
       extraContent={
-        <div className="flex flex-col gap-3 rounded-md border border-dashed p-3">
-          <div>
-            <Typography className="font-medium">How feeds work</Typography>
+        <div
+          className="flex flex-col gap-3 rounded-md border border-dashed p-3"
+          onClick={(event) => {
+            if (isSamePageLinkClick(event)) onOpenChange(false);
+          }}
+        >
+          <div className="flex flex-col gap-1">
+            <Typography size="sm" className="font-semibold">
+              {ui('title')}
+            </Typography>
             <Typography size="xs" className="text-muted-foreground">
-              Set the filters below, or describe the feed and let Pubchi fill them in.
+              {ui('help')}
+            </Typography>
+            <Typography size="xs" className="text-muted-foreground">
+              {ui('reachHelp', {
+                following: reach('following'),
+                friends: reach('friends'),
+                network: reach('network'),
+                me: reach('me'),
+                all: reach('all'),
+              })}
+            </Typography>
+            <Typography size="xs" className="text-muted-foreground">
+              {ui('sortHelp', { recent: sort('recent'), popularity: sort('popularity') })}
             </Typography>
           </div>
-          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-            <Typography size="xs">
-              Reach: Following = people you follow; Friends = mutual follows; All = everyone; WoT = within two hops of
-              your follows; Me = only you; Followers = not available in this App.
-            </Typography>
-            <Typography size="xs">Sort: Recent or Popularity (tags, reposts, replies).</Typography>
-            <Typography size="xs">Layout: Columns, Wide, Visual, or List.</Typography>
-            <Typography size="xs">Content: All, Short, Long, Image, Video, Link, File, or Collection.</Typography>
-          </div>
-          {notices}
-          {interpretationError ? (
-            <Typography role="alert" size="sm">
-              {interpretationError}
-            </Typography>
-          ) : null}
-          <label htmlFor="pubchi-feed-interpret-input" className="text-xs font-medium">
-            {existingFeed ? 'Changes to make' : 'Feed description'}
-          </label>
-          <textarea
-            id="pubchi-feed-interpret-input"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder={existingFeed ? 'Describe what to change…' : 'Describe the feed you want to create…'}
-            className="min-h-20 rounded-md border bg-background p-2 text-sm"
-            data-testid="pubchi-feed-interpret-input"
-          />
-          <div className="flex items-center gap-2">
-            <input
-              id="pubchi-feed-replace"
-              type="checkbox"
-              checked={replaceAll}
-              onChange={(event) => setReplaceAll(event.target.checked)}
-            />
-            <label htmlFor="pubchi-feed-replace" className="text-sm">
-              Replace all settings
-            </label>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => void onInterpret(question, replaceAll)}
-              disabled={interpreting || !question.trim()}
-            >
-              Interpret
-            </Button>
-          </div>
-          {hasFollowers ? (
-            <Typography size="xs" role="alert" className="text-destructive">
-              Followers was requested but is not available in this App — choose another reach.
-            </Typography>
-          ) : null}
-          <Typography size="xs" className="text-muted-foreground">
-            Preview from this device — the installed feed may differ
-          </Typography>
-          {preview.error ? (
-            <Typography size="xs" role="status">
-              Preview unavailable; your settings are still editable
-            </Typography>
-          ) : preview.ids.length === 0 ? (
-            <Typography size="xs" role="status">
-              Preview: no cached posts match yet — the feed will fill as posts arrive
-            </Typography>
-          ) : (
-            <ul data-testid="pubchi-feed-preview-results" className="flex flex-col gap-1">
-              {preview.ids.map((id) => (
-                <li key={id} className="truncate text-xs">
-                  {id}
+          {proposal?.mapping.unmapped.length ? (
+            <ul data-testid="pubchi-feed-notices" className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              {proposal.mapping.unmapped.map(({ request, reason, suggestion }) => (
+                <li key={`${request}-${reason}`}>
+                  {reason === 'likes_unavailable'
+                    ? ui('likesNotice', { recent: sort('recent'), popularity: sort('popularity') })
+                    : reason === 'followers_not_authorable'
+                      ? ui('followersNotice', { all: reach('all') })
+                      : (suggestion ?? ui('unmappedNotice', { request }))}
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
+          {interpretationError ? (
+            <Typography role="alert" size="sm" data-testid="pubchi-feed-interpret-error" className="text-destructive">
+              {interpretationError}
+            </Typography>
+          ) : null}
+          <Label htmlFor={INPUT_ID} className="text-xs">
+            {ui(existingFeed ? 'changesLabel' : 'descriptionLabel')}
+          </Label>
+          <Textarea
+            id={INPUT_ID}
+            data-testid={INPUT_ID}
+            value={description}
+            maxLength={PUBCHI_QUESTION_MAX_LENGTH}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder={ui(existingFeed ? 'changesPlaceholder' : 'descriptionPlaceholder')}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            className="self-start"
+            disabled={interpreting || !description.trim()}
+            onClick={() => void onInterpret(description)}
+          >
+            {ui(interpreting ? 'interpreting' : 'interpret')}
+          </Button>
+          <Typography size="xs" role="status" data-testid="pubchi-feed-preview" className="text-muted-foreground">
+            {preview.count === null ? ui('previewFailed') : ui('preview', { count: preview.count })}
+          </Typography>
+          {readOnly ? <PubchiReadOnlyNotice /> : null}
         </div>
       }
     />

@@ -1,16 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
 import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { Logger } from '@/libs/logger/logger';
 import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { readLocalCursor, writeLocalCursor } from '@/libs/pubchi/capabilities-v1';
 import { parsePubchiCursor } from '@/libs/pubchi/cursor';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
+import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import { isPubchiKnownAnswerBasis } from '@/libs/pubchi/schemas/answer';
 import {
   type Conversation,
@@ -18,9 +19,10 @@ import {
   type PubchiTarget,
 } from '@/libs/pubchi/schemas/ask-body';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
+import { receivedTagsReply } from '@/libs/pubchi/who-tagged-me';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
+import { type PubchiLastAnswer, usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import {
   type PubchiQueryFormData,
   pubchiQueryFormDefaults,
@@ -28,13 +30,14 @@ import {
   QUERY_FORM_FIELDS,
 } from './usePubchiQuery.types';
 
-const SIGNING_UNAVAILABLE = "This browser isn't set up for Pubchi yet. Set it up to start asking.";
-
 function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException || error instanceof Error) && error.name === 'AbortError';
 }
 
-/** Display answers in full. Follow-up requests accept shorter turns and only known basis values. */
+/**
+ * Display answers in full. Follow-up requests accept shorter turns and only known basis values. The cut keeps the
+ * start of an answer, because that is where it names its subject.
+ */
 function conversationForRequest({ turns }: Conversation): Conversation {
   return {
     turns: turns.map((turn) => {
@@ -49,11 +52,22 @@ function conversationForRequest({ turns }: Conversation): Conversation {
   };
 }
 
+type AnswerSuccess = PubchiLastAnswer['success'];
+type FeedSuccess = Exclude<PubchiQuerySuccess, AnswerSuccess>;
+
+function isAnswer(success: PubchiQuerySuccess): success is AnswerSuccess {
+  return success.kind === 'answer' || success.kind === 'query';
+}
+
 export function usePubchiQuery() {
+  const toastText = useAsyncTranslations('usePubchiQuery');
+  const errorText = useAsyncTranslations('PubchiErrors');
   const owner = useAuthStore((state) => state.currentUserPubky);
   const generation = useAuthStore((state) => state.generation);
   const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
   const addConversationTurn = usePubchiStore((state) => state.addConversationTurn);
+  const setLastAnswer = usePubchiStore((state) => state.setLastAnswer);
+  const lastAnswer = usePubchiStore((state) => (owner && state.ownerPubky === owner ? state.lastAnswer : undefined));
   const abortRef = useRef<AbortController | null>(null);
   const inFlightRequestIdRef = useRef(0);
   const inFlightRequestKeyRef = useRef<string | null>(null);
@@ -66,18 +80,18 @@ export function usePubchiQuery() {
   const [signingAvailable, setSigningAvailable] = useState(false);
   const [pubchiAvailable, setPubchiAvailable] = useState<boolean | undefined>(undefined);
   const [setupLoading, setSetupLoading] = useState(false);
-  const [result, setResult] = useState<PubchiQuerySuccess | undefined>(undefined);
+  // Answers live in the store so they survive closing the panel. Feed proposals go straight to the builder.
+  const [feedResult, setFeedResult] = useState<FeedSuccess | undefined>(undefined);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [cursorSource, setCursorSource] = useState<'device' | 'remote' | 'none'>('none');
 
-  const form = useForm<PubchiQueryFormData>({
-    resolver: zodResolver(pubchiQueryFormSchema),
+  const form = useLocalizedForm<PubchiQueryFormData>(pubchiQueryFormSchema, {
     defaultValues: pubchiQueryFormDefaults,
   });
 
-  const setupDevice = useCallback((): Promise<boolean> => {
+  // The React Compiler skips this hook because of its `try`/`finally`, so the setup effect needs a stable callback.
+  const setupDevice = useCallback((explicit = false): Promise<boolean> => {
     const setup = deviceSetupRef.current;
     if (!setup?.isCurrent()) return Promise.resolve(false);
     if (setup.pending) return setup.pending;
@@ -88,7 +102,8 @@ export function usePubchiQuery() {
         if (!setup.isCurrent()) return false;
         const available = Boolean(pubchi?.verified);
         setPubchiAvailable(available);
-        return available && (await PubchiController.ensureDeviceReady());
+        if (!available) return false;
+        return explicit ? await PubchiController.setUpDevice() : await PubchiController.ensureDeviceReady();
       } catch {
         return false;
       }
@@ -122,9 +137,8 @@ export function usePubchiQuery() {
     setSigningAvailable(false);
     setPubchiAvailable(undefined);
     setSetupLoading(false);
-    setResult(undefined);
+    setFeedResult(undefined);
     setErrorCode(undefined);
-    setCursorSource('none');
     if (owner && !isLoggingOut) void setupDevice();
     return () => {
       deviceSetupRef.current = null;
@@ -169,11 +183,7 @@ export function usePubchiQuery() {
     purpose: Phase0Purpose,
     requestOptions: { proposalVersion?: 2; targetFeedId?: string; currentFeed?: unknown; target?: PubchiTarget } = {},
   ): Promise<boolean> => {
-    if (!isPubchiPanelEnabled()) {
-      setErrorCode('PUBCHI_DISABLED');
-      toast({ variant: 'error', title: 'PUBCHI_DISABLED', dismissButton: true });
-      return false;
-    }
+    if (!isPubchiPanelEnabled()) return false;
     const setup = deviceSetupRef.current;
     const auth = useAuthStore.getState();
     if (!setup?.isCurrent() || auth.currentUserPubky !== owner || auth.generation !== generation) return false;
@@ -202,6 +212,7 @@ export function usePubchiQuery() {
       inFlightRequestIdRef.current === requestId &&
       usePubchiStore.getState().conversationGeneration === requestGeneration;
     setLoading(true);
+    setFeedResult(undefined);
     setErrorCode(undefined);
     let ok = false;
     try {
@@ -212,11 +223,11 @@ export function usePubchiQuery() {
             const ready = setup.pending ? await setup.pending : setup.ready;
             if (!isCurrent()) return;
             if (!ready) {
-              setErrorCode(SIGNING_UNAVAILABLE);
+              setErrorCode('BROWSER_NOT_SET_UP');
               return;
             }
             const rawQuestion = values[QUERY_FORM_FIELDS.QUESTION];
-            const catchUp = purpose === 'ask' && rawQuestion === 'What did I miss?';
+            const catchUp = purpose === 'ask' && rawQuestion === PUBCHI_QUESTIONS.missed;
             const remoteCursorAvailable = Boolean(
               owner &&
               catchUp &&
@@ -228,7 +239,6 @@ export function usePubchiQuery() {
               : null;
             if (!isCurrent()) return;
             const cursor = remoteCursor ?? (owner && catchUp ? parsePubchiCursor(readLocalCursor(owner)) : null);
-            setCursorSource(remoteCursor ? 'remote' : cursor ? 'device' : 'none');
             const conversation = usePubchiStore.getState().conversation;
             const next = await PubchiController.fetchPubchiQuery({
               question: cursor ? `What did I miss since ${new Date(cursor).toISOString()}` : rawQuestion,
@@ -239,61 +249,60 @@ export function usePubchiQuery() {
               ...requestOptions,
             });
             if (!isCurrent()) return;
-            const acceptResult = () => {
-              setResult(next);
-              if (form.getValues(QUERY_FORM_FIELDS.QUESTION) === submittedQuestion) {
-                form.setValue(QUERY_FORM_FIELDS.QUESTION, '', { shouldDirty: false });
-              }
-              ok = true;
-            };
-            const nextUntil = next.kind === 'answer' ? parsePubchiCursor(next.result.continuation?.until) : null;
-            if (
-              requestOwner &&
-              next.kind === 'answer' &&
-              next.result.owner === requestOwner &&
-              catchUp &&
-              next.result.continuation?.complete &&
-              nextUntil &&
-              (cursor === null || Date.parse(nextUntil) > Date.parse(cursor))
-            ) {
-              acceptResult();
-              try {
-                if (remoteCursorAvailable) await PubchiController.savePubchiCursor(requestOwner, nextUntil);
-                else {
-                  const latest = parsePubchiCursor(readLocalCursor(requestOwner));
-                  if (!latest || Date.parse(nextUntil) > Date.parse(latest)) writeLocalCursor(requestOwner, nextUntil);
-                }
-              } catch (error) {
-                if (!isCurrent()) return;
-                Logger.warn('Failed to save Pubchi catch-up position', { error });
-                toast({
-                  variant: 'warning',
-                  title: "Answer shown; couldn't save your catch-up position",
-                  dismissButton: true,
-                });
-              }
+            if (form.getValues(QUERY_FORM_FIELDS.QUESTION) === submittedQuestion) {
+              form.setValue(QUERY_FORM_FIELDS.QUESTION, '', { shouldDirty: false });
+            }
+            ok = true;
+            if (!isAnswer(next)) {
+              setFeedResult(next);
               return;
             }
-            acceptResult();
-            if (purpose === 'ask' && requestOwner && next.kind === 'answer') {
-              addConversationTurn({ role: 'user', text: rawQuestion }, requestOwner);
-              addConversationTurn(
-                {
-                  role: 'assistant',
-                  text: next.result.summary,
-                  ...(next.result.basis ? { basis: next.result.basis } : {}),
-                  ...(next.result.citations ? { citations: next.result.citations } : {}),
-                },
-                requestOwner,
-              );
+            if (!requestOwner) return;
+            addConversationTurn({ role: 'user', text: rawQuestion }, requestOwner);
+            addConversationTurn(
+              next.kind === 'query'
+                ? { role: 'assistant', text: receivedTagsReply(next.result.items), basis: 'graph' }
+                : {
+                    role: 'assistant',
+                    text: next.result.summary,
+                    ...(next.result.basis ? { basis: next.result.basis } : {}),
+                    ...(next.result.citations ? { citations: next.result.citations } : {}),
+                  },
+              requestOwner,
+            );
+            setLastAnswer(
+              { success: next, cursorSource: remoteCursor ? 'remote' : cursor ? 'device' : 'none' },
+              requestOwner,
+            );
+            const nextUntil = next.kind === 'answer' ? parsePubchiCursor(next.result.continuation?.until) : null;
+            if (
+              !catchUp ||
+              next.kind !== 'answer' ||
+              next.result.owner !== requestOwner ||
+              !next.result.continuation?.complete ||
+              !nextUntil ||
+              (cursor !== null && Date.parse(nextUntil) <= Date.parse(cursor))
+            ) {
+              return;
+            }
+            // The answer is on screen. Saving the position must not look like more waiting.
+            setLoading(false);
+            try {
+              if (remoteCursorAvailable) await PubchiController.savePubchiCursor(requestOwner, nextUntil);
+              else {
+                const latest = parsePubchiCursor(readLocalCursor(requestOwner));
+                if (!latest || Date.parse(nextUntil) > Date.parse(latest)) writeLocalCursor(requestOwner, nextUntil);
+              }
+            } catch (error) {
+              if (!isCurrent()) return;
+              Logger.warn('Failed to save Pubchi catch-up position', { error });
+              toast({ variant: 'warning', title: toastText('positionNotSaved'), dismissButton: true });
             }
           } catch (error) {
             if (!isCurrent() || isAbortError(error)) return;
             const code = pubchiQueryErrorCode(error);
-            const { message } = pubchiErrorCopy(code);
             setErrorCode(code);
-            setResult(undefined);
-            toast({ variant: 'error', title: message, dismissButton: true });
+            toast({ variant: 'error', title: errorText(pubchiErrorCopy(code).messageKey), dismissButton: true });
           }
         },
         () => {
@@ -311,20 +320,26 @@ export function usePubchiQuery() {
     }
   };
 
+  /** Forget the previous failure and any feed proposal. The newest answer goes with its conversation. */
+  const reset = () => {
+    setFeedResult(undefined);
+    setErrorCode(undefined);
+  };
+
   return {
     form,
     submit,
     cancel,
-    result,
+    reset,
+    result: feedResult ?? lastAnswer?.success,
     errorCode,
     loading,
     elapsedMs,
     enabled: isPubchiPanelEnabled(),
     pubchiAvailable,
     signingAvailable,
-    signingUnavailableMessage: SIGNING_UNAVAILABLE,
     setupDevice,
     setupLoading,
-    cursorSource,
+    cursorSource: lastAnswer?.cursorSource ?? 'none',
   };
 }

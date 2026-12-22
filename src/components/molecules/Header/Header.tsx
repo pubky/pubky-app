@@ -145,6 +145,14 @@ export function HeaderNavigationButtons({
   const pathname = usePathname();
   const pubchiOpen = usePubchiStore((state) => state.flyout.open);
   const feedBuilderOpen = usePubchiStore((state) => state.feedBuilder.open);
+  const shownPathnameRef = React.useRef(pathname);
+  // This header stays mounted between pages, and a link inside the Pubchi panel must not open a page behind it.
+  React.useEffect(() => {
+    if (shownPathnameRef.current === pathname) return;
+    shownPathnameRef.current = pathname;
+    PubchiController.closeFlyout();
+    PubchiController.closeFeedBuilder();
+  }, [pathname]);
   const counterString = counter > 21 ? '21+' : counter.toString();
   return (
     <Container className={cn('hidden w-auto flex-row items-center justify-start gap-3 lg:flex', className)}>

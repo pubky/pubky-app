@@ -6,9 +6,11 @@ import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { matchVrtElementScreenshot, renderForVRT } from '@/test-utils/vrt';
 import { VRT_VIEWPORT_DESKTOP } from '@/test-utils/vrt.viewports';
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+vi.mock('@/hooks/useUserDetailsFromIds/useUserDetailsFromIds', () => ({
+  useUserDetailsFromIds: () => ({ users: [], isLoading: false }),
 }));
+
+vi.mock('@/hooks/usePubchiFollowsNobody/usePubchiFollowsNobody', () => ({ usePubchiFollowsNobody: () => false }));
 
 const mockQuery = vi.hoisted(() => ({
   signingAvailable: true,
@@ -44,7 +46,7 @@ vi.mock('@/hooks/usePubchiQuery/usePubchiQuery', () => ({
       form,
       submit: vi.fn(),
       cancel: vi.fn(),
-      applyFeed: vi.fn(),
+      reset: vi.fn(),
       result: mockQuery.answer ? ANSWER : undefined,
       errorCode: mockQuery.errorCode,
       loading: mockQuery.loading,
@@ -52,9 +54,9 @@ vi.mock('@/hooks/usePubchiQuery/usePubchiQuery', () => ({
       enabled: true,
       pubchiAvailable: true,
       signingAvailable: mockQuery.signingAvailable,
-      signingUnavailableMessage: "This browser isn't set up for Pubchi yet. Set it up to start asking.",
       setupDevice: vi.fn(),
       setupLoading: false,
+      cursorSource: 'none',
     };
   },
 }));
@@ -68,6 +70,10 @@ vi.mock('@/libs/pubchi/flags', () => ({
 }));
 
 const enrollment = {
+  loadState: 'ready',
+  retryLoad: vi.fn(),
+  syncStatus: 'idle',
+  retrySync: vi.fn(),
   needsReapproval: false,
   reapprove: vi.fn(),
   loading: false,
@@ -83,6 +89,7 @@ const enrollment = {
     | {
         tier: 'read-only' | 'assisted' | 'autonomous';
         brain: { execution: 'synonym-hosted' | 'self-hosted' };
+        summary: { include_sources: boolean };
       }
     | undefined,
 };
@@ -140,6 +147,37 @@ describe('PubchiPanel — visual regression', () => {
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
   });
 
+  it.each([
+    [360, 640],
+    [390, 844],
+  ])('keeps the question and its buttons on a %ix%i screen under a long answer', async (width, height) => {
+    usePubchiStore.setState({
+      conversation: {
+        turns: [
+          { role: 'user', text: 'An older question' },
+          { role: 'assistant', text: 'An older answer' },
+          { role: 'user', text: 'Tell me everything' },
+          { role: 'assistant', text: 'A long answer about Pubky. '.repeat(120) },
+        ],
+      },
+    });
+    const screen = await renderForVRT(<PubchiPanel open onOpenChange={() => {}} />, { viewport: { width, height } });
+    for (const id of ['pubchi-ask', 'pubchi-daily-question', 'pubchi-build-feed']) {
+      const box = screen.getByTestId(id).element().getBoundingClientRect();
+      expect(box.bottom).toBeLessThanOrEqual(height);
+      expect(box.right).toBeLessThanOrEqual(width);
+    }
+    const area = screen.getByTestId('pubchi-scroll-area').element();
+    expect(area.scrollHeight).toBeGreaterThan(area.clientHeight);
+    expect(area.clientHeight).toBeGreaterThan(height / 4);
+    // The newest exchange starts at the top of the area, below the older ones that were scrolled past.
+    const offset =
+      screen.getByText('Tell me everything').element().getBoundingClientRect().top - area.getBoundingClientRect().top;
+    expect(area.scrollTop).toBeGreaterThan(0);
+    expect(offset).toBeGreaterThan(0);
+    expect(offset).toBeLessThan(area.clientHeight / 2);
+  });
+
   it('guards the production surface marker', async () => {
     mockQuery.signingAvailable = true;
     const screen = await renderForVRT(<PubchiPanel open onOpenChange={() => {}} />, {
@@ -167,17 +205,16 @@ describe('PubchiPanel — visual regression', () => {
     enrollment.config = {
       tier: 'assisted',
       brain: { execution: 'synonym-hosted' },
+      summary: { include_sources: true },
     };
     const screen = await renderForVRT(<PubchiPanel open onOpenChange={() => {}} />, {
       viewport: VRT_VIEWPORT_DESKTOP,
     });
     await expect.element(screen.getByTestId('pubchi-flyout-header')).toBeVisible();
     await expect.element(screen.getByTestId('pubchi-capabilities-compact')).toBeVisible();
-    // Radix initially focuses the copy button. Set pointer modality for this resting-state capture.
+    // Radix initially focuses the first link. Set pointer modality for this resting-state capture.
     await screen.getByRole('heading', { name: 'Pubchi', exact: true }).click();
     const panel = screen.getByTestId(PUBCHI_PANEL_SURFACE);
-    // Chromium can pick either of two Linux monospace faces. Pin the face in the CI image for this key row.
-    panel.element().style.setProperty('--font-mono', '"WenQuanYi Zen Hei Mono", monospace');
     await matchVrtElementScreenshot(panel, 'pubchi-panel-enrolled-desktop');
   });
 

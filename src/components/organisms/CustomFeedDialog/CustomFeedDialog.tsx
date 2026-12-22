@@ -59,13 +59,16 @@ interface CustomFeedDialogSharedProps {
   children?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  onSubmitOverride?: (
-    data: import('@/hooks/useCustomFeedForm/useCustomFeedForm.types').CustomFeedFormData,
-  ) => Promise<boolean>;
+  /** Starting values that replace the defaults or the stored feed. */
+  initialValues?: CustomFeedFormData;
+  /** Save through the caller instead of the feed controller. */
+  onSubmitOverride?: (data: CustomFeedFormData) => Promise<boolean>;
+  /** Shown between the filters and the footer. */
   extraContent?: ReactNode;
   saveLabel?: string;
   onValuesChange?: (data: CustomFeedFormData) => void;
   canSave?: boolean;
+  hideSave?: boolean;
   surfaceId?: string;
 }
 
@@ -73,12 +76,10 @@ type CustomFeedDialogProps =
   | (CustomFeedDialogSharedProps & {
       mode: 'create';
       feed?: never;
-      initialValues?: import('@/hooks/useCustomFeedForm/useCustomFeedForm.types').CustomFeedFormData;
     })
   | (CustomFeedDialogSharedProps & {
       mode: 'edit';
       feed: FeedModelSchema;
-      initialValues?: import('@/hooks/useCustomFeedForm/useCustomFeedForm.types').CustomFeedFormData;
     });
 
 function isVisualCustomFeedContentSupported(content?: CustomFeedFormContent): boolean {
@@ -663,18 +664,20 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
             </Button>
           )}
 
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={handleSaveFeed}
-            disabled={loading || !form.formState.isValid || props.canSave === false}
-            className="h-15 w-full"
-            data-testid="save-feed-button"
-            data-cy="custom-feed-save-btn"
-          >
-            <Check className="size-4" />
-            {props.saveLabel ?? ui('saveFeed')}
-          </Button>
+          {props.hideSave ? null : (
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={handleSaveFeed}
+              disabled={loading || !form.formState.isValid || props.canSave === false}
+              className="h-15 w-full"
+              data-testid="save-feed-button"
+              data-cy="custom-feed-save-btn"
+            >
+              <Check className="size-4" />
+              {props.saveLabel ?? ui('saveFeed')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

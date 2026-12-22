@@ -1,18 +1,16 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { buildTag, buildUri } from 'pubky-social-specs';
+import { buildUri } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
+import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
+import { toast } from '@/molecules/Toaster/toast';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { PUBCHI_PANEL_SURFACE, PubchiPanel } from './PubchiPanel';
 
 const TEST_OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}));
 
 vi.mock('react-hook-form', () => ({
   useWatch: () => watchedQuestion.value,
@@ -24,6 +22,8 @@ vi.mock('@/organisms/RingApprovalDialog/RingApprovalDialog', () => ({
 
 const submit = vi.fn();
 const cancel = vi.fn();
+const resetQuery = vi.fn();
+const retryLoad = vi.fn();
 const retrySync = vi.fn();
 const reapprove = vi.fn();
 const setupDevice = vi.fn();
@@ -49,13 +49,14 @@ const builderProps = vi.hoisted(() => ({ current: undefined as Record<string, un
 const hookState = {
   form: {
     control: {},
-    getValues: () => ({ question: '' }),
+    getValues: vi.fn((): unknown => ({ question: '' })),
     trigger: async () => true,
     setValue: vi.fn(),
     reset: vi.fn(),
   },
   submit,
   cancel,
+  reset: resetQuery,
   result: undefined as PubchiQuerySuccess | undefined,
   errorCode: undefined as string | undefined,
   loading: false,
@@ -63,18 +64,25 @@ const hookState = {
   enabled: true,
   pubchiAvailable: true as boolean | undefined,
   signingAvailable: true,
-  signingUnavailableMessage: "This browser isn't set up for Pubchi yet. Set it up to start asking.",
   setupDevice,
   setupLoading: false,
+  cursorSource: 'none' as const,
+};
+const CONFIG = {
+  tier: 'assisted' as 'read-only' | 'assisted' | 'autonomous',
+  brain: { execution: 'synonym-hosted' },
+  summary: { include_sources: true },
 };
 const enrollmentState = {
+  loadState: 'ready' as 'loading' | 'ready' | 'error',
+  retryLoad,
   syncStatus: 'idle' as 'idle' | 'syncing' | 'rate-limited' | 'error',
   retrySync,
   needsReapproval: false,
   reapprove,
   loading: false,
   pubchi: undefined as { bot: string; displayName: string; verified: boolean } | undefined,
-  config: undefined as { tier: 'read-only' | 'assisted' | 'autonomous'; brain: { execution: string } } | undefined,
+  config: undefined as typeof CONFIG | undefined,
 };
 
 vi.mock('@/hooks/usePubchiQuery/usePubchiQuery', () => ({
@@ -83,6 +91,11 @@ vi.mock('@/hooks/usePubchiQuery/usePubchiQuery', () => ({
 
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
   usePubchiEnrollment: () => enrollmentState,
+}));
+
+const followsNobody = vi.hoisted(() => ({ value: false }));
+vi.mock('@/hooks/usePubchiFollowsNobody/usePubchiFollowsNobody', () => ({
+  usePubchiFollowsNobody: (enabled: boolean) => enabled && followsNobody.value,
 }));
 
 vi.mock('@/libs/pubchi/flags', () => ({
@@ -118,6 +131,8 @@ vi.mock('@/controllers/feed/feed', () => ({
     get: getFeed,
   },
 }));
+
+vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 
 vi.mock('../PubchiFeedBuilder/PubchiFeedBuilder', () => ({
   PubchiFeedBuilder: (props: Record<string, unknown>) => {
@@ -160,11 +175,35 @@ vi.mock('@/molecules/ControlledTextareaField/ControlledTextareaField', () => ({
   ),
 }));
 
+const ANSWER = {
+  kind: 'answer' as const,
+  result: {
+    schema: 'pubchi-answer' as const,
+    version: 1 as const,
+    bot: TEST_OWNER,
+    owner: TEST_OWNER,
+    generated_at: 1,
+    run_id: 'answer',
+    purpose: 'ask' as const,
+    question: 'Who is active?',
+    summary: 'Alice is active.',
+    evidence: [],
+    sources: [],
+    tool_trace_summary: { tools: [], call_count: 0, truncated: false },
+    policy_version: 1 as const,
+  },
+};
+
 describe('PubchiPanel', () => {
   beforeEach(() => {
     enrollmentState.syncStatus = 'idle';
+    enrollmentState.loadState = 'ready';
+    followsNobody.value = false;
     retrySync.mockReset();
+    retryLoad.mockReset();
+    resetQuery.mockReset();
     cancel.mockReset();
+    hookState.signingAvailable = true;
     enrollmentState.needsReapproval = false;
     enrollmentState.pubchi = undefined;
     enrollmentState.config = undefined;
@@ -179,6 +218,7 @@ describe('PubchiPanel', () => {
     hookState.errorCode = undefined;
     hookState.form.setValue.mockReset();
     hookState.form.reset.mockReset();
+    hookState.form.getValues.mockReset().mockReturnValue({ question: '' });
     hookState.form.setValue.mockImplementation((name, value) => {
       if (name === 'question') watchedQuestion.value = value;
     });
@@ -194,6 +234,7 @@ describe('PubchiPanel', () => {
     closeFeedBuilder.mockImplementation(() => usePubchiStore.getState().closeFeedBuilder());
     closeFlyout.mockImplementation(() => usePubchiStore.getState().closeFlyout());
     builderProps.current = undefined;
+    vi.mocked(toast).mockReset();
     usePubchiStore.getState().clear();
   });
 
@@ -267,11 +308,11 @@ describe('PubchiPanel', () => {
   });
 
   it.each([
-    ['graph', 'What the graph shows'],
+    ['graph', 'From public Pubky data'],
     ['web', 'From the web'],
     ['knowledge', 'From Pubky docs'],
     ['mixed', 'From more than one source'],
-    ['model', 'From what I know'],
+    ['model', "From the model's own knowledge"],
   ])('uses the %s heading for a saved answer', (basis, heading) => {
     usePubchiStore.setState({ conversation: { turns: [{ role: 'assistant', text: 'Saved answer', basis }] } });
     render(<PubchiPanel open onOpenChange={() => {}} />);
@@ -298,27 +339,35 @@ describe('PubchiPanel', () => {
     expect(submit).toHaveBeenCalledWith('ask', { target: { kind: 'post', uri } });
   });
 
-  it('cancels a pending answer without describing an unreported backend stage', () => {
+  it('announces progress in one region that stays mounted, and lets the user cancel', () => {
+    const view = render(<PubchiPanel open onOpenChange={() => {}} />);
+    const region = screen.getByTestId('pubchi-live-region');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toBeEmptyDOMElement();
+
     hookState.loading = true;
     hookState.elapsedMs = 2_450;
-    const view = render(<PubchiPanel open onOpenChange={() => {}} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Working on your answer…');
-    expect(screen.queryByText(/Reading the graph/)).not.toBeInTheDocument();
+    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(region).toHaveTextContent('Working on your answer…');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
     expect(cancel).toHaveBeenCalledOnce();
 
     hookState.elapsedMs = 15_000;
     view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Still working on your answer…');
+    expect(region).toHaveTextContent('Still working on your answer…');
+
+    hookState.loading = false;
+    hookState.result = ANSWER;
+    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.getByTestId('pubchi-live-region')).toBe(region);
+    expect(region).toHaveTextContent('Your answer is ready.');
   });
 
   it('offers a retry for failed sync while keeping the conversation available', () => {
     enrollmentState.syncStatus = 'error';
     usePubchiStore.setState({ conversation: { turns: [{ role: 'user', text: 'Existing question' }] } });
     render(<PubchiPanel open onOpenChange={() => {}} />);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Pubchi could not sync. Your current data is still available.',
-    );
+    expect(screen.getByText("Pubchi couldn't sync. What you see may be out of date.")).toBeVisible();
     expect(screen.getByText('Existing question')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry sync' }));
     expect(retrySync).toHaveBeenCalledOnce();
@@ -327,8 +376,90 @@ describe('PubchiPanel', () => {
   it('explains rate-limited sync without offering a cap-bypassing retry', () => {
     enrollmentState.syncStatus = 'rate-limited';
     render(<PubchiPanel open onOpenChange={() => {}} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Pubchi sync is paused briefly. It will retry automatically.');
+    expect(screen.getByText('Pubchi sync is paused for a moment. It continues by itself.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Retry sync' })).not.toBeInTheDocument();
+  });
+
+  it('offers a retry after a failed load instead of a new Pubchi', () => {
+    enrollmentState.loadState = 'error';
+    hookState.pubchiAvailable = undefined;
+    hookState.signingAvailable = false;
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.queryByTestId('pubchi-create-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-setup-device')).not.toBeInTheDocument();
+    // Nobody read the permission level, so none is claimed.
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Ask about people, posts and tags on Pubky.');
+    fireEvent.click(within(screen.getByTestId('pubchi-load-error')).getByRole('button', { name: 'Try again' }));
+    expect(retryLoad).toHaveBeenCalledOnce();
+    expect(setupDevice).toHaveBeenCalledWith();
+  });
+
+  it('does not offer to create a Pubchi or to set up the browser while both are loading', () => {
+    enrollmentState.loadState = 'loading';
+    hookState.pubchiAvailable = undefined;
+    hookState.signingAvailable = false;
+    hookState.setupLoading = true;
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.getByTestId('pubchi-flyout-header-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-create-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pubchi-setup-device')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['read-only', "It can't post, tag or save feeds for you."],
+    ['assisted', 'Each one waits for your approval.'],
+  ] as const)('describes the %s level truthfully', (tier, text) => {
+    enrollmentState.config = { ...CONFIG, tier };
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(expect.stringContaining(text));
+  });
+
+  it('keeps the question field outside the scrolling conversation', () => {
+    hookState.result = ANSWER;
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    const scrollArea = screen.getByTestId('pubchi-scroll-area');
+    expect(scrollArea).toContainElement(screen.getByTestId('pubchi-answer'));
+    for (const id of ['pubchi-question', 'pubchi-ask', 'pubchi-daily-question', 'pubchi-build-feed']) {
+      expect(scrollArea).not.toContainElement(screen.getByTestId(id));
+    }
+    expect(scrollArea.compareDocumentPosition(screen.getByTestId('pubchi-question'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('shows the newest answer once, inside its exchange', () => {
+    usePubchiStore.setState({
+      conversation: {
+        turns: [
+          { role: 'user', text: 'Who is active?' },
+          { role: 'assistant', text: 'Alice is active.' },
+        ],
+      },
+    });
+    hookState.result = ANSWER;
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.getAllByText('Alice is active.')).toHaveLength(1);
+    expect(screen.getByTestId('pubchi-conversation')).toContainElement(screen.getByTestId('pubchi-answer'));
+  });
+
+  it.each([true, false])('follows the sources preference (%s) of the owner', (include_sources) => {
+    enrollmentState.config = { ...CONFIG, summary: { include_sources } };
+    hookState.result = {
+      ...ANSWER,
+      result: { ...ANSWER.result, tool_trace_summary: { tools: ['top_posts'], call_count: 1, truncated: false } },
+    } as PubchiQuerySuccess;
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.queryAllByTestId('pubchi-tool-trace')).toHaveLength(include_sources ? 1 : 0);
+  });
+
+  it('tells a user who follows nobody where to find people', () => {
+    followsNobody.value = true;
+    hookState.result = {
+      ...ANSWER,
+      result: { ...ANSWER.result, question: 'Who should I follow?', summary: 'No evidence.' },
+    } as PubchiQuerySuccess;
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(screen.getByRole('link', { name: 'Find people to follow' })).toBeInTheDocument();
   });
 
   it('submits the readable prompt with the selected post when opened from the post menu', () => {
@@ -361,6 +492,24 @@ describe('PubchiPanel', () => {
     PubchiController.openFlyout();
     render(<PubchiPanel open onOpenChange={() => {}} />);
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('sends a question from another page with its purpose as soon as this browser can sign', () => {
+    hookState.signingAvailable = false;
+    hookState.form.getValues.mockReturnValue('Who tagged me?');
+    PubchiController.openFlyout({
+      question: 'Who tagged me?',
+      source: 'chip',
+      submit: true,
+      purpose: 'who-tagged-me',
+    });
+    const view = render(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(submit).not.toHaveBeenCalled();
+    expect(usePubchiStore.getState().flyout.prefill).toBeDefined();
+
+    hookState.signingAvailable = true;
+    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+    expect(submit).toHaveBeenCalledExactlyOnceWith('who-tagged-me', undefined);
   });
 
   it('starts a fresh conversation for a second post-menu summarize', () => {
@@ -411,7 +560,7 @@ describe('PubchiPanel', () => {
     expect(screen.getByTestId('pubchi-summarize-thread')).toBeEnabled();
     fireEvent.click(screen.getByTestId('pubchi-suggest-tags'));
     expect(screen.getByTestId('pubchi-suggest-tags')).toBeInTheDocument();
-    expect(submit).toHaveBeenCalledWith('ask', { target });
+    expect(submit).toHaveBeenLastCalledWith('ask', { target });
     expect(hookState.form.setValue).toHaveBeenCalledWith('question', 'Suggest tags for this post', {
       shouldValidate: true,
     });
@@ -509,7 +658,7 @@ describe('PubchiPanel', () => {
     await waitFor(() => expect(screen.queryByTestId('pubchi-suggest-tags')).not.toBeInTheDocument());
   });
 
-  it('drops a consumed target when starting a new conversation', () => {
+  it('starts a new conversation without the old target, error or answer', () => {
     const owner = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
     const target = { kind: 'user' as const, uri: buildUri(TEST_OWNER, 'user') };
     const question = 'Suggest tags for this user';
@@ -523,190 +672,174 @@ describe('PubchiPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
     expect(screen.queryByTestId('pubchi-suggest-tags')).not.toBeInTheDocument();
     expect(hookState.form.reset).toHaveBeenCalledWith({ question: '' });
+    expect(resetQuery).toHaveBeenCalledOnce();
+    expect(usePubchiStore.getState().conversation.turns).toEqual([]);
   });
 
-  it('shows an older feed response without replacing or closing an editable draft', () => {
-    const owner = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-    watchedQuestion.value = 'Builders to follow';
-    const view = render(<PubchiPanel open onOpenChange={vi.fn()} />);
-    fireEvent.click(screen.getByTestId('pubchi-build-feed'));
-    const draft = usePubchiStore.getState().feedBuilder.proposal;
-    const calls = openFeedBuilder.mock.calls.length;
-    hookState.result = {
-      kind: 'feed',
-      applyAllowed: true,
-      result: {
-        schema: 'pubchi-feed-proposal',
-        version: 1,
-        owner,
-        bot: owner,
-        generated_at: 1,
-        feed: { name: 'Legacy proposal', created_at: 1, feed: { reach: 'all', sort: 'recent', layout: 'columns' } },
-        warnings: [],
-        installed_user_feed_id: null,
-      },
-    };
-    view.rerender(<PubchiPanel open onOpenChange={vi.fn()} />);
-    expect(screen.getByTestId('pubchi-feed-version-error')).toHaveTextContent('older feed format');
-    expect(builderProps.current?.interpretationError).toContain('Your draft is unchanged');
-    expect(builderProps.current?.proposal).toBe(draft);
-    expect(usePubchiStore.getState().feedBuilder.open).toBe(true);
-    expect(openFeedBuilder).toHaveBeenCalledTimes(calls);
-    expect(screen.getByTestId('pubchi-question')).toHaveValue('Builders to follow');
-    hookState.loading = true;
-    view.rerender(<PubchiPanel open onOpenChange={vi.fn()} />);
-    expect(screen.getByTestId('pubchi-feed-builder')).toBeInTheDocument();
-    expect(builderProps.current?.interpreting).toBe(true);
-  });
-
-  it('sends no model-controlled target when interpreting a create proposal', async () => {
-    hookState.result = {
-      kind: 'feed-v2',
-      applyAllowed: false,
-      result: {
-        schema: 'pubchi-feed-proposal',
-        version: 2,
-        bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        generated_at: 1,
-        mode: 'create',
-        target_feed_id: 'model-controlled-target',
-        feed: { name: 'Builders', icon: '', feed: { reach: 'all', sort: 'recent', layout: 'columns' } },
-        mapping: { status: 'exact', unmapped: [] },
-        warnings: [],
-        installed_user_feed_id: null,
-      },
-    } as PubchiQuerySuccess;
-
-    render(<PubchiPanel open onOpenChange={() => {}} />);
-    fireEvent.click(screen.getByText('Interpret'));
-    await vi.waitFor(() => expect(submit).toHaveBeenCalled());
-
-    expect(submit).toHaveBeenCalledWith('build-feed', {
-      proposalVersion: 2,
-    });
-  });
-
-  it('opens each feed result once and opens a new result after refocus', async () => {
-    const proposal = {
+  describe('feed builder', () => {
+    const PROPOSAL = {
       schema: 'pubchi-feed-proposal',
       version: 2,
-      bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-      owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
+      bot: TEST_OWNER,
+      owner: TEST_OWNER,
       generated_at: 1,
       mode: 'create',
-      target_feed_id: null,
+      target_feed_id: 'model-controlled-target',
       feed: { name: 'Builders', icon: '', feed: { reach: 'all', sort: 'recent', layout: 'columns' } },
       mapping: { status: 'exact', unmapped: [] },
       warnings: [],
       installed_user_feed_id: null,
-    };
-    hookState.result = { kind: 'feed-v2', applyAllowed: false, result: proposal } as PubchiQuerySuccess;
-    const view = render(<PubchiPanel open onOpenChange={() => {}} />);
-
-    await vi.waitFor(() => expect(openFeedBuilder).toHaveBeenCalledOnce());
-    usePubchiStore.getState().closeFeedBuilder();
-    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
-    expect(openFeedBuilder).toHaveBeenCalledOnce();
-
-    hookState.result = { kind: 'feed-v2', applyAllowed: false, result: { ...proposal } } as PubchiQuerySuccess;
-    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
-    await vi.waitFor(() => expect(openFeedBuilder).toHaveBeenCalledTimes(2));
-  });
-
-  it('restores the current interpretation question when the request fails', async () => {
-    const proposal = {
-      schema: 'pubchi-feed-proposal',
-      version: 2,
-      bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-      owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-      generated_at: 1,
-      mode: 'create',
-      target_feed_id: null,
-      feed: { name: 'Builders', icon: '', feed: { reach: 'all', sort: 'recent', layout: 'columns' } },
-      mapping: { status: 'exact', unmapped: [] },
-      warnings: [],
-      installed_user_feed_id: null,
-    };
-    watchedQuestion.value = 'current draft';
-    hookState.result = { kind: 'feed-v2', applyAllowed: false, result: proposal } as PubchiQuerySuccess;
-    submit.mockResolvedValue(false);
-    render(<PubchiPanel open onOpenChange={() => {}} />);
-
-    await vi.waitFor(() => expect(builderProps.current).toBeDefined());
-    fireEvent.click(screen.getByText('Interpret'));
-    await vi.waitFor(() =>
-      expect(hookState.form.setValue).toHaveBeenLastCalledWith('question', 'current draft', { shouldValidate: true }),
-    );
-  });
-
-  it('clears the edited feed before submitting a new create question', async () => {
-    const feed = { id: 'feed-a', name: 'Feed A' };
-    getFeed.mockResolvedValue(feed);
-    PubchiController.openFlyout({
-      question: 'Update feed A',
-      feedId: 'feed-a',
-      source: 'chip',
-    });
-    hookState.result = {
+    } as FeedProposalV2;
+    const feedResult = (proposal = PROPOSAL): PubchiQuerySuccess => ({
       kind: 'feed-v2',
-      applyAllowed: false,
-      result: {
-        schema: 'pubchi-feed-proposal',
-        version: 2,
-        bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        generated_at: 1,
-        mode: 'update',
-        target_feed_id: 'feed-a',
-        feed: { name: 'Feed A', icon: '', feed: { reach: 'all', sort: 'recent', layout: 'columns' } },
-        mapping: { status: 'exact', unmapped: [] },
-        warnings: [],
-        installed_user_feed_id: 'feed-a',
-      },
-    } as PubchiQuerySuccess;
-
-    render(<PubchiPanel open onOpenChange={() => {}} />);
-    await vi.waitFor(() => expect(builderProps.current?.existingFeed).toBe(feed));
-
-    fireEvent.click(screen.getByTestId('pubchi-ask'));
-    await vi.waitFor(() => expect(builderProps.current?.existingFeed).toBeUndefined());
-    expect(submit).toHaveBeenCalledWith('ask', undefined);
-  });
-
-  it('clears an edited feed before opening a create proposal', async () => {
-    const feed = { id: 'feed-a', name: 'Feed A' };
-    getFeed.mockResolvedValue(feed);
-    PubchiController.openFlyout({
-      question: 'Update feed A',
-      feedId: 'feed-a',
-      source: 'chip',
+      result: proposal,
     });
-    const updateProposal = {
-      schema: 'pubchi-feed-proposal',
-      version: 2,
-      bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-      owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-      generated_at: 1,
-      mode: 'update',
-      target_feed_id: 'feed-a',
-      feed: { name: 'Feed A', icon: '', feed: { reach: 'all', sort: 'recent', layout: 'columns' } },
-      mapping: { status: 'exact', unmapped: [] },
-      warnings: [],
-      installed_user_feed_id: 'feed-a',
-    };
-    hookState.result = { kind: 'feed-v2', applyAllowed: false, result: updateProposal } as PubchiQuerySuccess;
-    const view = render(<PubchiPanel open onOpenChange={() => {}} />);
-    await vi.waitFor(() => expect(builderProps.current?.existingFeed).toBe(feed));
-    fireEvent.click(screen.getByText('Close feed builder'));
+    const interpret = () => act(async () => fireEvent.click(screen.getByText('Interpret')));
 
-    hookState.result = {
-      kind: 'feed-v2',
-      applyAllowed: false,
-      result: { ...updateProposal, mode: 'create', target_feed_id: null, installed_user_feed_id: null },
-    } as PubchiQuerySuccess;
-    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
-    await vi.waitFor(() => expect(builderProps.current?.existingFeed).toBeUndefined());
+    it('opens empty for a feed made by hand and sends nothing', () => {
+      render(<PubchiPanel open onOpenChange={() => {}} />);
+      fireEvent.click(screen.getByTestId('pubchi-build-feed'));
+      expect(submit).not.toHaveBeenCalled();
+      expect(openFeedBuilder).toHaveBeenCalledExactlyOnceWith();
+      expect(builderProps.current).toMatchObject({
+        proposal: undefined,
+        existingFeed: undefined,
+        initialDescription: '',
+      });
+    });
+
+    it('takes over only text the user wrote and has not sent', () => {
+      const view = render(<PubchiPanel open onOpenChange={() => {}} />);
+      // A button filled the field and the request failed, so its text is still there.
+      fireEvent.click(screen.getByTestId('pubchi-daily-question'));
+      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      fireEvent.click(screen.getByTestId('pubchi-build-feed'));
+      expect(builderProps.current?.initialDescription).toBe('');
+
+      watchedQuestion.value = 'Posts about gardening';
+      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      fireEvent.click(screen.getByTestId('pubchi-ask'));
+      fireEvent.click(screen.getByTestId('pubchi-build-feed'));
+      expect(builderProps.current?.initialDescription).toBe('');
+
+      watchedQuestion.value = 'Posts about chess';
+      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      submit.mockClear();
+      fireEvent.click(screen.getByTestId('pubchi-build-feed'));
+      expect(builderProps.current?.initialDescription).toBe('Posts about chess');
+      expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('forgets an earlier failure when it opens', () => {
+      hookState.errorCode = 'CONNECTION_FAILED';
+      render(<PubchiPanel open onOpenChange={() => {}} />);
+      fireEvent.click(screen.getByTestId('pubchi-build-feed'));
+      expect(resetQuery).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['a feed in the old format', { kind: 'feed' }, undefined, "can't read"],
+      [
+        'a feed the App cannot parse',
+        { kind: 'feed-unsupported', code: 'FEED_SPECS_INVALID' },
+        undefined,
+        "Couldn't turn that into a feed",
+      ],
+      ['a failed request', undefined, 'REQUEST_TIMEOUT', 'took too long'],
+      ['a browser that is not set up', undefined, 'BROWSER_NOT_SET_UP', "isn't set up for your Pubchi yet"],
+    ])('explains %s in the builder and keeps the form', (_case, result, errorCode, text) => {
+      usePubchiStore.getState().openFeedBuilder();
+      const view = render(<PubchiPanel open={false} onOpenChange={() => {}} />);
+      const calls = openFeedBuilder.mock.calls.length;
+      hookState.result = result as PubchiQuerySuccess | undefined;
+      hookState.errorCode = errorCode;
+      view.rerender(<PubchiPanel open={false} onOpenChange={() => {}} />);
+      expect(builderProps.current?.interpretationError).toContain(text);
+      expect(openFeedBuilder).toHaveBeenCalledTimes(calls);
+
+      hookState.loading = true;
+      view.rerender(<PubchiPanel open={false} onOpenChange={() => {}} />);
+      expect(builderProps.current).toMatchObject({ interpreting: true, interpretationError: undefined });
+    });
+
+    it('sends no model-controlled target when interpreting a new feed', async () => {
+      hookState.result = feedResult();
+      render(<PubchiPanel open onOpenChange={() => {}} />);
+      await interpret();
+      expect(submit).toHaveBeenCalledWith('build-feed', { proposalVersion: 2 });
+    });
+
+    it('opens each feed result once and opens a new result after refocus', () => {
+      hookState.result = feedResult();
+      const view = render(<PubchiPanel open onOpenChange={() => {}} />);
+      expect(openFeedBuilder).toHaveBeenCalledOnce();
+      act(() => usePubchiStore.getState().closeFeedBuilder());
+      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      expect(openFeedBuilder).toHaveBeenCalledOnce();
+
+      hookState.result = feedResult({ ...PROPOSAL });
+      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      expect(openFeedBuilder).toHaveBeenCalledTimes(2);
+    });
+
+    it('restores the question in the field when an interpretation fails', async () => {
+      watchedQuestion.value = 'current draft';
+      hookState.result = feedResult();
+      submit.mockResolvedValue(false);
+      render(<PubchiPanel open onOpenChange={() => {}} />);
+      await interpret();
+      expect(hookState.form.setValue).toHaveBeenLastCalledWith('question', 'current draft', { shouldValidate: true });
+    });
+
+    it('edits the requested feed, whatever mode the service answers with', async () => {
+      const feed = { id: 'feed-a', name: 'Feed A' };
+      getFeed.mockResolvedValue(feed);
+      const onOpenChange = vi.fn();
+      PubchiController.openFlyout({ question: '', feedId: 'feed-a', source: 'chip' });
+      const view = render(<PubchiPanel open onOpenChange={onOpenChange} />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(builderProps.current?.existingFeed).toBe(feed));
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(submit).not.toHaveBeenCalled();
+
+      await interpret();
+      expect(submit).toHaveBeenCalledWith('build-feed', {
+        proposalVersion: 2,
+        targetFeedId: 'feed-a',
+        currentFeed: feed,
+      });
+      const reply: FeedProposalV2 = { ...PROPOSAL, mode: 'create' };
+      hookState.result = feedResult(reply);
+      view.rerender(<PubchiPanel open={false} onOpenChange={onOpenChange} />);
+      expect(builderProps.current).toMatchObject({ existingFeed: feed, proposal: reply });
+
+      fireEvent.click(screen.getByText('Close feed builder'));
+      act(() => usePubchiStore.getState().openFeedBuilder());
+      expect(builderProps.current?.existingFeed).toBeUndefined();
+    });
+
+    it.each([
+      ['is missing', () => getFeed.mockResolvedValue(undefined)],
+      ['cannot be read', () => getFeed.mockRejectedValue(new Error('closed'))],
+    ])('says so when the requested feed %s', async (_case, prepare) => {
+      prepare();
+      const onOpenChange = vi.fn();
+      PubchiController.openFlyout({ question: '', feedId: 'feed-a', source: 'chip' });
+      render(<PubchiPanel open onOpenChange={onOpenChange} />);
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(toast).toHaveBeenCalledWith({
+        variant: 'error',
+        title: "Couldn't open this feed. It may have been changed or deleted.",
+      });
+      expect(openFeedBuilder).not.toHaveBeenCalled();
+    });
+
+    it.each(['read-only', 'assisted'] as const)('passes the %s level to the builder', (tier) => {
+      enrollmentState.config = { ...CONFIG, tier };
+      usePubchiStore.getState().openFeedBuilder();
+      render(<PubchiPanel open={false} onOpenChange={() => {}} />);
+      expect(builderProps.current?.tier).toBe(tier);
+    });
   });
 
   it('mounts the production panel surface', () => {
@@ -763,8 +896,9 @@ describe('PubchiPanel', () => {
     function Harness() {
       const flyoutOpen = usePubchiStore((state) => state.flyout.open);
       const builderOpen = usePubchiStore((state) => state.feedBuilder.open);
-      const [open, setOpen] = useState(flyoutOpen);
-      return flyoutOpen || builderOpen ? <PubchiPanel open={open} onOpenChange={setOpen} /> : null;
+      return flyoutOpen || builderOpen ? (
+        <PubchiPanel open={flyoutOpen} onOpenChange={(open) => !open && PubchiController.closeFlyout()} />
+      ) : null;
     }
 
     render(<Harness />);
@@ -784,7 +918,7 @@ describe('PubchiPanel', () => {
       displayName: 'Scout II',
       verified: true,
     };
-    enrollmentState.config = { tier: 'assisted', brain: { execution: 'synonym-hosted' } };
+    enrollmentState.config = CONFIG;
     const view = render(<PubchiPanel open onOpenChange={() => {}} />);
 
     expect(screen.getByTestId('pubchi-flyout-header')).toHaveTextContent('Assisted');
@@ -814,8 +948,7 @@ describe('PubchiPanel', () => {
     expect(screen.getByTestId('pubchi-ask')).toBeDisabled();
     expect(screen.getByTestId('pubchi-build-feed')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pubchi-setup-device'));
-    expect(setupDevice).toHaveBeenCalledOnce();
-    hookState.signingAvailable = true;
+    expect(setupDevice).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('shows the create prompt when the owner has no Pubchi', () => {
@@ -824,9 +957,8 @@ describe('PubchiPanel', () => {
 
     render(<PubchiPanel open onOpenChange={() => {}} />);
 
-    expect(screen.getByTestId('pubchi-not-enrolled')).toHaveTextContent('Create a Pubchi in Settings');
+    expect(screen.getByTestId('pubchi-create-header')).toHaveTextContent('Create a Pubchi in Settings');
     expect(screen.queryByTestId('pubchi-setup-device')).not.toBeInTheDocument();
-    hookState.signingAvailable = true;
   });
 
   it('shows degraded session recovery without disabling read-only asks', () => {
@@ -834,11 +966,9 @@ describe('PubchiPanel', () => {
 
     render(<PubchiPanel open onOpenChange={() => {}} />);
 
-    expect(screen.getByTestId('pubchi-degraded-session')).toHaveTextContent(
-      "Your sign-in predates Pubchi and can't reach its folders yet. Tap Re-approve and confirm in Pubky Ring.",
-    );
+    expect(screen.getByTestId('pubchi-degraded-session')).toHaveTextContent('one more approval in Pubky Ring');
     expect(screen.getByTestId('pubchi-ask')).not.toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Re-approve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve in Ring' }));
     expect(screen.getByTestId('ring-approval-dialog')).toBeInTheDocument();
   });
 
@@ -847,7 +977,7 @@ describe('PubchiPanel', () => {
 
     render(<PubchiPanel open onOpenChange={() => {}} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent("I couldn't turn that into a feed");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't turn that into a feed");
     expect(screen.getByRole('alert')).not.toHaveTextContent('FEED_SPECS_INVALID');
   });
 
@@ -857,71 +987,62 @@ describe('PubchiPanel', () => {
     const view = render(<PubchiPanel open onOpenChange={() => {}} />);
 
     expect(screen.getByTestId('pubchi-answer-loading')).toBeInTheDocument();
-    expect(screen.getByText('Working on your answer…')).toBeInTheDocument();
+    expect(screen.getByTestId('pubchi-answer-loading')).toHaveTextContent('Working on your answer… 2 s');
     expect(screen.queryByTestId('pubchi-answer')).not.toBeInTheDocument();
 
     hookState.loading = false;
-    hookState.result = {
-      kind: 'answer',
-      result: {
-        schema: 'pubchi-answer',
-        version: 1,
-        bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        generated_at: 1,
-        run_id: 'answer',
-        purpose: 'ask',
-        question: 'Who is active?',
-        summary: 'Alice is active.',
-        evidence: [],
-        sources: [],
-        tool_trace_summary: { tools: [], call_count: 0, truncated: false },
-        policy_version: 1,
-      },
-    } as PubchiQuerySuccess;
+    hookState.result = ANSWER;
     view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
 
     expect(screen.getByTestId('pubchi-answer')).toBeInTheDocument();
     expect(screen.queryByTestId('pubchi-answer-loading')).not.toBeInTheDocument();
   });
 
-  it('labels who-tagged-me evidence as Tagged by N accounts', () => {
+  it('answers "Who tagged me?" in the conversation, with each tag once and names instead of roles', async () => {
+    const taggers = [TEST_OWNER, 'a1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo'];
+    const item = (label: string, tagger: string, claimant_count: number) => ({
+      label,
+      source_uri: buildUri(tagger, 'user'),
+      subject_uri: buildUri(TEST_OWNER, 'user'),
+      claimant_count,
+    });
+    usePubchiStore.setState({
+      conversation: {
+        turns: [
+          { role: 'user', text: 'Who tagged me?' },
+          { role: 'assistant', text: 'Tags on your profile: rust (2 people), builder (1 person).' },
+        ],
+      },
+    });
     hookState.result = {
       kind: 'query',
       result: {
         schema: 'pubchi-query-result',
         version: 1,
-        bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
+        bot: TEST_OWNER,
+        owner: TEST_OWNER,
         generated_at: 1,
         run_id: 'query',
         purpose: 'who-tagged-me',
-        scope_owner: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
-        items: [
-          {
-            label: 'builder',
-            source_uri: buildTag(TEST_OWNER, buildUri(TEST_OWNER, 'user'), 'builder').url,
-            subject_uri: buildUri(TEST_OWNER, 'user'),
-            claimant_count: 1,
-          },
-          {
-            label: 'rust',
-            source_uri: buildTag(TEST_OWNER, buildUri(TEST_OWNER, 'user'), 'rust').url,
-            subject_uri: buildUri(TEST_OWNER, 'user'),
-            claimant_count: 3,
-          },
-        ],
-        tool_trace_summary: { tools: ['get_tag_landscape'], call_count: 1, truncated: false },
+        scope_owner: TEST_OWNER,
+        items: [item('builder', taggers[0], 1), item('rust', taggers[0], 2), item('rust', taggers[1], 2)],
+        tool_trace_summary: { tools: ['nexus_user_tags'], call_count: 1, truncated: false },
         policy_version: 1,
       },
-    } as PubchiQuerySuccess;
+    };
 
     render(<PubchiPanel open onOpenChange={() => {}} />);
 
-    expect(screen.getByTestId('pubchi-evidence')).toBeInTheDocument();
-    expect(screen.getByText('Tagged by 1 account')).toBeInTheDocument();
-    expect(screen.getByText('Tagged by 3 accounts')).toBeInTheDocument();
-    expect(screen.getAllByText('Tagger')).toHaveLength(2);
-    expect(screen.queryByText(/Claimants/)).not.toBeInTheDocument();
+    const answer = within(screen.getByTestId('pubchi-conversation')).getByTestId('pubchi-evidence');
+    expect(
+      within(answer)
+        .getAllByRole('listitem')
+        .map((row) => row.firstChild?.textContent),
+    ).toEqual(['rust', 'builder']);
+    expect(answer).toHaveTextContent('Tagged by 2 people');
+    expect(answer).toHaveTextContent('Tagged by 1 person');
+    expect(within(answer).getAllByRole('link')).toHaveLength(3);
+    expect(answer).not.toHaveTextContent('Tagger');
+    expect(answer).not.toHaveTextContent('nexus_user_tags');
   });
 });

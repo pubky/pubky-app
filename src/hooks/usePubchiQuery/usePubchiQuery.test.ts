@@ -3,10 +3,11 @@ import { buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
 import { AppError } from '@/libs/error/error';
-import { NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
+import { NetworkErrorCode, ServerErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import unknownBasisFixture from '@/libs/pubchi/schemas/__fixtures__/answer.basis.unknown.json';
 import { parsePubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
+import { parseConversation } from '@/libs/pubchi/schemas/ask-body';
 import type { FeedProposalV1 } from '@/libs/pubchi/schemas/feed';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
@@ -38,7 +39,6 @@ const FEED_PROPOSAL: FeedProposalV1 = {
 const FEED_SUCCESS: PubchiQuerySuccess = {
   kind: 'feed',
   result: FEED_PROPOSAL,
-  applyAllowed: true,
 };
 
 function answer(
@@ -128,6 +128,8 @@ vi.mock('@/stores/auth/auth.store', () => ({
 describe('usePubchiQuery', () => {
   beforeEach(() => {
     usePubchiStore.getState().clear();
+    // `loadPubchi` puts the account in the store before anything can be asked. It is mocked here.
+    usePubchiStore.getState().setConfig(null, 'a'.repeat(52));
     mocks.fetchPubchiQuery.mockReset();
     mocks.toast.mockReset();
     mocks.fetchPubchiQuery.mockResolvedValue(FEED_SUCCESS);
@@ -384,10 +386,7 @@ describe('usePubchiQuery', () => {
     expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(result.current.signingAvailable).toBe(false);
-    expect(result.current.signingUnavailableMessage).toBe(
-      "This browser isn't set up for Pubchi yet. Set it up to start asking.",
-    );
-    expect(result.current.errorCode).toBe("This browser isn't set up for Pubchi yet. Set it up to start asking.");
+    expect(result.current.errorCode).toBe('BROWSER_NOT_SET_UP');
   });
 
   it('shares device setup with a submission on reload and sends the original question once', async () => {
@@ -618,6 +617,7 @@ describe('usePubchiQuery', () => {
   it.each([
     [
       'CONNECTION_FAILED',
+      "Couldn't reach Pubchi. Check your connection and try again.",
       new AppError({
         category: ErrorCategory.Network,
         code: NetworkErrorCode.CONNECTION_FAILED,
@@ -628,6 +628,7 @@ describe('usePubchiQuery', () => {
     ],
     [
       'REQUEST_TIMEOUT',
+      'Pubchi took too long to answer. Try again in a minute.',
       new AppError({
         category: ErrorCategory.Timeout,
         code: TimeoutErrorCode.REQUEST_ABORTED,
@@ -637,7 +638,18 @@ describe('usePubchiQuery', () => {
         context: { signalAborted: true },
       }),
     ],
-  ])('exposes %s with connection recovery copy for a structured transport failure', async (code, error) => {
+    [
+      'HOMESERVER_UNAVAILABLE',
+      "Couldn't read your data from your homeserver. Try again in a minute.",
+      new AppError({
+        category: ErrorCategory.Server,
+        code: ServerErrorCode.SERVICE_UNAVAILABLE,
+        message: 'Homeserver answered 503',
+        service: ErrorService.Homeserver,
+        operation: 'loadPubchiCursor',
+      }),
+    ],
+  ])('exposes %s with its own message for a structured failure', async (code, message, error) => {
     mocks.fetchPubchiQuery.mockRejectedValueOnce(error);
     const { result } = renderHook(() => usePubchiQuery());
     await waitFor(() => expect(result.current.signingAvailable).toBe(true));
@@ -651,7 +663,7 @@ describe('usePubchiQuery', () => {
     expect(result.current.errorCode).toBe(code);
     expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({
       variant: 'error',
-      title: "I couldn't reach the Pubchi service. Check your connection and try again in a minute.",
+      title: message,
       dismissButton: true,
     });
   });
@@ -819,7 +831,7 @@ describe('usePubchiQuery', () => {
     expect(mocks.toast).toHaveBeenCalledTimes(1);
     expect(mocks.toast).toHaveBeenCalledWith({
       variant: 'warning',
-      title: "Answer shown; couldn't save your catch-up position",
+      title: "Couldn't save your place. Next time you may see some of this again.",
       dismissButton: true,
     });
   });
@@ -927,5 +939,142 @@ describe('usePubchiQuery', () => {
     });
     await waitFor(() => expect(result.current.result).toEqual(answerB));
     expect(usePubchiStore.getState().conversation.turns.map((turn) => turn.text)).toEqual([questionB, 'Summary B']);
+  });
+
+  describe('conversation and newest answer', () => {
+    const ask = async (hook: { current: ReturnType<typeof usePubchiQuery> }, question: string, purpose = 'ask') => {
+      await act(async () => {
+        hook.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, question);
+        await hook.current.submit(purpose as 'ask' | 'who-tagged-me');
+      });
+    };
+
+    it('adds "What did I miss?" to the conversation before its place is saved', async () => {
+      const save = Promise.withResolvers<void>();
+      mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
+      mocks.savePubchiCursor.mockReturnValueOnce(save.promise);
+      mocks.fetchPubchiQuery.mockResolvedValue(answer());
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+
+      let pending!: Promise<boolean>;
+      await act(async () => {
+        result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
+        pending = result.current.submit('ask');
+      });
+      await waitFor(() => expect(mocks.savePubchiCursor).toHaveBeenCalledOnce());
+
+      expect(usePubchiStore.getState().conversation.turns.map((turn) => turn.text)).toEqual([
+        'What did I miss?',
+        'Nothing.',
+      ]);
+      expect(result.current.loading).toBe(false);
+      await act(async () => {
+        save.resolve();
+        await pending;
+      });
+    });
+
+    it('adds "Who tagged me?" with a readable reply and sends it along with a follow-up', async () => {
+      const taggedMe: PubchiQuerySuccess = {
+        kind: 'query',
+        result: {
+          schema: 'pubchi-query-result',
+          version: 1,
+          bot: OWNER,
+          owner: OWNER,
+          generated_at: 1,
+          run_id: 'tags',
+          purpose: 'who-tagged-me',
+          scope_owner: OWNER,
+          items: [
+            {
+              label: 'rust',
+              source_uri: buildUri(OWNER, 'user'),
+              subject_uri: buildUri(OWNER, 'user'),
+              claimant_count: 1,
+            },
+            {
+              label: 'bitcoin',
+              source_uri: buildUri(OWNER, 'user'),
+              subject_uri: buildUri(OWNER, 'user'),
+              claimant_count: 3,
+            },
+          ],
+          tool_trace_summary: { tools: ['nexus_user_tags'], call_count: 1, truncated: false },
+          policy_version: 1,
+        },
+      };
+      mocks.fetchPubchiQuery.mockResolvedValueOnce(taggedMe).mockResolvedValueOnce(answer({ continuation: false }));
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+
+      await ask(result, 'Who tagged me?', 'who-tagged-me');
+      expect(result.current.result).toEqual(taggedMe);
+      await ask(result, 'Who used the first one?');
+
+      const { conversation } = mocks.fetchPubchiQuery.mock.lastCall![0];
+      expect(parseConversation(conversation).ok).toBe(true);
+      expect(conversation.turns).toEqual([
+        { role: 'user', text: 'Who tagged me?' },
+        { role: 'assistant', text: 'Tags on your profile: bitcoin (3 people), rust (1 person).', basis: 'graph' },
+      ]);
+    });
+
+    it('sends every kept exchange, with the start of each long answer', async () => {
+      const longAnswer = (subject: string): PubchiQuerySuccess => {
+        const base = answer({ continuation: false });
+        if (base.kind !== 'answer') throw new Error('expected answer');
+        return { ...base, result: { ...base.result, summary: `${subject} is the subject. ${'x'.repeat(1_150)}` } };
+      };
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+      const subjects = ['Bitcoin', 'Nostr', 'Pubky', 'Lightning'];
+      for (const subject of subjects) {
+        mocks.fetchPubchiQuery.mockResolvedValueOnce(longAnswer(subject));
+        await ask(result, `What about ${subject}?`);
+      }
+      mocks.fetchPubchiQuery.mockResolvedValueOnce(answer({ continuation: false }));
+      await ask(result, 'Which of those got the most tags?');
+
+      const { conversation } = mocks.fetchPubchiQuery.mock.lastCall![0];
+      expect(parseConversation(conversation).ok).toBe(true);
+      const answers = conversation.turns.filter((turn: { role: string }) => turn.role === 'assistant');
+      expect(answers.map((turn: { text: string }) => turn.text.split(' ')[0])).toEqual(subjects);
+    });
+
+    it('restores the newest answer when the panel mounts again and keeps it from another account', async () => {
+      const draft = answer({ continuation: false });
+      mocks.fetchPubchiQuery.mockResolvedValue(draft);
+      const first = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(first.result.current.signingAvailable).toBe(true));
+      await ask(first.result, 'Draft a post');
+      first.unmount();
+
+      const second = renderHook(() => usePubchiQuery());
+      expect(second.result.current.result).toEqual(draft);
+      second.unmount();
+
+      mocks.authOwner = 'b'.repeat(52);
+      expect(renderHook(() => usePubchiQuery()).result.current.result).toBeUndefined();
+    });
+
+    it('keeps the newest answer when the next question fails, and forgets the failure on reset', async () => {
+      const draft = answer({ continuation: false });
+      mocks.fetchPubchiQuery.mockResolvedValueOnce(draft).mockRejectedValueOnce(new Error('failed'));
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+      await ask(result, 'Draft a post');
+      await ask(result, 'And another');
+      expect(result.current.result).toEqual(draft);
+      expect(result.current.errorCode).toBe('SCHEMA_INVALID');
+
+      act(() => {
+        result.current.reset();
+        usePubchiStore.getState().clearConversation();
+      });
+      expect(result.current.errorCode).toBeUndefined();
+      expect(result.current.result).toBeUndefined();
+    });
   });
 });

@@ -1,0 +1,60 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { FeedController } from '@/controllers/feed/feed';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
+import { subscribeToPubchiSync } from '@/controllers/pubchi/pubchi-sync';
+import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
+
+export type PubchiBuiltFeed = { feed: FeedModelSchema; createdAt: Date };
+
+/** The user's feeds that have a private Pubchi record. Feeds deleted elsewhere are left out. */
+export function usePubchiBuiltFeeds() {
+  const owner = useAuthStore((state) => state.currentUserPubky);
+  // Saving in the builder changes this list, and this tab gets no sync message about its own changes.
+  const builderOpen = usePubchiStore((state) => state.feedBuilder.open);
+  const [feeds, setFeeds] = useState<PubchiBuiltFeed[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const reload = () => setAttempt((value) => value + 1);
+
+  useEffect(() => {
+    if (!owner) {
+      setFeeds([]);
+      setFailed(false);
+      return;
+    }
+    if (builderOpen) return;
+    let active = true;
+    Promise.all([FeedController.getList(), PubchiController.fetchBuiltFeedProvenance()]).then(
+      ([list, records]) => {
+        if (!active) return;
+        const byId = new Map(list.map((feed) => [feed.id, feed]));
+        setFeeds(
+          records.flatMap((record) => {
+            const feed = byId.get(record.feed_id);
+            return feed ? [{ feed, createdAt: new Date(record.created_at * 1000) }] : [];
+          }),
+        );
+        setFailed(false);
+      },
+      () => {
+        if (active) setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [attempt, builderOpen, owner]);
+
+  useEffect(() => {
+    if (!owner) return;
+    return subscribeToPubchiSync((message) => {
+      if (message.owner === owner && (message.kind === 'created' || message.kind === 'removed')) reload();
+    });
+  }, [owner]);
+
+  return { feeds, failed, reload };
+}

@@ -1,49 +1,52 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Bot, ChevronDown } from 'lucide-react';
+import { Bot } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useWatch } from 'react-hook-form';
 import { Button } from '@/atoms/Button/Button';
-import { Card, CardContent, CardTitle } from '@/atoms/Card/Card';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Collapsible/Collapsible';
 import { Link } from '@/atoms/Link/Link';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/atoms/Sheet/Sheet';
-import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
-import { FeedController } from '@/controllers/feed/feed';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { useDiscoveredTagSuggestions } from '@/hooks/useDiscoveredTagSuggestions/useDiscoveredTagSuggestions';
+import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { usePubchiEnrollment } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment';
+import { usePubchiFeedSession } from '@/hooks/usePubchiFeedSession/usePubchiFeedSession';
+import { usePubchiFollowsNobody } from '@/hooks/usePubchiFollowsNobody/usePubchiFollowsNobody';
 import { usePubchiQuery } from '@/hooks/usePubchiQuery/usePubchiQuery';
-import {
-  PUBCHI_QUESTION_MAX_LENGTH_MESSAGE,
-  pubchiQueryFormDefaults,
-  QUERY_FORM_FIELDS,
-} from '@/hooks/usePubchiQuery/usePubchiQuery.types';
-import { pubchiBasisHeading } from '@/libs/pubchi/basis-copy';
-import { PUBCHI_DEGRADED_SESSION_MESSAGE } from '@/libs/pubchi/capabilities';
+import { pubchiQueryFormDefaults, QUERY_FORM_FIELDS } from '@/hooks/usePubchiQuery/usePubchiQuery.types';
 import { parsePostReference } from '@/libs/pubchi/capabilities-v1';
-import { effectiveTier } from '@/libs/pubchi/effective-tier';
+import { type EffectiveTier, effectiveTier } from '@/libs/pubchi/effective-tier';
 import { pubchiErrorCopy } from '@/libs/pubchi/error-copy';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { PUBCHI_QUESTION_MAX_LENGTH } from '@/libs/pubchi/limits';
-import type { ConversationTurn, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
+import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
+import { isSamePageLinkClick } from '@/libs/pubchi/same-page-link';
+import type { PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
+import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import { pubkyUriToAppHref } from '@/libs/pubchi/uri';
-import { copyToClipboard, truncateMiddle } from '@/libs/utils/utils';
-import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { cn } from '@/libs/utils/utils';
 import { ControlledTextareaField } from '@/molecules/ControlledTextareaField/ControlledTextareaField';
-import { toast } from '@/molecules/Toaster/toast';
 import { RingApprovalDialog } from '@/organisms/RingApprovalDialog/RingApprovalDialog';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { PubchiAnswerCard } from '../PubchiAnswerCard/PubchiAnswerCard';
 import { PubchiAppliedTagSuggestions } from '../PubchiAppliedTagSuggestions/PubchiAppliedTagSuggestions';
-import { PubchiCapabilities } from '../PubchiCapabilities/PubchiCapabilities';
+import { PubchiConversation } from '../PubchiConversation/PubchiConversation';
 import { PubchiFeedBuilder } from '../PubchiFeedBuilder/PubchiFeedBuilder';
 import { PubchiFlyoutHeader } from '../PubchiFlyoutHeader/PubchiFlyoutHeader';
+import { PubchiPanelActions } from '../PubchiPanelActions/PubchiPanelActions';
 import { PubchiProactiveSuggestions } from '../PubchiProactiveSuggestions/PubchiProactiveSuggestions';
+import { PubchiReceivedTags } from '../PubchiReceivedTags/PubchiReceivedTags';
+import { PubchiAnswerSkeleton } from './PubchiAnswer.skeleton';
+import { PubchiNotice } from './PubchiNotice';
+import { PubchiScrollArea } from './PubchiScrollArea';
 
 export const PUBCHI_PANEL_SURFACE = 'pubchi-panel';
+
+const STILL_WORKING_AFTER_MS = 15_000;
+const DATABASE_BLOCKED_NOTICE_DELAY_MS = 5_000;
 
 export type PubchiPanelProps = {
   open: boolean;
@@ -51,10 +54,14 @@ export type PubchiPanelProps = {
 };
 
 export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
+  const ui = useTranslations('PubchiPanel');
+  const errorText = useTranslations('PubchiErrors');
+  const format = useFormatter();
   const {
     form,
     submit,
     cancel,
+    reset,
     result,
     errorCode,
     loading,
@@ -62,7 +69,6 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     enabled,
     pubchiAvailable,
     signingAvailable,
-    signingUnavailableMessage,
     setupDevice,
     setupLoading,
     cursorSource,
@@ -73,6 +79,8 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     loading: reapprovalLoading,
     pubchi,
     config,
+    loadState,
+    retryLoad,
     syncStatus,
     retrySync,
   } = usePubchiEnrollment();
@@ -81,44 +89,57 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   const quickQuestionsOpen = usePubchiStore((state) => state.quickQuestionsOpen);
   const conversation = usePubchiStore((state) => state.conversation);
   const conversationGeneration = usePubchiStore((state) => state.conversationGeneration);
-  const databaseBlocked = usePubchiStore((state) => state.databaseBlocked);
-  const feedBuilderOpen = usePubchiStore((state) => state.feedBuilder.open);
-  const feedBuilderProposal = usePubchiStore((state) => state.feedBuilder.proposal);
   const proactiveSuggestions = usePubchiStore((state) => state.proactiveSuggestions);
   const clearConversation = usePubchiStore((state) => state.clearConversation);
   const setQuickQuestionsOpen = usePubchiStore((state) => state.setQuickQuestionsOpen);
+  const showDatabaseBlockedNotice = useDatabaseBlockedNotice();
   const question = useWatch({ control: form.control, name: QUERY_FORM_FIELDS.QUESTION }) ?? '';
-  const questionLength = question.length;
-  const questionOverLimit = questionLength > PUBCHI_QUESTION_MAX_LENGTH;
+  const questionOverLimit = question.length > PUBCHI_QUESTION_MAX_LENGTH;
   const postReference = parsePostReference(question);
   const [suggestionTarget, setSuggestionTarget] = useState<PubchiTarget | undefined>();
-  const discoveredTargetUri = suggestionTarget?.uri;
-  const liveTagSuggestionRecordId = result?.kind === 'answer' ? result.binding?.recordId : undefined;
+  const [prefilledQuestion, setPrefilledQuestion] = useState<string>();
+  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [settingUpBrowser, setSettingUpBrowser] = useState(false);
+  const preparedPrefillRef = useRef<{ prefill: typeof prefill; generation: number } | undefined>(undefined);
+  // The last text that was sent or filled in by a button. Only other text is a draft the user wrote.
+  const usedQuestionRef = useRef('');
+  const latestExchangeRef = useRef<HTMLElement>(null);
+
+  const isOwnPrefill = prefill?.ownerPubky === currentUserPubky;
+  const editFeedId = open && isOwnPrefill ? prefill?.feedId : undefined;
+  const builder = usePubchiFeedSession({ editFeedId, result, onOpened: () => onOpenChange(false) });
+
+  const answer = result?.kind === 'answer' || result?.kind === 'query' ? result : undefined;
+  const followsNobody = usePubchiFollowsNobody(
+    open && answer?.kind === 'answer' && answer.result.evidence.length === 0,
+  );
   const {
     suggestions: discoveredSuggestions,
     revert: revertDiscoveredSuggestion,
     reconcile: reconcileDiscoveredSuggestion,
-  } = useDiscoveredTagSuggestions(currentUserPubky, discoveredTargetUri, open, liveTagSuggestionRecordId);
-  const [prefilledQuestion, setPrefilledQuestion] = useState<string>();
-  const [editFeed, setEditFeed] = useState<FeedModelSchema | undefined>();
-  const [feedBuilderQuestion, setFeedBuilderQuestion] = useState<string>();
-  const [showDatabaseBlockedNotice, setShowDatabaseBlockedNotice] = useState(false);
-  const [approvalOpen, setApprovalOpen] = useState(false);
-  const [feedBuilderRevision, setFeedBuilderRevision] = useState(0);
-  const preparedPrefillRef = useRef<{ prefill: typeof prefill; generation: number } | undefined>(undefined);
-  const lastFeedResultRef = useRef<typeof result>(undefined);
-  const consumedFeedResultRef = useRef<typeof result>(undefined);
-  const initialTier = effectiveTier({
-    desired: config?.tier ?? 'read-only',
-    ceiling: 'assisted',
-    sessionCoversPubchi: !needsReapproval,
-  });
-  const [tier, setTier] = useState(initialTier);
-  const resolvedTier = effectiveTier({
-    desired: config?.tier ?? 'read-only',
-    ceiling: 'assisted',
-    sessionCoversPubchi: !needsReapproval,
-  });
+  } = useDiscoveredTagSuggestions(
+    currentUserPubky,
+    suggestionTarget?.uri,
+    open,
+    answer?.kind === 'answer' ? answer.binding?.recordId : undefined,
+  );
+
+  // Without settings that were really read, the level is unknown, and "Read-only" would be a guess.
+  const currentTier: EffectiveTier | undefined =
+    needsReapproval || config || loadState === 'ready'
+      ? effectiveTier({
+          desired: config?.tier ?? 'read-only',
+          ceiling: 'assisted',
+          sessionCoversPubchi: !needsReapproval,
+        })
+      : undefined;
+  // A reload can empty the settings for a moment. The level the user already saw stays until the new one is known.
+  const [knownTier, setKnownTier] = useState(currentTier);
+  const tier = config || needsReapproval ? currentTier : (knownTier ?? currentTier);
+
+  useEffect(() => {
+    if (config || needsReapproval) setKnownTier(currentTier);
+  }, [config, currentTier, needsReapproval]);
 
   useEffect(() => {
     if (!open) {
@@ -129,19 +150,17 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
       return;
     }
     if (!prefill) return;
-    if (prefill.ownerPubky !== currentUserPubky) {
+    if (!isOwnPrefill) {
       PubchiController.consumePrefill(currentUserPubky);
       return;
     }
+    // The feed session opens the builder and closes the panel, which also drops this prefill.
+    if (prefill.feedId) return;
     if (preparedPrefillRef.current?.prefill !== prefill) {
       preparedPrefillRef.current = { prefill, generation: conversationGeneration };
-      setEditFeed(undefined);
-      setFeedBuilderQuestion(undefined);
+      usedQuestionRef.current = prefill.question;
       setSuggestionTarget(prefill.target);
       setPrefilledQuestion(prefill.question);
-      if (prefill.feedId) {
-        void FeedController.get({ feedId: prefill.feedId }).then((feed) => setEditFeed(feed));
-      }
       form.setValue(QUERY_FORM_FIELDS.QUESTION, prefill.question, { shouldValidate: true });
       document.getElementById(QUERY_FORM_FIELDS.QUESTION)?.focus();
     } else if (
@@ -155,509 +174,339 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     // A freshly mounted query hook prepares its signer asynchronously. Keep the
     // action in the store until it can submit, and consume it before submitting
     // so a readiness rerender cannot start a duplicate request.
-    if (prefill.source === 'post-menu' && !signingAvailable) return;
-    const nextPrefill = PubchiController.consumePrefill(currentUserPubky);
-    if (!nextPrefill) return;
-    if (nextPrefill.source === 'post-menu') {
-      const target = nextPrefill.target?.kind === 'post' ? nextPrefill.target : undefined;
-      void submit('ask', { target });
-    }
-  }, [conversationGeneration, currentUserPubky, form, open, prefill, question, signingAvailable, submit]);
+    const send = prefill.submit || prefill.source === 'post-menu';
+    if (send && !signingAvailable) return;
+    const next = PubchiController.consumePrefill(currentUserPubky);
+    if (!next || !send) return;
+    void submit(next.purpose ?? 'ask', next.target ? { target: next.target } : undefined);
+  }, [conversationGeneration, currentUserPubky, form, isOwnPrefill, open, prefill, question, signingAvailable, submit]);
 
   useEffect(() => {
-    if (
-      !prefilledQuestion ||
-      !question ||
-      question === prefilledQuestion ||
-      (suggestionTarget?.kind === 'user' && question === 'Suggest tags for this user') ||
-      (suggestionTarget?.kind === 'post' &&
-        (question === 'Suggest tags for this post' ||
-          question === 'Summarize this thread' ||
-          question === `Summarize this thread ${suggestionTarget.uri}`))
-    ) {
-      return;
-    }
+    const isAboutTarget =
+      suggestionTarget?.kind === 'user'
+        ? question === PUBCHI_QUESTIONS.suggestUserTags
+        : suggestionTarget?.kind === 'post' &&
+          (question === PUBCHI_QUESTIONS.suggestPostTags || question === PUBCHI_QUESTIONS.summarizeThread);
+    if (!prefilledQuestion || !question || question === prefilledQuestion || isAboutTarget) return;
     setSuggestionTarget(undefined);
     setPrefilledQuestion(undefined);
   }, [prefilledQuestion, question, suggestionTarget]);
 
-  useEffect(() => {
-    if (result === lastFeedResultRef.current) return;
-    lastFeedResultRef.current = result;
-    if (result?.kind !== 'feed-v2') return;
-    if (consumedFeedResultRef.current === result) return;
-    consumedFeedResultRef.current = result;
-    // Successful interpretation starts a new form draft, even when the service
-    // returns the same proposal twice. Failures leave the existing form mounted.
-    setFeedBuilderRevision((revision) => revision + 1);
-    if (result.result.mode === 'create') setEditFeed(undefined);
-    PubchiController.openFeedBuilder(result.result);
-    onOpenChange(false);
-    PubchiController.closeFlyout();
-  }, [onOpenChange, result]);
+  const actionsDisabled = loading || setupLoading || !signingAvailable || questionOverLimit;
 
-  useEffect(() => {
-    if (!databaseBlocked) {
-      setShowDatabaseBlockedNotice(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowDatabaseBlockedNotice(true), 5_000);
-    return () => clearTimeout(timer);
-  }, [databaseBlocked]);
-
-  useEffect(() => {
-    if (needsReapproval) {
-      setTier('read-only');
-    } else if (config) {
-      setTier(resolvedTier);
-    }
-  }, [config, needsReapproval, resolvedTier]);
+  const fillQuestion = (text: string) => {
+    usedQuestionRef.current = text;
+    form.setValue(QUERY_FORM_FIELDS.QUESTION, text, { shouldValidate: true });
+  };
+  const sendQuestion = (purpose: Phase0Purpose, target?: PubchiTarget): Promise<boolean> => {
+    PubchiController.consumePrefill(currentUserPubky);
+    return submit(purpose, target ? { target } : undefined);
+  };
+  const askTypedQuestion = async () => {
+    usedQuestionRef.current = question.trim();
+    // The target belongs to the question it was selected for. A selected profile is only for tag suggestions.
+    const keepsTarget = suggestionTarget?.kind === 'post' || question === PUBCHI_QUESTIONS.suggestUserTags;
+    await sendQuestion('ask', keepsTarget ? suggestionTarget : undefined);
+  };
+  const askAboutTarget = (target: PubchiTarget, text: string) => {
+    setSuggestionTarget(target);
+    setPrefilledQuestion(text);
+    fillQuestion(text);
+    void sendQuestion('ask', target);
+  };
+  const startConversation = () => {
+    PubchiController.consumePrefill(currentUserPubky);
+    setSuggestionTarget(undefined);
+    setPrefilledQuestion(undefined);
+    usedQuestionRef.current = '';
+    form.reset(pubchiQueryFormDefaults);
+    reset();
+    clearConversation();
+  };
+  const setUpBrowser = async () => {
+    setSettingUpBrowser(true);
+    await setupDevice(true);
+    setSettingUpBrowser(false);
+  };
+  const openFeedBuilder = () => {
+    const typed = question.trim();
+    reset();
+    builder.start(typed === usedQuestionRef.current ? '' : typed);
+  };
+  const interpretFeed = async (description: string) => {
+    const { existingFeed } = builder;
+    const previousQuestion = question;
+    builder.setDescription(description);
+    form.setValue(QUERY_FORM_FIELDS.QUESTION, description, { shouldValidate: true });
+    const interpreted = await submit('build-feed', {
+      proposalVersion: 2,
+      ...(existingFeed ? { targetFeedId: existingFeed.id, currentFeed: existingFeed } : {}),
+    });
+    if (!interpreted) form.setValue(QUERY_FORM_FIELDS.QUESTION, previousQuestion, { shouldValidate: true });
+  };
+  const handleKeyDown = useEnterSubmit(() => !actionsDisabled, askTypedQuestion, { requireModifier: true });
 
   if (!enabled || !isPubchiPanelEnabled()) {
     return null;
   }
 
-  const actionsDisabled = loading || setupLoading || !signingAvailable || questionOverLimit;
-  const contextTarget =
-    suggestionTarget ?? (postReference ? { kind: 'post' as const, uri: postReference.uri } : undefined);
+  const contextTarget: PubchiTarget | undefined =
+    suggestionTarget ?? (postReference ? { kind: 'post', uri: postReference.uri } : undefined);
   const contextHref = contextTarget ? pubkyUriToAppHref(contextTarget.uri, currentUserPubky) : null;
-  const exchanges: ConversationTurn[][] = [];
-  for (const turn of conversation.turns) {
-    const previous = exchanges.at(-1);
-    if (turn.role === 'user' || !previous || previous.at(-1)?.role === 'assistant') {
-      exchanges.push([turn]);
-    } else {
-      previous.push(turn);
-    }
-  }
-  const errorCopy = pubchiErrorCopy(errorCode);
-  const feedInterpretationError =
-    !loading && result?.kind === 'feed'
-      ? 'This Pubchi service returned an older feed format. Your draft is unchanged. Edit its settings manually or try again after the service is updated.'
-      : undefined;
-  const clearPanelConversation = () => {
-    PubchiController.consumePrefill(currentUserPubky);
-    setSuggestionTarget(undefined);
-    setPrefilledQuestion(undefined);
-    consumedFeedResultRef.current = undefined;
-    form.reset(pubchiQueryFormDefaults);
-    clearConversation();
-  };
-  const submitQuestion = async (
-    purpose: Parameters<typeof submit>[0],
-    requestOptions?: Parameters<typeof submit>[1],
-  ): Promise<boolean> => {
-    PubchiController.consumePrefill(currentUserPubky);
-    if (!requestOptions?.targetFeedId) setEditFeed(undefined);
-    const target =
-      suggestionTarget?.kind === 'post' || question === 'Suggest tags for this user' ? suggestionTarget : undefined;
-    return submit(purpose, purpose === 'ask' && !requestOptions && target ? { target } : requestOptions);
-  };
-  const openFeedBuilder = () => {
-    setEditFeed(undefined);
-    const initialQuestion = question.trim();
-    setFeedBuilderQuestion(initialQuestion);
-    const owner = currentUserPubky ?? 'a'.repeat(52);
-    PubchiController.openFeedBuilder({
-      schema: 'pubchi-feed-proposal',
-      version: 2,
-      bot: 'b'.repeat(52),
-      owner,
-      generated_at: Math.floor(Date.now() / 1000),
-      mode: 'create',
-      target_feed_id: null,
-      feed: {
-        name: 'New feed',
-        icon: 'rss',
-        feed: {
-          reach: 'following',
-          sort: 'recent',
-          layout: 'columns',
-          content: undefined,
-          tags: [],
-          domain_tags: [],
-        },
-      },
-      mapping: { status: 'exact', unmapped: [] },
-      warnings: [],
-      installed_user_feed_id: null,
-    });
-    onOpenChange(false);
-    PubchiController.closeFlyout();
-    if (initialQuestion) {
-      void submitQuestion('build-feed', { proposalVersion: 2 });
-    }
-  };
+  const queryError = errorCode ? pubchiErrorCopy(errorCode) : undefined;
+  const queryErrorText = queryError ? errorText(queryError.messageKey) : undefined;
+  const builderErrorText = loading
+    ? undefined
+    : result?.kind === 'feed'
+      ? ui('oldFeedFormat')
+      : result?.kind === 'feed-unsupported'
+        ? errorText(pubchiErrorCopy(result.code).messageKey)
+        : queryErrorText;
+  const workingText = ui(elapsedMs >= STILL_WORKING_AFTER_MS ? 'stillWorking' : 'working');
+  // The first check runs by itself and usually succeeds, so ask for help only after it has settled.
+  const browserChecked = settingUpBrowser || (!setupLoading && (pubchiAvailable || loadState === 'ready'));
+  const browserNotSetUp = browserChecked && !signingAvailable && !needsReapproval && pubchiAvailable !== false;
+  const latestAnswer =
+    answer?.kind === 'answer' ? (
+      <PubchiAnswerCard
+        answer={answer.result}
+        binding={answer.binding}
+        currentUserPubky={currentUserPubky}
+        cursorSource={cursorSource}
+        visible={open}
+        tier={tier}
+        showSources={config?.summary.include_sources !== false}
+        followsNobody={followsNobody}
+      />
+    ) : answer ? (
+      <PubchiReceivedTags
+        result={answer.result}
+        currentUserPubky={currentUserPubky}
+        showSources={config?.summary.include_sources !== false}
+      />
+    ) : undefined;
 
   return (
     <>
       <Sheet
-        open={open}
+        open={open && !editFeedId}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) cancel();
           onOpenChange(nextOpen);
         }}
       >
-        <SheetContent side="right" className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-md">
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col p-0 outline-none sm:max-w-md"
+          onOpenAutoFocus={(event) => {
+            // The default is the first button. That one is above the newest answer, so focusing it scrolls away from
+            // the answer. The question field would open the keyboard over it on a phone.
+            event.preventDefault();
+            (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+          }}
+        >
           <div
             data-surface={PUBCHI_PANEL_SURFACE}
             data-testid={PUBCHI_PANEL_SURFACE}
-            className="flex min-w-0 flex-col gap-4 wrap-anywhere"
+            className="flex min-h-0 min-w-0 flex-1 flex-col wrap-anywhere"
+            onClick={(event) => {
+              if (isSamePageLinkClick(event)) onOpenChange(false);
+            }}
           >
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2">
-                <Bot className="h-5 w-5" />
-                Pubchi
-              </SheetTitle>
-              <SheetDescription>Read-only questions. The service never receives your session or key.</SheetDescription>
-            </SheetHeader>
+            <div className="flex max-h-[50dvh] shrink-0 flex-col gap-3 overflow-y-auto border-b px-4 pt-4 pb-3">
+              <SheetHeader className="space-y-1 pr-8 text-left">
+                <SheetTitle className="flex items-center gap-2">
+                  <Bot aria-hidden="true" className="size-5" />
+                  Pubchi
+                </SheetTitle>
+                <SheetDescription>
+                  {ui(tier === 'assisted' ? 'subtitleAssisted' : tier ? 'subtitleReadOnly' : 'subtitle')}
+                </SheetDescription>
+              </SheetHeader>
+              {pubchi || loadState !== 'error' ? (
+                <PubchiFlyoutHeader
+                  pubchi={pubchi}
+                  loading={loadState === 'loading' && pubchiAvailable !== false}
+                  tier={tier}
+                  missedCount={proactiveSuggestions.length}
+                />
+              ) : null}
+              {showDatabaseBlockedNotice ? <PubchiNotice text={ui('databaseBlocked')} /> : null}
+              {loadState === 'error' ? (
+                <PubchiNotice
+                  testId="pubchi-load-error"
+                  text={ui('loadFailed')}
+                  action={ui('retry')}
+                  onAction={() => {
+                    retryLoad();
+                    void setupDevice();
+                  }}
+                />
+              ) : null}
+              {needsReapproval ? (
+                <PubchiNotice
+                  testId="pubchi-degraded-session"
+                  text={ui('approvalNeeded')}
+                  action={ui('reapprove')}
+                  disabled={reapprovalLoading}
+                  onAction={() => setApprovalOpen(true)}
+                />
+              ) : null}
+              {browserNotSetUp ? (
+                <PubchiNotice
+                  testId="pubchi-signing-unavailable"
+                  text={ui('browserNotSetUp')}
+                  action={ui(settingUpBrowser ? 'settingUp' : 'setUpBrowser')}
+                  actionTestId="pubchi-setup-device"
+                  disabled={settingUpBrowser}
+                  onAction={() => void setUpBrowser()}
+                />
+              ) : null}
+              {syncStatus === 'error' ? (
+                <PubchiNotice text={ui('syncFailed')} action={ui('retrySync')} onAction={retrySync} />
+              ) : syncStatus === 'rate-limited' ? (
+                <PubchiNotice text={ui('syncPaused')} />
+              ) : null}
+            </div>
 
-            {showDatabaseBlockedNotice ? (
-              <Typography role="status" size="sm">
-                Pubchi is updating in another tab — close it or reload.
-              </Typography>
-            ) : null}
-
-            <PubchiFlyoutHeader
-              pubchi={pubchi}
-              tier={tier}
-              brainLabel={config?.brain.execution === 'self-hosted' ? 'Own endpoint' : 'Hosted Kimi'}
-              missedCount={proactiveSuggestions.length}
-            />
-
-            {syncStatus === 'error' || syncStatus === 'rate-limited' ? (
-              <div className="flex flex-col gap-2 rounded-md border p-3">
-                <Typography role="status" size="sm">
-                  {syncStatus === 'error'
-                    ? 'Pubchi could not sync. Your current data is still available.'
-                    : 'Pubchi sync is paused briefly. It will retry automatically.'}
+            <PubchiScrollArea latestRef={latestExchangeRef} newest={answer} showEnd={loading || Boolean(errorCode)}>
+              <PubchiProactiveSuggestions
+                suggestions={proactiveSuggestions}
+                currentUserPubky={currentUserPubky}
+                onDismiss={(suggestionId) => PubchiController.dismissProactiveSuggestion(suggestionId)}
+              />
+              {conversation.turns.length > 0 || latestAnswer ? (
+                <PubchiConversation
+                  turns={conversation.turns}
+                  generation={conversationGeneration}
+                  latestAnswer={latestAnswer}
+                  latestRef={latestExchangeRef}
+                  currentUserPubky={currentUserPubky}
+                  onNew={startConversation}
+                />
+              ) : loading ? null : (
+                <Typography size="sm" data-testid="pubchi-empty-conversation" className="text-muted-foreground">
+                  {ui('empty')}
                 </Typography>
-                {syncStatus === 'error' ? (
-                  <Button type="button" variant="outline" size="sm" onClick={retrySync}>
-                    Retry sync
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-
-            <PubchiProactiveSuggestions
-              suggestions={proactiveSuggestions}
-              currentUserPubky={currentUserPubky}
-              onDismiss={(suggestionId) => PubchiController.dismissProactiveSuggestion(suggestionId)}
-            />
-
-            {needsReapproval ? (
-              <div className="flex flex-col gap-3" data-testid="pubchi-degraded-session">
-                <Typography size="sm">{PUBCHI_DEGRADED_SESSION_MESSAGE}</Typography>
-                <Button type="button" disabled={reapprovalLoading} onClick={() => setApprovalOpen(true)}>
-                  Re-approve
-                </Button>
-              </div>
-            ) : null}
-
-            {pubchiAvailable === false ? (
-              <Typography data-testid="pubchi-not-enrolled" size="sm">
-                Create a Pubchi in Settings to start asking.
-              </Typography>
-            ) : null}
-
-            {!needsReapproval && pubchiAvailable !== false && !signingAvailable ? (
-              <div className="flex flex-col gap-3" data-testid="pubchi-signing-unavailable">
-                <Typography size="sm">{signingUnavailableMessage}</Typography>
-                <Button
-                  type="button"
-                  data-testid="pubchi-setup-device"
-                  disabled={setupLoading}
-                  onClick={() => void setupDevice()}
+              )}
+              {suggestionTarget ? (
+                <PubchiAppliedTagSuggestions
+                  suggestions={discoveredSuggestions}
+                  onRevert={(applicationId) => void revertDiscoveredSuggestion(applicationId)}
+                  onReconcile={(applicationId) => void reconcileDiscoveredSuggestion(applicationId)}
+                />
+              ) : null}
+              {loading ? <PubchiAnswerSkeleton status={workingText} elapsedMs={elapsedMs} onCancel={cancel} /> : null}
+              {queryError ? (
+                <div
+                  data-testid="pubchi-error"
+                  role="alert"
+                  className="flex flex-col gap-1 rounded-lg border border-destructive/40 bg-destructive/10 p-3"
                 >
-                  {setupLoading ? 'Setting up…' : 'Set up this browser'}
-                </Button>
-              </div>
-            ) : null}
-
-            {conversation.turns.length > 0 ? (
-              <div className="flex flex-col gap-2" data-testid="pubchi-conversation">
-                <div className="flex items-center justify-between">
-                  <Typography size="sm" className="font-medium">
-                    Conversation
-                  </Typography>
-                  <Button type="button" variant="ghost" size="sm" onClick={clearPanelConversation}>
-                    New conversation
-                  </Button>
+                  <Typography size="sm">{queryErrorText}</Typography>
+                  {queryError.settingsLink ? (
+                    <Link href={queryError.settingsLink} className="underline">
+                      {ui('openSettings')}
+                    </Link>
+                  ) : null}
+                  {queryError.supportCode ? (
+                    <Typography size="xs" className="text-muted-foreground">
+                      {ui('supportCode', { code: queryError.supportCode })}
+                    </Typography>
+                  ) : null}
                 </div>
-                {exchanges.map((turns, index) => {
-                  const latest = index === exchanges.length - 1;
-                  const questionTurn = turns[0].role === 'user' ? turns[0] : undefined;
-                  return latest ? (
-                    <Card key={`latest-${conversationGeneration}`} className="min-w-0">
-                      <CardContent className="flex min-w-0 flex-col gap-3 pt-4">
-                        <PubchiConversationTurns turns={turns} />
-                      </CardContent>
-                    </Card>
-                  ) : (
-                    <Collapsible
-                      key={`${conversationGeneration}-${index}-${turns[0].text}`}
-                      className="min-w-0 rounded-lg border"
-                    >
-                      <CollapsibleTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="group h-auto w-full justify-between rounded-lg p-4 text-left whitespace-normal"
-                        >
-                          <span className="min-w-0 wrap-anywhere">{questionTurn?.text ?? 'Earlier answer'}</span>
-                          <ChevronDown
-                            aria-hidden="true"
-                            className="shrink-0 transition-transform group-data-[state=open]:rotate-180"
-                          />
-                        </Button>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="flex min-w-0 flex-col gap-3 px-4 pb-4">
-                        <PubchiConversationTurns turns={questionTurn ? turns.slice(1) : turns} />
-                        {questionTurn && turns.length === 1 ? (
-                          <Typography size="sm">No answer in this session.</Typography>
-                        ) : null}
-                      </CollapsibleContent>
-                    </Collapsible>
-                  );
-                })}
-              </div>
-            ) : null}
+              ) : null}
+            </PubchiScrollArea>
+            <div role="status" className="sr-only" data-testid="pubchi-live-region">
+              {loading ? workingText : answer && !queryError ? ui('answerReady') : null}
+            </div>
 
             <form
-              className="flex flex-col gap-3"
+              className="flex shrink-0 flex-col gap-2 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+              onKeyDown={handleKeyDown}
               onSubmit={(event) => {
                 event.preventDefault();
-                void submitQuestion('ask');
+                void askTypedQuestion();
               }}
             >
               {contextTarget ? (
-                <Typography size="sm" data-testid="pubchi-context" className="wrap-anywhere text-muted-foreground">
-                  Context:{' '}
+                <div className="flex flex-wrap items-center gap-2" data-testid="pubchi-context">
                   {contextHref ? (
-                    <Link href={contextHref} className="text-sm underline">
-                      {contextTarget.kind === 'post' ? 'Selected thread' : 'Selected profile'}
+                    <Link href={contextHref} className="mr-auto py-1 underline">
+                      {ui(contextTarget.kind === 'post' ? 'selectedThread' : 'selectedProfile')}
                     </Link>
-                  ) : contextTarget.kind === 'post' ? (
-                    'Selected thread'
                   ) : (
-                    'Selected profile'
+                    <Typography size="sm" className="mr-auto">
+                      {ui(contextTarget.kind === 'post' ? 'selectedThread' : 'selectedProfile')}
+                    </Typography>
                   )}
-                </Typography>
-              ) : null}
-              <ControlledTextareaField
-                name={QUERY_FORM_FIELDS.QUESTION}
-                control={form.control}
-                label="Question"
-                placeholder="Ask about your graph…"
-              />
-              <Typography
-                size="xs"
-                data-testid="pubchi-question-count"
-                className={questionOverLimit ? 'text-destructive' : 'text-muted-foreground'}
-              >
-                {questionLength}/{PUBCHI_QUESTION_MAX_LENGTH}
-              </Typography>
-              {questionOverLimit ? (
-                <Typography size="sm" data-testid="pubchi-question-over-limit" className="text-destructive">
-                  {PUBCHI_QUESTION_MAX_LENGTH_MESSAGE}
-                </Typography>
-              ) : null}
-              <PubchiCapabilities
-                compact
-                tier={tier}
-                disabled={actionsDisabled}
-                onSelect={(nextQuestion, purpose) => {
-                  form.setValue(QUERY_FORM_FIELDS.QUESTION, nextQuestion, { shouldValidate: true });
-                  void submitQuestion(purpose);
-                }}
-                onAsk={() => void submitQuestion('ask')}
-                quickQuestionsOpen={quickQuestionsOpen}
-                onQuickQuestionsOpenChange={setQuickQuestionsOpen}
-                onBuildFeed={openFeedBuilder}
-              />
-              <Typography size="xs" className="text-muted-foreground">
-                Build feed opens the feed builder — pick filters or describe the feed.
-              </Typography>
-              {contextTarget ? (
-                <div className="flex flex-wrap gap-2">
-                  {postReference || suggestionTarget?.kind === 'post' ? (
+                  {contextTarget.kind === 'post' ? (
                     <Button
                       type="button"
-                      variant="secondary"
+                      size="sm"
+                      variant="outline"
                       data-testid="pubchi-summarize-thread"
                       disabled={actionsDisabled}
-                      onClick={() => {
-                        const target = postReference
-                          ? { kind: 'post' as const, uri: postReference.uri }
-                          : suggestionTarget?.kind === 'post'
-                            ? suggestionTarget
-                            : undefined;
-                        if (!target) return;
-                        setSuggestionTarget(target);
-                        setPrefilledQuestion('Summarize this thread');
-                        form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Summarize this thread', {
-                          shouldValidate: true,
-                        });
-                        void submitQuestion('ask', { target });
-                      }}
+                      onClick={() => askAboutTarget(contextTarget, PUBCHI_QUESTIONS.summarizeThread)}
                     >
-                      Summarize thread
+                      {ui('summarizeThread')}
                     </Button>
                   ) : null}
                   <Button
                     type="button"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                     data-testid="pubchi-suggest-tags"
-                    disabled={actionsDisabled || !suggestionTarget}
-                    onClick={() => {
-                      const target = suggestionTarget;
-                      if (!target) return;
-                      form.setValue(QUERY_FORM_FIELDS.QUESTION, `Suggest tags for this ${target.kind}`, {
-                        shouldValidate: true,
-                      });
-                      void submitQuestion('ask', { target });
-                    }}
+                    disabled={actionsDisabled}
+                    onClick={() =>
+                      askAboutTarget(
+                        contextTarget,
+                        contextTarget.kind === 'post'
+                          ? PUBCHI_QUESTIONS.suggestPostTags
+                          : PUBCHI_QUESTIONS.suggestUserTags,
+                      )
+                    }
                   >
-                    Suggest tags
+                    {ui('suggestTags')}
                   </Button>
                 </div>
               ) : null}
-            </form>
-
-            {errorCode ? (
-              <div
-                data-testid="pubchi-error"
-                role="alert"
-                className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/10 p-3"
-              >
-                <Typography size="sm">{errorCopy.message}</Typography>
-                {errorCopy.settingsLink ? (
-                  <Link href={errorCopy.settingsLink} size="default">
-                    Open Pubchi settings
-                  </Link>
-                ) : null}
-                {errorCopy.supportCode ? (
-                  <Typography size="xs" className="text-muted-foreground">
-                    Support code: {errorCopy.supportCode}
-                  </Typography>
-                ) : null}
-              </div>
-            ) : null}
-
-            {feedInterpretationError ? (
-              <Typography role="alert" size="sm" data-testid="pubchi-feed-version-error">
-                {feedInterpretationError}
-              </Typography>
-            ) : null}
-            {loading ? <PubchiAnswerSkeleton elapsedMs={elapsedMs} onCancel={cancel} /> : null}
-            {discoveredTargetUri ? (
-              <PubchiAppliedTagSuggestions
-                suggestions={discoveredSuggestions}
-                onRevert={(applicationId) => void revertDiscoveredSuggestion(applicationId)}
-                onReconcile={(applicationId) => void reconcileDiscoveredSuggestion(applicationId)}
-              />
-            ) : null}
-            {!loading && result?.kind === 'answer' ? (
-              <>
-                <PubchiAnswerCard
-                  answer={result.result}
-                  replyText={
-                    conversation.turns.at(-1)?.role === 'assistant' ? conversation.turns.at(-1)?.text : undefined
-                  }
-                  binding={result.binding}
-                  currentUserPubky={currentUserPubky}
-                  cursorSource={cursorSource}
-                  visible={open}
+              <div className="relative">
+                <ControlledTextareaField
+                  name={QUERY_FORM_FIELDS.QUESTION}
+                  control={form.control}
+                  label={ui('question')}
+                  placeholder={ui('questionPlaceholder')}
+                  rows={2}
+                  textareaClassName="h-16 px-3 py-2"
                 />
-              </>
-            ) : null}
-
-            {!loading && result?.kind === 'query' ? (
-              <div className="flex flex-col gap-3" data-testid="pubchi-evidence">
-                {result.result.items.length > 0 ? (
-                  result.result.items.map((item) => {
-                    const href = pubkyUriToAppHref(item.source_uri, currentUserPubky);
-                    return (
-                      <Card key={`${item.source_uri}-${item.label}`}>
-                        <CardContent className="flex flex-col gap-1 pt-4">
-                          <CardTitle>{item.label}</CardTitle>
-                          <Typography size="sm">
-                            Tagged by {item.claimant_count} {item.claimant_count === 1 ? 'account' : 'accounts'}
-                          </Typography>
-                          {href ? (
-                            <Link href={href} className="text-sm break-all underline">
-                              Tagger
-                            </Link>
-                          ) : null}
-                        </CardContent>
-                      </Card>
-                    );
-                  })
-                ) : (
-                  <Typography data-testid="pubchi-empty-query" size="sm">
-                    Nobody has tagged you yet.
-                  </Typography>
-                )}
-                <div data-testid="pubchi-tool-trace">
-                  <Collapsible>
-                    <CollapsibleTrigger asChild>
-                      <Button type="button" variant="ghost">
-                        Sources:{' '}
-                        {result.result.tool_trace_summary.tools.length > 0
-                          ? `${result.result.tool_trace_summary.tools.join(', ')} · `
-                          : 'none — answered from the model'}
-                        {result.result.tool_trace_summary.tools.length > 0
-                          ? `${result.result.tool_trace_summary.call_count} ${
-                              result.result.tool_trace_summary.call_count === 1 ? 'call' : 'calls'
-                            }`
-                          : null}
-                      </Button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="flex flex-col gap-2">
-                      <div className="flex items-center gap-2">
-                        <Typography size="sm" data-testid="pubchi-run-id">
-                          Run ID: {truncateMiddle(result.result.run_id, 40)}
-                        </Typography>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          data-testid="pubchi-run-id-copy"
-                          onClick={() => {
-                            void copyToClipboard({ text: result.result.run_id }).then(
-                              () => toast({ title: 'Copied', dismissButton: true }),
-                              () => undefined,
-                            );
-                          }}
-                        >
-                          Copy
-                        </Button>
-                      </div>
-                      <Typography size="sm">
-                        {result.result.tool_trace_summary.tools.join(', ') || 'none'} ·{' '}
-                        {result.result.tool_trace_summary.call_count}{' '}
-                        {result.result.tool_trace_summary.call_count === 1 ? 'call' : 'calls'}
-                        {result.result.tool_trace_summary.truncated ? ' · truncated' : ''}
-                      </Typography>
-                    </CollapsibleContent>
-                  </Collapsible>
-                </div>
-              </div>
-            ) : null}
-
-            {!loading && result?.kind === 'feed-unsupported' ? (
-              <div
-                data-testid="pubchi-error"
-                role="alert"
-                className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/10 p-3"
-              >
-                <Typography size="sm">{pubchiErrorCopy(result.code).message}</Typography>
-                <Typography size="xs" className="text-muted-foreground">
-                  Support code: {result.code}
+                <Typography
+                  size="xs"
+                  data-testid="pubchi-question-count"
+                  className={cn(
+                    'absolute top-0 right-0',
+                    questionOverLimit ? 'text-destructive' : 'text-muted-foreground',
+                  )}
+                >
+                  {format.number(question.length)}/{format.number(PUBCHI_QUESTION_MAX_LENGTH)}
                 </Typography>
               </div>
-            ) : null}
+              {questionOverLimit ? (
+                <Typography size="sm" data-testid="pubchi-question-over-limit" className="text-destructive">
+                  {ui('questionTooLong', { max: PUBCHI_QUESTION_MAX_LENGTH })}
+                </Typography>
+              ) : null}
+              <PubchiPanelActions
+                disabled={actionsDisabled}
+                onSelect={(text, purpose) => {
+                  fillQuestion(text);
+                  void sendQuestion(purpose);
+                }}
+                quickQuestionsOpen={quickQuestionsOpen}
+                onQuickQuestionsOpenChange={setQuickQuestionsOpen}
+                onBuildFeed={openFeedBuilder}
+              />
+            </form>
           </div>
         </SheetContent>
       </Sheet>
@@ -666,79 +515,37 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
         onOpenChange={setApprovalOpen}
         onApproved={(session) => reapprove(session)}
       />
-      {feedBuilderProposal ? (
+      {builder.open ? (
         <PubchiFeedBuilder
-          key={feedBuilderRevision}
-          proposal={feedBuilderProposal}
+          key={builder.revision}
+          proposal={builder.proposal}
           interpreting={loading}
-          interpretationError={feedInterpretationError}
-          open={feedBuilderOpen}
+          interpretationError={builderErrorText}
+          open
           onOpenChange={(nextOpen) => {
-            if (!nextOpen) {
-              consumedFeedResultRef.current = undefined;
-              PubchiController.closeFeedBuilder();
-            }
+            if (!nextOpen) builder.close();
           }}
-          existingFeed={editFeed}
-          initialQuestion={feedBuilderQuestion ?? question.trim()}
-          onInterpret={async (nextQuestion) => {
-            setFeedBuilderQuestion(nextQuestion);
-            const previousQuestion = question;
-            form.setValue(QUERY_FORM_FIELDS.QUESTION, nextQuestion, { shouldValidate: true });
-            const interpreted = await submit('build-feed', {
-              proposalVersion: 2,
-              ...(editFeed
-                ? {
-                    targetFeedId: editFeed.id,
-                    currentFeed: editFeed,
-                  }
-                : {}),
-            });
-            if (!interpreted) {
-              form.setValue(QUERY_FORM_FIELDS.QUESTION, previousQuestion, { shouldValidate: true });
-            }
-          }}
+          existingFeed={builder.existingFeed}
+          initialDescription={builder.description}
+          onInterpret={interpretFeed}
+          tier={tier}
         />
       ) : null}
     </>
   );
 }
 
-function PubchiConversationTurns({ turns }: { turns: ConversationTurn[] }) {
-  return turns.map((turn, index) => (
-    <div key={`${turn.role}-${index}`} className="min-w-0">
-      <Typography size="xs" className="text-muted-foreground">
-        {turn.role === 'user' ? 'You' : pubchiBasisHeading(turn.basis)}
-      </Typography>
-      <Typography size="sm" className="wrap-anywhere whitespace-pre-wrap">
-        {turn.text}
-      </Typography>
-    </div>
-  ));
-}
-
-function PubchiAnswerSkeleton({ elapsedMs, onCancel }: { elapsedMs: number; onCancel: () => void }) {
-  return (
-    <div className="flex flex-col gap-2" data-testid="pubchi-answer-loading">
-      <Card>
-        <CardContent className="flex flex-col gap-3 pt-4">
-          <Skeleton className="h-5 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-1/3" />
-        </CardContent>
-      </Card>
-      <Typography role="status" size="sm" className="text-muted-foreground">
-        {elapsedMs >= 15_000 ? 'Still working on your answer…' : 'Working on your answer…'}
-      </Typography>
-      <div className="flex items-center justify-between gap-2">
-        <Typography size="xs" className="text-muted-foreground">
-          {Math.floor(elapsedMs / 1000)}s elapsed
-        </Typography>
-        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-          Cancel request
-        </Button>
-      </div>
-    </div>
-  );
+/** Another tab can hold the Pubchi database during an upgrade. Short waits are normal and stay silent. */
+function useDatabaseBlockedNotice(): boolean {
+  const blocked = usePubchiStore((state) => state.databaseBlocked);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!blocked) {
+      setVisible(false);
+      return;
+    }
+    const timer = setTimeout(() => setVisible(true), DATABASE_BLOCKED_NOTICE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [blocked]);
+  return visible;
 }

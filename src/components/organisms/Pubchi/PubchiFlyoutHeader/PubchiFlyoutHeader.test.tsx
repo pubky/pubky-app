@@ -1,13 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { PubchiFlyoutHeader } from './PubchiFlyoutHeader';
-
-const push = vi.fn();
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push }),
-}));
 
 const pubchi = {
   bot: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo',
@@ -16,11 +9,6 @@ const pubchi = {
 };
 
 describe('PubchiFlyoutHeader', () => {
-  beforeEach(() => {
-    push.mockReset();
-    usePubchiStore.getState().openFlyout();
-  });
-
   it('re-renders the updated display name without remounting', () => {
     const { rerender } = render(<PubchiFlyoutHeader pubchi={pubchi} />);
 
@@ -31,14 +19,30 @@ describe('PubchiFlyoutHeader', () => {
     expect(screen.getByText('Scout III')).toBeInTheDocument();
   });
 
-  it('links the profile flyout action to the brain editor', () => {
-    render(<PubchiFlyoutHeader pubchi={pubchi} />);
+  it('links to the profile and the brain editor, with no control inside a link', () => {
+    render(<PubchiFlyoutHeader pubchi={pubchi} tier="assisted" />);
 
-    const link = screen.getByRole('link', { name: /edit brain/i });
-    expect(link).toHaveAttribute('href', '/pubchi/brain');
-    fireEvent.click(link);
-    expect(usePubchiStore.getState().flyout.open).toBe(false);
-    expect(push).toHaveBeenCalledWith('/pubchi/brain');
+    expect(screen.getByRole('link', { name: /Scout/ })).toHaveAttribute('href', '/pubchi');
+    expect(screen.getByRole('link', { name: 'Edit brain' })).toHaveAttribute('href', '/pubchi/brain');
+    expect(screen.getByText('Assisted')).toBeInTheDocument();
+    expect(document.querySelector('a button, a a')).toBeNull();
+  });
+
+  it('shows no permission level until it is known', () => {
+    render(<PubchiFlyoutHeader pubchi={pubchi} />);
+    expect(screen.queryByText(/Read-only|Assisted/)).not.toBeInTheDocument();
+  });
+
+  it('explains an unverified Pubchi and links to the settings', () => {
+    render(<PubchiFlyoutHeader pubchi={{ ...pubchi, verified: false }} />);
+    expect(screen.getByRole('link', { name: 'Open Pubchi settings' })).toHaveAttribute('href', '/settings/pubchi');
+  });
+
+  it('offers to create a Pubchi only after loading', () => {
+    const { rerender } = render(<PubchiFlyoutHeader loading />);
+    expect(screen.queryByTestId('pubchi-create-header')).not.toBeInTheDocument();
+    rerender(<PubchiFlyoutHeader />);
+    expect(screen.getByTestId('pubchi-create-header')).toHaveAttribute('href', '/settings/pubchi');
   });
 
   it('shows a missed badge for undismissed proactive suggestions', () => {

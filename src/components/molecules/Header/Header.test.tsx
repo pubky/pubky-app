@@ -486,6 +486,23 @@ describe('Header Components', () => {
       ensureDeviceReady.mockRestore();
     });
 
+    it('closes the Pubchi panel and feed builder when the page changes', () => {
+      usePubchiStore.getState().clear();
+      vi.mocked(usePathname).mockReturnValue('/home');
+      const { rerender } = render(<HeaderNavigationButtons avatarName="TU" />);
+      act(() => {
+        usePubchiStore.getState().openFlyout();
+        usePubchiStore.getState().openFeedBuilder();
+      });
+      rerender(<HeaderNavigationButtons avatarName="TU" />);
+      expect(usePubchiStore.getState().flyout.open).toBe(true);
+
+      vi.mocked(usePathname).mockReturnValue('/pubchi');
+      rerender(<HeaderNavigationButtons avatarName="TU" />);
+      expect(usePubchiStore.getState().flyout.open).toBe(false);
+      expect(usePubchiStore.getState().feedBuilder.open).toBe(false);
+    });
+
     it('opens Pubchi from the navigation button when enabled', () => {
       const open = vi.spyOn(PubchiController, 'openFlyout').mockImplementation(() => {});
       vi.mocked(isPubchiPanelEnabled).mockReturnValue(true);
