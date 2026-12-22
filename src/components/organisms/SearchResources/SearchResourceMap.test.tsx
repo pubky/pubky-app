@@ -432,7 +432,8 @@ describe('SearchResourceMap', () => {
     expect(screen.getByTestId('resource-map')).toBeInTheDocument();
     expect(screen.getByTestId('search-map-scope')).toHaveTextContent('Showing the 3 places loaded so far');
     expect(screen.getByTestId('search-map-scope')).not.toHaveTextContent('all');
-    expect(screen.getByTestId('search-map-more-error')).toHaveTextContent('Pinakes is down');
+    // Places and events are no posts: the failure says just what it is
+    expect(within(screen.getByTestId('search-map-more-error')).getByText('Error: Pinakes is down')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
@@ -451,7 +452,8 @@ describe('SearchResourceMap', () => {
     expect(screen.getByTestId('search-map-empty')).toHaveTextContent(
       'None of the 3 events loaded so far has a location',
     );
-    expect(screen.getByTestId('search-map-more-error')).toHaveTextContent('Pinakes is down');
+    // Places and events are no posts: the failure says just what it is
+    expect(within(screen.getByTestId('search-map-more-error')).getByText('Error: Pinakes is down')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
   });

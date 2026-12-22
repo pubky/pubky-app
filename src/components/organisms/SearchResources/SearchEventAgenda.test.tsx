@@ -292,7 +292,8 @@ describe('SearchEventAgenda', () => {
     render(<SearchEventAgenda byDay search={search({ error: 'Pinakes is down', retry })} />);
 
     expect(screen.getAllByTestId('event-card')).toHaveLength(ROWS.length);
-    expect(screen.getByText(/Pinakes is down/)).toBeInTheDocument();
+    // Events are no posts: the failure says just what it is
+    expect(screen.getByText('Error: Pinakes is down')).toBeInTheDocument();
     expect(screen.queryByText(END)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);

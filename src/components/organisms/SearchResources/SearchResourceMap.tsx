@@ -16,7 +16,6 @@ import { ResourceItem } from '@/molecules/ResourceCard/ResourceItem';
 import { ResourceLocationProvider } from '@/molecules/ResourceMap/ResourceLocationContext';
 import { ResourceMap, type TResourceMapMarker } from '@/molecules/ResourceMap/ResourceMap';
 import { SearchResultsEmpty } from '@/molecules/SearchResultsEmpty/SearchResultsEmpty';
-import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
 import { ResourceInstanceCard } from '@/organisms/ResourceInstanceCard/ResourceInstanceCard';
 import { clusterMapPoints } from '@/pipes/resource/resource.cluster';
@@ -162,7 +161,8 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
   // More results could not be read: the ones read stay, with a way to try again
   const moreError = error && rows.length > 0 && (
     <Container overrideDefaults className="flex flex-col items-start gap-2" data-testid="search-map-more-error">
-      <TimelineError message={error} />
+      {/* Places and events are no posts: the failure says just what it is, as on a failed first page */}
+      <TimelineErrorState message={error} />
       {retryButton}
     </Container>
   );

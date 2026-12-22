@@ -18,7 +18,6 @@ import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfac
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { SearchResultsEmpty } from '@/molecules/SearchResultsEmpty/SearchResultsEmpty';
 import { TimelineEndMessage } from '@/molecules/Timeline/TimelineEndMessage';
-import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
 import { TimelineLoadingMore } from '@/molecules/Timeline/TimelineLoadingMore';
 import { TimelineLoadMore } from '@/molecules/Timeline/TimelineLoadMore';
@@ -149,7 +148,8 @@ export function SearchEventAgenda({ search, byDay, children }: SearchEventAgenda
 
           {error && hasItems && (
             <Container overrideDefaults className="flex flex-col items-center gap-2">
-              <TimelineError message={error} />
+              {/* Events are no posts: the failure says just what it is, as on a failed first page */}
+              <TimelineErrorState message={error} />
               {retryButton}
             </Container>
           )}
