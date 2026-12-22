@@ -146,6 +146,11 @@ const ARTICLE_CONTENT_TAB = '[data-cy="article-composer-tab-content"]';
 // markdown-audio-input, markdown-pdf-input) inside the Content panel.
 const ARTICLE_COVER_FILE_INPUT = '[data-testid="article-composer-panel-header"] input[type="file"]';
 const ARTICLE_FIELD_DEBOUNCE_MS = 600;
+const APP_DB_NAME = 'franky';
+const DRAFTS_MENU_BUTTON = '[data-cy="post-input-action-bar-drafts"]';
+const DRAFTS_DELETE_BUTTON = '[data-cy="drafts-menu-delete"]';
+const DIALOG_SAVE_DRAFT_SAVE = '[data-cy="dialog-save-draft-save"]';
+const DIALOG_SAVE_DRAFT_DISCARD = '[data-cy="dialog-save-draft-discard"]';
 
 // Phones put the title on its own composer tab; desktop shows it above the tabs.
 export const showArticleTitle = () => {
@@ -598,3 +603,237 @@ export const restoreSessionByReload = () => {
     .should('have.length', 1);
   cy.get('[data-cy="home-post-input"]').find('[data-cy="post-input-textarea"]').should('not.have.attr', 'readonly');
 };
+
+const newPostDialog = () => cy.get('[data-cy="new-post-input"]').closest('[data-cy="dialog-content"]');
+
+export const draftsDialog = () =>
+  cy.contains('[data-testid="dialog-title"]', /^Drafts$/).closest('[data-cy="dialog-content"]');
+
+export const openDraftsMenuFromComposer = (composerSelector: string) => {
+  cy.get(composerSelector).should('be.visible').find(DRAFTS_MENU_BUTTON).should('be.visible').click();
+  draftsDialog().should('be.visible');
+};
+
+export const closeDraftsMenu = () => {
+  draftsDialog().children('[data-testid="dialog-close"]').click();
+  cy.contains('[data-testid="dialog-title"]', /^Drafts$/).should('not.exist');
+};
+
+const assertArticleCoverLoaded = () => {
+  // Remove image is centred on the preview, so assert the cover frame is visible and the image decoded.
+  cy.get('[data-testid="article-cover"]')
+    .should('be.visible')
+    .find('img[alt="Image preview"]')
+    .should('exist')
+    .and(($img) => {
+      const image = $img[0] as HTMLImageElement;
+      expect(image.complete, 'article cover loaded').to.eq(true);
+      expect(image.naturalWidth, 'article cover decoded width').to.be.greaterThan(0);
+    });
+};
+
+export const assertArticleDraftInComposer = ({
+  title,
+  body,
+  withCover = false,
+}: {
+  title: string;
+  body: string;
+  withCover?: boolean;
+}) => {
+  cy.get(ARTICLE_CONTENT_TAB).should('be.visible').click();
+  showArticleTitle();
+  cy.get(ARTICLE_TITLE_INPUT).should('have.value', title);
+  showArticleContent();
+  cy.get('.mdxeditor-root-contenteditable').should('be.visible').and('contain.text', body);
+  if (withCover) {
+    showArticleHeader();
+    assertArticleCoverLoaded();
+  }
+};
+
+// Adds the cover image and body before the title so the first autosave labelled with `title`
+// is guaranteed to contain all three fields in IndexedDB.
+export const fillArticleDraftForAutosave = ({
+  title,
+  body,
+  withCover = true,
+}: {
+  title: string;
+  body: string;
+  withCover?: boolean;
+}) => {
+  if (withCover) {
+    showArticleHeader();
+    addArticleCover();
+    assertArticleCoverLoaded();
+  }
+
+  cy.get(ARTICLE_CONTENT_TAB).should('be.visible').click();
+  setArticleBody(body);
+  // Wait for usePostInput's 500ms body debounce before typing the title
+  cy.wait(ARTICLE_FIELD_DEBOUNCE_MS);
+
+  showArticleTitle();
+  cy.get(ARTICLE_TITLE_INPUT).clear().type(title, { delay: 0 }).should('have.value', title);
+};
+
+export const clearArticleComposer = () => {
+  showArticleHeader();
+  cy.get('[data-cy="post-input-attachment-remove"]').should('be.visible').click();
+  cy.get('img[alt="Image preview"]').should('not.exist');
+  cy.get(ARTICLE_CONTENT_TAB).should('be.visible').click();
+  showArticleTitle();
+  cy.get(ARTICLE_TITLE_INPUT).clear().should('have.value', '');
+  showArticleContent();
+  cy.get(ARTICLE_MARKDOWN_MODE_BUTTON).scrollIntoView().click();
+  cy.get(ARTICLE_MARKDOWN_TEXTAREA).filter(':visible').should('be.visible').clear().should('have.value', '');
+};
+
+export const savePostDraftFromDialog = (postContent: string): Cypress.Chainable<{ postPath: string }> => {
+  const saveAlias = Cypress._.uniqueId('savePostDraft');
+  const publicAlias = Cypress._.uniqueId('publicDraftPostWrite');
+
+  cy.get('[data-cy="new-post-btn"]').click();
+  newPostDialog().should('be.visible');
+
+  cy.get('[data-cy="new-post-input"]').within(() => {
+    cy.get('[data-cy="post-input-textarea"]').should('have.value', '').type(postContent);
+  });
+
+  cy.intercept('PUT', '**/priv/social/v1/posts/*/*').as(saveAlias);
+  cy.intercept('PUT', '**/pub/social/v1/posts/**').as(publicAlias);
+
+  newPostDialog().children('[data-testid="dialog-close"]').click();
+  cy.get(DIALOG_SAVE_DRAFT_SAVE).should('be.visible').click();
+
+  cy.contains('[data-cy="toast"]', 'Draft saved').should('be.visible');
+  cy.get('[data-cy="dialog-content"]').should('not.exist');
+
+  return cy.wait(`@${saveAlias}`).then((interception) => {
+    expect(interception.response?.statusCode, 'private post draft status').to.eq(201);
+    const postPath = new URL(interception.request.url).pathname;
+    expect(postPath, 'private post draft path').to.match(/^\/priv\/social\/v1\/posts\/[^/]+\/[^/]+\.json$/);
+    return cy
+      .get(`@${publicAlias}.all`)
+      .should('have.length', 0)
+      .then(() => ({ postPath }));
+  });
+};
+
+export const saveArticleDraftFromDialog = ({
+  title,
+  body,
+  withCover = true,
+}: {
+  title: string;
+  body: string;
+  withCover?: boolean;
+}): Cypress.Chainable<{ postPath: string; coverPath?: string }> => {
+  const postAlias = Cypress._.uniqueId('saveArticleDraft');
+  const coverAlias = Cypress._.uniqueId('saveArticleDraftCover');
+  const publicAlias = Cypress._.uniqueId('publicDraftWrite');
+
+  cy.get('[data-cy="new-post-btn"]').click();
+  newPostDialog().should('be.visible');
+
+  cy.get('[data-cy="new-post-input"]').within(() => {
+    switchToArticleMode();
+    fillArticleFields({ title, body, imageAction: withCover ? { action: 'add' } : undefined });
+  });
+
+  if (withCover) {
+    cy.intercept('PUT', '**/priv/social/v1/files/*').as(coverAlias);
+  }
+  cy.intercept('PUT', '**/priv/social/v1/posts/*/*').as(postAlias);
+  cy.intercept('PUT', '**/pub/social/v1/**').as(publicAlias);
+
+  newPostDialog().children('[data-testid="dialog-close"]').click();
+  cy.get(DIALOG_SAVE_DRAFT_SAVE).should('be.visible').click();
+
+  cy.contains('[data-cy="toast"]', 'Draft saved').should('be.visible');
+  cy.get('[data-cy="dialog-content"]').should('not.exist');
+
+  if (withCover) {
+    return cy.wait(`@${coverAlias}`).then((coverInterception) => {
+      expect(coverInterception.response?.statusCode, 'private draft cover status').to.eq(201);
+      const coverPath = new URL(coverInterception.request.url).pathname;
+      expect(coverPath, 'private draft cover path').to.match(/^\/priv\/social\/v1\/files\/[^/]+$/);
+
+      return cy.wait(`@${postAlias}`).then((postInterception) => {
+        expect(postInterception.response?.statusCode, 'private article draft status').to.eq(201);
+        const postPath = new URL(postInterception.request.url).pathname;
+        expect(postPath, 'private article draft path').to.match(/^\/priv\/social\/v1\/posts\/[^/]+\/[^/]+\.json$/);
+        return cy
+          .get(`@${publicAlias}.all`)
+          .should('have.length', 0)
+          .then((): { postPath: string; coverPath?: string } => ({ postPath, coverPath }));
+      });
+    });
+  }
+
+  return cy.wait(`@${postAlias}`).then((postInterception) => {
+    expect(postInterception.response?.statusCode, 'private article draft status').to.eq(201);
+    const postPath = new URL(postInterception.request.url).pathname;
+    expect(postPath, 'private article draft path').to.match(/^\/priv\/social\/v1\/posts\/[^/]+\/[^/]+\.json$/);
+    return cy
+      .get(`@${publicAlias}.all`)
+      .should('have.length', 0)
+      .then((): { postPath: string; coverPath?: string } => ({ postPath }));
+  });
+};
+
+export const reopenDraftInNewPostDialog = (label: string, assertComposer: () => void) => {
+  cy.get('[data-cy="new-post-btn"]').click();
+  newPostDialog().should('be.visible');
+
+  openDraftsMenuFromComposer('[data-cy="new-post-input"]');
+  draftsDialog().contains('li button', label).should('be.visible').click();
+  cy.contains('[data-testid="dialog-title"]', /^Drafts$/).should('not.exist');
+
+  cy.get('[data-cy="new-post-input"]').within(assertComposer);
+
+  newPostDialog().children('[data-testid="dialog-close"]').click();
+  cy.get(DIALOG_SAVE_DRAFT_DISCARD).should('be.visible').click();
+  cy.get('[data-cy="dialog-content"]').should('not.exist');
+};
+
+export const deleteDraftFromNewPostMenu = (label: string, expectedPostPath: string, expectedMediaPath?: string) => {
+  const deletePostAlias = Cypress._.uniqueId('deleteDraftPost');
+  const deleteMediaAlias = Cypress._.uniqueId('deleteDraftMedia');
+
+  cy.get('[data-cy="new-post-btn"]').click();
+  newPostDialog().should('be.visible');
+  openDraftsMenuFromComposer('[data-cy="new-post-input"]');
+
+  cy.intercept('DELETE', `**${expectedPostPath}`).as(deletePostAlias);
+  if (expectedMediaPath) {
+    cy.intercept('DELETE', `**${expectedMediaPath}`).as(deleteMediaAlias);
+  }
+
+  draftsDialog().contains('li', label).should('be.visible').find(DRAFTS_DELETE_BUTTON).should('be.visible').click();
+
+  draftsDialog().should('not.contain.text', label);
+  cy.wait(`@${deletePostAlias}`).its('response.statusCode').should('eq', 204);
+  if (expectedMediaPath) {
+    cy.wait(`@${deleteMediaAlias}`).its('response.statusCode').should('eq', 204);
+  }
+
+  closeDraftsMenu();
+  newPostDialog().children('[data-testid="dialog-close"]').click();
+  cy.get('[data-cy="dialog-content"]').should('not.exist');
+};
+
+/**
+ * Deletes the app's local Dexie database (`franky`) while leaving the SDK's `pubky-auth`
+ * session database untouched, so the next reload recreates IndexedDB from network queries.
+ */
+export const wipeAppIndexedDb = () =>
+  cy.window().then(
+    (win) =>
+      new Cypress.Promise<void>((resolve, reject) => {
+        const request = win.indexedDB.deleteDatabase(APP_DB_NAME);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error ?? new Error(`Failed to delete IndexedDB "${APP_DB_NAME}"`));
+      }),
+  );
