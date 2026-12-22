@@ -97,7 +97,8 @@ user (questions and feeds) include them. "Who tagged me?" and tag suggestions do
 For questions the App adds one line to the instructions for each saved answer
 preference that differs from the default (language, length, disagreement), because the
 service does not read those fields itself. A question asked before this text has
-loaded waits for it. The App refuses to save a recovery phrase or key in either field,
+loaded waits for it. The App reads it again when it is older than 15 seconds or when
+another tab changed it, so a question does not carry deleted text. The App refuses to save a recovery phrase or key in either field,
 by the same rules as the service.
 
 Ordinary conversation turns are temporary browser-memory state, bounded to eight
@@ -107,8 +108,26 @@ receipts are separate from conversation history.
 Thread summaries keep the selected Social v1 URI outside the visible prompt.
 The App includes it in the signed question for the thread planner. Tag suggestions
 use the exact tag prompt and a separate signed post or profile target. Only
-the user can approve an assisted write. Catch-up requests use UTC timestamps
-and advance a saved cursor only after a complete answer for the same owner.
+the user can approve an assisted write.
+
+"What did I miss?" starts at a saved cursor and uses UTC timestamps. The App advances the
+cursor only after a complete answer for the same owner, or when the user presses "Skip to
+now". A catch-up question the user types starts where the service decides, such as 24
+hours ago, so it never moves the cursor.
+
+The service answers with the oldest events and marks the answer incomplete when more than
+35 were waiting. For such a cut answer the panel also offers "Show newer", which asks
+again from the creation time of the last post or reply it lists. That place is not saved.
+It never passes the last item of a full list (15 posts or 10 replies), because the service
+read later events that it does not list. An incomplete answer that was not cut offers
+neither button.
+
+The answer leaves three gaps that only the service can close. A cut answer does not say
+whether a lookup failed too, so the card names both causes. Events have no time, and a post
+from a clock that runs fast can still move the place too far when it is the last one
+listed; a position from the service would remove that risk. Tags beyond the listed ten are
+only counted in the text.
+
 Public graph/web context settings are visible in configuration; web context is off
 by default. Interests, excluded topics, follower history, and the daily suggestion
 limit stay in the configuration document, but Settings does not show them: nothing
@@ -156,11 +175,16 @@ for the affected directory (public posts and tags, private feeds) and the Pubchi
 namespace for their records. See [grant authentication](adr/0024-grant-authentication.md).
 
 Bot identity creation and backup happen locally. The recovery phrase opens right after
-creation and exists only in that page's memory: a reload loses it for good. Device
+creation and exists only in memory: a reload loses it for good, and so do ten minutes. If
+the user leaves Settings while the Pubchi is still being created, the phrase waits in
+memory for the rest of those ten minutes and opens when they return. Device
 request signers are separate, non-extractable Ed25519 `CryptoKey`s in this browser's
 IndexedDB. A published delegation binds a device signer to the owner; it expires within
 seven days and can be revoked. A revoked browser stays revoked until the user sets it up
-again in Settings, including when it was revoked from another device.
+again in Settings, including when it was revoked from another device and when its key has
+expired since. Removing a Pubchi deletes every permission, so when a new one is made on
+another device, each other browser asks once to be set up. Expired permissions are not
+listed.
 
 Removing a Pubchi asks for confirmation, then deletes every file in both Pubchi folders
 and this browser's records, with the binding and `bot.json` last. An interrupted removal
@@ -189,7 +213,8 @@ Durability is bounded by the user's account lifecycle. Logout and account replac
 clear the outgoing owner's records, local cursors, and proactive state; they must not
 delete another account's rows or a newly adopted account's state. Delegation cleanup
 is attempted while the outgoing session is still usable, with pending revocations
-recorded before keys are removed. A routine main-cache reset is not a logout and must
+recorded before keys are removed. The signed-out record is stored first, so closing the
+tab during that cleanup does not undo the sign-out. A routine main-cache reset is not a logout and must
 preserve Pubchi state. Disabling the feature is also not a data deletion operation.
 
 Homeserver records hold configuration and bindings in the public Pubchi folder, and
