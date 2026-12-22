@@ -1203,6 +1203,32 @@ describe('NativeEmbedResource', () => {
       expect(screen.getByTestId('platform-embed')).toBeInTheDocument();
     });
 
+    it.each([
+      ['the link’s own preview', null],
+      ['our card', { ...VIDEO_ALONE, status: 'missing' }],
+    ] as const)('starts a video opened in %s by its press only, not each time its box is shown again', (_, card) => {
+      mockCard(card);
+      render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+      const autoplays = () => embed.mock.lastCall?.[0].autoplay;
+      fireEvent.click(screen.getByTestId('show-embed'));
+      expect(autoplays()).toBe(true);
+
+      for (let round = 0; round < 2; round += 1) {
+        setHidden(true);
+        embed.mockClear();
+        setHidden(false);
+        expect(screen.getByTestId('platform-embed')).toBeInTheDocument();
+        // Not even for one render: a frame made with it would start.
+        expect(embed.mock.calls.map(([options]) => options.autoplay)).not.toContain(true);
+      }
+
+      // Closed and pressed again: a new press starts it.
+      fireEvent.click(screen.getByTestId('show-embed'));
+      expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('show-embed'));
+      expect(autoplays()).toBe(true);
+    });
+
     it('unloads a video opened from Play on in our card while hidden, still open once shown', () => {
       // A video the card player cannot play is our card, its embed from Play on.
       mockCard({ ...VIDEO_ALONE, status: 'missing' });

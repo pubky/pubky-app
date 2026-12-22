@@ -40,7 +40,8 @@ import { usePostPress } from './usePostPress';
 
 /**
  * Renders the platform's own embed; `onError` is called when the platform says it cannot show it.
- * `autoplay`: loaded by the viewer's press, so a video starts on load.
+ * `autoplay`: loaded by the viewer's press, so a video starts on load; `false` when it loads again after
+ * its box was hidden.
  */
 export type RenderNativeEmbed = (options: { onError: () => void; autoplay?: boolean }) => ReactNode;
 
@@ -95,7 +96,8 @@ function useIsLaidOut(box: React.RefObject<HTMLElement | null>): boolean {
  *
  * A video's own embed is unloaded while the box is hidden (a feed kept behind an open post) and
  * loaded again once shown, as `PlayerHost` does with the card player's frames: no live frame stays
- * behind. An X post has no frame of its own and stays.
+ * behind. Loaded again it does not start: only the press does that (`autoplay`). An X post has no
+ * frame of its own and stays.
  */
 export function NativeEmbedResource(props: NativeEmbedResourceProps) {
   // The default margin: the box counts as near 200px before it scrolls in.
@@ -200,6 +202,8 @@ function NativeEmbedChoice({
   });
   // A video's own embed (a plain frame, not hosted by `PlayerHost`) only while the box is laid out.
   const loadsEmbed = kind !== 'video' || isLaidOut;
+  // Unloaded while open: loaded again it waits, as its press has started it once already.
+  const [wasUnloaded, setWasUnloaded] = useState(false);
 
   // An X post on our card (`usePostPress`): a post our card tells from its own data shows at once, with
   // no Show on; one it cannot tell, without a video, has the press inside the card; one with a video,
@@ -218,8 +222,12 @@ function NativeEmbedChoice({
     },
     canOpen: !hasCardPlayer && !player.isCard,
     surface: actionSurface,
-    renderEmbed: ({ onError }) => loadsEmbed && renderEmbed({ onError, autoplay: true }),
+    renderEmbed: ({ onError }) => loadsEmbed && renderEmbed({ onError, autoplay: !wasUnloaded }),
   });
+
+  // Until it is closed: the next press starts it again. Set while rendering, before the embed is back.
+  const isUnloaded = (openedWithoutCard || press.isOpen) && (wasUnloaded || !loadsEmbed);
+  if (wasUnloaded !== isUnloaded) setWasUnloaded(isUnloaded);
 
   if (isReading && !isSlow) return <ResourceCardSkeleton withActions />;
 
@@ -271,7 +279,7 @@ function NativeEmbedChoice({
         actions={actions}
         open={openedWithoutCard}
         onOpen={setOpenedWithoutCard}
-        renderEmbed={() => loadsEmbed && renderEmbed({ onError: onEmbedError, autoplay: true })}
+        renderEmbed={() => loadsEmbed && renderEmbed({ onError: onEmbedError, autoplay: !wasUnloaded })}
       />
     );
   }
