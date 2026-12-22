@@ -658,6 +658,26 @@ describe('PubchiApplication lifecycle', () => {
       expect(onRegistered).toHaveBeenCalledOnce();
     });
 
+    it('tells once when the answer to the registration was lost', async () => {
+      await create();
+      documents.delete(delegationUri(OWNER, (await currentSigner())!));
+      await getPubchiDatabase().deviceKeys.clear();
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        const answer = await request(params);
+        if (params.method === HttpMethod.PUT && params.url.includes('/devices/')) throw httpError(504, params.url);
+        return answer;
+      });
+      const onRegistered = vi.fn();
+
+      await open('answer lost', onRegistered);
+      vi.mocked(HomeserverService.request).mockImplementation(request);
+      await expect(open('next', onRegistered)).resolves.toMatchObject({ ready: true });
+      await open('later', onRegistered);
+
+      expect(onRegistered).toHaveBeenCalledOnce();
+    });
+
     it('reads the changes made since the last opening', async () => {
       const { bot } = await create();
       await open('first');
@@ -1066,6 +1086,57 @@ describe('PubchiApplication lifecycle', () => {
       await expect(ready()).resolves.toBe(true);
 
       expect(pendingSigners()).toEqual([]);
+    });
+
+    /** The first matching request reaches the homeserver, but its answer waits until `release` is called. */
+    const holdAnswer = (method: HttpMethod) => {
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      const asked = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      let held = false;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        const answer = await request(params);
+        if (!held && params.method === method && params.url.includes('/devices/')) {
+          held = true;
+          asked.resolve();
+          await gate.promise;
+        }
+        return answer;
+      });
+      return { asked: asked.promise, release: () => gate.resolve() };
+    };
+
+    it.each([
+      ['this browser is revoked', HttpMethod.GET, (signer: string) => PubchiApplication.revokeDevice(OWNER, signer)],
+      ['all browsers are revoked', HttpMethod.GET, () => PubchiApplication.revokeAllDevices(OWNER)],
+      ['its permission is renewed', HttpMethod.PUT, (signer: string) => PubchiApplication.revokeDevice(OWNER, signer)],
+      [
+        'the user signs out',
+        HttpMethod.GET,
+        async () => {
+          await PubchiApplication.unpublishKnownDelegations(OWNER, { attemptRemote: true });
+          await PubchiApplication.clearOwnerData(OWNER);
+        },
+      ],
+    ])('keeps a failed revocation for later when an opening overlaps and %s', async (_reason, method, revoke) => {
+      await create();
+      const signer = (await currentSigner())!;
+      if (method === HttpMethod.PUT) {
+        documents.set(delegationUri(OWNER, signer), { ...delegationOf(signer), expires_at: nowSeconds() + DAY });
+      }
+      const { asked, release } = holdAnswer(method);
+      const opening = ready();
+      await asked;
+      const restore = failRequests(HttpMethod.DELETE, (url) => url.includes('/devices/'));
+      await Promise.resolve(revoke(signer)).catch(() => undefined);
+
+      release();
+      await opening;
+      restore();
+
+      expect(pendingSigners()).toEqual([signer]);
+      await PubchiApplication.unpublishKnownDelegations(OWNER, { attemptRemote: true, includeLocalKeys: false });
+      expect(publishedDevices()).toEqual([]);
     });
 
     it('finishes the revocation when the feature was turned off in the meantime', async () => {

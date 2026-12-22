@@ -83,9 +83,9 @@ const mocks = vi.hoisted(() => ({
   generation: 'first',
 }));
 
-function postSyncMessage(owner: string, kind: string): void {
+function postSyncMessage(owner: string, kind: string, bot?: string): void {
   const channel = new BroadcastChannel('pubchi');
-  channel.postMessage({ owner, kind, at: Date.now() });
+  channel.postMessage({ owner, kind, bot, at: Date.now() });
   channel.close();
 }
 
@@ -2071,13 +2071,32 @@ describe('usePubchiEnrollment', () => {
       await act(async () => void (await page.result.current.submit()));
       mocks.load.mockResolvedValue(undefined);
 
-      act(() => postSyncMessage(OWNER, 'removed'));
+      act(() => postSyncMessage(OWNER, 'removed', PUBCHI.bot));
 
       await waitFor(() => expect(page.result.current.backupOpen).toBe(false));
       page.unmount();
       await act(async () => {});
       expect(getWaitingBot()).toBeUndefined();
       expect(waitingToast()).toBeUndefined();
+    });
+
+    it('keeps the words when the message is about an earlier Pubchi and arrives late', async () => {
+      mocks.create.mockResolvedValue({ ...PUBCHI, browserReady: true, phrase });
+      const page = settings();
+      await waitFor(() => expect(page.result.current.loadState).toBe('ready'));
+      mocks.load.mockResolvedValue(PUBCHI);
+      await act(async () => void (await page.result.current.submit()));
+      const reads = mocks.load.mock.calls.length;
+
+      act(() => postSyncMessage(OWNER, 'removed', 'e'.repeat(52)));
+
+      await waitFor(() => expect(mocks.load.mock.calls.length).toBeGreaterThan(reads));
+      expect(page.result.current.backupOpen).toBe(true);
+      page.unmount();
+      await act(async () => {});
+      expect(getWaitingBot()).toBe(PUBCHI.bot);
+      act(() => postSyncMessage(OWNER, 'removed', 'e'.repeat(52)));
+      expect(getWaitingBot()).toBe(PUBCHI.bot);
     });
 
     it('does not let words wait for an account that signs out with the page', async () => {
@@ -2211,7 +2230,7 @@ describe('usePubchiEnrollment', () => {
     it.each([
       ['sign-out', () => switchAccount(null)],
       ['a change of account', () => switchAccount('a'.repeat(52))],
-      ['a removal in another tab', () => postSyncMessage(OWNER, 'removed')],
+      ['a removal in another tab', () => postSyncMessage(OWNER, 'removed', PUBCHI.bot)],
     ])('forgets waiting words on %s', async (_reason, happen) => {
       const { finish } = await createAndLeave();
       await finish();

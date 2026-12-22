@@ -12,6 +12,8 @@ export type PubchiSyncMessage = {
   kind: PubchiSyncKind;
   at: number;
   source?: string;
+  /** The Pubchi that was removed. The message can arrive after the user has already made a new one. */
+  bot?: string;
 };
 
 /**
@@ -30,12 +32,12 @@ const PUBCHI_SYNC_KINDS = new Set<PubchiSyncKind>([
 const subscribers = new Set<(message: PubchiSyncMessage) => void>();
 let subscriptionChannel: BroadcastChannel | undefined;
 
-export function publishPubchiSync(owner: Pubky | null, kind: PubchiSyncKind): void {
+export function publishPubchiSync(owner: Pubky | null, kind: PubchiSyncKind, bot?: string): void {
   if (!owner || typeof BroadcastChannel === 'undefined') return;
 
   const channel = new BroadcastChannel(PUBCHI_SYNC_CHANNEL);
   try {
-    channel.postMessage({ owner, kind, at: Date.now(), source: TAB_ID } satisfies PubchiSyncMessage);
+    channel.postMessage({ owner, kind, bot, at: Date.now(), source: TAB_ID } satisfies PubchiSyncMessage);
   } finally {
     channel.close();
   }

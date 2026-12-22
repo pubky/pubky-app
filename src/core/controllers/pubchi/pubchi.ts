@@ -178,7 +178,7 @@ export class PubchiController {
     if (requestedBot) {
       await PubchiApplication.commitDeleteBinding({ owner: ownerAtStart, bot: requestedBot });
       if (useAuthStore.getState().currentUserPubky === ownerAtStart) usePubchiStore.getState().clear();
-      publishPubchiSync(ownerAtStart, 'removed');
+      publishPubchiSync(ownerAtStart, 'removed', requestedBot);
       return;
     }
     const binding = await PubchiApplication.getActiveBinding(ownerAtStart);
@@ -192,7 +192,7 @@ export class PubchiController {
     }
     await PubchiApplication.commitDeleteBinding({ owner: ownerAtStart, bot });
     if (useAuthStore.getState().currentUserPubky === ownerAtStart) usePubchiStore.getState().clear();
-    publishPubchiSync(ownerAtStart, 'removed');
+    publishPubchiSync(ownerAtStart, 'removed', bot);
   }
 
   /**

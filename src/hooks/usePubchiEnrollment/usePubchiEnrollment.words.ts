@@ -48,8 +48,8 @@ export function letWordsWait(words: WaitingWords, { onExpired, onEnd }: { onExpi
   const stopWatchingAccount = useAuthStore.subscribe(({ currentUserPubky }) => {
     if (currentUserPubky !== words.owner) dropWaitingWords();
   });
-  const stopWatchingTabs = subscribeToPubchiSync(({ owner, kind }) => {
-    if (owner === words.owner && kind === 'removed') dropWaitingWords();
+  const stopWatchingTabs = subscribeToPubchiSync(({ owner, kind, bot }) => {
+    if (kind === 'removed' && owner === words.owner && bot === words.bot) dropWaitingWords();
   });
   waiting = {
     words,

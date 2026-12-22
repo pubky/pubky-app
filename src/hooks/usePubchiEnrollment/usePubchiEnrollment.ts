@@ -255,7 +255,9 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
   });
   useEffect(() => () => forgetPhraseOnLeave(owner), [owner]);
 
-  const forgetRemovedPhrase = useEffectEvent(() => forgetPhrase());
+  const forgetPhraseOf = useEffectEvent((bot: string | undefined) => {
+    if (bot === phraseBotRef.current) forgetPhrase();
+  });
 
   const showWaitingWords = useEffectEvent((bot: string) => {
     const words = owner && takeWaitingWords(owner, bot);
@@ -451,7 +453,7 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
         usePubchiStore.getState().clear();
         return;
       }
-      if (message.kind === 'removed') forgetRemovedPhrase();
+      if (message.kind === 'removed') forgetPhraseOf(message.bot);
       scheduleReload(message.kind !== 'config-saved');
     });
     const refreshIfStale = () => {

@@ -562,18 +562,35 @@ describe('PubchiAnswerCard', () => {
       expect(screen.getByTestId('pubchi-follows-nobody')).toBeInTheDocument();
     });
 
-    it.each(['What are people I follow talking about?', 'What is new in my network?'])(
-      'says so when a composed lookup answered "%s"',
-      (question) => {
-        render(
-          <PubchiAnswerCard
-            answer={withTools(['query_graph'], { ...noEvidence, ...ownNetwork, question })}
-            followsNobody
-          />,
-        );
-        expect(screen.getByTestId('pubchi-follows-nobody')).toBeInTheDocument();
-      },
-    );
+    it.each([
+      'What are people I follow talking about?',
+      'What is new in my network?',
+      'Who am I following?',
+      "What are the accounts I'm following posting?",
+    ])('says so when a composed lookup answered "%s"', (question) => {
+      render(
+        <PubchiAnswerCard
+          answer={withTools(['query_graph'], { ...noEvidence, ...ownNetwork, question })}
+          followsNobody
+        />,
+      );
+      expect(screen.getByTestId('pubchi-follows-nobody')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['search_posts', 'Find posts from people I follow'],
+      ['get_debate_map', 'What is the debate on taproot among people I follow?'],
+      ['tag_landscape', 'Who tagged people I follow?'],
+    ])('says so when %s lost the scope of "%s"', (tool, question) => {
+      const scope = { time: null, graph: { kind: 'whole_graph' as const }, filters: [], complete: true };
+      render(
+        <PubchiAnswerCard
+          answer={withTools([tool], { ...noEvidence, basis: 'graph', scope, question })}
+          followsNobody
+        />,
+      );
+      expect(screen.getByTestId('pubchi-follows-nobody')).toBeInTheDocument();
+    });
 
     it.each([
       ['the user follows someone', withTools(['stale_follows'], noEvidence), false],

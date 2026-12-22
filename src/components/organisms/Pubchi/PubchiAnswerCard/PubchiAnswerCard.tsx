@@ -231,9 +231,12 @@ const NETWORK_SEARCH_TOOLS = [
   'rank_tags_apply',
 ];
 
-/** A composed query names nothing but its scope, so only here the question has to say that it is about follows. */
+/**
+ * A composed query names nothing but its scope, so the question has to say that it is about follows. Some searches of
+ * follows also come back with the scope of the whole graph, and then only the question tells.
+ */
 const COMPOSED_QUERY_TOOL = 'query_graph';
-const ABOUT_FOLLOWS = /\bI\s+follow\b|\bmy\s+(?:follows|following|network)\b/i;
+const ABOUT_FOLLOWS = /\bI(?:['’]m|\s+am)?\s+follow(?:ing)?\b|\bmy\s+(?:follows|following|network)\b/i;
 
 /**
  * A finished search among the user's follows that found nothing. The service then suggests other words, but the user
@@ -244,12 +247,13 @@ function isEmptyFollowAnswer(answer: PubchiAnswerV1): boolean {
   if (evidence.length > 0 || citations?.length || section || scope?.complete === false) return false;
   if (basis !== undefined && basis !== 'graph') return false;
   const inNetwork = scope?.graph.kind === 'owner_network';
-  if (trace.tools.length === 1 && trace.tools[0] === COMPOSED_QUERY_TOOL) {
-    return inNetwork && ABOUT_FOLLOWS.test(answer.question);
-  }
+  const aboutFollows = ABOUT_FOLLOWS.test(answer.question);
+  if (trace.tools.length === 1 && trace.tools[0] === COMPOSED_QUERY_TOOL) return inNetwork && aboutFollows;
   return (
     trace.tools.length > 0 &&
-    trace.tools.every((tool) => FOLLOW_TOOLS.includes(tool) || (inNetwork && NETWORK_SEARCH_TOOLS.includes(tool)))
+    trace.tools.every(
+      (tool) => FOLLOW_TOOLS.includes(tool) || ((inNetwork || aboutFollows) && NETWORK_SEARCH_TOOLS.includes(tool)),
+    )
   );
 }
 

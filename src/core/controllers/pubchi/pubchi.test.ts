@@ -322,6 +322,7 @@ describe('PubchiController', () => {
     await PubchiController.commitDeleteBinding({ bot: BOT });
 
     expect(deleteSpy).toHaveBeenCalledWith({ owner: OWNER, bot: BOT });
+    expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'removed', bot: BOT }]);
     expect(activeSpy).not.toHaveBeenCalled();
     expect(loadSpy).not.toHaveBeenCalled();
   });

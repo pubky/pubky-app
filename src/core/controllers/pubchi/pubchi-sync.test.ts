@@ -88,6 +88,18 @@ describe('Pubchi sync between tabs', () => {
     }
   });
 
+  it('names the Pubchi that was removed', async () => {
+    const otherTab = new BroadcastChannel('pubchi');
+    const seenByOtherTab: unknown[] = [];
+    otherTab.addEventListener('message', (event) => seenByOtherTab.push(event.data));
+    try {
+      publishPubchiSync(OWNER, 'removed', 'e'.repeat(52));
+      await vi.waitFor(() => expect(seenByOtherTab).toMatchObject([{ kind: 'removed', bot: 'e'.repeat(52) }]));
+    } finally {
+      otherTab.close();
+    }
+  });
+
   it('tells the other views of the same tab that the list of browsers changed', async () => {
     const received: PubchiSyncMessage[] = [];
     const unsubscribe = subscribeToPubchiSync((message) => received.push(message));

@@ -2935,10 +2935,16 @@ async function wasRevokedBeforeRenewal(
 }
 
 /** A sign-out that was cut off can leave a revocation waiting for a browser that the user has signed in to again. */
-function forgetPendingRevocation(owner: string, signer: string): void {
+async function forgetPendingRevocation(owner: string, signer: string): Promise<void> {
+  if (!ownerPending(owner).some((item) => item.signer === signer)) return;
+  // A revocation or sign-out that ran while an answer was awaited has deleted the key, and its entry has to stay.
+  const keys = await getDeviceKeys(owner);
+  if (isBrowserRevoked(owner) || !keys.some((key) => key.signer === signer)) return;
   const pending = ownerPending(owner);
-  const rest = pending.filter((item) => item.signer !== signer);
-  if (rest.length < pending.length) replacePendingDelegationDeletesForOwner(owner, rest);
+  replacePendingDelegationDeletesForOwner(
+    owner,
+    pending.filter((item) => item.signer !== signer),
+  );
 }
 
 export async function refreshPublishedDelegation(owner: string): Promise<void> {
@@ -2988,9 +2994,11 @@ async function publishDeviceDelegation(
       SERVED_DELEGATION_PURPOSES.every((purpose) => current.value.purposes.includes(purpose)) &&
       current.value.expires_at - now > DEVICE_DELEGATION_REFRESH_SECONDS
     ) {
-      if (device.published_at === undefined) await markDeviceKeyPublished(owner, device.signer, now);
-      forgetPendingRevocation(owner, device.signer);
-      return 'unchanged';
+      // An earlier write arrived although its answer was lost, so nobody has been told about this browser yet.
+      const isNew = device.published_at === undefined;
+      if (isNew) await markDeviceKeyPublished(owner, device.signer, now);
+      await forgetPendingRevocation(owner, device.signer);
+      return isNew ? 'published' : 'unchanged';
     }
     const unsigned: UnsignedDeviceDelegationV1 = {
       schema: 'pubchi-device-delegation',
@@ -3020,9 +3028,8 @@ async function publishDeviceDelegation(
     }
     await updateDeviceKeyExpiry(owner, device.signer, signed.expires_at);
     await markDeviceKeyPublished(owner, device.signer, now);
-    // The user may have revoked this browser while a slow answer was awaited.
     fence.assertCurrent();
-    forgetPendingRevocation(owner, device.signer);
+    await forgetPendingRevocation(owner, device.signer);
     return 'published';
   });
 }
