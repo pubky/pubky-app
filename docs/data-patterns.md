@@ -730,9 +730,11 @@ and its video plays there, inside the post (a post's frame
 takes no autoplay parameter); a press inside that frame counts as its start, so what played stops, and the frame
 is loaded anew, stopped, when other media starts (`ResourcePlayerFrame`'s `holdsVideo`). A player the app's player
 host lays over its card is reached from the card by a skip link (`PlayerSlot`'s "Go to the player", shown while focused, acting only when pressed). A card takes no text or image from X's answer: Pinakes'
-`post` tells them. The app's player reads an X post only for its video, on the press, when Pinakes names no file: through the
-`/api/tweet/<id>` route X's own embed reads too, so the two share one answer in the browser's cache (`XPostPlayer`, the
-read starting as the viewer reaches for the still, pointer down or focus). `XPostVideoApplication` keeps only the MP4 and its
+`post` tells them. The app's player reads an X post only for its video, through the `/api/tweet/<id>` route X's own
+embed reads too, so the two share one answer in the browser's cache (`XPostPlayer`, the read starting as the viewer
+reaches for the press, pointer down or focus). In a network's look that is only when Pinakes names no file; the pill's
+player (`usePostPress`) reads either way, with a file on the card for the video's shape alone, which nothing waits for.
+`XPostVideoApplication` keeps only the MP4 and its
 shape (`toXPost`), once per page load. The browser's read of that route (`XPostVideoService`, through `safeFetch`) takes the
 route's 404 as no video and its 502 and 503 as a read that may pass later, and builds no error for them; no answer, any
 other status and a body that is no post are thrown and reported as any read's failure is (`docs/sentry.md`), and the post

@@ -161,8 +161,9 @@ export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVide
  * What the Play of an X post opens inside its card: its MP4 (`src`, the card's own, else read from the
  * app's server, `useXPost`, `/api/tweet/<id>`, which the Play starts reading as the viewer reaches for it:
  * `prefetchXPost`), played in the app's own player (`XPostVideo`), started by that press; the place held
- * while it is read. A post with no MP4 (a live broadcast), one the server could not read, a video that
- * does not load, or any other site's post shows the site's own (`fallback`).
+ * while it is read. With an MP4 on the card the same read gives only the video's shape, and nothing waits
+ * for it. A post with no MP4 (a live broadcast), one the server could not read, a video that does not load,
+ * or any other site's post shows the site's own (`fallback`).
  */
 export function XPostPlayer({
   link,
