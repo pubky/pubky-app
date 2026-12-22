@@ -4,10 +4,12 @@ import { useMemo } from 'react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import type { PubchiRequestBinding } from '@/application/pubchi/pubchi.types';
+import { Button } from '@/atoms/Button/Button';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useUserDetailsFromIds } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds';
 import { pubchiBasisKey } from '@/libs/pubchi/basis-copy';
+import { isCutCatchUp, nextCatchUpPosition } from '@/libs/pubchi/cursor';
 import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
 import type { ExecutionScope, PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
 import { parsePublicSocialUri } from '@/libs/pubchi/uri';
@@ -18,11 +20,23 @@ import { PubchiDraftProposal } from '../PubchiDraftProposal/PubchiDraftProposal'
 import { PubchiEvidence } from '../PubchiEvidence/PubchiEvidence';
 import { PubchiTagProposals } from '../PubchiTagProposals/PubchiTagProposals';
 
+type CatchUpActions = {
+  /** False while a question is loading and in a browser that cannot send one. */
+  canAsk: boolean;
+  /** Whether the rest of this answer is being, or was, left out. */
+  skip?: 'saving' | 'saved';
+  onShowNewer: (since: string) => void;
+  /** Missing for a catch-up that did not begin at the saved place. */
+  onSkip?: () => void;
+};
+
 type PubchiAnswerCardProps = {
   answer: PubchiAnswerV1;
   binding?: PubchiRequestBinding;
   currentUserPubky?: string | null;
   cursorSource?: PubchiLastAnswer['cursorSource'];
+  /** The ways on from a catch-up answer that did not fit. */
+  catchUp?: CatchUpActions;
   visible?: boolean;
   /** Unknown while the settings load. Only `assisted` shows the approve buttons. */
   tier?: EffectiveTier;
@@ -38,6 +52,7 @@ export function PubchiAnswerCard({
   binding,
   currentUserPubky,
   cursorSource = 'none',
+  catchUp,
   visible = true,
   tier,
   showSources = true,
@@ -57,6 +72,8 @@ export function PubchiAnswerCard({
     const pubky = kind === 'user' ? parsePublicSocialUri(uri)?.owner : undefined;
     if (pubky) namesInText.set(pubky, label);
   }
+  // Each proposal starts with its own state, so an approval that is still running cannot end on the next one.
+  const proposalKey = binding?.recordId ?? answer.run_id;
 
   return (
     <div data-surface="pubchi-answer" data-testid="pubchi-answer" className="flex min-w-0 flex-col gap-3">
@@ -80,6 +97,7 @@ export function PubchiAnswerCard({
       </div>
       {answer.section === 'draft_post' && answer.draft_post ? (
         <PubchiDraftProposal
+          key={proposalKey}
           draft={answer.draft_post}
           recordId={binding?.recordId}
           tier={tier}
@@ -89,6 +107,7 @@ export function PubchiAnswerCard({
       ) : null}
       {answer.section === 'tag_suggestions' && answer.tag_suggestions?.length ? (
         <PubchiTagProposals
+          key={proposalKey}
           suggestions={answer.tag_suggestions}
           target={answer.target}
           recordId={binding?.recordId}
@@ -108,7 +127,9 @@ export function PubchiAnswerCard({
         />
       ) : null}
       {answer.scope ? <ScopeLine scope={answer.scope} /> : null}
-      {answer.continuation ? <CatchUpLine continuation={answer.continuation} cursorSource={cursorSource} /> : null}
+      {answer.continuation ? (
+        <CatchUpLine answer={answer} continuation={answer.continuation} cursorSource={cursorSource} actions={catchUp} />
+      ) : null}
     </div>
   );
 }
@@ -132,37 +153,116 @@ function ScopeLine({ scope }: { scope: ExecutionScope }) {
 }
 
 function CatchUpLine({
+  answer,
   continuation,
   cursorSource,
+  actions,
 }: {
+  answer: PubchiAnswerV1;
   continuation: NonNullable<PubchiAnswerV1['continuation']>;
   cursorSource: PubchiLastAnswer['cursorSource'];
+  actions?: CatchUpActions;
 }) {
   const ui = useTranslations('PubchiAnswerCard');
   const locale = useLocale();
   // next-intl formats in UTC, so use the browser's time zone directly, like `RelativeTimestamp`.
-  const since = new Date(continuation.since).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const local = (time: string) => new Date(time).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const since = local(continuation.since);
+  const cut = isCutCatchUp(answer);
+  const skipped = cut && actions?.skip === 'saved';
+  const next = nextCatchUpPosition(answer);
+  const text = skipped
+    ? ui('skipped', { until: local(continuation.until) })
+    : ui(continuation.complete ? 'caughtUp' : cut ? 'caughtUpOldest' : 'caughtUpPartly', { since });
   return (
-    <Typography data-testid="pubchi-cursor-status" size="xs" className="text-muted-foreground">
-      {ui(continuation.complete ? 'caughtUp' : 'caughtUpPartly', { since })}
-      {cursorSource === 'device' ? ` ${ui('placeOnThisDevice')}` : null}
-    </Typography>
+    <div className="flex flex-col items-start gap-2">
+      <Typography role="status" data-testid="pubchi-cursor-status" size="xs" className="text-muted-foreground">
+        {text}
+        {cursorSource === 'device' ? ` ${ui('placeOnThisDevice')}` : null}
+      </Typography>
+      {cut && actions && !skipped ? (
+        <div className="flex flex-wrap gap-2">
+          {next ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="pubchi-show-newer"
+              disabled={!actions.canAsk || actions.skip === 'saving'}
+              onClick={() => actions.onShowNewer(next)}
+            >
+              {ui('showNewer')}
+            </Button>
+          ) : null}
+          {actions.onSkip ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="pubchi-skip-to-now"
+              disabled={actions.skip === 'saving'}
+              onClick={actions.onSkip}
+            >
+              {ui('skipToNow')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
+/** Lookups that start from the accounts the user follows. */
 const FOLLOW_TOOLS = ['recommend', 'recommend_follows', 'stale_follows', 'what_did_i_miss'];
+/**
+ * Searches that find nothing in the user's network when nobody is in it. The service limits topics, tags and posts to
+ * the network only for a question about it. Lookups about the user or one other account come with the same scope, and
+ * their empty result means something else, so they are not listed.
+ */
+const NETWORK_SEARCH_TOOLS = [
+  'get_topic_brief',
+  'search_posts',
+  'top_posts',
+  'emerging_topics',
+  'tag_landscape',
+  'get_debate_map',
+  'rank_users',
+  'rank_tags_recv',
+  'rank_tags_apply',
+];
 
-/** The service answers "no evidence" here and suggests other words, but the user has nobody to search. */
-function isEmptyFollowAnswer({ question, evidence, citations, tool_trace_summary: trace }: PubchiAnswerV1): boolean {
-  if (evidence.length > 0 || citations?.length) return false;
-  return trace.tools.some((tool) => FOLLOW_TOOLS.includes(tool)) || /\b(?:i|my)\b.*\bfollow/i.test(question);
-}
+/** A composed query names nothing but its scope, so only here the question has to say that it is about follows. */
+const COMPOSED_QUERY_TOOL = 'query_graph';
+const ABOUT_FOLLOWS = /\bI\s+follow\b|\bmy\s+(?:follows|following|network)\b/i;
 
 /**
- * The service has no follower counts for quiet accounts and writes "(0 followers)" after every name. That is not
- * true, so leave it out when none of the evidence has a count.
+ * A finished search among the user's follows that found nothing. The service then suggests other words, but the user
+ * has nobody to search. An answer from the model or the docs, a proposal and a failed lookup all have something to say.
  */
-function answerText({ summary, evidence, tool_trace_summary: trace }: PubchiAnswerV1): string {
+function isEmptyFollowAnswer(answer: PubchiAnswerV1): boolean {
+  const { basis, citations, evidence, scope, section, tool_trace_summary: trace } = answer;
+  if (evidence.length > 0 || citations?.length || section || scope?.complete === false) return false;
+  if (basis !== undefined && basis !== 'graph') return false;
+  const inNetwork = scope?.graph.kind === 'owner_network';
+  if (trace.tools.length === 1 && trace.tools[0] === COMPOSED_QUERY_TOOL) {
+    return inNetwork && ABOUT_FOLLOWS.test(answer.question);
+  }
+  return (
+    trace.tools.length > 0 &&
+    trace.tools.every((tool) => FOLLOW_TOOLS.includes(tool) || (inNetwork && NETWORK_SEARCH_TOOLS.includes(tool)))
+  );
+}
+
+/** The service adds this to every incomplete catch-up. For a cut one it is a guess, and `CatchUpLine` says so. */
+const PARTIAL_CATCH_UP = ' Partial: some events could not be read.';
+
+/**
+ * The text of the answer without what is not true in it. The service has no follower counts for quiet accounts and
+ * writes "(0 followers)" after every name, so that goes when none of the evidence has a count.
+ */
+function answerText(answer: PubchiAnswerV1): string {
+  const { summary, evidence, tool_trace_summary: trace } = answer;
+  if (isCutCatchUp(answer)) return summary.replace(PARTIAL_CATCH_UP, '');
   const missingCounts =
     trace.tools.includes('stale_follows') && evidence.every(({ claimant_count: count }) => count === 0);
   return missingCounts ? summary.replaceAll(' (0 followers)', '') : summary;

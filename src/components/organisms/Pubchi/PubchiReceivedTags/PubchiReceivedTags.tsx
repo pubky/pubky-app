@@ -39,7 +39,8 @@ export function PubchiReceivedTags({ result, currentUserPubky, showSources = tru
         </Typography>
       ) : (
         <>
-          <Typography size="sm">{ui('summary', { count: tags.length })}</Typography>
+          {/* The service returns only some of the tags, so no total is shown. */}
+          <Typography size="sm">{ui('title')}</Typography>
           <ul className="flex flex-col divide-y rounded-lg border">
             {tags.map(({ label, count, taggers }) => {
               const hidden = count - Math.min(taggers.length, VISIBLE_TAGGERS);

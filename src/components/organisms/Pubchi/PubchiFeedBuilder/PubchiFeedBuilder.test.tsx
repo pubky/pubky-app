@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
@@ -77,6 +78,12 @@ async function save(name: string) {
 }
 
 describe('PubchiFeedBuilder', () => {
+  beforeAll(() => {
+    // The browser functions behind Radix Select that jsdom does not have.
+    Element.prototype.hasPointerCapture = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
   beforeEach(() => {
     navigation.pathname = '/home';
     navigation.push.mockReset();
@@ -233,6 +240,69 @@ describe('PubchiFeedBuilder', () => {
       expect(screen.getByTestId('pubchi-feed-preview')).toHaveTextContent('2 saved posts on this device match.'),
     );
     expect(screen.queryByText(/author:post/)).not.toBeInTheDocument();
+  });
+
+  describe('a feed that cannot be saved yet', () => {
+    const withFilters = (filters: Partial<FeedProposalV2['feed']['feed']>): FeedProposalV2 => ({
+      ...proposal,
+      feed: { ...proposal.feed, feed: { ...proposal.feed.feed, ...filters } },
+    });
+
+    it('says that a tag is missing, and stops once there is one', async () => {
+      renderBuilder({ proposal: withFilters({ tags: undefined }) });
+      expect(screen.getByTestId('pubchi-feed-problem')).toHaveTextContent('This feed still needs at least one tag.');
+      expect(screen.getByTestId('save-feed-button')).toBeDisabled();
+
+      const tagInput = screen.getAllByPlaceholderText(/tag/i)[0];
+      fireEvent.change(tagInput, { target: { value: 'gardening' } });
+      fireEvent.keyDown(tagInput, { key: 'Enter' });
+      await waitFor(() => expect(screen.getByTestId('save-feed-button')).toBeEnabled());
+      expect(screen.queryByTestId('pubchi-feed-problem')).not.toBeInTheDocument();
+    });
+
+    it.each(['all', 'followers'] as const)(
+      'says what to change for profile tags with the audience "%s" instead of failing to save',
+      async (reach) => {
+        const user = userEvent.setup();
+        renderBuilder({ proposal: withFilters({ tags: undefined, domain_tags: ['builder'], reach }) });
+        const problem = screen.getByTestId('pubchi-feed-problem');
+        expect(problem).toHaveTextContent("Profile tags don't work with this reach. Choose Tagged as to keep them");
+        await act(async () => {});
+        expect(screen.getByTestId('save-feed-button')).toBeDisabled();
+        expect(screen.queryByText(/You can still save the feed/)).not.toBeInTheDocument();
+
+        await user.click(within(screen.getByTestId('reach-filter-section')).getByRole('combobox'));
+        await user.click(await screen.findByRole('option', { name: 'Tagged as' }));
+        await save('Apply feed');
+        await waitFor(() =>
+          expect(PubchiController.commitApplyFeed).toHaveBeenCalledWith(
+            expect.objectContaining({ params: expect.objectContaining({ reach: 'wot', domain_tags: ['builder'] }) }),
+          ),
+        );
+      },
+    );
+
+    it('says nothing about saving to a Read-only user', () => {
+      renderBuilder({ proposal: withFilters({ tags: undefined }), tier: 'read-only' });
+      expect(screen.queryByTestId('pubchi-feed-problem')).not.toBeInTheDocument();
+    });
+  });
+
+  it('sends the feed on screen, with changes made by hand, when an existing feed is changed', async () => {
+    const { onInterpret } = renderBuilder({ existingFeed: feed, initialDescription: 'Popular first' });
+    fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'My builders' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the filters' }));
+    const { id: _id, created_at: _created, updated_at: _updated, ...settings } = feed;
+    expect(onInterpret).toHaveBeenCalledExactlyOnceWith('Popular first', { ...settings, name: 'My builders' });
+  });
+
+  it('locks the feed while a request runs, because the reply replaces it', () => {
+    renderBuilder({ existingFeed: feed, interpreting: true });
+    expect(screen.getByTestId('feed-name-input')).toBeDisabled();
+    expect(screen.getByLabelText('Changes to make')).toBeDisabled();
+    expect(screen.getByTestId('delete-feed-button')).toBeDisabled();
+    for (const select of screen.getAllByRole('combobox')) expect(select).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Filling in…' })).toBeDisabled();
   });
 
   it('sends the description only when asked to', () => {

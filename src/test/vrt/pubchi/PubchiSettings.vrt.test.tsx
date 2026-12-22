@@ -16,6 +16,7 @@ const enrollment = {
   submit: vi.fn(),
   remove: vi.fn(),
   setUpBrowser: vi.fn(),
+  finishRevoking: vi.fn(),
   revokeDevice: vi.fn(),
   revokeAllDevices: vi.fn(),
   reapprove: vi.fn(),
@@ -88,6 +89,8 @@ const enrollment = {
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
   usePubchiEnrollment: () => enrollment,
 }));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock('@/libs/pubchi/flags', () => ({
   isPubchiEnabled: () => true,

@@ -8,6 +8,7 @@ import { Button } from '@/atoms/Button/Button';
 import { Link } from '@/atoms/Link/Link';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/atoms/Sheet/Sheet';
 import { Typography } from '@/atoms/Typography/Typography';
+import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { useDiscoveredTagSuggestions } from '@/hooks/useDiscoveredTagSuggestions/useDiscoveredTagSuggestions';
 import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
@@ -19,6 +20,7 @@ import { pubchiQueryFormDefaults, QUERY_FORM_FIELDS } from '@/hooks/usePubchiQue
 import { parsePostReference } from '@/libs/pubchi/capabilities-v1';
 import { type EffectiveTier, effectiveTier } from '@/libs/pubchi/effective-tier';
 import { pubchiErrorCopy } from '@/libs/pubchi/error-copy';
+import { feedToDraftV2, type InterpretedFeed } from '@/libs/pubchi/feed-map';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { PUBCHI_QUESTION_MAX_LENGTH } from '@/libs/pubchi/limits';
 import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
@@ -72,6 +74,9 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     setupDevice,
     setupLoading,
     cursorSource,
+    canSkip,
+    skip,
+    skipToNow,
   } = usePubchiQuery();
   const {
     needsReapproval,
@@ -99,6 +104,8 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   const [suggestionTarget, setSuggestionTarget] = useState<PubchiTarget | undefined>();
   const [prefilledQuestion, setPrefilledQuestion] = useState<string>();
   const [approvalOpen, setApprovalOpen] = useState(false);
+  // The builder mounts again for every proposal, so what the last request was about is kept here.
+  const [interpretedFrom, setInterpretedFrom] = useState<InterpretedFeed>();
   const [settingUpBrowser, setSettingUpBrowser] = useState(false);
   const preparedPrefillRef = useRef<{ prefill: typeof prefill; generation: number } | undefined>(undefined);
   // The last text that was sent or filled in by a button. Only other text is a draft the user wrote.
@@ -214,6 +221,11 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     fillQuestion(text);
     void sendQuestion('ask', target);
   };
+  const showNewer = (since: string) => {
+    PubchiController.consumePrefill(currentUserPubky);
+    fillQuestion(PUBCHI_QUESTIONS.missed);
+    void submit('ask', { since });
+  };
   const startConversation = () => {
     PubchiController.consumePrefill(currentUserPubky);
     setSuggestionTarget(undefined);
@@ -233,14 +245,23 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     reset();
     builder.start(typed === usedQuestionRef.current ? '' : typed);
   };
-  const interpretFeed = async (description: string) => {
+  const interpretFeed = async (description: string, onScreen?: TFeedCreateParams) => {
     const { existingFeed } = builder;
     const previousQuestion = question;
+    // The service reads a current feed only together with its id, so a new feed is described from scratch each time.
+    const change =
+      existingFeed && onScreen
+        ? {
+            targetFeedId: existingFeed.id,
+            currentFeed: feedToDraftV2(onScreen, { name: existingFeed.name, request: description }),
+          }
+        : undefined;
+    setInterpretedFrom(change && onScreen ? { draft: change.currentFeed, layout: onScreen.layout } : undefined);
     builder.setDescription(description);
     form.setValue(QUERY_FORM_FIELDS.QUESTION, description, { shouldValidate: true });
     const interpreted = await submit('build-feed', {
       proposalVersion: 2,
-      ...(existingFeed ? { targetFeedId: existingFeed.id, currentFeed: existingFeed } : {}),
+      ...change,
     });
     if (!interpreted) form.setValue(QUERY_FORM_FIELDS.QUESTION, previousQuestion, { shouldValidate: true });
   };
@@ -273,6 +294,12 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
         binding={answer.binding}
         currentUserPubky={currentUserPubky}
         cursorSource={cursorSource}
+        catchUp={{
+          canAsk: !loading && !setupLoading && signingAvailable,
+          skip,
+          onShowNewer: showNewer,
+          onSkip: canSkip ? () => void skipToNow() : undefined,
+        }}
         visible={open}
         tier={tier}
         showSources={config?.summary.include_sources !== false}
@@ -526,6 +553,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
             if (!nextOpen) builder.close();
           }}
           existingFeed={builder.existingFeed}
+          interpretedFrom={interpretedFrom}
           initialDescription={builder.description}
           onInterpret={interpretFeed}
           tier={tier}

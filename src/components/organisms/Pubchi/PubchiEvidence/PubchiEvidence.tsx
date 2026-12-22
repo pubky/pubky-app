@@ -6,6 +6,7 @@ import { getUserProfileUrl } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
+import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import type { PubchiAnswerV1, PubchiEvidenceV1 } from '@/libs/pubchi/schemas/answer';
 import { pubkyUriToAppHref } from '@/libs/pubchi/uri';
 import { formatPublicKey } from '@/libs/utils/utils';
@@ -47,7 +48,7 @@ export function PubchiEvidence({ answer, names, currentUserPubky }: PubchiEviden
                 key={`${item.uri}-${item.label}`}
                 item={item}
                 names={names}
-                tools={trace.tools}
+                countKey={evidenceCountKey(item, answer)}
                 currentUserPubky={currentUserPubky}
               />
             ))}
@@ -66,18 +67,17 @@ export function PubchiEvidence({ answer, names, currentUserPubky }: PubchiEviden
 function EvidenceItem({
   item,
   names,
-  tools,
+  countKey,
   currentUserPubky,
 }: {
   item: PubchiEvidenceV1;
   names: ReadonlyMap<string, string>;
-  tools: string[];
+  countKey?: EvidenceCountKey;
   currentUserPubky?: string | null;
 }) {
   const ui = useTranslations('PubchiEvidence');
   const href = pubkyUriToAppHref(item.uri, currentUserPubky);
   const Icon = ICONS[item.kind];
-  const countKey = evidenceCountKey(item, tools);
   return (
     <li className="flex min-w-0 flex-col gap-1 p-3">
       <div className="flex min-w-0 items-start gap-2">
@@ -116,18 +116,46 @@ type EvidenceCountKey =
 
 const has = (tools: string[], ...names: string[]) => names.some((name) => tools.includes(name));
 
+/** What the number of an account counts, by the tool that listed the account. */
+const ACCOUNT_COUNTS: Record<string, { key: EvidenceCountKey; ranking: boolean }> = {
+  nexus_influencer: { key: 'followers', ranking: true },
+  rank_users: { key: 'followers', ranking: true },
+  rank_tags_recv: { key: 'tagsReceived', ranking: true },
+  rank_tags_apply: { key: 'tagsApplied', ranking: true },
+  stale_follows: { key: 'followers', ranking: false },
+  recommend: { key: 'followedByYourFollows', ranking: false },
+  recommend_follows: { key: 'followedByYourFollows', ranking: false },
+};
+
 /**
  * What `claimant_count` counts depends on the tool behind the answer. The field is required, so the service sends 0
  * when it has no number. Only a ranking can really mean zero; anywhere else the count is left out.
  */
-function evidenceCountKey(item: PubchiEvidenceV1, tools: string[]): EvidenceCountKey | undefined {
-  if (has(tools, 'nexus_influencer', 'rank_users')) return 'followers';
-  if (has(tools, 'rank_tags_recv')) return 'tagsReceived';
-  if (has(tools, 'rank_tags_apply')) return 'tagsApplied';
+function evidenceCountKey(item: PubchiEvidenceV1, answer: PubchiAnswerV1): EvidenceCountKey | undefined {
+  const { tools } = answer.tool_trace_summary;
+  const accountTools = item.kind === 'user' ? tools.filter((tool) => Object.hasOwn(ACCOUNT_COUNTS, tool)) : [];
+  if (accountTools.length > 0) {
+    const [tool] = accountTools;
+    // With two such tools the answer does not say which one the account came from.
+    if (accountTools.length > 1 || (tool === 'rank_users' && !ranksByFollowers(answer))) return undefined;
+    const { key, ranking } = ACCOUNT_COUNTS[tool];
+    return ranking || item.claimant_count > 0 ? key : undefined;
+  }
   if (item.claimant_count === 0) return undefined;
-  if (has(tools, 'stale_follows')) return 'followers';
-  if (has(tools, 'recommend', 'recommend_follows')) return 'followedByYourFollows';
   if (has(tools, 'nexus_user_tags', 'tag_landscape', 'get_tag_landscape') || item.kind === 'tag') return 'taggedBy';
   if (has(tools, 'top_posts')) return 'replies';
   return 'accounts';
+}
+
+/**
+ * `rank_users` also ranks by posts and by accounts followed, and the answer has no field for the metric. There are two
+ * proofs: the fixed question of the panel, which the service always ranks by followers, and the unit that the text
+ * names after each account. The user's own instructions can have the text rewritten without it.
+ */
+function ranksByFollowers({ evidence, question, summary }: PubchiAnswerV1): boolean {
+  if (question === PUBCHI_QUESTIONS.mostFollowed) return true;
+  return evidence.some(({ kind, label, claimant_count: count }) => {
+    const shown = count >= 10_000 ? '10000+' : count;
+    return kind === 'user' && summary.includes(`${label} (${shown} followers)`);
+  });
 }

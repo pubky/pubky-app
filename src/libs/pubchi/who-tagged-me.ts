@@ -16,11 +16,14 @@ export function groupReceivedTags(items: QueryResultV1['items']): ReceivedTag[] 
   return [...tags.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
-/** The reply kept in the conversation. It is sent with follow-up questions, so it stays English. */
+/**
+ * The reply kept in the conversation. It is sent with follow-up questions, so it stays English, and it says that the
+ * list can be longer: the service returns only some of the tags.
+ */
 export function receivedTagsReply(items: QueryResultV1['items']): string {
   const tags = groupReceivedTags(items);
   if (tags.length === 0) return 'Nobody has tagged you yet.';
-  return `Tags on your profile: ${tags
+  return `Tags on your profile include ${tags
     .map(({ label, count }) => `${label} (${count} ${count === 1 ? 'person' : 'people'})`)
-    .join(', ')}.`;
+    .join(', ')}. There may be more.`;
 }

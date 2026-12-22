@@ -6,8 +6,10 @@ import { Button } from '@/atoms/Button/Button';
 import { Label } from '@/atoms/Label/Label';
 import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
+import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { usePubchiFeedBuilder } from '@/hooks/usePubchiFeedBuilder/usePubchiFeedBuilder';
 import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
+import type { InterpretedFeed } from '@/libs/pubchi/feed-map';
 import { PUBCHI_QUESTION_MAX_LENGTH } from '@/libs/pubchi/limits';
 import { isSamePageLinkClick } from '@/libs/pubchi/same-page-link';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
@@ -20,9 +22,12 @@ export type PubchiFeedBuilderProps = {
   proposal?: FeedProposalV2;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onInterpret: (description: string) => Promise<void>;
+  /** `onScreen` is the feed to change, with everything the user edited. Missing for a new feed. */
+  onInterpret: (description: string, onScreen?: TFeedCreateParams) => Promise<void>;
   /** The feed being changed. Missing for a new feed. */
   existingFeed?: FeedModelSchema;
+  /** What `proposal` is a change of. */
+  interpretedFrom?: InterpretedFeed;
   initialDescription?: string;
   interpreting?: boolean;
   interpretationError?: string;
@@ -38,6 +43,7 @@ export function PubchiFeedBuilder({
   onOpenChange,
   onInterpret,
   existingFeed,
+  interpretedFrom,
   initialDescription = '',
   interpreting = false,
   interpretationError,
@@ -47,7 +53,12 @@ export function PubchiFeedBuilder({
   const reach = useTranslations('FilterReach');
   const sort = useTranslations('FilterSort');
   const [description, setDescription] = useState(initialDescription);
-  const { initialValues, preview, save, setDraft } = usePubchiFeedBuilder({ proposal, existingFeed, onOpenChange });
+  const { initialValues, preview, problem, save, setDraft, settings } = usePubchiFeedBuilder({
+    proposal,
+    existingFeed,
+    interpretedFrom,
+    onOpenChange,
+  });
   const readOnly = tier !== undefined && tier !== 'assisted';
 
   return (
@@ -57,7 +68,8 @@ export function PubchiFeedBuilder({
       onOpenChange={onOpenChange}
       initialValues={initialValues}
       onSubmitOverride={save}
-      canSave={tier === 'assisted' && !interpreting}
+      canSave={tier === 'assisted' && !interpreting && !problem}
+      locked={interpreting}
       hideSave={readOnly}
       surfaceId="pubchi-feed-builder"
       onValuesChange={setDraft}
@@ -115,6 +127,7 @@ export function PubchiFeedBuilder({
             data-testid={INPUT_ID}
             value={description}
             maxLength={PUBCHI_QUESTION_MAX_LENGTH}
+            disabled={interpreting}
             onChange={(event) => setDescription(event.target.value)}
             placeholder={ui(existingFeed ? 'changesPlaceholder' : 'descriptionPlaceholder')}
           />
@@ -123,13 +136,19 @@ export function PubchiFeedBuilder({
             variant="secondary"
             className="self-start"
             disabled={interpreting || !description.trim()}
-            onClick={() => void onInterpret(description)}
+            onClick={() => void (existingFeed ? onInterpret(description, settings) : onInterpret(description))}
           >
             {ui(interpreting ? 'interpreting' : 'interpret')}
           </Button>
-          <Typography size="xs" role="status" data-testid="pubchi-feed-preview" className="text-muted-foreground">
-            {preview.count === null ? ui('previewFailed') : ui('preview', { count: preview.count })}
-          </Typography>
+          {problem && !readOnly ? (
+            <Typography size="sm" role="status" data-testid="pubchi-feed-problem">
+              {problem === 'tagNeeded' ? ui('tagNeeded') : ui('profileTagsReach', { taggedAs: reach('taggedAs') })}
+            </Typography>
+          ) : (
+            <Typography size="xs" role="status" data-testid="pubchi-feed-preview" className="text-muted-foreground">
+              {preview.count === null ? ui('previewFailed') : ui('preview', { count: preview.count })}
+            </Typography>
+          )}
           {readOnly ? <PubchiReadOnlyNotice /> : null}
         </div>
       }

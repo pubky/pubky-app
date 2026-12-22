@@ -7,7 +7,9 @@ import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { FeedController } from '@/controllers/feed/feed';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
-import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
+import type { PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
+import { type FeedDraftV2, FeedDraftV2Schema, type FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
+import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
@@ -148,6 +150,10 @@ beforeEach(() => {
     verified: true,
   });
   vi.spyOn(PubchiController, 'ensureDeviceReady').mockResolvedValue(true);
+  vi.spyOn(PubchiController, 'openPubchi').mockImplementation(async () => ({
+    pubchi: await PubchiController.loadPubchi(),
+    ready: await PubchiController.ensureDeviceReady(),
+  }));
   vi.spyOn(PubchiController, 'fetchPubchiQuery').mockResolvedValue(answer);
   vi.spyOn(PubchiController, 'getDraftPostStatus').mockResolvedValue('proposed');
   vi.spyOn(PubchiController, 'commitApplyFeed').mockImplementation(async ({ params, existingFeedId }) => ({
@@ -287,7 +293,15 @@ describe('PubchiPanel feed builder', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill in the filters' }));
     await waitFor(() => expect(screen.getByTestId('feed-name-input')).toHaveValue('After'));
     expect(PubchiController.fetchPubchiQuery).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ purpose: 'build-feed', targetFeedId: 'feed-a', currentFeed: storedFeed }),
+      expect.objectContaining({
+        purpose: 'build-feed',
+        targetFeedId: 'feed-a',
+        currentFeed: {
+          name: 'Feed A',
+          icon: 'rss',
+          feed: { tags: ['bitcoin'], domain_tags: [], reach: 'following', sort: 'recent', layout: 'columns' },
+        },
+      }),
     );
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Update feed' })).toBeEnabled());
@@ -299,6 +313,97 @@ describe('PubchiPanel feed builder', () => {
     );
     expect(toast).toHaveBeenCalledWith({ title: 'Feed updated' });
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/feed/renamed-feed');
+  });
+
+  /** Like the real service: it takes a feed in any shape, and its reply can only name what V2 has. */
+  const readAsV2 = (current: unknown): FeedDraftV2 => {
+    const parsed = FeedDraftV2Schema.safeParse(current);
+    if (parsed.success) return parsed.data;
+    const { name, icon, tags, domain_tags, reach, sort } = current as FeedModelSchema;
+    return {
+      name,
+      icon: icon ?? 'rss',
+      feed: { tags, domain_tags: domain_tags ?? [], reach, sort, layout: 'columns' },
+    };
+  };
+  /** It changes the feed it is given and knows nothing about earlier requests. */
+  const applyTo = (change: (current: FeedDraftV2) => FeedDraftV2) => {
+    vi.mocked(PubchiController.fetchPubchiQuery).mockImplementationOnce(async ({ currentFeed }) => ({
+      kind: 'feed-v2',
+      result: { ...afterProposal, mode: 'update', feed: change(readAsV2(currentFeed)) },
+    }));
+  };
+  const change = async (text: string) => {
+    const calls = vi.mocked(PubchiController.fetchPubchiQuery).mock.calls.length;
+    fireEvent.change(screen.getByLabelText('Changes to make'), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the filters' }));
+    await waitFor(() => expect(PubchiController.fetchPubchiQuery).toHaveBeenCalledTimes(calls + 1));
+    await act(async () => {});
+  };
+  const editFeed = async (feed: FeedModelSchema) => {
+    vi.spyOn(FeedController, 'get').mockResolvedValue(feed);
+    PubchiController.openFlyout({ question: '', source: 'chip', feedId: feed.id });
+    render(<PanelHarness />);
+    await waitFor(() => expect(screen.getByTestId('feed-name-input')).toHaveValue(feed.name));
+    await act(async () => {});
+  };
+  const saveAndRead = async () => {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update feed' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Update feed' }));
+    await waitFor(() => expect(PubchiController.commitApplyFeed).toHaveBeenCalledOnce());
+    return vi.mocked(PubchiController.commitApplyFeed).mock.calls[0][0].params;
+  };
+
+  it('keeps the cards layout and the content of a feed when another setting changes', async () => {
+    await editFeed({ ...storedFeed, layout: 'cards', content: 'note' });
+    applyTo((current) => ({ ...current, feed: { ...current.feed, sort: 'popularity' } }));
+    await change('Popular first');
+    expect(await saveAndRead()).toMatchObject({ layout: 'cards', content: 'note', sort: 'popularity' });
+  });
+
+  it('keeps an earlier change and changes made by hand when asked for one more', async () => {
+    await editFeed(storedFeed);
+    applyTo((current) => ({ ...current, feed: { ...current.feed, tags: [...current.feed.tags!, 'lightning'] } }));
+    await change('Add the tag lightning');
+    await waitFor(() => expect(screen.getByText('lightning')).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: 'My builders' } });
+
+    applyTo((current) => ({ ...current, feed: { ...current.feed, sort: 'popularity' } }));
+    await change('Popular first');
+    expect(vi.mocked(PubchiController.fetchPubchiQuery).mock.lastCall![0]).toMatchObject({ targetFeedId: 'feed-a' });
+    expect(await saveAndRead()).toMatchObject({
+      name: 'My builders',
+      tags: ['bitcoin', 'lightning'],
+      sort: 'popularity',
+    });
+  });
+
+  it('keeps an edit when the form is half filled, with a name the service accepts', async () => {
+    await editFeed(storedFeed);
+    fireEvent.change(screen.getByTestId('feed-name-input'), { target: { value: '' } });
+    const tagInput = screen.getAllByPlaceholderText(/tag/i)[0];
+    fireEvent.change(tagInput, { target: { value: 'gardening' } });
+    fireEvent.keyDown(tagInput, { key: 'Enter' });
+    applyTo((current) => ({ ...current, feed: { ...current.feed, sort: 'popularity' } }));
+    await change('Popular first');
+    expect(await saveAndRead()).toMatchObject({
+      name: 'Feed A',
+      tags: ['bitcoin', 'gardening'],
+      sort: 'popularity',
+    });
+    const [{ currentFeed }] = vi.mocked(PubchiController.fetchPubchiQuery).mock.lastCall!;
+    expect(FeedDraftV2Schema.safeParse(currentFeed).success).toBe(true);
+  });
+
+  it('describes a new feed from scratch, because the service reads a current feed only for a change', async () => {
+    await renderReadyBuilder();
+    fireEvent.change(screen.getByTestId('pubchi-feed-interpret-input'), { target: { value: 'Popular first' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the filters' }));
+    await waitFor(() => expect(PubchiController.fetchPubchiQuery).toHaveBeenCalledOnce());
+    const [request] = vi.mocked(PubchiController.fetchPubchiQuery).mock.calls[0];
+    expect(request).not.toHaveProperty('currentFeed');
+    expect(request).not.toHaveProperty('targetFeedId');
+    await act(async () => {});
   });
 
   it('saves a feed made by hand as an ordinary feed', async () => {
@@ -383,6 +488,144 @@ describe('PubchiPanel answers', () => {
     act(() => PubchiController.openFlyout());
     expect(screen.getByTestId('pubchi-draft-post-content')).toHaveTextContent('Keys are identity.');
     expect(await screen.findByTestId('pubchi-draft-post-approve')).toBeInTheDocument();
+  });
+
+  it('asks about a link to another site on top of the panel, which stays open', async () => {
+    const base = answer as Extract<PubchiQuerySuccess, { kind: 'answer' }>;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.mocked(PubchiController.fetchPubchiQuery).mockResolvedValue({
+      ...base,
+      result: { ...base.result, summary: 'Read [docs.pubky.org](https://other.example/page).' },
+    });
+    PubchiController.openFlyout();
+    render(<PanelHarness />);
+    await ask('Where are the docs?');
+    await screen.findByRole('link', { name: 'docs.pubky.org' });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('link', { name: 'docs.pubky.org' }));
+
+    expect(await screen.findByText('https://other.example/page')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('https://other.example/page')).not.toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    expect(usePubchiStore.getState().flyout.open).toBe(true);
+    expect(screen.getByTestId('pubchi-answer-text')).toBeInTheDocument();
+  });
+
+  it('walks through a catch-up that did not fit and saves the place only at its end', async () => {
+    const base = answer as Extract<PubchiQuerySuccess, { kind: 'answer' }>;
+    const createdAt = '2026-09-15T09:27:57.840Z';
+    const part = (overrides: Partial<typeof base.result>): PubchiQuerySuccess => ({
+      ...base,
+      result: {
+        ...base.result,
+        question: 'What did I miss?',
+        tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: true },
+        ...overrides,
+      },
+    });
+    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue('2026-09-14T00:00:00Z');
+    const save = vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.mocked(PubchiController.fetchPubchiQuery)
+      .mockResolvedValueOnce(
+        part({
+          evidence: [
+            {
+              kind: 'post',
+              label: 'Ada',
+              uri: buildUri(OWNER, 'post', '0035Q0HAH8V60'),
+              claimants: [],
+              claimant_count: 0,
+              in_your_graph: true,
+              section: 'followed_posts',
+            },
+          ],
+          continuation: { since: '2026-09-14T00:00:00Z', until: '2026-09-16T00:00:00Z', complete: false, skipped: 0 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        part({
+          summary: 'The rest.',
+          tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: false },
+          continuation: { since: createdAt, until: '2026-09-16T00:01:00Z', complete: true, skipped: 0 },
+        }),
+      );
+    PubchiController.openFlyout();
+    render(<PanelHarness />);
+    await waitFor(() => expect(screen.getByTestId('pubchi-daily-question')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('pubchi-daily-question'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show newer' }));
+    expect(save).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByText('The rest.')).toBeInTheDocument());
+    expect(vi.mocked(PubchiController.fetchPubchiQuery).mock.calls.map(([{ question }]) => question)).toEqual([
+      'What did I miss since 2026-09-14T00:00:00.000Z',
+      `What did I miss since ${createdAt}`,
+    ]);
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith(OWNER, '2026-09-16T00:01:00Z'));
+    expect(screen.queryByRole('button', { name: /Show newer|Skip to now/ })).not.toBeInTheDocument();
+  });
+
+  const catchUpPart = (overrides: Partial<PubchiAnswerV1>): PubchiQuerySuccess => ({
+    kind: 'answer',
+    result: {
+      ...(answer as Extract<PubchiQuerySuccess, { kind: 'answer' }>).result,
+      question: 'What did I miss?',
+      evidence: [
+        {
+          kind: 'post',
+          label: 'Ada',
+          uri: buildUri(OWNER, 'post', '0035Q0HAH8V60'),
+          claimants: [],
+          claimant_count: 0,
+          in_your_graph: true,
+          section: 'followed_posts',
+        },
+      ],
+      tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: true },
+      continuation: { since: '2026-09-15T00:00:00Z', until: '2026-09-16T00:00:00Z', complete: false, skipped: 0 },
+      ...overrides,
+    },
+  });
+
+  it('goes on after a typed catch-up without touching the saved place', async () => {
+    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue('2026-09-01T00:00:00Z');
+    const save = vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.mocked(PubchiController.fetchPubchiQuery)
+      .mockResolvedValueOnce(catchUpPart({}))
+      .mockResolvedValueOnce(
+        catchUpPart({
+          summary: 'The rest.',
+          tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: false },
+          continuation: { since: '2026-09-15T09:27:57Z', until: '2026-09-16T00:00:00Z', complete: true, skipped: 0 },
+        }),
+      );
+    PubchiController.openFlyout();
+    render(<PanelHarness />);
+    await ask('Hey Pubchi, what did I miss?');
+    const showNewer = await screen.findByRole('button', { name: 'Show newer' });
+    expect(screen.queryByRole('button', { name: 'Skip to now' })).not.toBeInTheDocument();
+    fireEvent.click(showNewer);
+    await waitFor(() => expect(screen.getByText('The rest.')).toBeInTheDocument());
+    await act(async () => {});
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('does not offer the skipped part again when the panel opens again', async () => {
+    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue(null);
+    vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.mocked(PubchiController.fetchPubchiQuery).mockResolvedValue(catchUpPart({}));
+    PubchiController.openFlyout();
+    render(<HeaderHarness />);
+    await waitFor(() => expect(screen.getByTestId('pubchi-daily-question')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('pubchi-daily-question'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip to now' }));
+    await waitFor(() => expect(screen.getByTestId('pubchi-cursor-status')).toHaveTextContent('You skipped the rest.'));
+
+    act(() => PubchiController.closeFlyout());
+    act(() => PubchiController.openFlyout());
+    expect(screen.getByTestId('pubchi-cursor-status')).toHaveTextContent('You skipped the rest.');
+    expect(screen.queryByRole('button', { name: /Show newer|Skip to now/ })).not.toBeInTheDocument();
   });
 
   it('does not send with Enter alone, which adds a line', async () => {

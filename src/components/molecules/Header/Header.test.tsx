@@ -474,6 +474,7 @@ describe('Header Components', () => {
       usePubchiStore.getState().clear();
       const loadPubchi = vi.spyOn(PubchiController, 'loadPubchi');
       const ensureDeviceReady = vi.spyOn(PubchiController, 'ensureDeviceReady');
+      const openPubchi = vi.spyOn(PubchiController, 'openPubchi');
 
       vi.mocked(isPubchiPanelEnabled).mockReturnValue(true);
       render(<HeaderNavigationButtons includePubchi avatarName="TU" />);
@@ -481,9 +482,11 @@ describe('Header Components', () => {
       expect(screen.queryByTestId('pubchi-panel')).not.toBeInTheDocument();
       expect(loadPubchi).not.toHaveBeenCalled();
       expect(ensureDeviceReady).not.toHaveBeenCalled();
+      expect(openPubchi).not.toHaveBeenCalled();
 
       loadPubchi.mockRestore();
       ensureDeviceReady.mockRestore();
+      openPubchi.mockRestore();
     });
 
     it('closes the Pubchi panel and feed builder when the page changes', () => {

@@ -6,9 +6,11 @@ import Markdown, { type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { getUserProfileUrl } from '@/app/routes';
 import { Link } from '@/atoms/Link/Link';
+import { useLinkConfirmation } from '@/hooks/useLinkConfirmation/useLinkConfirmation';
 import { pubkyUriToAppHref } from '@/libs/pubchi/uri';
 import { cn, formatPublicKey } from '@/libs/utils/utils';
 import { extractTextFromChildren } from '@/molecules/PostText/PostText.utils';
+import { DialogCheckLink } from '@/organisms/DialogCheckLink/DialogCheckLink';
 
 type PubchiAnswerTextProps = {
   text: string;
@@ -27,9 +29,13 @@ const ISO_TIMESTAMP = /(?<![\w/=])\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+
 
 const keepSafeUrl: UrlTransform = (url) => (/^(?:https?|pubky):/i.test(url) ? url : '');
 
-/** Service text as React elements: bold, lists and links only. Raw HTML stays visible as text. */
+/**
+ * Service text as React elements: bold, lists and links only. Raw HTML stays visible as text. A link to another site
+ * asks first, because its label can name a different address.
+ */
 export function PubchiAnswerText({ text, currentUserPubky, names, className }: PubchiAnswerTextProps) {
   const locale = useLocale();
+  const { dialogOpen, setDialogOpen, clickedLink, handleLinkClick } = useLinkConfirmation();
   const markdown = text
     // next-intl formats in UTC, so use the browser's time zone directly, like `RelativeTimestamp`.
     .replace(ISO_TIMESTAMP, (timestamp) => {
@@ -48,40 +54,51 @@ export function PubchiAnswerText({ text, currentUserPubky, names, className }: P
   };
 
   return (
-    <div
-      data-testid="pubchi-answer-text"
-      className={cn('flex min-w-0 flex-col gap-2 text-sm font-medium wrap-anywhere text-foreground', className)}
-    >
-      <Markdown
-        allowedElements={ALLOWED_ELEMENTS}
-        unwrapDisallowed
-        remarkPlugins={[remarkGfm]}
-        urlTransform={keepSafeUrl}
-        components={{
-          p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
-          ul: ({ children }) => <ul className="flex list-disc flex-col gap-1 pl-5">{children}</ul>,
-          ol: ({ children, start }) => (
-            <ol start={start} className="flex list-decimal flex-col gap-1 pl-5">
-              {children}
-            </ol>
-          ),
-          a: ({ children, href = '' }) => {
-            const pubky = KEY_LINK.exec(href)?.[1];
-            const appHref = pubky
-              ? getUserProfileUrl(pubky, currentUserPubky)
-              : pubkyUriToAppHref(href, currentUserPubky);
-            const target = appHref ?? (/^https?:/i.test(href) ? href : null);
-            if (!target) return <>{children}</>;
-            return (
-              <Link href={target} className="underline">
-                {linkLabel(children, pubky)}
-              </Link>
-            );
-          },
-        }}
+    <>
+      <div
+        data-testid="pubchi-answer-text"
+        className={cn('flex min-w-0 flex-col gap-2 text-sm font-medium wrap-anywhere text-foreground', className)}
       >
-        {markdown}
-      </Markdown>
-    </div>
+        <Markdown
+          allowedElements={ALLOWED_ELEMENTS}
+          unwrapDisallowed
+          remarkPlugins={[remarkGfm]}
+          urlTransform={keepSafeUrl}
+          components={{
+            p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
+            ul: ({ children }) => <ul className="flex list-disc flex-col gap-1 pl-5">{children}</ul>,
+            ol: ({ children, start }) => (
+              <ol start={start} className="flex list-decimal flex-col gap-1 pl-5">
+                {children}
+              </ol>
+            ),
+            a: ({ children, href = '' }) => {
+              const pubky = KEY_LINK.exec(href)?.[1];
+              const appHref = pubky
+                ? getUserProfileUrl(pubky, currentUserPubky)
+                : pubkyUriToAppHref(href, currentUserPubky);
+              if (appHref) {
+                return (
+                  <Link href={appHref} className="underline">
+                    {linkLabel(children, pubky)}
+                  </Link>
+                );
+              }
+              if (!/^https?:/i.test(href)) return <>{children}</>;
+              return (
+                <Link href={href} className="underline" onClick={(event) => handleLinkClick(href, event)}>
+                  {children}
+                </Link>
+              );
+            },
+          }}
+        >
+          {markdown}
+        </Markdown>
+      </div>
+      {clickedLink ? (
+        <DialogCheckLink open={dialogOpen} onOpenChangeAction={setDialogOpen} linkUrl={clickedLink} />
+      ) : null}
+    </>
   );
 }

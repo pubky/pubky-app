@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { buildUri } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
+import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import { toast } from '@/molecules/Toaster/toast';
@@ -27,6 +28,7 @@ const retryLoad = vi.fn();
 const retrySync = vi.fn();
 const reapprove = vi.fn();
 const setupDevice = vi.fn();
+const skipToNow = vi.fn();
 const watchedQuestion = vi.hoisted(() => ({ value: '' }));
 const {
   getFeed,
@@ -45,6 +47,7 @@ const {
   reconcileDiscoveredTagSuggestion: vi.fn(),
   revertDiscoveredTagSuggestion: vi.fn(),
 }));
+const onScreen = vi.hoisted(() => ({ current: undefined as TFeedCreateParams | undefined }));
 const builderProps = vi.hoisted(() => ({ current: undefined as Record<string, unknown> | undefined }));
 const hookState = {
   form: {
@@ -67,6 +70,9 @@ const hookState = {
   setupDevice,
   setupLoading: false,
   cursorSource: 'none' as const,
+  canSkip: true,
+  skip: undefined as 'saving' | 'saved' | undefined,
+  skipToNow,
 };
 const CONFIG = {
   tier: 'assisted' as 'read-only' | 'assisted' | 'autonomous',
@@ -141,7 +147,12 @@ vi.mock('../PubchiFeedBuilder/PubchiFeedBuilder', () => ({
       <div data-testid="pubchi-feed-builder">
         <button
           type="button"
-          onClick={() => void (props.onInterpret as (question: string) => Promise<void>)('make it wider')}
+          onClick={() =>
+            void (props.onInterpret as (question: string, onScreen: unknown) => Promise<void>)(
+              'make it wider',
+              onScreen.current,
+            )
+          }
         >
           Interpret
         </button>
@@ -210,6 +221,7 @@ describe('PubchiPanel', () => {
     submit.mockReset();
     reapprove.mockReset();
     setupDevice.mockReset();
+    skipToNow.mockReset();
     hookState.pubchiAvailable = true;
     hookState.setupLoading = false;
     hookState.loading = false;
@@ -234,6 +246,7 @@ describe('PubchiPanel', () => {
     closeFeedBuilder.mockImplementation(() => usePubchiStore.getState().closeFeedBuilder());
     closeFlyout.mockImplementation(() => usePubchiStore.getState().closeFlyout());
     builderProps.current = undefined;
+    onScreen.current = undefined;
     vi.mocked(toast).mockReset();
     usePubchiStore.getState().clear();
   });
@@ -456,10 +469,63 @@ describe('PubchiPanel', () => {
     followsNobody.value = true;
     hookState.result = {
       ...ANSWER,
-      result: { ...ANSWER.result, question: 'Who should I follow?', summary: 'No evidence.' },
+      result: {
+        ...ANSWER.result,
+        question: 'Who should I follow?',
+        summary: 'No evidence.',
+        tool_trace_summary: { tools: ['recommend'], call_count: 1, truncated: false },
+      },
     } as PubchiQuerySuccess;
     render(<PubchiPanel open onOpenChange={() => {}} />);
     expect(screen.getByRole('link', { name: 'Find people to follow' })).toBeInTheDocument();
+  });
+
+  describe('a catch-up answer that did not fit', () => {
+    const PLACE = '2026-09-15T09:27:57.840Z';
+    const cut = {
+      ...ANSWER,
+      result: {
+        ...ANSWER.result,
+        question: 'What did I miss?',
+        evidence: [
+          {
+            kind: 'post' as const,
+            label: 'Ada',
+            uri: buildUri(TEST_OWNER, 'post', '0035Q0HAH8V60'),
+            claimants: [],
+            claimant_count: 0,
+            in_your_graph: true,
+            section: 'followed_posts' as const,
+          },
+        ],
+        tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: true },
+        continuation: { since: '2026-09-14T00:00:00Z', until: '2026-09-16T00:00:00Z', complete: false, skipped: 0 },
+      },
+    } as PubchiQuerySuccess;
+
+    it('asks again from the newest post it shows, and skips on request', () => {
+      hookState.result = cut;
+      render(<PubchiPanel open onOpenChange={() => {}} />);
+      fireEvent.click(screen.getByTestId('pubchi-show-newer'));
+      expect(watchedQuestion.value).toBe('What did I miss?');
+      expect(submit).toHaveBeenCalledExactlyOnceWith('ask', { since: PLACE });
+
+      expect(skipToNow).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('pubchi-skip-to-now'));
+      expect(skipToNow).toHaveBeenCalledOnce();
+    });
+
+    it('cannot ask while a question is loading or this browser is not set up', () => {
+      hookState.result = cut;
+      hookState.signingAvailable = false;
+      const view = render(<PubchiPanel open onOpenChange={() => {}} />);
+      expect(screen.getByTestId('pubchi-show-newer')).toBeDisabled();
+      expect(screen.getByTestId('pubchi-skip-to-now')).toBeEnabled();
+      hookState.signingAvailable = true;
+      hookState.loading = true;
+      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      expect(screen.getByTestId('pubchi-show-newer')).toBeDisabled();
+    });
   });
 
   it('submits the readable prompt with the selected post when opened from the post menu', () => {
@@ -802,16 +868,38 @@ describe('PubchiPanel', () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
       expect(submit).not.toHaveBeenCalled();
 
+      onScreen.current = {
+        name: 'Changed by hand',
+        icon: 'rss',
+        tags: ['bitcoin'],
+        domain_tags: [],
+        reach: 'all',
+        sort: 'recent',
+        content: 'note',
+        layout: 'cards',
+      };
       await interpret();
-      expect(submit).toHaveBeenCalledWith('build-feed', {
-        proposalVersion: 2,
-        targetFeedId: 'feed-a',
-        currentFeed: feed,
-      });
+      const currentFeed = {
+        name: 'Changed by hand',
+        icon: 'rss',
+        feed: {
+          tags: ['bitcoin'],
+          domain_tags: [],
+          reach: 'all',
+          sort: 'recent',
+          layout: 'columns',
+          content: 'short',
+        },
+      };
+      expect(submit).toHaveBeenCalledWith('build-feed', { proposalVersion: 2, targetFeedId: 'feed-a', currentFeed });
       const reply: FeedProposalV2 = { ...PROPOSAL, mode: 'create' };
       hookState.result = feedResult(reply);
       view.rerender(<PubchiPanel open={false} onOpenChange={onOpenChange} />);
-      expect(builderProps.current).toMatchObject({ existingFeed: feed, proposal: reply });
+      expect(builderProps.current).toMatchObject({
+        existingFeed: feed,
+        proposal: reply,
+        interpretedFrom: { draft: currentFeed, layout: 'cards' },
+      });
 
       fireEvent.click(screen.getByText('Close feed builder'));
       act(() => usePubchiStore.getState().openFeedBuilder());
@@ -1010,7 +1098,7 @@ describe('PubchiPanel', () => {
       conversation: {
         turns: [
           { role: 'user', text: 'Who tagged me?' },
-          { role: 'assistant', text: 'Tags on your profile: rust (2 people), builder (1 person).' },
+          { role: 'assistant', text: 'Tags on your profile include rust (2 people), builder (1 person).' },
         ],
       },
     });
@@ -1042,6 +1130,9 @@ describe('PubchiPanel', () => {
     expect(answer).toHaveTextContent('Tagged by 2 people');
     expect(answer).toHaveTextContent('Tagged by 1 person');
     expect(within(answer).getAllByRole('link')).toHaveLength(3);
+    // The service returns only some of the tags, so their number is not a total.
+    expect(answer).toHaveTextContent('There may be more.');
+    expect(answer).not.toHaveTextContent('2 tags');
     expect(answer).not.toHaveTextContent('Tagger');
     expect(answer).not.toHaveTextContent('nexus_user_tags');
   });

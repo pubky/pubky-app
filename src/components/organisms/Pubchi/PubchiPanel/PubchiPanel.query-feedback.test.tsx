@@ -23,6 +23,7 @@ vi.mock('@/controllers/pubchi/pubchi', async (importOriginal) => {
       ...original.PubchiController,
       consumePrefill: original.PubchiController.consumePrefill,
       fetchPubchiQuery: (...args: unknown[]) => mocks.fetchPubchiQuery(...args),
+      openPubchi: vi.fn().mockResolvedValue({ pubchi: { verified: true }, ready: true }),
       loadPubchi: vi.fn().mockResolvedValue({ verified: true }),
       ensureDeviceReady: vi.fn().mockResolvedValue(true),
       reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),

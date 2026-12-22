@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { buildUri } from 'pubky-social-specs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { buildPost, buildUri } from 'pubky-social-specs';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { UserController } from '@/controllers/user/user';
 import { draftPostPreview } from '@/libs/pubchi/draft-post';
 import type { PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
 import { formatPublicKey } from '@/libs/utils/utils';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
+import { freezeSpecClock, restoreSpecClock } from '@/test-utils/spec-clock';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PubchiAnswerCard } from './PubchiAnswerCard';
 
@@ -156,7 +158,6 @@ describe('PubchiAnswerCard', () => {
 
     it.each([
       [['nexus_influencer'], '5 followers'],
-      [['rank_users'], '5 followers'],
       [['rank_tags_recv'], '5 tags received'],
       [['rank_tags_apply'], '5 tags applied'],
       [['nexus_user_tags'], 'Tagged by 5 people'],
@@ -171,6 +172,80 @@ describe('PubchiAnswerCard', () => {
         <PubchiAnswerCard answer={withTools(tools, { evidence: [{ ...answer.evidence[0], claimant_count: 5 }] })} />,
       );
       expect(screen.getByText(label)).toBeInTheDocument();
+    });
+
+    describe('a ranking of accounts', () => {
+      const ranked = (metric: string, unit: string): Partial<PubchiAnswerV1> => ({
+        summary: `The users in this result, ranked by ${metric} (highest first), are Alice (42 ${unit}), Bob (7 ${unit}).`,
+        evidence: [
+          { ...answer.evidence[0], claimant_count: 42 },
+          { ...answer.evidence[0], label: 'Bob', uri: buildUri(tagger, 'user'), claimant_count: 7 },
+        ],
+      });
+
+      it('says followers when the text of the answer does', () => {
+        render(<PubchiAnswerCard answer={withTools(['rank_users'], ranked('followers', 'followers'))} />);
+        const evidence = within(screen.getByTestId('pubchi-answer-evidence'));
+        expect(evidence.getByText('42 followers')).toBeInTheDocument();
+        expect(evidence.getByText('7 followers')).toBeInTheDocument();
+      });
+
+      it('says followers for the panel question when the user has the text rewritten', () => {
+        const rewritten = {
+          ...ranked('followers', 'followers'),
+          question: 'Who are the most followed users?',
+          summary: 'Alice leads with 42, then Bob with 7.',
+        };
+        const { rerender } = render(<PubchiAnswerCard answer={withTools(['rank_users'], rewritten)} />);
+        const evidence = screen.getByTestId('pubchi-answer-evidence');
+        expect(evidence).toHaveTextContent('42 followers');
+        expect(evidence).toHaveTextContent('7 followers');
+        rerender(
+          <PubchiAnswerCard
+            answer={withTools(['rank_users'], { ...rewritten, question: 'Who is followed and posts the most?' })}
+          />,
+        );
+        expect(screen.getByTestId('pubchi-answer-evidence')).not.toHaveTextContent('followers');
+      });
+
+      it('shows no unit for a ranking by something else', () => {
+        render(<PubchiAnswerCard answer={withTools(['rank_users'], ranked('posts', 'posts'))} />);
+        const evidence = screen.getByTestId('pubchi-answer-evidence');
+        expect(evidence).toHaveTextContent('Alice');
+        expect(evidence.textContent).not.toMatch(/follower|account|\b42\b/);
+      });
+
+      it('is not misled by a name that looks like a count', () => {
+        render(
+          <PubchiAnswerCard
+            answer={withTools(['rank_users'], {
+              summary: 'The users in this result, ranked by posts (highest first), are Eve (3 followers) (3 posts).',
+              evidence: [{ ...answer.evidence[0], label: 'Eve (3 followers)', claimant_count: 3 }],
+            })}
+          />,
+        );
+        expect(screen.getByTestId('pubchi-evidence-section-user').textContent?.match(/3 followers/g)).toHaveLength(1);
+      });
+
+      it('gives a post from another lookup of the same answer no follower count', () => {
+        render(
+          <PubchiAnswerCard
+            answer={withTools(['rank_users', 'search_posts'], {
+              evidence: [
+                { ...answer.evidence[0], claimant_count: 42 },
+                { ...answer.evidence[0], kind: 'post', label: 'Hello world', claimants: [], claimant_count: 0 },
+              ],
+            })}
+          />,
+        );
+        expect(screen.getByTestId('pubchi-answer-evidence')).toHaveTextContent('Hello world');
+        expect(screen.getByTestId('pubchi-answer-evidence').textContent).not.toMatch(/follower/);
+      });
+
+      it('shows no unit when two rankings could have produced the number', () => {
+        render(<PubchiAnswerCard answer={withTools(['rank_tags_recv', 'rank_tags_apply'])} />);
+        expect(screen.getByTestId('pubchi-answer-evidence').textContent).not.toMatch(/tag|account/);
+      });
     });
 
     it('leaves out a follower count the service does not have, in the list and in the text', () => {
@@ -280,6 +355,20 @@ describe('PubchiAnswerCard', () => {
       expect(screen.queryByTestId('pubchi-answer-scope')).not.toBeInTheDocument();
     });
 
+    it('asks before it opens a citation and shows its real address', () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const url = 'https://other.example/page';
+      render(<PubchiAnswerCard answer={{ ...answer, citations: [{ kind: 'web', title: 'docs.pubky.org', url }] }} />);
+
+      expect(fireEvent.click(screen.getByRole('link', { name: 'docs.pubky.org' }))).toBe(false);
+      expect(within(screen.getByRole('dialog')).getByText(url)).toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      expect(open).toHaveBeenCalledExactlyOnceWith(url, '_blank', 'noopener,noreferrer');
+      open.mockRestore();
+    });
+
     it.each([
       [{ kind: 'owner_network', hops: 2 }, 'your network (up to 2 follows away)'],
       [{ kind: 'owner_network', hops: 1 }, 'your network (people you follow)'],
@@ -351,11 +440,104 @@ describe('PubchiAnswerCard', () => {
     });
   });
 
+  describe('a catch-up answer that did not fit', () => {
+    const since = '2026-09-10T06:00:00.000Z';
+    const until = '2026-09-10T09:00:00Z';
+    const local = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    const newest = '2026-09-10T07:15:00.000Z';
+    const cut = (overrides: Partial<PubchiAnswerV1> = {}): PubchiAnswerV1 => ({
+      ...answer,
+      summary: `Since ${since}: 15 new posts from people you follow, and 20 more, 0 replies to you, 0 tags on you. Partial: some events could not be read. (in the last 1 day within your network).`,
+      tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: true },
+      continuation: { since, until, complete: false, skipped: 0 },
+      evidence: [
+        { ...answer.evidence[0], kind: 'post', label: 'Followed post', section: 'followed_posts', uri: postAt(newest) },
+      ],
+      ...overrides,
+    });
+    const actions = () => ({ canAsk: true, skip: undefined, onShowNewer: vi.fn(), onSkip: vi.fn() });
+    afterEach(restoreSpecClock);
+
+    it('says that there was more and that these are the oldest ones', () => {
+      render(<PubchiAnswerCard answer={cut()} catchUp={actions()} />);
+      expect(screen.getByTestId('pubchi-cursor-status')).toHaveTextContent(
+        `There was more since ${local(since)} than Pubchi reads at once, or part of it couldn't be read. These are the oldest events.`,
+      );
+      expect(screen.getByTestId('pubchi-answer-text')).toHaveTextContent(
+        '0 tags on you. (in the last 1 day within your network).',
+      );
+      expect(screen.getByTestId('pubchi-answer-text').textContent).not.toMatch(/could not be read/);
+    });
+
+    it('offers to continue after the newest post it shows, or to skip', () => {
+      const catchUp = actions();
+      render(<PubchiAnswerCard answer={cut()} catchUp={catchUp} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show newer' }));
+      expect(catchUp.onShowNewer).toHaveBeenCalledExactlyOnceWith(newest);
+      fireEvent.click(screen.getByRole('button', { name: 'Skip to now' }));
+      expect(catchUp.onSkip).toHaveBeenCalledOnce();
+    });
+
+    it('offers no skip for a catch-up that did not start at the saved place', () => {
+      render(<PubchiAnswerCard answer={cut()} catchUp={{ ...actions(), onSkip: undefined }} />);
+      expect(screen.getByRole('button', { name: 'Show newer' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Skip to now' })).not.toBeInTheDocument();
+    });
+
+    it('offers only to skip when nothing it shows is newer than the start', () => {
+      render(
+        <PubchiAnswerCard
+          answer={cut({
+            evidence: [{ ...answer.evidence[0], kind: 'tag', label: 'bitcoin', section: 'tags_on_you' }],
+          })}
+          catchUp={actions()}
+        />,
+      );
+      expect(screen.queryByRole('button', { name: 'Show newer' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Skip to now' })).toBeEnabled();
+    });
+
+    it('waits while a question or the skip is running, and confirms the skip', () => {
+      const { rerender } = render(<PubchiAnswerCard answer={cut()} catchUp={{ ...actions(), canAsk: false }} />);
+      expect(screen.getByRole('button', { name: 'Show newer' })).toBeDisabled();
+      rerender(<PubchiAnswerCard answer={cut()} catchUp={{ ...actions(), skip: 'saving' }} />);
+      expect(screen.getByRole('button', { name: 'Show newer' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Skip to now' })).toBeDisabled();
+      rerender(<PubchiAnswerCard answer={cut()} catchUp={{ ...actions(), skip: 'saved' }} />);
+      expect(screen.getByTestId('pubchi-cursor-status')).toHaveTextContent(
+        `You skipped the rest. Next time Pubchi starts from ${local(until)}.`,
+      );
+      expect(screen.queryByRole('button', { name: /newer|Skip/ })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        'a complete answer',
+        { continuation: { since, until, complete: true, skipped: 0 } },
+        'Includes everything since',
+      ],
+      [
+        'an answer with a failed lookup',
+        { tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: false } },
+        "couldn't be read. Your place is kept",
+      ],
+    ])('keeps the text of %s and offers no way past it', (_case, overrides, text) => {
+      render(<PubchiAnswerCard answer={cut(overrides)} catchUp={actions()} />);
+      expect(screen.getByTestId('pubchi-cursor-status')).toHaveTextContent(text);
+      expect(screen.getByTestId('pubchi-answer-text')).toHaveTextContent('some events could not be read');
+      expect(screen.queryByRole('button', { name: /newer|Skip/ })).not.toBeInTheDocument();
+    });
+  });
+
   describe('a user who follows nobody', () => {
     const noEvidence = {
       question: 'Which accounts I follow have gone quiet?',
       summary: 'I found no evidence for this question. Try a news-style phrasing.',
       evidence: [],
+    };
+    const ownNetwork = {
+      basis: 'graph',
+      scope: { time: null, graph: { kind: 'owner_network' as const, hops: 1 as const }, filters: [], complete: true },
     };
 
     it('says so and links to people to follow', () => {
@@ -365,6 +547,34 @@ describe('PubchiAnswerCard', () => {
       expect(screen.queryByText(/news-style/)).not.toBeInTheDocument();
     });
 
+    it('says so for any search of the people they follow, whatever the question was', () => {
+      render(
+        <PubchiAnswerCard
+          answer={withTools(['get_topic_brief'], {
+            ...noEvidence,
+            question: '¿Qué dicen de bitcoin en mi red?',
+            basis: 'graph',
+            scope: { time: null, graph: { kind: 'owner_network', hops: 1 }, filters: [], complete: true },
+          })}
+          followsNobody
+        />,
+      );
+      expect(screen.getByTestId('pubchi-follows-nobody')).toBeInTheDocument();
+    });
+
+    it.each(['What are people I follow talking about?', 'What is new in my network?'])(
+      'says so when a composed lookup answered "%s"',
+      (question) => {
+        render(
+          <PubchiAnswerCard
+            answer={withTools(['query_graph'], { ...noEvidence, ...ownNetwork, question })}
+            followsNobody
+          />,
+        );
+        expect(screen.getByTestId('pubchi-follows-nobody')).toBeInTheDocument();
+      },
+    );
+
     it.each([
       ['the user follows someone', withTools(['stale_follows'], noEvidence), false],
       [
@@ -373,6 +583,43 @@ describe('PubchiAnswerCard', () => {
         true,
       ],
       ['there is evidence', withTools(['stale_follows'], { summary: noEvidence.summary }), true],
+      [
+        'the model answered by itself',
+        withTools([], {
+          ...noEvidence,
+          question: 'How do I follow someone?',
+          basis: 'model',
+          scope: { time: null, graph: { kind: 'none' }, filters: [], complete: true },
+        }),
+        true,
+      ],
+      [
+        'the lookup failed in part',
+        withTools(['stale_follows'], {
+          ...noEvidence,
+          basis: 'graph',
+          scope: { time: null, graph: { kind: 'whole_graph' }, filters: [], complete: false },
+        }),
+        true,
+      ],
+      ...(
+        [
+          ["it is about the user's own tags", 'nexus_user_tags', 'What tags do I have?'],
+          ['it is about the user', 'identity_summary', 'What do you know about me?'],
+          ["it is a composed lookup of the user's own things", 'query_graph', 'Who replied to me this month?'],
+          ['it is about one other account', 'mentions_of', 'Who mentioned Ada?'],
+          ['the lookup is not known to this version', 'new_tool', 'Anything new?'],
+        ] as const
+      ).map(([reason, tool, question]): [string, PubchiAnswerV1, boolean] => [
+        reason,
+        withTools([tool], { ...noEvidence, ...ownNetwork, question }),
+        true,
+      ]),
+      [
+        'only one of its lookups was about follows',
+        withTools(['get_topic_brief', 'query_graph'], { ...noEvidence, ...ownNetwork }),
+        true,
+      ],
     ])('keeps the answer when %s', (_reason, given, followsNobody) => {
       render(<PubchiAnswerCard answer={given} followsNobody={followsNobody} />);
       expect(screen.queryByTestId('pubchi-follows-nobody')).not.toBeInTheDocument();
@@ -440,6 +687,125 @@ describe('PubchiAnswerCard', () => {
       expect(await screen.findByText(/Couldn't confirm whether this tag was added/)).toBeInTheDocument();
       const row = within(screen.getByTestId('pubchi-tag-suggestion-0'));
       expect(row.getAllByRole('button').map((button) => button.textContent)).toEqual(['Check again']);
+    });
+  });
+
+  describe('when the next answer arrives while an approval runs', () => {
+    const draftCard = (
+      recordId: string,
+      content: string,
+      props: Partial<ComponentProps<typeof PubchiAnswerCard>> = {},
+    ) => (
+      <>
+        <input aria-label="Question" />
+        <PubchiAnswerCard
+          answer={{ ...draftAnswer({ content }), run_id: `run-${recordId}` }}
+          binding={{ ...draftBinding(), recordId }}
+          tier="assisted"
+          {...props}
+        />
+      </>
+    );
+    const tagCard = (recordId: string, label: string) => (
+      <PubchiAnswerCard
+        answer={{ ...tagAnswer([label]), run_id: `run-${recordId}` }}
+        binding={{ ...tagBinding(), recordId }}
+        tier="assisted"
+      />
+    );
+    const flush = () => act(async () => {});
+
+    it('gives the next draft its own approval', async () => {
+      const first = Promise.withResolvers<'applied'>();
+      const second = Promise.withResolvers<'applied'>();
+      vi.mocked(PubchiController.applyDraftPost).mockImplementation((id) =>
+        id === 'draft-a' ? first.promise : second.promise,
+      );
+      const { rerender } = render(draftCard('draft-a', 'First draft'));
+      await flush();
+      fireEvent.click(screen.getByTestId('pubchi-draft-post-approve'));
+      screen.getByLabelText('Question').focus();
+
+      rerender(draftCard('draft-b', 'Second draft'));
+      await flush();
+      expect(screen.getByTestId('pubchi-draft-post-content')).toHaveTextContent('Second draft');
+      expect(screen.getByLabelText('Question')).toHaveFocus();
+      fireEvent.click(screen.getByTestId('pubchi-draft-post-approve'));
+      expect(vi.mocked(PubchiController.applyDraftPost).mock.calls).toEqual([['draft-a'], ['draft-b']]);
+
+      await act(async () => first.resolve('applied'));
+      expect(screen.queryByText('Published as you')).not.toBeInTheDocument();
+      await act(async () => second.resolve('applied'));
+      expect(screen.getByText('Published as you')).toBeInTheDocument();
+    });
+
+    it('leaves the next draft unapproved when the earlier one ends', async () => {
+      const first = Promise.withResolvers<'applied'>();
+      vi.mocked(PubchiController.applyDraftPost).mockReturnValueOnce(first.promise);
+      const { rerender } = render(draftCard('draft-a', 'First draft'));
+      await flush();
+      fireEvent.click(screen.getByTestId('pubchi-draft-post-approve'));
+      rerender(draftCard('draft-b', 'Second draft'));
+      screen.getByLabelText('Question').focus();
+      await act(async () => first.resolve('applied'));
+      expect(screen.getByTestId('pubchi-draft-post-approve')).toBeEnabled();
+      expect(screen.queryByText('Published as you')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Question')).toHaveFocus();
+    });
+
+    it('never shows the next draft as published because the earlier one was', async () => {
+      vi.mocked(PubchiController.getDraftPostStatus).mockImplementation((id) =>
+        id === 'draft-a' ? Promise.resolve('applied') : new Promise(() => {}),
+      );
+      const { rerender } = render(draftCard('draft-a', 'First draft'));
+      expect(await screen.findByText('Published as you')).toBeInTheDocument();
+      rerender(draftCard('draft-b', 'Second draft'));
+      expect(screen.queryByText('Published as you')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('pubchi-draft-post-revert')).not.toBeInTheDocument();
+    });
+
+    it('gives a tag at the same position its own approval', async () => {
+      const first = Promise.withResolvers<'applied'>();
+      const second = Promise.withResolvers<'applied'>();
+      vi.mocked(PubchiController.applyTagSuggestion).mockImplementation((id) =>
+        id === 'tags-a' ? first.promise : second.promise,
+      );
+      const { rerender } = render(tagCard('tags-a', 'rust'));
+      await flush();
+      fireEvent.click(screen.getByTestId('pubchi-tag-approve-0'));
+      rerender(tagCard('tags-b', 'bitcoin'));
+      await flush();
+      fireEvent.click(screen.getByRole('button', { name: 'Approve tag bitcoin' }));
+      expect(vi.mocked(PubchiController.applyTagSuggestion).mock.calls).toEqual([
+        ['tags-a', 0],
+        ['tags-b', 0],
+      ]);
+      await act(async () => first.resolve('applied'));
+      expect(screen.queryByText('Tag added')).not.toBeInTheDocument();
+      await act(async () => second.resolve('applied'));
+      expect(screen.getByText('Tag added')).toBeInTheDocument();
+    });
+
+    it('keeps a running approval through every update of the same answer', async () => {
+      const run = Promise.withResolvers<'applied'>();
+      vi.mocked(PubchiController.applyDraftPost).mockReturnValueOnce(run.promise);
+      const { rerender } = render(draftCard('draft-a', 'First draft'));
+      await flush();
+      fireEvent.click(screen.getByTestId('pubchi-draft-post-approve'));
+      const card = screen.getByTestId('pubchi-draft-post');
+      for (const props of [
+        { tier: undefined },
+        { tier: 'assisted' as const, showSources: false, followsNobody: true },
+        { visible: false },
+        { visible: true },
+      ]) {
+        rerender(draftCard('draft-a', 'First draft', props));
+        await flush();
+        expect(screen.getByTestId('pubchi-draft-post')).toBe(card);
+      }
+      await act(async () => run.resolve('applied'));
+      expect(screen.getByText('Published as you')).toBeInTheDocument();
+      expect(PubchiController.applyDraftPost).toHaveBeenCalledExactlyOnceWith('draft-a');
     });
   });
 
@@ -523,6 +889,12 @@ describe('PubchiAnswerCard', () => {
     });
   });
 });
+
+/** The address of a post that was created at this moment. */
+function postAt(iso: string): string {
+  freezeSpecClock(Date.parse(iso));
+  return buildUri(tagger, 'post', buildPost(tagger, { content: 'Hello' }).id);
+}
 
 function tagAnswer(labels: string[]): PubchiAnswerV1 {
   return {

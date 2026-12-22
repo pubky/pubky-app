@@ -8,16 +8,13 @@ import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { Logger } from '@/libs/logger/logger';
 import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { readLocalCursor, writeLocalCursor } from '@/libs/pubchi/capabilities-v1';
-import { parsePubchiCursor } from '@/libs/pubchi/cursor';
+import { MAX_CONVERSATION_TURN_CODE_POINTS } from '@/libs/pubchi/conversation-limits';
+import { isCutCatchUp, parsePubchiCursor } from '@/libs/pubchi/cursor';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
-import { isPubchiKnownAnswerBasis } from '@/libs/pubchi/schemas/answer';
-import {
-  type Conversation,
-  MAX_CONVERSATION_TURN_CODE_POINTS,
-  type PubchiTarget,
-} from '@/libs/pubchi/schemas/ask-body';
+import { isPubchiKnownAnswerBasis, type PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
+import type { Conversation, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import { receivedTagsReply } from '@/libs/pubchi/who-tagged-me';
 import { toast } from '@/molecules/Toaster/toast';
@@ -59,6 +56,19 @@ function isAnswer(success: PubchiQuerySuccess): success is AnswerSuccess {
   return success.kind === 'answer' || success.kind === 'query';
 }
 
+/** The catch-up place is kept on the homeserver when the sign-in allows it, and otherwise in this browser. */
+function savesPlaceRemotely(): boolean {
+  const capabilities = useAuthStore.getState().selectSession()?.info.capabilities ?? [];
+  return sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY);
+}
+
+/** Never moves a saved place back. */
+async function savePlace(owner: string, until: string, remote: boolean): Promise<void> {
+  if (remote) return PubchiController.savePubchiCursor(owner, until);
+  const latest = parsePubchiCursor(readLocalCursor(owner));
+  if (!latest || Date.parse(until) > Date.parse(latest)) writeLocalCursor(owner, until);
+}
+
 export function usePubchiQuery() {
   const toastText = useAsyncTranslations('usePubchiQuery');
   const errorText = useAsyncTranslations('PubchiErrors');
@@ -85,6 +95,7 @@ export function usePubchiQuery() {
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [skipping, setSkipping] = useState<PubchiAnswerV1 | undefined>(undefined);
 
   const form = useLocalizedForm<PubchiQueryFormData>(pubchiQueryFormSchema, {
     defaultValues: pubchiQueryFormDefaults,
@@ -98,12 +109,15 @@ export function usePubchiQuery() {
     setSetupLoading(true);
     const checkReadiness = async () => {
       try {
-        const pubchi = await PubchiController.loadPubchi();
+        // The panel's other hook opens the Pubchi at the same time, and both take the same pass.
+        const { pubchi, ready } = explicit
+          ? { pubchi: await PubchiController.loadPubchi(), ready: false }
+          : await PubchiController.openPubchi();
         if (!setup.isCurrent()) return false;
         const available = Boolean(pubchi?.verified);
         setPubchiAvailable(available);
         if (!available) return false;
-        return explicit ? await PubchiController.setUpDevice() : await PubchiController.ensureDeviceReady();
+        return explicit ? await PubchiController.setUpDevice() : ready;
       } catch {
         return false;
       }
@@ -181,7 +195,14 @@ export function usePubchiQuery() {
 
   const submit = async (
     purpose: Phase0Purpose,
-    requestOptions: { proposalVersion?: 2; targetFeedId?: string; currentFeed?: unknown; target?: PubchiTarget } = {},
+    requestOptions: {
+      proposalVersion?: 2;
+      targetFeedId?: string;
+      currentFeed?: unknown;
+      target?: PubchiTarget;
+      /** Go on with the newest catch-up from here. The saved place stays where it is. */
+      since?: string;
+    } = {},
   ): Promise<boolean> => {
     if (!isPubchiPanelEnabled()) return false;
     const setup = deviceSetupRef.current;
@@ -228,17 +249,20 @@ export function usePubchiQuery() {
             }
             const rawQuestion = values[QUERY_FORM_FIELDS.QUESTION];
             const catchUp = purpose === 'ask' && rawQuestion === PUBCHI_QUESTIONS.missed;
-            const remoteCursorAvailable = Boolean(
-              owner &&
-              catchUp &&
-              sessionCovers(useAuthStore.getState().selectSession()?.info.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY),
-            );
+            const { since, ...bodyOptions } = requestOptions;
+            // Only a catch-up from the saved place may move that place. The next part of it is one too, but the next
+            // part of a typed question is not: that one began later, and nobody saw what came before.
+            const savesPlace =
+              catchUp && (since === undefined || usePubchiStore.getState().lastAnswer?.savesPlace === true);
+            const remoteCursorAvailable = Boolean(owner && savesPlace && savesPlaceRemotely());
             const requestOwner = owner;
             const remoteCursor = remoteCursorAvailable
               ? parsePubchiCursor(await PubchiController.loadPubchiCursor())
               : null;
             if (!isCurrent()) return;
-            const cursor = remoteCursor ?? (owner && catchUp ? parsePubchiCursor(readLocalCursor(owner)) : null);
+            const savedCursor =
+              remoteCursor ?? (owner && savesPlace ? parsePubchiCursor(readLocalCursor(owner)) : null);
+            const cursor = (catchUp && parsePubchiCursor(since)) || savedCursor;
             const conversation = usePubchiStore.getState().conversation;
             const next = await PubchiController.fetchPubchiQuery({
               question: cursor ? `What did I miss since ${new Date(cursor).toISOString()}` : rawQuestion,
@@ -246,7 +270,7 @@ export function usePubchiQuery() {
               signal: controller.signal,
               ...(purpose === 'ask' ? { conversation: conversationForRequest(conversation) } : {}),
               ...(purpose === 'build-feed' ? { proposalVersion: 2 as const } : {}),
-              ...requestOptions,
+              ...bodyOptions,
             });
             if (!isCurrent()) return;
             if (form.getValues(QUERY_FORM_FIELDS.QUESTION) === submittedQuestion) {
@@ -271,12 +295,12 @@ export function usePubchiQuery() {
               requestOwner,
             );
             setLastAnswer(
-              { success: next, cursorSource: remoteCursor ? 'remote' : cursor ? 'device' : 'none' },
+              { success: next, cursorSource: remoteCursor ? 'remote' : savedCursor ? 'device' : 'none', savesPlace },
               requestOwner,
             );
             const nextUntil = next.kind === 'answer' ? parsePubchiCursor(next.result.continuation?.until) : null;
             if (
-              !catchUp ||
+              !savesPlace ||
               next.kind !== 'answer' ||
               next.result.owner !== requestOwner ||
               !next.result.continuation?.complete ||
@@ -288,11 +312,7 @@ export function usePubchiQuery() {
             // The answer is on screen. Saving the position must not look like more waiting.
             setLoading(false);
             try {
-              if (remoteCursorAvailable) await PubchiController.savePubchiCursor(requestOwner, nextUntil);
-              else {
-                const latest = parsePubchiCursor(readLocalCursor(requestOwner));
-                if (!latest || Date.parse(nextUntil) > Date.parse(latest)) writeLocalCursor(requestOwner, nextUntil);
-              }
+              await savePlace(requestOwner, nextUntil, remoteCursorAvailable);
             } catch (error) {
               if (!isCurrent()) return;
               Logger.warn('Failed to save Pubchi catch-up position', { error });
@@ -320,6 +340,37 @@ export function usePubchiQuery() {
     }
   };
 
+  const lastResult = lastAnswer?.success.kind === 'answer' ? lastAnswer.success.result : undefined;
+  const canSkip = lastAnswer?.savesPlace === true;
+  const isSkipping = lastResult !== undefined && skipping === lastResult;
+  const skip: 'saving' | 'saved' | undefined = lastAnswer?.skipped ? 'saved' : isSkipping ? 'saving' : undefined;
+
+  /**
+   * Leave out the rest of the newest catch-up answer, if it was cut. Only this request of the user may save a place
+   * past an incomplete answer: anything else would drop events without a word.
+   */
+  const skipToNow = async (): Promise<void> => {
+    const until = parsePubchiCursor(lastResult?.continuation?.until);
+    if (!owner || !lastAnswer || !lastResult || !until || !canSkip || skip) return;
+    if (lastResult.owner !== owner || !isCutCatchUp(lastResult)) return;
+    const isCurrent = () => {
+      const auth = useAuthStore.getState();
+      return auth.currentUserPubky === owner && auth.generation === generation;
+    };
+    if (!isCurrent()) return;
+    setSkipping(lastResult);
+    try {
+      await savePlace(owner, until, savesPlaceRemotely());
+      // In the store, so the panel does not offer the same part again after it was closed.
+      if (usePubchiStore.getState().lastAnswer === lastAnswer) setLastAnswer({ ...lastAnswer, skipped: true }, owner);
+    } catch (error) {
+      setSkipping(undefined);
+      if (!isCurrent()) return;
+      Logger.warn('Failed to save Pubchi catch-up position', { error });
+      toast({ variant: 'warning', title: toastText('positionNotSaved'), dismissButton: true });
+    }
+  };
+
   /** Forget the previous failure and any feed proposal. The newest answer goes with its conversation. */
   const reset = () => {
     setFeedResult(undefined);
@@ -341,5 +392,8 @@ export function usePubchiQuery() {
     setupDevice,
     setupLoading,
     cursorSource: lastAnswer?.cursorSource ?? 'none',
+    canSkip,
+    skip,
+    skipToNow,
   };
 }

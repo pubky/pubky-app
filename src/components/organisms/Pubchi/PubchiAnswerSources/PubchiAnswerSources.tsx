@@ -7,10 +7,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Col
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
+import { useLinkConfirmation } from '@/hooks/useLinkConfirmation/useLinkConfirmation';
 import type { PubchiCitation } from '@/libs/pubchi/schemas/answer';
 import { pubchiSourceKeys } from '@/libs/pubchi/source-labels';
 import { pubkyUriToAppHref } from '@/libs/pubchi/uri';
 import { truncateMiddle } from '@/libs/utils/utils';
+import { DialogCheckLink } from '@/organisms/DialogCheckLink/DialogCheckLink';
 
 export type PubchiAnswerSourcesProps = {
   runId: string;
@@ -31,6 +33,7 @@ export function PubchiAnswerSources({
   const ui = useTranslations('PubchiAnswerSources');
   const format = useFormatter();
   const { copyToClipboard } = useCopyToClipboard();
+  const { dialogOpen, setDialogOpen, clickedLink, handleLinkClick } = useLinkConfirmation();
   const names = pubchiSourceKeys(trace.tools).map((key) => ui(key));
 
   return (
@@ -39,7 +42,8 @@ export function PubchiAnswerSources({
         <ul data-testid="pubchi-answer-citations" aria-label={ui('citations')} className="flex flex-col gap-2">
           {citations.map((citation) => (
             <li key={citation.url} className="flex min-w-0 flex-col gap-1">
-              <Link href={citation.url} className="underline">
+              {/* The title comes from the page itself, so it can name another address. */}
+              <Link href={citation.url} className="underline" onClick={(event) => handleLinkClick(citation.url, event)}>
                 {citation.title}
               </Link>
               {citation.snippet ? (
@@ -103,6 +107,9 @@ export function PubchiAnswerSources({
           </div>
         </CollapsibleContent>
       </Collapsible>
+      {clickedLink ? (
+        <DialogCheckLink open={dialogOpen} onOpenChangeAction={setDialogOpen} linkUrl={clickedLink} />
+      ) : null}
     </div>
   );
 }

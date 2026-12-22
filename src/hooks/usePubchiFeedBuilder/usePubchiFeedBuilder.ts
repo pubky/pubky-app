@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { APP_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
 import { SOCIAL_V1_FEEDS_DIRECTORY } from '@/config/auth';
-import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { isProfileTagReachSupported, TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import {
@@ -14,7 +15,7 @@ import {
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { sessionCovers } from '@/libs/pubchi/capabilities';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
-import { feedProposalV2ToCreateParams } from '@/libs/pubchi/feed-map';
+import { feedProposalV2ToCreateParams, type InterpretedFeed } from '@/libs/pubchi/feed-map';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import { buildFeedStreamId } from '@/models/feed/feed.helpers';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
@@ -26,6 +27,8 @@ type UsePubchiFeedBuilderParams = {
   proposal?: FeedProposalV2;
   /** The feed being changed. Missing for a new feed. */
   existingFeed?: FeedModelSchema;
+  /** What `proposal` is a change of. */
+  interpretedFrom?: InterpretedFeed;
   onOpenChange: (open: boolean) => void;
 };
 
@@ -34,7 +37,16 @@ type FeedPreview = { count: number | null };
 
 const PREVIEW_DELAY_MS = 250;
 
-function toFeedSettings({ reach, content, ...rest }: CustomFeedFormData) {
+/** Why the feed cannot be saved yet, where the form itself shows nothing. */
+type PubchiFeedProblem = 'tagNeeded' | 'profileTagsReach';
+
+/** The two rules of `FeedValidators.validateTagScope` that a proposal can break. */
+function findProblem({ tags, domain_tags, reach }: TFeedCreateParams): PubchiFeedProblem | undefined {
+  if (tags.length === 0 && domain_tags.length === 0) return 'tagNeeded';
+  return domain_tags.length > 0 && !isProfileTagReachSupported(reach) ? 'profileTagsReach' : undefined;
+}
+
+function toFeedSettings({ reach, content, ...rest }: CustomFeedFormData): TFeedCreateParams {
   return {
     ...rest,
     reach: reach === TAGGED_AS_FILTER_KEY ? ('wot' as const) : reach,
@@ -42,7 +54,12 @@ function toFeedSettings({ reach, content, ...rest }: CustomFeedFormData) {
   };
 }
 
-export function usePubchiFeedBuilder({ proposal, existingFeed, onOpenChange }: UsePubchiFeedBuilderParams) {
+export function usePubchiFeedBuilder({
+  proposal,
+  existingFeed,
+  interpretedFrom,
+  onOpenChange,
+}: UsePubchiFeedBuilderParams) {
   const toastText = useAsyncTranslations('usePubchiFeedBuilder');
   const errorText = useAsyncTranslations('PubchiErrors');
   const pathname = usePathname();
@@ -51,7 +68,7 @@ export function usePubchiFeedBuilder({ proposal, existingFeed, onOpenChange }: U
   // The form is created once per builder revision, so these are its starting values and not live ones.
   const [initialValues] = useState<CustomFeedFormData>(() => {
     if (proposal) {
-      const params = feedProposalV2ToCreateParams(proposal);
+      const params = feedProposalV2ToCreateParams(proposal, interpretedFrom);
       return customFeedFormValuesFromFeed({ ...params, id: '', created_at: 0, updated_at: 0 });
     }
     return existingFeed ? customFeedFormValuesFromFeed(existingFeed) : customFeedFormDefaults;
@@ -134,5 +151,6 @@ export function usePubchiFeedBuilder({ proposal, existingFeed, onOpenChange }: U
     return true;
   };
 
-  return { initialValues, preview, save, setDraft };
+  const settings = toFeedSettings(draft);
+  return { initialValues, preview, problem: findProblem(settings), save, setDraft, settings };
 }

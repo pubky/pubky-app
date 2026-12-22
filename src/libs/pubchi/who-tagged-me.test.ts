@@ -27,7 +27,7 @@ describe('received tags', () => {
 
   it('writes a reply that a follow-up question can refer to', () => {
     expect(receivedTagsReply([row('rust', buildUri(OWNER, 'user'), 2), row('art', buildUri(OWNER, 'user'), 1)])).toBe(
-      'Tags on your profile: rust (2 people), art (1 person).',
+      'Tags on your profile include rust (2 people), art (1 person). There may be more.',
     );
     expect(receivedTagsReply([])).toBe('Nobody has tagged you yet.');
   });

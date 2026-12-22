@@ -68,6 +68,8 @@ interface CustomFeedDialogSharedProps {
   saveLabel?: string;
   onValuesChange?: (data: CustomFeedFormData) => void;
   canSave?: boolean;
+  /** The caller is about to replace the values, so nothing can be edited meanwhile. */
+  locked?: boolean;
   hideSave?: boolean;
   surfaceId?: string;
 }
@@ -110,7 +112,12 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const [isLayoutTooltipOpen, setIsLayoutTooltipOpen] = useState(false);
   // Read `feed` off `props` rather than destructuring it: the props union ties
   // `feed` to `mode`, and destructuring erases that link for TS.
-  const { form, loading, submit, deleteFeed } = useCustomFeedForm(
+  const {
+    form,
+    loading: submitting,
+    submit,
+    deleteFeed,
+  } = useCustomFeedForm(
     props.mode === 'edit'
       ? {
           mode: 'edit',
@@ -122,6 +129,9 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
       : { mode: 'create', open, initialValues: props.initialValues, onSubmitOverride: props.onSubmitOverride },
   );
 
+  const loading = submitting || props.locked === true;
+  // Read before anything can skip it: the form checks itself on mount only when somebody reads this.
+  const { isValid } = form.formState;
   const { control } = form;
   const values = useWatch({ control });
   const lastValuesRef = useRef<string | undefined>(undefined);
@@ -669,7 +679,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
               variant="secondary"
               size="lg"
               onClick={handleSaveFeed}
-              disabled={loading || !form.formState.isValid || props.canSave === false}
+              disabled={loading || !isValid || props.canSave === false}
               className="h-15 w-full"
               data-testid="save-feed-button"
               data-cy="custom-feed-save-btn"
