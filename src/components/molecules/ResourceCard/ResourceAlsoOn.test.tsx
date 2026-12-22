@@ -148,12 +148,16 @@ describe('ResourceAlsoOn', () => {
   describe('in a post being written', () => {
     const WIKIPEDIA_AND_MORE: TPinakesAlsoOn[] = [
       ...VIDEO.also_on,
-      { uri: 'https://de.wikipedia.org/wiki/Berlin', site: 'Wikipedia' },
-      { uri: 'https://en.wikipedia.org/wiki/Berlin', site: 'Wikipedia' },
+      ...placeFixture.also_on,
       { uri: 'pubky://o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo/pub/pubky.app/profile.json' },
     ];
 
+    afterEach(() => {
+      useSettingsStore.setState({ media: defaultMediaPreferences });
+    });
+
     it.each([MENU_VARIANT.DROPDOWN, MENU_VARIANT.SHEET])('opens every row in a new tab from the %s', (variant) => {
+      useSettingsStore.setState({ media: { ...defaultMediaPreferences, languages: ['de', 'en'] } });
       const section = (
         <ResourceAlsoOn alsoOn={dedupeAlsoOn(WIKIPEDIA_AND_MORE)} variant={variant} closeMenu={vi.fn()} />
       );
@@ -171,13 +175,26 @@ describe('ResourceAlsoOn', () => {
       );
 
       expect(rows().length).toBeGreaterThan(6);
-      expect(rows().map((row) => row.textContent)).toContain('Wikipedia');
-      for (const row of rows()) {
-        expect(row.tagName).toBe('A');
-        expect(row.getAttribute('href')).toMatch(/^\//);
-        expect(row).toHaveAttribute('target', '_blank');
-        expect(row).toHaveAttribute('rel', 'noopener noreferrer');
-      }
+      const expectNewTabs = () => {
+        for (const row of rows()) {
+          expect(row.tagName).toBe('A');
+          expect(row.getAttribute('href')).toMatch(/^\//);
+          expect(row).toHaveAttribute('target', '_blank');
+          expect(row).toHaveAttribute('rel', 'noopener noreferrer');
+        }
+      };
+      expect(rows().map((row) => row.textContent)).toContain('Wikipedia (de)');
+      expectNewTabs();
+
+      // The row of several languages, on the edition picked there
+      fireEvent.click(
+        screen.getByRole(variant === MENU_VARIANT.SHEET ? 'button' : 'menuitem', { name: 'Change Wikipedia language' }),
+      );
+      fireEvent.click(screen.getByText('English (en)'));
+      expect(rows().map((row) => row.getAttribute('href'))).toContain(
+        getResourceRoute('https://en.wikipedia.org/wiki/Berlin'),
+      );
+      expectNewTabs();
     });
   });
 
