@@ -1677,7 +1677,8 @@
     "areYouSureYourAccountInformationCannotBe": "Anda yakin? Informasi akun Anda tidak dapat dipulihkan.",
     "cancel": "Batal",
     "deletingProgress": "Menghapus… {progress}%",
-    "pubchiStays": "Sesi masuk ini tidak dapat menghapus data Pubchi Anda. Agar data tersebut ikut terhapus, <link>hapus Pubchi Anda</link> terlebih dahulu."
+    "pubchiStays": "Sesi masuk ini tidak dapat menghapus data Pubchi Anda. Agar data tersebut ikut terhapus, <link>hapus Pubchi Anda</link> terlebih dahulu.",
+    "pubchiMayStay": "Jika Anda memiliki Pubchi, sesi masuk ini tidak dapat menghapus datanya. Agar data tersebut ikut terhapus, <link>hapus Pubchi Anda</link> terlebih dahulu."
   },
   "EditProfileForm": {
     "yourProfilePictureCouldNotBeCarriedOver": "Foto profil Anda tidak dapat dipindahkan saat akun diperbarui. Tambahkan kembali foto profil Anda.",
@@ -2426,7 +2427,8 @@
     "reloadToFinishUpdating2": "Muat ulang untuk menyelesaikan pembaruan"
   },
   "useSignOut": {
-    "couldNotSignOutTryAgain": "Tidak bisa keluar. Coba lagi."
+    "couldNotSignOutTryAgain": "Tidak bisa keluar. Coba lagi.",
+    "pubchiAccessKept": "Akses browser ini ke Pubchi Anda belum dapat dicabut. Aplikasi akan mencoba lagi saat Anda masuk di sini berikutnya."
   },
   "useTagCache": {
     "couldNotLoadMoreTags": "Tidak dapat memuat lebih banyak tag"
@@ -3001,7 +3003,7 @@
     "retrySync": "Sinkronkan lagi",
     "loadFailed": "Pubchi Anda tidak dapat dimuat. Periksa koneksi Anda, lalu coba lagi.",
     "retryLoad": "Coba lagi",
-    "needsApproval": "Pubchi memerlukan satu persetujuan lagi di Pubky Ring. Persetujuan ini mengizinkan aplikasi ini membaca dan menulis dua folder Pubchi di homeserver Anda, satu publik dan satu privat.",
+    "needsApproval": "Pubchi memerlukan satu persetujuan lagi di Pubky Ring. Persetujuan ini mengizinkan aplikasi ini membaca dan menulis data di dua folder Pubchi pada homeserver Anda, satu publik dan satu privat.",
     "approve": "Setujui di Pubky Ring",
     "revocationsPending": "{count, number} browser yang aksesnya Anda cabut mungkin masih memiliki akses. Homeserver belum mengonfirmasi pencabutan ini.",
     "finishRevoking": "Selesaikan pencabutan",
@@ -3032,7 +3034,8 @@
     "purposeWhoTaggedMe": "siapa yang memberi Anda tag",
     "purposeBuildFeed": "linimasa",
     "purposeWhatIMissed": "yang Anda lewatkan",
-    "purposeSummarize": "ringkasan"
+    "purposeSummarize": "ringkasan",
+    "creatingStay": "Tetap di halaman ini. Kata pemulihan akan muncul di sini segera setelah Pubchi Anda siap."
   },
   "PubchiBackupDialog": {
     "title": "Simpan kata pemulihan",
@@ -3040,7 +3043,7 @@
     "wordNumber": "Kata ke-{number, number}",
     "later": "Nanti saja",
     "confirm": "Sudah saya tulis",
-    "description": "Ke-12 kata ini adalah satu-satunya salinan kunci Pubchi Anda. Tuliskan sekarang. Kata-kata ini akan hilang saat Anda meninggalkan atau memuat ulang halaman ini, atau setelah {minutes, number} menit. Aplikasi ini belum dapat memulihkan Pubchi dari kata-kata tersebut."
+    "explanation": "12 kata ini adalah satu-satunya salinan kunci Pubchi Anda. Tuliskan sekarang. Kata-kata ini akan hilang jika Anda meninggalkan atau memuat ulang halaman ini, atau setelah {minutes, number} menit. Aplikasi ini belum dapat memulihkan Pubchi dari kata-kata tersebut."
   },
   "PubchiRemoveDialog": {
     "title": "Hapus Pubchi Anda?",
@@ -3111,7 +3114,7 @@
     "title": "Yang diketahui Pubchi tentang Anda",
     "description": "Digunakan untuk jawaban tertulis, ringkasan, dan pembuatan linimasa. Saran tag, draf, “Apa yang saya lewatkan?”, dan peringkat yang lebih panjang belum menggunakannya.",
     "privacy": "Disimpan di bagian privat homeserver Anda dan dikirim ke layanan Pubchi bersama pertanyaan Anda. Teks ini tidak bersifat publik.",
-    "needsApproval": "Untuk mengubah teks ini, buka Pubky Ring dan setujui akses ke folder Pubchi privat Anda.",
+    "needsApproval": "Untuk mengubah teks ini, setujui akses ke folder Pubchi privat Anda melalui Pubky Ring.",
     "approve": "Setujui di Pubky Ring",
     "loading": "Memuat teks privat Anda",
     "couldNotLoad": "Teks privat Anda tidak dapat dimuat, jadi saat ini tidak dapat diubah.",
@@ -3157,7 +3160,7 @@
   },
   "RingApprovalDialog": {
     "title": "Setujui Pubchi di Pubky Ring",
-    "description": "Pubchi memerlukan satu persetujuan lagi. Pindai kode dengan Pubky Ring agar aplikasi ini dapat membaca dan menulis folder berikut di homeserver Anda:",
+    "description": "Pubchi memerlukan satu persetujuan lagi. Pindai kode dengan Pubky Ring agar aplikasi ini dapat membaca dan menulis data di folder berikut pada homeserver Anda:",
     "otherPermissions": "Izin Anda yang lain tidak berubah.",
     "illustration": "Ponsel yang memindai kode QR dengan Pubky Ring",
     "reloadQr": "Muat ulang kode QR persetujuan",
@@ -3171,7 +3174,8 @@
     "applyFailed": "Persetujuan Ring tidak dapat diterapkan. Buat permintaan baru, lalu setujui lagi.",
     "timedOut": "Waktu permintaan Ring ini sudah habis. Buat permintaan baru untuk mencoba lagi.",
     "newRequest": "Buat permintaan baru",
-    "cancel": "Batal"
+    "cancel": "Batal",
+    "notStarted": "Permintaan Ring tidak dapat dibuat. Buat permintaan baru untuk mencoba lagi."
   },
   "usePubchiEnrollment": {
     "couldNotSetUpBrowser": "Browser ini tidak dapat disiapkan",
@@ -3192,10 +3196,16 @@
     "tooManyMismatches": "Terlalu banyak kata yang salah. Kata pemulihan telah dihapus.",
     "wordsDidNotMatch": "Kata-kata itu tidak cocok",
     "couldNotCheckWords": "Kata-kata itu tidak dapat diperiksa. Coba lagi.",
-    "couldNotRevoke": "Akses browser ini tidak dapat dicabut. Coba lagi.",
-    "someStillActive": "Beberapa browser mungkin masih memiliki akses. Coba lagi atau cabut satu per satu.",
+    "couldNotRevoke": "Akses browser tersebut tidak dapat dicabut. Coba lagi.",
+    "someStillActive": "Beberapa browser mungkin masih memiliki akses. Coba lagi atau cabut aksesnya satu per satu.",
     "allRevoked": "Akses semua browser dicabut",
-    "couldNotRevokeAll": "Akses browser tidak dapat dicabut. Coba lagi."
+    "couldNotRevokeAll": "Akses browser tidak dapat dicabut. Coba lagi.",
+    "wordsWaiting": "Simpan kata pemulihan Pubchi Anda",
+    "wordsWaitingDescription": "Hilang dalam {minutes, plural, other {# menit}} atau jika aplikasi dimuat ulang.",
+    "openSettings": "Lihat kata",
+    "openSettingsForWords": "Buka Pengaturan untuk melihat kata pemulihan",
+    "couldNotFinishRevoking": "Beberapa browser yang aksesnya Anda cabut mungkin masih memiliki akses. Coba lagi.",
+    "revokingFinished": "{count, plural, =1 {Browser yang aksesnya Anda cabut tidak lagi memiliki akses} other {# browser yang aksesnya Anda cabut tidak lagi memiliki akses}}"
   },
   "usePubchiPreferences": {
     "saved": "Preferensi disimpan",
@@ -3231,7 +3241,7 @@
     "openSettings": "Buka pengaturan Pubchi",
     "supportCode": "Kode dukungan: {code}",
     "oldFeedFormat": "Pubchi mengirim linimasa yang tidak dapat dibaca oleh versi aplikasi ini. Pengaturan linimasa Anda tidak berubah. Ubah sendiri atau coba lagi nanti.",
-    "approvalNeeded": "Pubchi memerlukan satu persetujuan lagi di Pubky Ring. Persetujuan ini mengizinkan aplikasi ini membaca dan menulis dua folder Pubchi di homeserver Anda, satu publik dan satu privat."
+    "approvalNeeded": "Pubchi memerlukan satu persetujuan lagi di Pubky Ring. Persetujuan ini mengizinkan aplikasi ini membaca dan menulis data di dua folder Pubchi pada homeserver Anda, satu publik dan satu privat."
   },
   "PubchiPanelActions": {
     "ask": "Tanya",
@@ -3246,7 +3256,7 @@
     "topTaggers": "Pemberi tag teraktif",
     "activeThreads": "Utas teraktif",
     "trendingTags": "Tag populer",
-    "whoToFollow": "Siapa yang sebaiknya saya ikuti?",
+    "whoToFollow": "Saran untuk diikuti",
     "quietFollows": "Akun diikuti yang tidak aktif"
   },
   "PubchiQuestions": {
@@ -3284,7 +3294,11 @@
     "scopeAnyTime": "Mencakup {reach, select, network {jaringan Anda{hops, plural, =0 {} =1 { (orang yang Anda ikuti)} other { (terhubung hingga # tingkat)}}} other {semua orang di Pubky}}, tanpa batas waktu.",
     "caughtUp": "Mencakup semuanya sejak {since}.",
     "caughtUpPartly": "Beberapa aktivitas sejak {since} tidak dapat dibaca. Titik terakhir Anda tetap tersimpan, jadi Anda dapat bertanya lagi.",
-    "placeOnThisDevice": "Titik terakhir Anda hanya disimpan di perangkat ini."
+    "placeOnThisDevice": "Titik terakhir Anda hanya disimpan di perangkat ini.",
+    "showNewer": "Tampilkan yang lebih baru",
+    "skipToNow": "Lewati sisanya",
+    "skipped": "Sisanya dilewati. Lain kali Pubchi akan mulai dari {until}.",
+    "caughtUpOldest": "Sejak {since} ada lebih banyak aktivitas daripada yang dapat dibaca Pubchi sekaligus, atau sebagian tidak dapat dibaca. Ini aktivitas yang paling lama."
   },
   "PubchiAnswerSources": {
     "sources": "Sumber: {sources}",
@@ -3310,7 +3324,7 @@
     "group": "{name} ({count, number})",
     "followed_posts": "Postingan dari orang yang Anda ikuti",
     "replies_to_you": "Balasan untuk Anda",
-    "tags_on_you": "Tag untuk Anda",
+    "tags_on_you": "Tag pada profil Anda",
     "post": "Postingan",
     "claim": "Bukti",
     "tag": "Tag",
@@ -3327,9 +3341,9 @@
   },
   "PubchiReceivedTags": {
     "empty": "Belum ada yang memberi tag pada profil Anda.",
-    "summary": "Ada {count, number} tag pada profil Anda.",
     "taggedBy": "Tag dari {count, number} orang",
-    "more": "dan {count, number} lainnya"
+    "more": "dan {count, number} lainnya",
+    "title": "Tag yang diberikan pada profil Anda, dimulai dari yang paling sering digunakan. Mungkin masih ada tag lain."
   },
   "PubchiDraftProposal": {
     "post": "Draf postingan",
@@ -3410,7 +3424,7 @@
     "reachHelp": "{following}: orang yang Anda ikuti. {friends}: orang yang saling mengikuti dengan Anda. {network}: orang yang terhubung dengan Anda hingga dua tingkat. {me}: hanya Anda. {all}: semua orang.",
     "sortHelp": "{recent}: terbaru lebih dulu. {popularity}: tag, posting ulang, dan balasan terbanyak lebih dulu.",
     "likesNotice": "Linimasa tidak dapat difilter berdasarkan suka. Urutan yang paling mendekati adalah {popularity} atau {recent}.",
-    "followersNotice": "Pengikut Anda tidak dapat menjadi jangkauan linimasa, jadi {all} dipilih. Anda dapat mengubahnya.",
+    "followersNotice": "Pengikut Anda tidak dapat menjadi jangkauan linimasa, jadi “{all}” dipilih. Anda dapat mengubahnya.",
     "unmappedNotice": "Pubchi tidak dapat mengubah ini menjadi filter: {request}",
     "descriptionLabel": "Deskripsi linimasa",
     "descriptionPlaceholder": "Jelaskan linimasa yang ingin Anda buat…",
@@ -3421,7 +3435,9 @@
     "preview": "{count, plural, =0 {Belum ada postingan tersimpan di perangkat ini yang cocok. Linimasa akan terisi saat postingan masuk.} other {# postingan tersimpan di perangkat ini cocok.}}",
     "previewFailed": "Pratinjau tidak tersedia. Anda tetap dapat menyimpan linimasa ini.",
     "apply": "Terapkan linimasa",
-    "update": "Perbarui linimasa"
+    "update": "Perbarui linimasa",
+    "tagNeeded": "Linimasa ini masih memerlukan minimal satu tag. Tambahkan tag di atas untuk menyimpannya.",
+    "profileTagsReach": "Tag profil tidak dapat digunakan dengan jangkauan ini. Pilih “{taggedAs}” untuk mempertahankannya, atau jangkauan lain untuk menghapusnya."
   },
   "usePubchiFeedBuilder": {
     "approvalNeeded": "Pubchi memerlukan persetujuan Anda di Pubky Ring untuk menyimpan linimasa ini.",
@@ -3464,12 +3480,17 @@
     "edit": "Edit dengan Pubchi",
     "editLabel": "Edit {name} dengan Pubchi",
     "devices": "Browser",
-    "deviceCount": "{count, plural, =0 {Belum ada browser yang dapat bertanya kepada Pubchi Anda.} other {# browser dapat bertanya kepada Pubchi Anda.}}",
     "manageDevices": "Kelola browser",
     "settingsTitle": "Pengaturan Pubchi",
     "rename": "Ganti nama",
     "tier": "Tingkat izin",
-    "preferences": "Preferensi"
+    "preferences": "Preferensi",
+    "textFailed": "Teks privat Anda tidak dapat dimuat.",
+    "textNeedsApproval": "Untuk melihat teks ini, setujui akses ke folder Pubchi privat Anda melalui Pubky Ring.",
+    "feedsNeedApproval": "Untuk melihat linimasa ini, setujui akses ke folder Pubchi privat Anda melalui Pubky Ring.",
+    "approveInSettings": "Setujui di Pengaturan",
+    "browsersFailed": "Daftar browser tidak dapat dimuat.",
+    "browserCount": "{count, plural, =0 {Tidak ada browser yang dapat bertanya kepada Pubchi Anda.} other {# browser dapat bertanya kepada Pubchi Anda.}}"
   },
   "useDiscoveredTagSuggestions": {
     "tagNotChecked": "Tag ini tidak dapat diperiksa. Coba lagi.",

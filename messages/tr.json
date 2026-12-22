@@ -12,7 +12,7 @@
     "assisted": "Destekli",
     "autonomous": "Otonom",
     "ownershipVerified": "Doğrulandı. Bu Pubchi’yi siz yönetiyorsunuz.",
-    "ownershipUnverified": "Kime ait olduğu doğrulanamadı",
+    "ownershipUnverified": "Size ait olduğu doğrulanamadı",
     "copyKey": "Pubchi anahtarını kopyala: {key}",
     "public": "Bu bilgiler herkese açıktır.",
     "backUp": "Kurtarma kelimelerini kaydet",
@@ -1677,7 +1677,8 @@
     "areYouSureYourAccountInformationCannotBe": "Emin misiniz? Hesap bilgileriniz kurtarılamaz.",
     "cancel": "İptal",
     "deletingProgress": "Siliniyor… %{progress}",
-    "pubchiStays": "Bu oturum Pubchi verilerinizi silemez. Onları da silmek için önce <link>Pubchi’nizi kaldırın</link>."
+    "pubchiStays": "Pubchi verileriniz bu oturumla silinemez. Onları da silmek için önce <link>Pubchi’nizi kaldırın</link>.",
+    "pubchiMayStay": "Bir Pubchi’niz varsa verileri bu oturumla silinemez. Onları da silmek için önce <link>Pubchi’nizi kaldırın</link>."
   },
   "EditProfileForm": {
     "yourProfilePictureCouldNotBeCarriedOver": "Hesap güncellenirken profil fotoğrafınız aktarılamadı. Fotoğrafı yeniden ekleyin.",
@@ -2426,7 +2427,8 @@
     "reloadToFinishUpdating2": "Güncellemeyi tamamlamak için yeniden yükle"
   },
   "useSignOut": {
-    "couldNotSignOutTryAgain": "Çıkış yapılamadı. Tekrar deneyin."
+    "couldNotSignOutTryAgain": "Çıkış yapılamadı. Tekrar deneyin.",
+    "pubchiAccessKept": "Bu tarayıcının Pubchi’nize erişimi kaldırılamadı. Burada tekrar oturum açtığınızda uygulama yeniden deneyecek."
   },
   "useTagCache": {
     "couldNotLoadMoreTags": "Daha fazla etiket yüklenemedi"
@@ -2702,13 +2704,13 @@
     "invalidBio": "Geçersiz biyografi",
     "enterAName": "Bir ad girin.",
     "use40CharactersOrFewer": "En fazla 40 karakter kullanın.",
-    "looksLikeASecretAndIsPublic": "Bu, gizli bir bilgiye veya kurtarma ifadesine benziyor. Burası herkese açık olduğu için başka bir şey seçin.",
+    "looksLikeASecretAndIsPublic": "Bu, gizli bir bilgiye veya kurtarma ifadesine benziyor. Bu alan herkese açık olduğu için başka bir şey seçin.",
     "enterTheWord": "Kelimeyi girin.",
     "enterAModelId": "Bir model kimliği girin.",
     "use64CharactersOrFewer": "En fazla 64 karakter kullanın.",
     "use1000CharactersOrFewer": "En fazla 1.000 karakter kullanın.",
     "use1500CharactersOrFewer": "En fazla 1.500 karakter kullanın.",
-    "useALoopbackAddress": "localhost, 127.0.0.1 veya [::1] üzerinde bir http ya da https adresi kullanın. Adreste kullanıcı adı, parola, sorgu veya parça (#) bulunmasın.",
+    "useALoopbackAddress": "localhost, 127.0.0.1 veya [::1] üzerinde bir http ya da https adresi kullanın. Adreste kullanıcı adı, şifre, sorgu veya parça (#) bulunmasın.",
     "enterAQuestion": "Bir soru girin.",
     "questionsAreLimitedTo500Characters": "Sorular en fazla 500 karakter olabilir."
   },
@@ -3001,13 +3003,13 @@
     "retrySync": "Yeniden eşitle",
     "loadFailed": "Pubchi’niz yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
     "retryLoad": "Tekrar dene",
-    "needsApproval": "Pubchi için Pubky Ring’de bir onay daha gerekiyor. Bu onay, uygulamanın ana sunucunuzdaki biri herkese açık, biri özel iki Pubchi klasörünü okumasına ve bu klasörlere yazmasına izin verir.",
+    "needsApproval": "Pubchi için Pubky Ring’de bir onay daha gerekiyor. Bu onay, uygulamanın ana sunucunuzdaki biri herkese açık, diğeri özel iki Pubchi klasörünü okumasına ve bu klasörlere yazmasına izin verir.",
     "approve": "Pubky Ring’de onayla",
     "revocationsPending": "{count, plural, one {Erişimini kaldırdığınız bir tarayıcı hâlâ erişebiliyor olabilir.} other {Erişimini kaldırdığınız # tarayıcı hâlâ erişebiliyor olabilir.}} Ana sunucu bunu henüz doğrulamadı.",
     "finishRevoking": "Erişimi kaldırmayı tamamla",
     "creating": "Pubchi’niz oluşturuluyor…",
     "creatingSteps": "Bir anahtar oluşturuluyor, Pubchi’niz ana sunucunuza kaydediliyor ve bu tarayıcı ayarlanıyor.",
-    "browserNotSetUp": "Bu tarayıcı Pubchi’nize soru soramıyor. Ya erişimi kaldırıldı ya da ayarlanması tamamlanmadı.",
+    "browserNotSetUp": "Bu tarayıcı Pubchi’nize soru soramıyor. Ya erişimi kaldırıldı ya da ayarlama işlemi tamamlanmadı.",
     "tierNeedsApproval": "Önce Pubky Ring’de erişimi onaylayın.",
     "autonomousNotAvailable": "Henüz kullanılamıyor.",
     "ownEndpoint": "Kendi uç noktam",
@@ -3032,7 +3034,8 @@
     "purposeWhoTaggedMe": "sizi etiketleyenler",
     "purposeBuildFeed": "akışlar",
     "purposeWhatIMissed": "kaçırdıklarınız",
-    "purposeSummarize": "özetler"
+    "purposeSummarize": "özetler",
+    "creatingStay": "Bu sayfadan ayrılmayın. Pubchi’niz hazır olur olmaz kurtarma kelimeleri burada açılır."
   },
   "PubchiBackupDialog": {
     "title": "Kurtarma kelimelerini kaydedin",
@@ -3040,7 +3043,7 @@
     "wordNumber": "{number, number}. kelime",
     "later": "Şimdi değil",
     "confirm": "Kelimeleri yazdım",
-    "description": "Bu 12 kelime, Pubchi’nizin anahtarının tek kopyasıdır. Şimdi bir yere yazın. Bu sayfadan ayrıldığınızda, sayfayı yenilediğinizde veya {minutes, number} dakika sonra kaybolurlar. Bu uygulama henüz bu kelimelerle bir Pubchi’yi geri yükleyemiyor."
+    "explanation": "Bu 12 kelime, Pubchi’nizin anahtarının tek kopyasıdır. Kelimeleri şimdi bir yere yazın. Bu sayfadan ayrılır veya sayfayı yenilerseniz ya da {minutes, plural, one {# dakika} other {# dakika}} geçerse kelimeler kaybolur. Bu uygulama, bir Pubchi’yi bu kelimelerle henüz geri yükleyemiyor."
   },
   "PubchiRemoveDialog": {
     "title": "Pubchi’niz kaldırılsın mı?",
@@ -3049,7 +3052,7 @@
     "description": "Bu işlem, hesabınızdaki herkese açık ve özel tüm Pubchi verilerini siler: botu, ayarlarını, özel metninizi, tüm tarayıcıların erişimini ve Pubchi üzerinden onayladığınız gönderileri ve etiketleri geri almak için gereken kaydı. Gönderilerin, etiketlerin ve akışların kendileri silinmez. Bu işlem geri alınamaz."
   },
   "PubchiErrors": {
-    "unexpected": "Bir şeyler ters gitti. Bir dakika sonra tekrar deneyin.",
+    "unexpected": "Bir sorun oluştu. Bir dakika sonra tekrar deneyin.",
     "notAuthorized": "Bu tarayıcı artık Pubchi’nize soru soramıyor. Ayarlar’ı açın, Pubchi’ye girin ve tarayıcıyı yeniden ayarlayın.",
     "clock": "Cihazınızın tarihi veya saati yanlış görünüyor. Düzeltip tekrar deneyin.",
     "replayed": "Bu soru zaten gönderilmişti. Tekrar sorun.",
@@ -3066,14 +3069,14 @@
     "feedReach": "Akışlarda bu kişi grubu kullanılamıyor. Takip ettiklerinizi, arkadaşlarınızı veya herkesi deneyin.",
     "feedDisabled": "Akış oluşturma şu anda kullanılamıyor. Bir dakika sonra tekrar deneyin.",
     "purposeUnsupported": "Bu tür istekler henüz kullanılamıyor.",
-    "budget": "Pubchi’niz bugünkü sınırını doldurdu. Sınır, UTC saatiyle gece yarısı sıfırlanır.",
-    "rateLimited": "Aynı anda çok fazla soru var. Biraz bekleyip tekrar deneyin.",
+    "budget": "Pubchi’niz bugünkü sınırına ulaştı. Sınır, UTC saatiyle gece yarısı sıfırlanır.",
+    "rateLimited": "Kısa sürede çok fazla soru gönderildi. Biraz bekleyip tekrar deneyin.",
     "modelForbidden": "Bu model adresine izin verilmiyor. Kendi modelinizin Pubchi hizmetiyle aynı makinede çalışması gerekir.",
     "modelUnavailable": "Model cevap vermedi. Bir dakika sonra tekrar deneyin.",
     "notEnrolled": "Henüz bir Pubchi’niz yok. Ayarlar’da bir tane oluşturun.",
     "appOutdated": "Uygulamanın bu sürümü güncel değil. Güncellemek için sayfayı yenileyin.",
     "siteNotConfigured": "Pubchi bu site için doğru ayarlanmamış.",
-    "tagsNotAdded": "Yayımlandı ama etiketlerinin bazıları eklenemedi.",
+    "tagsNotAdded": "Yayımlandı ama bazı etiketleri eklenemedi.",
     "browserNotSetUp": "Bu tarayıcı Pubchi’niz için henüz ayarlanmadı. Ayarlar’ı açın, Pubchi’ye girin ve tarayıcıyı ayarlayın."
   },
   "PubchiTierPanel": {
@@ -3095,7 +3098,7 @@
     "description": "Pubchi’nizin cevaplarını yazan model.",
     "selfHosted": "Kendi sunucunuzda",
     "hosted": "{model}, Synonym tarafından barındırılıyor",
-    "hostedDescription": "Hiçbir ayar yapmadan çalışır.",
+    "hostedDescription": "Ayar yapmanız gerekmez.",
     "ownEndpoint": "Kendi uç noktam",
     "ownEndpointDescription": "OpenAI uyumlu bir sunucu veya Ollama sunucusu. Pubchi hizmetiyle aynı makinede çalışması gerekir.",
     "provider": "Sağlayıcı",
@@ -3108,8 +3111,8 @@
     "usePrevious": "Önceki modeli kullan"
   },
   "PubchiBrainEditor": {
-    "title": "Pubchi’nizin sizin hakkınızda bildikleri",
-    "description": "Yazılı cevaplarda, özetlerde ve akış oluştururken kullanılır. Etiket önerileri, taslaklar, “Neler kaçırdım?” ve daha uzun sıralamalar bunu henüz kullanmıyor.",
+    "title": "Pubchi’nizin hakkınızda bildikleri",
+    "description": "Yazılı cevaplarda, özetlerde ve akış oluştururken kullanılır. Etiket önerileri, taslaklar, “Neler kaçırdım?” ve uzun sıralamalar bunu henüz kullanmıyor.",
     "privacy": "Ana sunucunuzun özel bölümüne kaydedilir ve sorularınızla birlikte Pubchi hizmetine gönderilir. Herkese açık değildir.",
     "needsApproval": "Bu metni değiştirmek için Pubky Ring’de özel Pubchi klasörünüze erişimi onaylayın.",
     "approve": "Pubky Ring’de onayla",
@@ -3171,7 +3174,8 @@
     "applyFailed": "Ring onayı uygulanamadı. Yeni bir istek oluşturup tekrar onaylayın.",
     "timedOut": "Bu Ring isteği zaman aşımına uğradı. Tekrar denemek için yeni bir istek oluşturun.",
     "newRequest": "Yeni istek oluştur",
-    "cancel": "İptal"
+    "cancel": "İptal",
+    "notStarted": "Ring isteği oluşturulamadı. Tekrar denemek için yeni bir istek oluşturun."
   },
   "usePubchiEnrollment": {
     "couldNotSetUpBrowser": "Bu tarayıcı ayarlanamadı",
@@ -3187,7 +3191,7 @@
     "removed": "Pubchi kaldırıldı",
     "couldNotRemove": "Pubchi kaldırılamadı. Tekrar deneyin.",
     "wordsCleared": "Kurtarma kelimeleri {minutes, number} dakika sonra silindi",
-    "wordsUnavailable": "Kurtarma kelimeleri artık kullanılamıyor",
+    "wordsUnavailable": "Kurtarma kelimeleri artık gösterilemiyor",
     "backupConfirmed": "Kurtarma kelimeleri doğrulandı",
     "tooManyMismatches": "Çok fazla yanlış kelime girildi. Kurtarma kelimeleri silindi.",
     "wordsDidNotMatch": "Bu kelimeler eşleşmedi",
@@ -3195,7 +3199,13 @@
     "couldNotRevoke": "Bu tarayıcının erişimi kaldırılamadı. Tekrar deneyin.",
     "someStillActive": "Bazı tarayıcılar hâlâ erişebiliyor olabilir. Tekrar deneyin veya erişimlerini tek tek kaldırın.",
     "allRevoked": "Tüm tarayıcıların erişimi kaldırıldı",
-    "couldNotRevokeAll": "Tarayıcıların erişimi kaldırılamadı. Tekrar deneyin."
+    "couldNotRevokeAll": "Tarayıcıların erişimi kaldırılamadı. Tekrar deneyin.",
+    "wordsWaiting": "Pubchi’nizin kurtarma kelimelerini kaydedin",
+    "wordsWaitingDescription": "{minutes, plural, one {# dakika} other {# dakika}} içinde veya sayfa yenilenince kaybolurlar.",
+    "openSettings": "Kelimeleri göster",
+    "openSettingsForWords": "Kurtarma kelimelerini görmek için ayarları aç",
+    "couldNotFinishRevoking": "Erişimini kaldırdığınız bazı tarayıcılar hâlâ erişebiliyor olabilir. Tekrar deneyin.",
+    "revokingFinished": "{count, plural, one {Erişimini kaldırdığınız tarayıcı artık erişemiyor} other {Erişimini kaldırdığınız tarayıcılar artık erişemiyor}}"
   },
   "usePubchiPreferences": {
     "saved": "Tercihler kaydedildi",
@@ -3231,7 +3241,7 @@
     "openSettings": "Pubchi ayarlarını aç",
     "supportCode": "Destek kodu: {code}",
     "oldFeedFormat": "Pubchi, uygulamanın bu sürümünün okuyamadığı bir akış gönderdi. Ayarlarınız değişmedi. Kendiniz düzenleyin veya daha sonra tekrar deneyin.",
-    "approvalNeeded": "Pubchi için Pubky Ring’de bir onay daha gerekiyor. Bu onay, uygulamanın ana sunucunuzdaki biri herkese açık, biri özel iki Pubchi klasörünü okumasına ve bu klasörlere yazmasına izin verir."
+    "approvalNeeded": "Pubchi için Pubky Ring’de bir onay daha gerekiyor. Bu onay, uygulamanın ana sunucunuzdaki biri herkese açık, diğeri özel iki Pubchi klasörünü okumasına ve bu klasörlere yazmasına izin verir."
   },
   "PubchiPanelActions": {
     "ask": "Sor",
@@ -3245,7 +3255,7 @@
     "mostTagged": "En çok etiketlenenler",
     "topTaggers": "En çok etiketleyenler",
     "activeThreads": "Aktif gönderi dizileri",
-    "trendingTags": "Gündemdeki etiketler",
+    "trendingTags": "Öne çıkan etiketler",
     "whoToFollow": "Kimi takip etmeliyim?",
     "quietFollows": "Sessizleşen takiplerim"
   },
@@ -3253,10 +3263,10 @@
     "missed": "Neler kaçırdım?",
     "taggedMe": "Beni kim etiketledi?",
     "mostFollowed": "En çok takip edilen kullanıcılar kimler?",
-    "mostTagged": "En çok etiketi kim almış?",
+    "mostTagged": "En çok etiketi kim aldı?",
     "topTaggers": "En çok etiketleyenler kimler?",
     "activeThreads": "Şu anda en aktif gönderi dizileri hangileri?",
-    "trendingTags": "Bu hafta hangi etiketler gündemde?",
+    "trendingTags": "Bu hafta hangi etiketler öne çıkıyor?",
     "whoToFollow": "Kimi takip etmeliyim?",
     "quietFollows": "Takip ettiğim hesaplardan hangileri sessizleşti?",
     "summarizeThread": "Bu gönderi dizisini özetle",
@@ -3280,18 +3290,22 @@
   },
   "PubchiAnswerCard": {
     "followsNobody": "Henüz kimseyi takip etmiyorsunuz, bu yüzden burada bakılacak bir şey yok. <follow>Takip edecek kişiler bulun</follow>",
-    "scope": "Kapsam: {reach, select, network {ağınız{hops, plural, =0 {} one { (takip ettiğiniz kişiler)} other { (en fazla # takip adımı uzaklık)}}} other {Pubky’deki herkes}}, {from} – {to}.",
-    "scopeAnyTime": "Kapsam: {reach, select, network {ağınız{hops, plural, =0 {} one { (takip ettiğiniz kişiler)} other { (en fazla # takip adımı uzaklık)}}} other {Pubky’deki herkes}}, tüm zamanlar.",
+    "scope": "Kapsam: {reach, select, network {ağınız{hops, plural, =0 {} one { (takip ettiğiniz kişiler)} other { (en fazla # takip adımı uzaklıktaki kişiler)}}} other {Pubky’deki herkes}}, {from} – {to}.",
+    "scopeAnyTime": "Kapsam: {reach, select, network {ağınız{hops, plural, =0 {} one { (takip ettiğiniz kişiler)} other { (en fazla # takip adımı uzaklıktaki kişiler)}}} other {Pubky’deki herkes}}, tüm zamanlar.",
     "caughtUp": "{since} tarihinden bu yana olan her şeyi içerir.",
     "caughtUpPartly": "{since} tarihinden bu yana olan bazı etkinlikler okunamadı. Kaldığınız yer korunuyor, bu yüzden tekrar sorabilirsiniz.",
-    "placeOnThisDevice": "Kaldığınız yer yalnızca bu cihazda kayıtlı."
+    "placeOnThisDevice": "Kaldığınız yer yalnızca bu cihazda kayıtlı.",
+    "showNewer": "Daha yenileri göster",
+    "skipToNow": "Kalanı atla",
+    "skipped": "Kalanı atladınız. Pubchi bir dahaki sefere {until} tarihinden başlayacak.",
+    "caughtUpOldest": "{since} tarihinden bu yana Pubchi’nin bir seferde okuyabildiğinden daha fazla etkinlik oldu ya da bir kısmı okunamadı. Bunlar en eski etkinlikler."
   },
   "PubchiAnswerSources": {
     "sources": "Kaynaklar: {sources}",
     "noSources": "Kaynak yok. Model kendi başına cevapladı.",
     "citations": "Bu cevap için kullanılan sayfalar",
     "docsVersion": "Belge sürümü: {version}",
-    "lookups": "{count, number} sorgu.",
+    "lookups": "{count, plural, one {# sorgu} other {# sorgu}}.",
     "truncated": "Bazı sonuçlar gösterilmedi.",
     "answerId": "Cevap kimliği: {id}",
     "copyAnswerId": "Cevap kimliğini kopyala",
@@ -3317,19 +3331,19 @@
     "user": "Kişiler",
     "more": "Ve {count, number} tane daha.",
     "inYourNetwork": "Ağınızda",
-    "followers": "{count, number} takipçi",
-    "tagsReceived": "Aldığı etiket: {count, number}",
-    "tagsApplied": "Eklediği etiket: {count, number}",
-    "taggedBy": "{count, number} kişi etiketledi",
-    "replies": "{count, number} yanıt",
-    "followedByYourFollows": "Takip ettiğiniz {count, number} kişi takip ediyor",
-    "accounts": "{count, number} hesaptan"
+    "followers": "{count, plural, one {# takipçi} other {# takipçi}}",
+    "tagsReceived": "{count, plural, one {# etiket aldı} other {# etiket aldı}}",
+    "tagsApplied": "{count, plural, one {# etiket ekledi} other {# etiket ekledi}}",
+    "taggedBy": "{count, plural, one {# kişi etiketledi} other {# kişi etiketledi}}",
+    "replies": "{count, plural, one {# yanıt} other {# yanıt}}",
+    "followedByYourFollows": "{count, plural, one {Takip ettiğiniz # kişi takip ediyor} other {Takip ettiğiniz # kişi takip ediyor}}",
+    "accounts": "{count, plural, one {# hesaptan} other {# hesaptan}}"
   },
   "PubchiReceivedTags": {
     "empty": "Henüz kimse sizi etiketlemedi.",
-    "summary": "Profilinizde {count, number} etiket var.",
-    "taggedBy": "{count, number} kişi ekledi",
-    "more": "ve {count, number} kişi daha"
+    "taggedBy": "{count, plural, one {# kişi etiketledi} other {# kişi etiketledi}}",
+    "more": "ve {count, number} kişi daha",
+    "title": "Profilinize eklenen etiketler, en çok kullanılanlar önce. Daha fazlası olabilir."
   },
   "PubchiDraftProposal": {
     "post": "Gönderi taslağı",
@@ -3359,7 +3373,7 @@
     "rejecting": "Reddediliyor…",
     "checking": "Kontrol ediliyor…",
     "applied": "{kind, select, tag {Etiket eklendi} other {Sizin adınıza yayımlandı}}",
-    "superseded": "Zaten uygulanmış",
+    "superseded": "Zaten eklenmiş",
     "rejected": "Reddedildi",
     "reverted": "Geri alındı",
     "failed": "{kind, select, tag {Bu etiket eklenemedi. Tekrar deneyin.} other {Bu taslak yayımlanamadı. Tekrar deneyin.}}",
@@ -3421,7 +3435,9 @@
     "preview": "{count, plural, =0 {Bu cihazda kayıtlı gönderilerden henüz eşleşen yok. Yeni gönderiler geldikçe akış dolar.} one {Bu cihazda kayıtlı # gönderi eşleşiyor.} other {Bu cihazda kayıtlı # gönderi eşleşiyor.}}",
     "previewFailed": "Önizleme kullanılamıyor. Akışı yine de kaydedebilirsiniz.",
     "apply": "Akışı uygula",
-    "update": "Akışı güncelle"
+    "update": "Akışı güncelle",
+    "tagNeeded": "Bu akış için en az bir etiket gerekiyor. Kaydetmek için yukarıdan bir etiket ekleyin.",
+    "profileTagsReach": "Profil etiketleri bu erişim aralığıyla çalışmaz. Etiketleri korumak için “{taggedAs}” seçeneğini, kaldırmak için başka bir erişim aralığını seçin."
   },
   "usePubchiFeedBuilder": {
     "approvalNeeded": "Pubchi’nin bu akışı kaydetmesi için Pubky Ring’de onayınız gerekiyor.",
@@ -3439,10 +3455,10 @@
   },
   "PubchiProfile": {
     "title": "Pubchi’niz",
-    "subtitle": "Pubchi’nizin neler yapabildiği ve nasıl ayarlandığı.",
+    "subtitle": "Pubchi’nizin yapabildikleri ve ayarları.",
     "settings": "Ayarlar",
     "notCreated": "Henüz bir Pubchi’niz yok.",
-    "create": "Ayarlar’da oluşturun",
+    "create": "Ayarlar’da oluştur",
     "loadFailed": "Pubchi’niz yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
     "retry": "Tekrar dene",
     "hosted": "Synonym tarafından barındırılıyor",
@@ -3464,12 +3480,17 @@
     "edit": "Pubchi ile düzenle",
     "editLabel": "{name} akışını Pubchi ile düzenle",
     "devices": "Tarayıcılar",
-    "deviceCount": "{count, plural, =0 {Henüz hiçbir tarayıcı Pubchi’nize soru soramıyor.} one {# tarayıcı Pubchi’nize soru sorabilir.} other {# tarayıcı Pubchi’nize soru sorabilir.}}",
     "manageDevices": "Tarayıcıları yönet",
     "settingsTitle": "Pubchi ayarları",
     "rename": "Yeniden adlandır",
     "tier": "İzin düzeyi",
-    "preferences": "Tercihler"
+    "preferences": "Tercihler",
+    "textFailed": "Özel metniniz yüklenemedi.",
+    "textNeedsApproval": "Bu metni görmek için Pubky Ring’de özel Pubchi klasörünüze erişimi onaylayın.",
+    "feedsNeedApproval": "Bu akışları görmek için Pubky Ring’de özel Pubchi klasörünüze erişimi onaylayın.",
+    "approveInSettings": "Ayarlar’da onayla",
+    "browsersFailed": "Tarayıcılar yüklenemedi.",
+    "browserCount": "{count, plural, =0 {Hiçbir tarayıcı Pubchi’nize soru soramaz.} one {# tarayıcı Pubchi’nize soru sorabilir.} other {# tarayıcı Pubchi’nize soru sorabilir.}}"
   },
   "useDiscoveredTagSuggestions": {
     "tagNotChecked": "Bu etiket kontrol edilemedi. Tekrar deneyin.",

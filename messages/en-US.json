@@ -59,7 +59,8 @@
     "purposeWhoTaggedMe": "who tagged you",
     "purposeBuildFeed": "feeds",
     "purposeWhatIMissed": "what you missed",
-    "purposeSummarize": "summaries"
+    "purposeSummarize": "summaries",
+    "creatingStay": "Stay on this page. The recovery words open here as soon as your Pubchi is ready."
   },
   "PubchiBackupDialog": {
     "title": "Save the recovery words",
@@ -67,7 +68,7 @@
     "wordNumber": "Word {number, number}",
     "later": "Not now",
     "confirm": "I wrote them down",
-    "description": "These 12 words are the only copy of your Pubchi’s key. Write them down now. They disappear when you leave or reload this page, or after {minutes, number} minutes. This app can’t restore a Pubchi from them yet."
+    "explanation": "These 12 words are the only copy of your Pubchi’s key. Write them down now. They disappear when you leave or reload this page, or after {minutes, plural, one {# minute} other {# minutes}}. This app can’t restore a Pubchi from them yet."
   },
   "PubchiRemoveDialog": {
     "title": "Remove your Pubchi?",
@@ -1733,7 +1734,8 @@
     "areYouSureYourAccountInformationCannotBe": "Are you sure? Your account information cannot be recovered.",
     "cancel": "Cancel",
     "deletingProgress": "Deleting... {progress}%",
-    "pubchiStays": "This sign-in can't delete your Pubchi data. To delete it too, <link>remove your Pubchi</link> first."
+    "pubchiStays": "This sign-in can't delete your Pubchi data. To delete it too, <link>remove your Pubchi</link> first.",
+    "pubchiMayStay": "If you have a Pubchi, this sign-in can't delete its data. To delete it too, <link>remove your Pubchi</link> first."
   },
   "EditProfileForm": {
     "yourProfilePictureCouldNotBeCarriedOver": "Your profile picture could not be carried over by the account update. Set it again.",
@@ -2482,7 +2484,8 @@
     "reloadToFinishUpdating2": "Reload to finish updating"
   },
   "useSignOut": {
-    "couldNotSignOutTryAgain": "Could not sign out. Try again."
+    "couldNotSignOutTryAgain": "Could not sign out. Try again.",
+    "pubchiAccessKept": "Could not remove this browser’s access to your Pubchi. Pubky App will try again the next time you sign in here."
   },
   "useTagCache": {
     "couldNotLoadMoreTags": "Could not load more tags"
@@ -3171,7 +3174,8 @@
     "applyFailed": "Could not apply the Ring approval. Generate a new request and approve it again.",
     "timedOut": "This Ring request timed out. Generate a new request to try again.",
     "newRequest": "Generate a new request",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "notStarted": "The Ring request could not be created. Generate a new request to try again."
   },
   "usePubchiEnrollment": {
     "couldNotSetUpBrowser": "Could not set up this browser",
@@ -3192,10 +3196,16 @@
     "tooManyMismatches": "Too many wrong words. The recovery words have been cleared.",
     "wordsDidNotMatch": "Those words did not match",
     "couldNotCheckWords": "Could not check the words. Try again.",
-    "couldNotRevoke": "Could not revoke this browser. Try again.",
+    "couldNotRevoke": "Could not revoke that browser. Try again.",
     "someStillActive": "Some browsers may still have access. Try again or revoke them one by one.",
     "allRevoked": "All browsers revoked",
-    "couldNotRevokeAll": "Could not revoke the browsers. Try again."
+    "couldNotRevokeAll": "Could not revoke the browsers. Try again.",
+    "wordsWaiting": "Save your Pubchi’s recovery words",
+    "wordsWaitingDescription": "They disappear in {minutes, plural, one {# minute} other {# minutes}}, or when you reload the app.",
+    "openSettings": "Show words",
+    "openSettingsForWords": "Open Settings to see the recovery words",
+    "couldNotFinishRevoking": "Some revoked browsers may still have access. Try again.",
+    "revokingFinished": "{count, plural, one {The browser you revoked no longer has access} other {The browsers you revoked no longer have access}}"
   },
   "usePubchiPreferences": {
     "saved": "Preferences saved",
@@ -3284,7 +3294,11 @@
     "scopeAnyTime": "Covers {reach, select, network {your network{hops, plural, =0 {} one { (people you follow)} other { (up to # follows away)}}} other {everyone on Pubky}}, at any time.",
     "caughtUp": "Includes everything since {since}.",
     "caughtUpPartly": "Some events since {since} couldn't be read. Your place is kept, so you can ask again.",
-    "placeOnThisDevice": "Your place is saved only on this device."
+    "placeOnThisDevice": "Your place is saved only on this device.",
+    "showNewer": "Show newer",
+    "skipToNow": "Skip to now",
+    "skipped": "You skipped the rest. Next time Pubchi starts from {until}.",
+    "caughtUpOldest": "There was more since {since} than Pubchi reads at once, or part of it couldn't be read. These are the oldest events."
   },
   "PubchiAnswerSources": {
     "sources": "Sources: {sources}",
@@ -3327,9 +3341,9 @@
   },
   "PubchiReceivedTags": {
     "empty": "Nobody has tagged you yet.",
-    "summary": "{count, plural, one {You have # tag on your profile.} other {You have # tags on your profile.}}",
     "taggedBy": "{count, plural, one {Tagged by # person} other {Tagged by # people}}",
-    "more": "and {count, number} more"
+    "more": "and {count, number} more",
+    "title": "Tags people put on your profile, most used first. There may be more."
   },
   "PubchiDraftProposal": {
     "post": "Draft post",
@@ -3421,7 +3435,9 @@
     "preview": "{count, plural, =0 {No saved posts on this device match yet. The feed fills up as posts arrive.} one {# saved post on this device matches.} other {# saved posts on this device match.}}",
     "previewFailed": "The preview isn't available. You can still save the feed.",
     "apply": "Apply feed",
-    "update": "Update feed"
+    "update": "Update feed",
+    "tagNeeded": "This feed still needs at least one tag. Add one above to save it.",
+    "profileTagsReach": "Profile tags don't work with this reach. Choose {taggedAs} to keep them, or another reach to remove them."
   },
   "usePubchiFeedBuilder": {
     "approvalNeeded": "Pubchi needs your approval in Pubky Ring to save this feed.",
@@ -3464,12 +3480,17 @@
     "edit": "Edit with Pubchi",
     "editLabel": "Edit {name} with Pubchi",
     "devices": "Browsers",
-    "deviceCount": "{count, plural, =0 {No browser can ask your Pubchi yet.} one {# browser can ask your Pubchi.} other {# browsers can ask your Pubchi.}}",
     "manageDevices": "Manage browsers",
     "settingsTitle": "Pubchi settings",
     "rename": "Rename",
     "tier": "Permission level",
-    "preferences": "Preferences"
+    "preferences": "Preferences",
+    "textFailed": "Your private text could not be loaded.",
+    "textNeedsApproval": "To see this text, approve access to your private Pubchi folder in Pubky Ring.",
+    "feedsNeedApproval": "To see these feeds, approve access to your private Pubchi folder in Pubky Ring.",
+    "approveInSettings": "Approve in Settings",
+    "browsersFailed": "The browsers could not be loaded.",
+    "browserCount": "{count, plural, =0 {No browser can ask your Pubchi.} one {# browser can ask your Pubchi.} other {# browsers can ask your Pubchi.}}"
   },
   "useDiscoveredTagSuggestions": {
     "tagNotChecked": "Couldn't check this tag. Try again.",

@@ -1677,7 +1677,8 @@
     "areYouSureYourAccountInformationCannotBe": "Tem certeza? Não será possível recuperar os dados da sua conta.",
     "cancel": "Cancelar",
     "deletingProgress": "Excluindo… {progress}%",
-    "pubchiStays": "Este login não permite excluir os dados do seu Pubchi. Para excluí-los também, <link>remova seu Pubchi</link> primeiro."
+    "pubchiStays": "Este login não permite excluir os dados do seu Pubchi. Para excluí-los também, <link>remova seu Pubchi</link> primeiro.",
+    "pubchiMayStay": "Se você tiver um Pubchi, este login não permite excluir os dados dele. Para excluí-los também, <link>remova seu Pubchi</link> primeiro."
   },
   "EditProfileForm": {
     "yourProfilePictureCouldNotBeCarriedOver": "Não foi possível transferir sua foto de perfil durante a atualização da conta. Adicione a foto novamente.",
@@ -2426,7 +2427,8 @@
     "reloadToFinishUpdating2": "Recarregar para terminar a atualização"
   },
   "useSignOut": {
-    "couldNotSignOutTryAgain": "Não foi possível sair. Tente novamente."
+    "couldNotSignOutTryAgain": "Não foi possível sair. Tente novamente.",
+    "pubchiAccessKept": "Não foi possível remover o acesso deste navegador ao seu Pubchi. O aplicativo tentará novamente na próxima vez que você entrar aqui."
   },
   "useTagCache": {
     "couldNotLoadMoreTags": "Não foi possível carregar mais tags"
@@ -3003,7 +3005,7 @@
     "retryLoad": "Tentar novamente",
     "needsApproval": "O Pubchi precisa de mais uma aprovação no Pubky Ring. Ela permite que este aplicativo leia e grave dados em duas pastas do Pubchi no seu homeserver, uma pública e outra privada.",
     "approve": "Aprovar no Pubky Ring",
-    "revocationsPending": "{count, plural, one {Um navegador que você revogou ainda pode ter acesso.} other {# navegadores que você revogou ainda podem ter acesso.}} O homeserver ainda não confirmou a revogação.",
+    "revocationsPending": "{count, plural, one {Um navegador ainda pode ter o acesso que você revogou.} other {# navegadores ainda podem ter o acesso que você revogou.}} O homeserver ainda não confirmou a revogação.",
     "finishRevoking": "Concluir revogação",
     "creating": "Criando seu Pubchi…",
     "creatingSteps": "Gerando uma chave, salvando seu Pubchi no homeserver e configurando este navegador.",
@@ -3019,20 +3021,21 @@
     "namePlaceholder": "Dê um nome ao seu Pubchi",
     "create": "Criar",
     "browsers": "Navegadores",
-    "browsersDescription": "Cada navegador abaixo pode fazer perguntas ao seu Pubchi. Revogue os que você não usa mais.",
+    "browsersDescription": "Cada navegador abaixo pode fazer perguntas ao seu Pubchi. Revogue o acesso dos que você não usa mais.",
     "browsersIncomplete": "Não foi possível carregar alguns navegadores, por isso esta lista pode estar incompleta.",
     "noBrowsers": "Nenhum navegador está configurado.",
     "thisBrowser": "Este navegador",
     "browserDates": "Adicionado em {created, date, ::yyyyMMdd}, expira em {expires, date, ::yyyyMMdd}",
     "browserPurposes": "Usado para: {purposes}",
     "revoke": "Revogar",
-    "revokeBrowser": "Revogar {key}",
+    "revokeBrowser": "Revogar acesso de {key}",
     "revokeAll": "Revogar todos",
     "purposeAsk": "perguntas",
     "purposeWhoTaggedMe": "quem marcou você",
     "purposeBuildFeed": "feeds",
     "purposeWhatIMissed": "o que você perdeu",
-    "purposeSummarize": "resumos"
+    "purposeSummarize": "resumos",
+    "creatingStay": "Fique nesta página. As palavras de recuperação serão exibidas aqui assim que seu Pubchi estiver pronto."
   },
   "PubchiBackupDialog": {
     "title": "Salve as palavras de recuperação",
@@ -3040,7 +3043,7 @@
     "wordNumber": "Palavra {number, number}",
     "later": "Agora não",
     "confirm": "Já anotei",
-    "description": "Estas 12 palavras são a única cópia da chave do seu Pubchi. Anote-as agora. Elas desaparecem quando você sai desta página ou a recarrega, ou após {minutes, number} minutos. Este aplicativo ainda não consegue restaurar um Pubchi a partir delas."
+    "explanation": "Estas 12 palavras são a única cópia da chave do seu Pubchi. Anote-as agora. Elas desaparecem quando você sai desta página ou a recarrega, ou após {minutes, plural, one {# minuto} other {# minutos}}. Este aplicativo ainda não consegue restaurar um Pubchi a partir delas."
   },
   "PubchiRemoveDialog": {
     "title": "Remover seu Pubchi?",
@@ -3058,7 +3061,7 @@
     "unavailable": "O Pubchi está indisponível no momento. Tente novamente em um minuto.",
     "unfinished": "O Pubchi não conseguiu concluir esta resposta. Tente novamente em um minuto.",
     "homeserver": "Não foi possível ler seus dados no homeserver. Tente novamente em um minuto.",
-    "readOnly": "Seu Pubchi está no nível Só leitura, por isso não pode alterar nada. Mude para Assistido para aprovar isto.",
+    "readOnly": "Seu Pubchi está no nível Só leitura, por isso não pode alterar nada. Para aprovar isto, mude para o nível Assistido.",
     "expired": "Esta sugestão expirou. Pergunte novamente para receber outra.",
     "targetChanged": "A publicação ou o perfil mudou depois desta sugestão. Pergunte novamente.",
     "feedInvalid": "Não foi possível transformar isso em um feed. Descreva as tags, de quem são as publicações e a ordem. Por exemplo: publicações de todos com a tag bitcoin, mais recentes primeiro.",
@@ -3085,10 +3088,10 @@
     "assistedDescription": "Você também pode aprovar as publicações, as tags e os feeds que ele prepara. Nada é salvo sem a sua aprovação.",
     "autonomous": "Autônomo",
     "autonomousDescription": "Age sozinho dentro das regras que você definir.",
-    "heldBelowChoice": "Você escolheu {chosen}, mas por enquanto o Pubchi funciona como {actual}.",
+    "heldBelowChoice": "Você escolheu {chosen}, mas por enquanto o Pubchi funciona no nível {actual}.",
     "technicalDetails": "Detalhes técnicos",
-    "appAccess": "Só leitura e Assistido usam o acesso deste aplicativo a <code>{capabilities}</code>.",
-    "botAccess": "Autônomo também exigiria que o próprio bot tivesse acesso a <code>{capabilities}</code>."
+    "appAccess": "Os níveis Só leitura e Assistido usam o acesso deste aplicativo a <code>{capabilities}</code>.",
+    "botAccess": "O nível Autônomo também exigiria que o próprio bot tivesse acesso a <code>{capabilities}</code>."
   },
   "PubchiBrainPanel": {
     "title": "Modelo de IA",
@@ -3118,13 +3121,13 @@
     "retry": "Tentar novamente",
     "about": "Sobre você",
     "aboutHint": "Algumas linhas sobre seu trabalho e seus interesses.",
-    "aboutPlaceholder": "Desenvolvo para Bitcoin em Lisboa. Tenho interesse em Lightning, autocustódia e Pubky.",
+    "aboutPlaceholder": "Desenvolvo software de Bitcoin em Lisboa. Tenho interesse em Lightning, autocustódia e Pubky.",
     "instructions": "Como responder",
     "instructionsHint": "Tom, tamanho e idioma das respostas.",
     "instructionsPlaceholder": "No máximo duas frases. Responda em português.",
     "counter": "{length, number} de {limit, number} caracteres usados nos dois campos",
-    "looksLikeASecret": "Isso parece um segredo, uma chave ou uma frase de recuperação. Remova para poder salvar.",
-    "containsPubkyId": "Remova o ID Pubky. O Pubchi não pode usar um texto que contenha um.",
+    "looksLikeASecret": "Isso parece um segredo, uma chave ou uma frase de recuperação. Remova essa parte para salvar.",
+    "containsPubkyId": "Remova o ID Pubky do texto. O Pubchi não pode usar textos com esse tipo de ID.",
     "tooLong": "Encurte o texto. Os dois campos juntos podem ter no máximo {limit, number} caracteres.",
     "save": "Salvar texto privado"
   },
@@ -3159,7 +3162,7 @@
     "title": "Aprove o Pubchi no Pubky Ring",
     "description": "O Pubchi precisa de mais uma aprovação. Escaneie o código com o Pubky Ring para permitir que este aplicativo leia e grave dados nestas pastas do seu homeserver:",
     "otherPermissions": "Suas outras permissões continuam iguais.",
-    "illustration": "Celular com o Pubky Ring escaneando um código QR",
+    "illustration": "Celular escaneando um código QR com o Pubky Ring",
     "reloadQr": "Recarregar código QR de aprovação",
     "copyLink": "Copiar link de autenticação",
     "linkCopied": "Link de autenticação copiado",
@@ -3169,9 +3172,10 @@
     "couldNotApply": "Não foi possível aplicar a aprovação do Ring",
     "applied": "Aprovação do Ring aplicada",
     "applyFailed": "Não foi possível aplicar a aprovação do Ring. Gere uma nova solicitação e aprove novamente.",
-    "timedOut": "O tempo desta solicitação do Ring se esgotou. Gere uma nova solicitação para tentar novamente.",
+    "timedOut": "Esta solicitação do Ring expirou. Gere uma nova solicitação para tentar novamente.",
     "newRequest": "Gerar nova solicitação",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "notStarted": "Não foi possível criar a solicitação do Ring. Gere uma nova solicitação para tentar novamente."
   },
   "usePubchiEnrollment": {
     "couldNotSetUpBrowser": "Não foi possível configurar este navegador",
@@ -3189,13 +3193,19 @@
     "wordsCleared": "As palavras de recuperação foram apagadas após {minutes, number} minutos",
     "wordsUnavailable": "As palavras de recuperação não estão mais disponíveis",
     "backupConfirmed": "Palavras de recuperação confirmadas",
-    "tooManyMismatches": "Muitas palavras erradas. As palavras de recuperação foram apagadas.",
+    "tooManyMismatches": "Muitas tentativas incorretas. As palavras de recuperação foram apagadas.",
     "wordsDidNotMatch": "Essas palavras não conferem",
     "couldNotCheckWords": "Não foi possível verificar as palavras. Tente novamente.",
-    "couldNotRevoke": "Não foi possível revogar este navegador. Tente novamente.",
-    "someStillActive": "Alguns navegadores ainda podem ter acesso. Tente novamente ou revogue um por um.",
-    "allRevoked": "Todos os navegadores foram revogados",
-    "couldNotRevokeAll": "Não foi possível revogar os navegadores. Tente novamente."
+    "couldNotRevoke": "Não foi possível revogar o acesso do navegador. Tente novamente.",
+    "someStillActive": "Alguns navegadores ainda podem ter acesso. Tente novamente ou revogue o acesso um por um.",
+    "allRevoked": "O acesso de todos os navegadores foi revogado",
+    "couldNotRevokeAll": "Não foi possível revogar o acesso dos navegadores. Tente novamente.",
+    "wordsWaiting": "Salve as palavras de recuperação do seu Pubchi",
+    "wordsWaitingDescription": "Somem em {minutes, plural, one {# minuto} other {# minutos}} ou se você recarregar o app.",
+    "openSettings": "Ver palavras",
+    "openSettingsForWords": "Abrir configurações para ver as palavras de recuperação",
+    "couldNotFinishRevoking": "Alguns navegadores ainda podem ter o acesso que você revogou. Tente novamente.",
+    "revokingFinished": "{count, plural, one {Revogação concluída: o navegador não tem mais acesso} other {Revogação concluída: os navegadores não têm mais acesso}}"
   },
   "usePubchiPreferences": {
     "saved": "Preferências salvas",
@@ -3247,7 +3257,7 @@
     "activeThreads": "Threads ativas",
     "trendingTags": "Tags em alta",
     "whoToFollow": "Quem devo seguir?",
-    "quietFollows": "Contas seguidas inativas"
+    "quietFollows": "Contas inativas que sigo"
   },
   "PubchiQuestions": {
     "missed": "O que eu perdi?",
@@ -3284,7 +3294,11 @@
     "scopeAnyTime": "Abrange {reach, select, network {sua rede{hops, plural, =0 {} one { (pessoas que você segue)} other { (até # níveis de distância)}}} other {todas as pessoas no Pubky}}, em qualquer data.",
     "caughtUp": "Inclui tudo desde {since}.",
     "caughtUpPartly": "Não foi possível ler alguns eventos desde {since}. O ponto em que você parou foi mantido, então você pode perguntar novamente.",
-    "placeOnThisDevice": "O ponto em que você parou está salvo apenas neste dispositivo."
+    "placeOnThisDevice": "O ponto em que você parou está salvo apenas neste dispositivo.",
+    "showNewer": "Mostrar as seguintes",
+    "skipToNow": "Pular o resto",
+    "skipped": "Você pulou o resto. Na próxima vez, o Pubchi começará a partir de {until}.",
+    "caughtUpOldest": "Desde {since}, houve mais eventos do que o Pubchi lê de uma vez, ou não foi possível ler uma parte. Estes são os mais antigos."
   },
   "PubchiAnswerSources": {
     "sources": "Fontes: {sources}",
@@ -3327,9 +3341,9 @@
   },
   "PubchiReceivedTags": {
     "empty": "Ninguém marcou você ainda.",
-    "summary": "{count, plural, one {Você tem # tag no seu perfil.} other {Você tem # tags no seu perfil.}}",
     "taggedBy": "{count, plural, one {Tag atribuída por # pessoa} other {Tag atribuída por # pessoas}}",
-    "more": "e mais {count, number}"
+    "more": "e mais {count, number}",
+    "title": "Tags atribuídas ao seu perfil, começando pelas mais usadas. Pode haver mais."
   },
   "PubchiDraftProposal": {
     "post": "Rascunho de publicação",
@@ -3359,7 +3373,7 @@
     "rejecting": "Rejeitando…",
     "checking": "Verificando…",
     "applied": "{kind, select, tag {Tag adicionada} other {Publicado em seu nome}}",
-    "superseded": "Já aplicada",
+    "superseded": "Já adicionada",
     "rejected": "Rejeitado",
     "reverted": "Revertida",
     "failed": "{kind, select, tag {Não foi possível adicionar esta tag. Tente novamente.} other {Não foi possível publicar este rascunho. Tente novamente.}}",
@@ -3371,8 +3385,8 @@
     "text": "Seu Pubchi está no nível Só leitura no momento. <settings>Altere o nível de permissão</settings> para aprovar isto."
   },
   "PubchiAppliedTagSuggestions": {
-    "title": "Tags aplicadas pelo Pubchi",
-    "alreadyApplied": "Já aplicada",
+    "title": "Tags adicionadas pelo Pubchi",
+    "alreadyApplied": "Já adicionada",
     "removedElsewhere": "Removida fora do Pubchi",
     "revert": "Reverter",
     "revertLabel": "Reverter a tag {tag}",
@@ -3421,7 +3435,9 @@
     "preview": "{count, plural, =0 {Nenhuma publicação armazenada neste dispositivo corresponde ao feed ainda. O feed será preenchido conforme as publicações chegarem.} one {# publicação armazenada neste dispositivo corresponde ao feed.} other {# publicações armazenadas neste dispositivo correspondem ao feed.}}",
     "previewFailed": "A prévia não está disponível. Você ainda pode salvar o feed.",
     "apply": "Aplicar feed",
-    "update": "Atualizar feed"
+    "update": "Atualizar feed",
+    "tagNeeded": "Este feed ainda precisa de pelo menos uma tag. Adicione uma acima para salvá-lo.",
+    "profileTagsReach": "As tags dos perfis não funcionam com este alcance. Escolha “{taggedAs}” para mantê-las ou outro alcance para removê-las."
   },
   "usePubchiFeedBuilder": {
     "approvalNeeded": "O Pubchi precisa da sua aprovação no Pubky Ring para salvar este feed.",
@@ -3442,7 +3458,7 @@
     "subtitle": "O que seu Pubchi pode fazer e como ele está configurado.",
     "settings": "Configurações",
     "notCreated": "Você ainda não tem um Pubchi.",
-    "create": "Crie um em Configurações",
+    "create": "Criar em Configurações",
     "loadFailed": "Não foi possível carregar seu Pubchi. Verifique sua conexão e tente novamente.",
     "retry": "Tentar novamente",
     "hosted": "Hospedado pela Synonym",
@@ -3464,12 +3480,17 @@
     "edit": "Editar com o Pubchi",
     "editLabel": "Editar {name} com o Pubchi",
     "devices": "Navegadores",
-    "deviceCount": "{count, plural, =0 {Nenhum navegador pode fazer perguntas ao seu Pubchi ainda.} one {# navegador pode fazer perguntas ao seu Pubchi.} other {# navegadores podem fazer perguntas ao seu Pubchi.}}",
     "manageDevices": "Gerenciar navegadores",
     "settingsTitle": "Configurações do Pubchi",
     "rename": "Renomear",
     "tier": "Nível de permissão",
-    "preferences": "Preferências"
+    "preferences": "Preferências",
+    "textFailed": "Não foi possível carregar seu texto privado.",
+    "textNeedsApproval": "Para ver este texto, aprove no Pubky Ring o acesso à sua pasta privada do Pubchi.",
+    "feedsNeedApproval": "Para ver estes feeds, aprove no Pubky Ring o acesso à sua pasta privada do Pubchi.",
+    "approveInSettings": "Aprovar em Configurações",
+    "browsersFailed": "Não foi possível carregar os navegadores.",
+    "browserCount": "{count, plural, =0 {Nenhum navegador pode fazer perguntas ao seu Pubchi.} one {# navegador pode fazer perguntas ao seu Pubchi.} other {# navegadores podem fazer perguntas ao seu Pubchi.}}"
   },
   "useDiscoveredTagSuggestions": {
     "tagNotChecked": "Não foi possível verificar esta tag. Tente novamente.",
