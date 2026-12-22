@@ -18,6 +18,18 @@ import {
 } from '@/hooks/useCreateCollection/useCreateCollection.types';
 import { customFeedFormDefaults, customFeedFormSchema } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { lockContentFormDefaults, lockContentFormSchema } from '@/hooks/useLockContentForm/useLockContentForm.types';
+import { pubchiBrainFormSchema } from '@/hooks/usePubchiBrainForm/usePubchiBrainForm.types';
+import { pubchiContextFormSchema } from '@/hooks/usePubchiContextForm/usePubchiContextForm.types';
+import {
+  backupConfirmationDefaults,
+  backupConfirmationSchema,
+  enrollPubchiFormSchema,
+} from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
+import {
+  pubchiPreferencesFormDefaults,
+  pubchiPreferencesFormSchema,
+} from '@/hooks/usePubchiPreferences/usePubchiPreferences.types';
+import { pubchiQueryFormSchema } from '@/hooks/usePubchiQuery/usePubchiQuery.types';
 import { profileLinkLabelSchema, profileLinkUrlSchema, UiUserSchema } from '@/pipes/user/user.validator';
 import english from '../../messages/en-US.json';
 import spanish from '../../messages/es.json';
@@ -41,6 +53,24 @@ it.each([
   ['add content', addContentFormSchema, addContentFormDefaults],
   ['lock price', lockContentFormSchema, lockContentFormDefaults],
   ['custom feed', customFeedFormSchema, customFeedFormDefaults],
+  ['empty Pubchi name', enrollPubchiFormSchema, { displayName: '' }],
+  ['long Pubchi name', enrollPubchiFormSchema, { displayName: 'x'.repeat(41) }],
+  ['secret Pubchi name', enrollPubchiFormSchema, { displayName: 'sk-abcdefghijklmnop' }],
+  ['Pubchi recovery words', backupConfirmationSchema, backupConfirmationDefaults],
+  ['Pubchi preferences', pubchiPreferencesFormSchema, { ...pubchiPreferencesFormDefaults, display_name: '' }],
+  ['empty Pubchi question', pubchiQueryFormSchema, { question: '' }],
+  ['long Pubchi question', pubchiQueryFormSchema, { question: 'x'.repeat(501) }],
+  ['long Pubchi private text', pubchiContextFormSchema, { about: 'x'.repeat(1_501), instructions: 'x'.repeat(1_001) }],
+  [
+    'empty Pubchi endpoint',
+    pubchiBrainFormSchema,
+    { execution: 'self-hosted', provider_id: 'ollama', model_id: '', endpoint: '' },
+  ],
+  [
+    'long Pubchi model ID',
+    pubchiBrainFormSchema,
+    { execution: 'self-hosted', provider_id: 'ollama', model_id: 'x'.repeat(65), endpoint: 'http://localhost:11434' },
+  ],
 ] as const)('covers schema-authored errors for %s in Validation', (_, schema, values) => {
   for (const message of authoredErrors(schema, values)) expect(dictionaryMessages).toContain(message);
 });
