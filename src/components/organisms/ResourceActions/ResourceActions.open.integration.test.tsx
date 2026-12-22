@@ -258,6 +258,54 @@ describe('what is open in a resource’s footer', () => {
     expect(onPost).not.toHaveBeenCalled();
   });
 
+  describe.each([
+    ['a post’s link', (uri: string) => <GenericResourcePreview url={uri} />],
+    ['a saved link', (uri: string) => <ResourceItem uri={uri} />],
+  ])('when another link takes the place of %s', (_place, ui) => {
+    const OTHER = 'https://luma.com/376whqyw';
+    /** To the other link, which is read first, then back. */
+    const changeAndReturn = (rerender: (ui: React.ReactNode) => void, check: () => void) => {
+      Object.assign(mocks, { card: READING });
+      rerender(ui(OTHER));
+      check();
+      Object.assign(mocks, { card: UNKNOWN });
+      rerender(ui(OTHER));
+      check();
+      rerender(ui(LINK));
+      check();
+    };
+
+    beforeEach(() => {
+      Object.assign(mocks, { configured: true, og: PAGE, card: UNKNOWN });
+    });
+
+    it.each([
+      ['Reply', REPLY],
+      ['Post', POST],
+    ])('closes the %s dialog, and opens the next one on the link then shown', (name, button) => {
+      const { rerender } = render(ui(LINK));
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      expect(screen.getByRole('dialog', { name })).toHaveAttribute('data-uri', LINK);
+
+      changeAndReturn(rerender, () => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      rerender(ui(OTHER));
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      expect(screen.getByRole('dialog', { name })).toHaveAttribute('data-uri', OTHER);
+    });
+
+    it.each([
+      ['Save', 'Save link'],
+      ['⋯', 'More options'],
+    ])('closes the %s menu for good', async (_menu, button) => {
+      const { rerender } = render(ui(LINK));
+      fireEvent.pointerDown(screen.getByRole('button', { name: button }), { button: 0, ctrlKey: false });
+      expect(await screen.findByRole('menu')).toBeInTheDocument();
+
+      changeAndReturn(rerender, () => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    });
+  });
+
   it('opens no menu on another link shown in the same place', async () => {
     Object.assign(mocks, { configured: true, og: PAGE, card: UNKNOWN });
     const { rerender } = render(<GenericResourcePreview url={LINK} />);
