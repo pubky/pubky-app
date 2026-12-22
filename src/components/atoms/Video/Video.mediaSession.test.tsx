@@ -27,6 +27,37 @@ describe('Video: the media session and the browser’s picture-in-picture', () =
     releaseMediaSession();
     vi.unstubAllGlobals();
     delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    delete (document as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+  });
+
+  it('pauses and closes its picture-in-picture window when it unmounts, also when the browser refuses to', async () => {
+    const exit = vi.fn(() => Promise.reject(new DOMException('gone', 'InvalidStateError')));
+    Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+    const { unmount } = render(<Video src="/v.mp4" data-testid="v" />);
+    const video = screen.getByTestId('v') as HTMLVideoElement;
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+
+    unmount();
+    // A refusal is swallowed: an unhandled one would fail the run.
+    await Promise.resolve();
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves another video’s picture-in-picture window alone when it unmounts', () => {
+    const exit = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+    const { rerender } = render([<Video key="a" src="/a.mp4" data-testid="a" />, <Video key="b" src="/b.mp4" />]);
+    const inWindow = screen.getByTestId('a') as HTMLVideoElement;
+    const pause = vi.spyOn(inWindow, 'pause').mockImplementation(() => {});
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: inWindow });
+
+    rerender([<Video key="a" src="/a.mp4" data-testid="a" />]);
+
+    expect(pause).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
   });
 
   it('stays a bare video, never turning off the browser’s own picture-in-picture', () => {

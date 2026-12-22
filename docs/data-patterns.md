@@ -1282,8 +1282,9 @@ controls, iOS) keeps working. A video in its window is not paused when its post 
 (`usePauseMediaOutsideViewport`) or its place asks for a pause (`Video`'s `pauseVideo`: the lightbox opened over a grid
 video, another slide shown). That pause is only put off: a video that leaves its window while the reason still holds
 (the browser's "Back to tab" brings it back playing) is paused then, on its `leavepictureinpicture`; one that leaves it
-on screen, with nothing asking for a pause, plays on. In its window it still stops when other media starts, and its
-window closes when its element leaves the page (the lightbox closed). A feed's video thumbnail is not kept playing this
+on screen, with nothing asking for a pause, plays on. In its window it still stops when other media starts, and when
+its element leaves the page (the lightbox closed, an edit that removes it) `Video` pauses it and closes the window,
+which the browser alone would leave playing. A feed's video thumbnail is not kept playing this
 way: the Visual layout's tile (a muted preview without controls, which has no control of the app's) is paused off screen
 by its own effect (`VisualTileVideo`), in a window the browser's own control opened too, and the List layout's row
 thumbnail never plays. There is no Document Picture-in-Picture: the app opens no window of its own.

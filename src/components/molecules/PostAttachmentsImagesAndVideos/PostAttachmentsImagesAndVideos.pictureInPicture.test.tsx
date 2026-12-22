@@ -36,6 +36,45 @@ const video = (n: number): AttachmentConstructed => ({
   urls: { main: `blob:clip-${n}`, feed: `blob:clip-${n}` },
 });
 
+describe('PostAttachmentsImagesAndVideos - a removed video in its picture-in-picture window', () => {
+  const exit = vi.fn(() => Promise.resolve());
+
+  beforeEach(() => {
+    exit.mockClear();
+    Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+  });
+
+  afterEach(() => {
+    delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    delete (document as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+  });
+
+  it.each(['default', 'list'] as const)(
+    'pauses it and closes its window once an edit removes it, and leaves a remaining one’s open, in the %s variant',
+    (variant) => {
+      const { rerender } = render(
+        <PostAttachmentsImagesAndVideos imagesAndVideos={[video(1), video(2), video(3)]} variant={variant} />,
+      );
+      const [kept, removed] = screen.getAllByTestId('video') as HTMLVideoElement[];
+      const pauseKept = vi.spyOn(kept, 'pause').mockImplementation(() => {});
+      const pauseRemoved = vi.spyOn(removed, 'pause').mockImplementation(() => {});
+
+      // The first plays in its window: removing the last leaves it there.
+      Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: kept });
+      rerender(<PostAttachmentsImagesAndVideos imagesAndVideos={[video(1), video(2)]} variant={variant} />);
+      expect(pauseKept).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+
+      // The second does, and is removed.
+      Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: removed });
+      rerender(<PostAttachmentsImagesAndVideos imagesAndVideos={[video(1)]} variant={variant} />);
+      expect(removed.isConnected).toBe(false);
+      expect(pauseRemoved).toHaveBeenCalled();
+      expect(exit).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
 describe('PostAttachmentsImagesAndVideos - picture-in-picture in the list variant', () => {
   const request = vi.fn(() => Promise.resolve({} as PictureInPictureWindow));
 

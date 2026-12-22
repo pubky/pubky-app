@@ -8,9 +8,19 @@ import type { VideoProps } from './Video.types';
 
 const INITIAL_LOAD_RETRY_DELAYS_MS = [1_000, 2_000];
 
+type PictureInPictureDocument = Document & {
+  pictureInPictureElement?: Element | null;
+  exitPictureInPicture?: () => Promise<void>;
+};
+
+/** Whether `video` is in its picture-in-picture window now. */
+const isInWindow = (video: HTMLVideoElement) =>
+  (video.ownerDocument as PictureInPictureDocument).pictureInPictureElement === video;
+
 /**
  * The browser's own video player. It takes the browser's media session when it plays, showing `mediaSession`
- * there, and lets it go when it unmounts (`useMediaSession`).
+ * there, and lets it go when it unmounts (`useMediaSession`); in its picture-in-picture window then, it is
+ * paused and the window closed.
  */
 export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   {
@@ -64,13 +74,22 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
     };
     // A video in its picture-in-picture window is left to that window's own pause. Once it leaves the window
     // (the browser's "Back to tab" plays on in the page) while its place still asks for the pause, it pauses.
-    const inWindow =
-      (videoElement.ownerDocument as Document & { pictureInPictureElement?: Element | null })
-        .pictureInPictureElement === videoElement;
-    if (!inWindow) pause();
+    if (!isInWindow(videoElement)) pause();
     videoElement.addEventListener('leavepictureinpicture', pause);
     return () => videoElement.removeEventListener('leavepictureinpicture', pause);
   }, [pauseVideo]);
+
+  // The browser plays on a video in its window after its element has left the page, where no other player can
+  // stop it (`stopOtherMedia` looks in the page).
+  useEffect(() => {
+    const videoElement = internalRef.current;
+    if (!videoElement) return;
+    return () => {
+      if (!isInWindow(videoElement)) return;
+      videoElement.pause();
+      void (videoElement.ownerDocument as PictureInPictureDocument).exitPictureInPicture?.()?.catch(() => undefined);
+    };
+  }, []);
 
   return (
     <video
