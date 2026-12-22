@@ -22,14 +22,18 @@ import { ResourceAudioPlayer } from './ResourceAudioPlayer';
 import { useCardPlayer } from './useCardPlayer';
 import { getPagePlayer } from './useResourcePlayer';
 
-beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+beforeEach(() => {
+  useSettingsStore.setState({ media: defaultMediaPreferences });
+  episodeOwn.status = 'clear';
+});
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-// An episode row's own moderation has its tests (`ResourceEpisodes`): here every episode's own is clear,
-// and a row is held by its show's (the provider around it).
+// An episode row's own moderation, whose read has its tests (`ResourceEpisodes`): clear unless a test says
+// otherwise, so a row is held by its show's (the provider around it).
+const episodeOwn = vi.hoisted(() => ({ status: 'clear' }));
 vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
-  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+  useResourceLinkModeration: () => ({ status: episodeOwn.status, reveal: () => {} }),
 }));
 
 const SONG: TPinakesResourceDetail = { ...musicFixture, also_on: [] };
@@ -985,6 +989,35 @@ describe('PlayerHost', () => {
         expect(row.queryByTestId('player-dock-slot')).toBeNull();
         expect(screen.getByTestId('show').querySelector('audio')).toBeNull();
       });
+
+      it.each(['clear', 'pending', 'blurred'] as const)(
+        'is unloaded once a %s show’s row, its own card gone, finds the episode’s own label',
+        (showStatus) => {
+          const { rerender } = render(
+            <PlayerHost>
+              <EpisodeCard key="episode" />
+            </PlayerHost>,
+          );
+          fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+          const [audio] = audios();
+          fireEvent.play(audio);
+
+          // The episode's card is left for the show's page: it plays on while the episode's tags are read.
+          episodeOwn.status = 'pending';
+          rerender(<PlayerHost>{show(showStatus)}</PlayerHost>);
+          expect(audios()).toEqual([audio]);
+
+          // The moderator's label is the episode's own: the row closes it, as the episode's own card would.
+          episodeOwn.status = 'blurred';
+          rerender(<PlayerHost>{show(showStatus)}</PlayerHost>);
+          expect(audios()).toEqual([]);
+          expect(episodeDock()).toBeNull();
+          expect(getPagePlayer()).toBeNull();
+          expect(
+            within(screen.getByTestId('show')).getByRole('button', { name: 'Show moderated content' }),
+          ).toBeInTheDocument();
+        },
+      );
 
       it('takes the playing frame in the row of an unmoderated show’s card', () => {
         const { rerender } = render(

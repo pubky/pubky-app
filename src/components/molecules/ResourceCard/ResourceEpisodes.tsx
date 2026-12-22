@@ -64,9 +64,12 @@ interface ResourceEpisodeRowProps {
  * either one settled shows at once), else `pending` while either is read, `clear` once both are; a
  * reveal shows each one that is blurred. Outside
  * any moderation scope nothing is moderated, as for every media (`useResourceMediaModeration`), and
- * nothing is read for it.
+ * nothing is read for it. `isOwnBlurred`: the episode's own label is what blurs it, or one of the two.
  */
-function useEpisodeModeration(episode: TPinakesEpisode, isOnScreen: boolean): UseResourceModerationResult {
+function useEpisodeModeration(
+  episode: TPinakesEpisode,
+  isOnScreen: boolean,
+): { moderation: UseResourceModerationResult; isOwnBlurred: boolean } {
   const show = useResourceMediaModeration();
   const target = episode.uri
     ? getResourceTarget({ uri: episode.uri, refs: [], aliases: episode.aliases }, episode.uri)
@@ -78,11 +81,14 @@ function useEpisodeModeration(episode: TPinakesEpisode, isOnScreen: boolean): Us
   });
   const statuses = [show.status, own.status];
   return {
-    status: statuses.includes('blurred') ? 'blurred' : statuses.includes('pending') ? 'pending' : 'clear',
-    reveal: () => {
-      if (show.status === 'blurred') show.reveal();
-      if (own.status === 'blurred') own.reveal();
+    moderation: {
+      status: statuses.includes('blurred') ? 'blurred' : statuses.includes('pending') ? 'pending' : 'clear',
+      reveal: () => {
+        if (show.status === 'blurred') show.reveal();
+        if (own.status === 'blurred') own.reveal();
+      },
     },
+    isOwnBlurred: own.status === 'blurred',
   };
 }
 
@@ -103,15 +109,16 @@ export function ResourceEpisodeRow({
   const ui = useTranslations('ResourceEpisodes');
   const locale = useLocale();
   const navigable = useIsPostPreviewNavigable();
-  const moderation = useEpisodeModeration(episode, isOnScreen);
+  const { moderation, isOwnBlurred } = useEpisodeModeration(episode, isOnScreen);
   return (
     <ResourceModerationProvider value={moderation}>
       <ResourceAudioPlayer
         src={audioUrl}
         resource={episode.uri || audioUrl}
-        // What a blurred row closes elsewhere is what its show's moderation let play (`useCloseElsewhere`):
-        // the episode's own card closes its own.
+        // What a row its show blurs closes elsewhere is what the show's moderation let play
+        // (`useCloseElsewhere`); one the episode's own label blurs closes the episode, whichever card started it.
         moderatedBy={show.uri}
+        blurredBy={isOwnBlurred ? episode.uri : undefined}
         title={episode.name?.trim() || ui('episode')}
         date={formatFactDate(episode.published, locale)}
         length={formatDuration(episode.stream?.duration_s)}

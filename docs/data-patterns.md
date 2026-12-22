@@ -689,7 +689,8 @@ Both hold once the card that started it is gone or hidden, which is when another
 (`usePlaysElsewhere`): while that card is still laid out on the page (an unlabelled show's row scrolled away, its
 episode in the dock) the playing frame stays that card's, so the episode's own blurred card on the same page takes no
 frame and closes nothing, and the episode plays on in the dock beside it until that row is gone, or Close.
-What a blurred show's row leaves playing is an episode started from the episode's own card, whose moderation is the
+A show's row that the episode's own label blurs closes the episode as the episode's own card does (`blurredBy`). What a
+row blurred by its show alone leaves playing is an episode started from the episode's own card, whose moderation is the
 episode's: the row takes no frame of it and shows its reveal alone. A frame in the dock
 with no card of its resource on the page plays on until Close: nothing there reads its tags. Only `blurred` unloads,
 and `blurred` is a settled answer (`pending` until the record and the reveal under the own link are read; a stored

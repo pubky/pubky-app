@@ -23,6 +23,11 @@ interface ResourceAudioPlayerProps {
    * moderation let play, never the episode playing from its own card; the episode's own blurred card unloads both.
    */
   moderatedBy?: string;
+  /**
+   * The resource whose label blurs the row, when it is not `moderatedBy`: the episode itself, in a show's row,
+   * which then closes the playing episode as the episode's own blurred card does.
+   */
+  blurredBy?: string;
   /** Its name, the row's title. */
   title: string;
   /** The row's title is for screen readers only: a card whose own heading names it (an episode's card). */
@@ -61,6 +66,7 @@ export function ResourceAudioPlayer({
   src,
   resource,
   moderatedBy = resource,
+  blurredBy = moderatedBy,
   title,
   hideTitle = false,
   date,
@@ -97,13 +103,13 @@ export function ResourceAudioPlayer({
   const isOpen = player.current !== null && !isLetGo;
   // Played from another card, now gone or hidden (`usePlaysElsewhere`): blurred here, this row takes no frame
   // of it, and it is unloaded too rather than left in the dock, where the same moderation let it play
-  // (`moderatedBy`: another card of the show) or this one is its own (the episode's card, whichever card
-  // started it). A show's row leaves the episode's own card's alone, and no card closes anything while the
-  // card that started it is still on the page.
+  // (`moderatedBy`: another card of the show) or this one is its own (the episode's card, or a show's row the
+  // episode's own label blurs, `blurredBy`; whichever card started it). A row its show alone blurs leaves the
+  // episode's own card's alone, and no card closes anything while the card that started it is still on the page.
   const match = `${resource}|${target.provider}`;
   const playsElsewhere = usePlaysElsewhere(match, owner) && hosted;
   const isHeld = playsElsewhere && status === 'blurred';
-  useCloseElsewhere(match, isHeld, moderatedBy);
+  useCloseElsewhere(match, isHeld, blurredBy);
   const shown = (playsElsewhere && !isHeld) || isOpen;
 
   return (
