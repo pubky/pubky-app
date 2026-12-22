@@ -11,6 +11,11 @@ export interface UseEventFeedResult {
   feed: TEventFeed | null;
   /** The card's group is being read to find it. */
   isLoading: boolean;
+  /**
+   * The card is in a group that is not read (yet, any more, or it failed): it may be part of a feed, so any of its
+   * other links may be the feed's.
+   */
+  isUnknown: boolean;
 }
 
 /**
@@ -24,7 +29,7 @@ export interface UseEventFeedResult {
  * @param options.enabled - `false` asks nothing yet (a card not on screen yet)
  */
 export function useEventFeed(
-  card: Pick<TPinakesCard, 'group' | 'occurrence'> | null | undefined,
+  card: (Pick<TPinakesCard, 'group' | 'occurrence'> & Partial<Pick<TPinakesCard, 'refs'>>) | null | undefined,
   { enabled = true }: { enabled?: boolean } = {},
 ): UseEventFeedResult {
   const ownFeed = enabled && card?.occurrence ? getEventFeed(card, null) : null;
@@ -35,6 +40,10 @@ export function useEventFeed(
       PinakesController.getCachedGroup({ id: groupId! }) ?? PinakesController.fetchGroup({ id: groupId! }),
     enabled: enabled && Boolean(groupId) && isPinakesConfigured(),
   });
-  if (ownFeed) return { feed: ownFeed, isLoading: false };
-  return { feed: card && group ? getEventFeed(card, group.members) : null, isLoading };
+  if (ownFeed) return { feed: ownFeed, isLoading: false, isUnknown: false };
+  return {
+    feed: card && group ? getEventFeed(card, group.members) : null,
+    isLoading,
+    isUnknown: groupId !== null && !group,
+  };
 }

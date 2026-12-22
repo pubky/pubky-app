@@ -35,9 +35,9 @@ describe('useEventFeed', () => {
   it('finds a date page’s feed in its group, read once by the shared group read', async () => {
     const { result } = renderHook(() => useEventFeed(DATE));
 
-    expect(result.current).toEqual({ feed: null, isLoading: true });
+    expect(result.current).toEqual({ feed: null, isLoading: true, isUnknown: true });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.feed).toEqual(FEED);
+    expect(result.current).toMatchObject({ feed: FEED, isUnknown: false });
     expect(mocks.fetchGroup).toHaveBeenCalledExactlyOnceWith({ id: GROUP.id });
   });
 
@@ -57,7 +57,18 @@ describe('useEventFeed', () => {
     const { result } = renderHook(() => useEventFeed(DATE));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.feed).toBeNull();
+    expect(result.current).toMatchObject({ feed: null, isUnknown: false });
+  });
+
+  it.each([
+    ['cannot be read', () => mocks.fetchGroup.mockRejectedValue(new Error('down'))],
+    ['is gone', () => mocks.fetchGroup.mockResolvedValue(null)],
+  ])('says the feed is unknown when the group %s', async (_name, answer) => {
+    answer();
+    const { result } = renderHook(() => useEventFeed(DATE));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toEqual({ feed: null, isLoading: false, isUnknown: true });
   });
 
   it('asks nothing for an event outside a group, a feed’s own date, while disabled or without Pinakes', () => {
@@ -65,8 +76,13 @@ describe('useEventFeed', () => {
     expect(renderHook(() => useEventFeed({ ...lone, group: null })).result.current).toEqual({
       feed: null,
       isLoading: false,
+      isUnknown: false,
     });
-    expect(renderHook(() => useEventFeed(NOV25)).result.current).toEqual({ feed: FEED, isLoading: false });
+    expect(renderHook(() => useEventFeed(NOV25)).result.current).toEqual({
+      feed: FEED,
+      isLoading: false,
+      isUnknown: false,
+    });
     expect(renderHook(() => useEventFeed(DATE, { enabled: false })).result.current.isLoading).toBe(false);
     // A feed's own date names its feed only once asked: a row off screen reads nothing of it yet
     expect(renderHook(() => useEventFeed(NOV25, { enabled: false })).result.current.feed).toBeNull();

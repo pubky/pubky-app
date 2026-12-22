@@ -63,8 +63,13 @@ const mocks = vi.hoisted(() => ({
   counts: undefined as
     undefined | null | { resourceId: string; replies?: number; embeds?: number; collections?: number },
   countsUri: null as string | null,
+  countsSpellings: undefined as readonly string[] | undefined,
   // A series date's feed (`useEventFeed`), and what it was asked with
-  feed: { feed: null as null | { id: string; uri: string }, isLoading: false },
+  feed: { feed: null, isLoading: false } as {
+    feed: null | { id: string; uri: string; refs?: string[] };
+    isLoading: boolean;
+    isUnknown?: boolean;
+  },
   feedArgs: [] as unknown[][],
   // The link each tag write went to (the one `useResourceTags` was last given)
   writes: [] as (string | null)[],
@@ -109,8 +114,9 @@ vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({
   },
 }));
 vi.mock('@/hooks/useResourceCounts/useResourceCounts', () => ({
-  useResourceCounts: (uri: string, options?: { fetch?: boolean }) => {
+  useResourceCounts: (uri: string, options?: { fetch?: boolean; spellings?: readonly string[] }) => {
     mocks.countsUri = uri;
+    mocks.countsSpellings = options?.spellings;
     // A card reads no counts of its own: they come with its tags.
     if (options?.fetch) throw new Error('ResourceActions must not fetch the counts itself');
     return mocks.counts;
@@ -1264,6 +1270,65 @@ describe('ResourceActions', () => {
 
       fireEvent.click(screen.getByTestId('tag-bar-write'));
       expect(mocks.writes).toEqual([DATE.uri]);
+    });
+
+    it('reads, writes and removes tags on the date’s link alone until its group tells which links are the calendar’s', () => {
+      mocks.feed = { feed: null, isLoading: true, isUnknown: true };
+      renderDate({ spellings: [FEED.uri, ...DATE.aliases] });
+      expect(mocks.tagsUri).toBe(DATE.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual([]);
+    });
+
+    it('keeps the tags on the other links people wrote for the calendar with those for all dates', () => {
+      const REF = 'https://cal.example/zurich-meetups';
+      mocks.feed = { feed: { ...FEED, refs: [REF] }, isLoading: false };
+      renderDate({ spellings: [REF, ...DATE.aliases] });
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+      expect(lastOtherLinks().links).toEqual([
+        { uri: FEED.uri, name: 'All dates' },
+        { uri: REF, name: 'All dates' },
+      ]);
+
+      pickScope('All dates');
+      expect(mocks.tagsUri).toBe(FEED.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual([REF]);
+    });
+
+    describe('its Save and counts, with the calendar’s links among its spellings', () => {
+      const REF = 'https://cal.example/zurich-meetups';
+      const ESCAPED = FEED.uri.replace('bitcoin-meetup', 'bitcoin%2Dmeetup');
+      const SPELLINGS = [FEED.uri, ...DATE.aliases, REF, ESCAPED];
+      const savedLinks = () => [...mocks.collectionParams!.itemUris];
+
+      it('are on the date’s own links, on a card', () => {
+        mocks.feed = { feed: { ...FEED, refs: [REF] }, isLoading: false };
+        renderDate({ spellings: SPELLINGS });
+        expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+        expect(mocks.countsSpellings).toEqual(DATE.aliases);
+      });
+
+      it('are on the date’s link alone until its group tells which links are the calendar’s, on a card', () => {
+        mocks.feed = { feed: null, isLoading: true, isUnknown: true };
+        renderDate({ spellings: SPELLINGS });
+        expect(savedLinks()).toEqual([DATE.uri]);
+        expect(mocks.countsSpellings).toEqual([]);
+      });
+
+      it('are the same on its page', () => {
+        const page = { spellings: SPELLINGS, card: undefined };
+        mocks.feed = { feed: null, isLoading: false };
+        const { unmount } = renderDate({ ...page, eventFeed: { ...FEED, refs: [REF] } });
+        expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+        unmount();
+
+        renderDate({ ...page, eventFeed: null, isEventFeedUnknown: true });
+        expect(savedLinks()).toEqual([DATE.uri]);
+      });
+
+      it('are on the calendar’s links alone where the link acted on is the calendar’s', () => {
+        renderDate({ uri: FEED.uri, spellings: [DATE.uri, ...DATE.aliases, ESCAPED] });
+        expect(savedLinks()).toEqual([FEED.uri, ESCAPED]);
+      });
     });
 
     it('offers both in the post menu’s one-of-N style, the current one checked', () => {

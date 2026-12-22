@@ -249,7 +249,9 @@ function ResourceKnown({
   const otherLinkTags = useOtherLinkTags(otherLinks);
   const otherTags = mergeOtherLinkTags(otherLinkTags.reads);
   // A series date's feed (its group, read above): the footer's tags switch between this date and all dates
-  const { feed } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
+  const { feed, isUnknown: isFeedUnknown } = useEventFeed(
+    getResourceFamily(card) === ResourceFamily.EVENT ? card : null,
+  );
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
   const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)
@@ -286,6 +288,7 @@ function ResourceKnown({
       isOtherTagListLoading={(Boolean(card.group) && isGroupLoading) || otherLinkTags.isLoading}
       labels={card.labels}
       eventFeed={feed}
+      isEventFeedUnknown={isFeedUnknown}
       playOn={postEmbed?.showPost}
       size="large"
       replyCount={replies.replyCount}

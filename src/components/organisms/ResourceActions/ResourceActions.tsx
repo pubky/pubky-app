@@ -101,6 +101,8 @@ interface ResourceActionsProps extends ResourceActionDialogProps {
    * finds its `card`'s itself. With one, the tag bar switches between this date and all dates.
    */
   eventFeed?: TEventFeed | null;
+  /** Whether the page could not tell `eventFeed` yet (`useEventFeed`'s `isUnknown`). */
+  isEventFeedUnknown?: boolean;
   /**
    * A pill that shows the platform's own embed (an X post's "Show on <site>"): on its own line above
    * the footer, so the footer's tags and buttons are the post's, never squeezed by it. A service's
@@ -131,7 +133,8 @@ interface ResourceActionsProps extends ResourceActionDialogProps {
  * with "This date ▾ / All dates ▾". This date: the tags are the date link's, and the feed's (the tags
  * on all its dates) join the other links' as secondary chips. All dates: the tags are read and written
  * on the feed's link, and the date's own join as secondary chips. Only the tag bar switches: replies,
- * saves, collections and counts stay on the date's link in both.
+ * saves, collections and counts stay on the date's link in both, without the feed's links among `spellings`.
+ * While the event's group is not read, all of it, the tags too, is on `uri` alone.
  *
  * Inside a post being written (the composer's preview, the Reply and Repost dialogs: `navigable`
  * false), Reply and Post about this would open another composer over it: they show disabled, with
@@ -158,6 +161,7 @@ export function ResourceActions({
   card,
   labels = card?.labels,
   eventFeed,
+  isEventFeedUnknown = false,
   playOn,
   size = 'default',
   replyCount,
@@ -175,25 +179,38 @@ export function ResourceActions({
   if (isOnScreen && !hasBeenOnScreen) setHasBeenOnScreen(true);
   // A series date's feed: the page's, else the card's own (its group, once on screen)
   const isEventCard = Boolean(card) && eventFeed === undefined && getResourceFamily(card!) === ResourceFamily.EVENT;
-  const { feed: cardFeed } = useEventFeed(isEventCard ? card : null, { enabled: hasBeenOnScreen });
+  const { feed: cardFeed, isUnknown: isCardFeedUnknown } = useEventFeed(isEventCard ? card : null, {
+    enabled: hasBeenOnScreen,
+  });
   // The date's own links, the feed's left out (a feed's date was written by the feed's link). A date
   // with none of its own (its link is the calendar's) has no scope: its tags stay on its target as
   // before, which then holds the feed's links alone, never a date link beside them.
   const knownFeed = eventFeed ?? cardFeed;
   const dateLinks = knownFeed ? getEventDateLinks([uri, ...(spellings ?? [])], knownFeed, card) : [];
   const feed = dateLinks.length > 0 ? knownFeed : null;
+  // What Save, the counts and the tags are on besides `uri`: the links on its side alone, as the calendar is a
+  // resource of its own, never saved, counted or removed as its date. None until the event's group tells which
+  // links are the calendar's.
+  const isDateLink = new Set(dateLinks);
+  const ownSpellings =
+    isEventFeedUnknown || isCardFeedUnknown
+      ? []
+      : feed
+        ? spellings?.filter((link) => isDateLink.has(link) === isDateLink.has(uri))
+        : spellings;
   const [tagScope, setTagScope] = useState<TTagScope>('date');
   const isAllDates = feed !== null && tagScope === 'all';
   // The tag bar's own link: the date's (with its spellings), or the feed's on all dates; never a link
   // of the other scope. Only the tags switch: everything else in the footer stays on `uri`.
-  const [tagUri, ...tagSpellings] = !feed ? [uri, ...(spellings ?? [])] : isAllDates ? [feed.uri] : dateLinks;
+  const feedLinks = feed ? [feed.uri, ...(feed.refs ?? [])] : [];
+  const [tagUri, ...tagSpellings] = !feed ? [uri, ...(ownSpellings ?? [])] : isAllDates ? feedLinks : dateLinks;
   // The other scope's links, read as other links: the feed's on this date, the date's on all dates,
   // named for a tag's detail ("This date", "All dates")
   const scopeLinks: TOtherLink[] = !feed
     ? []
     : isAllDates
       ? dateLinks.map((link) => ({ uri: link, name: ui('thisDate') }))
-      : [{ uri: feed.uri, name: ui('allDates') }];
+      : feedLinks.map((link) => ({ uri: link, name: ui('allDates') }));
   const resourceTags = useResourceTags(tagUri, { enabled: hasBeenOnScreen, spellings: tagSpellings, spellingsByUri });
   // A card's other links, as on the resource page, read with its own tags in their `by_ids` batch; the
   // members' refs join once a group another reader already read is found.
@@ -217,7 +234,7 @@ export function ResourceActions({
     ? joinMergedTags(otherTagList, mergeOtherLinkTags(otherReads))
     : mergeOtherLinkTags(otherReads);
   // Read with the tags (one answer): no request of its own.
-  const counts = useResourceCounts(uri, { spellings });
+  const counts = useResourceCounts(uri, { spellings: ownSpellings });
   // 0 for a link Nexus has no record of; no number while read or for a count Nexus does not serve.
   const countOf = (key: 'replies' | 'embeds') => (counts === null ? 0 : counts?.[key]);
   const replies = replyCount ?? countOf('replies');
@@ -336,7 +353,7 @@ export function ResourceActions({
           <ResourcePostButton uri={postUri} count={embeds} surface={surface} isWriting={isWriting} onPost={onPost} />
           <ResourceSavePicker
             uri={uri}
-            spellings={spellings}
+            spellings={ownSpellings}
             collectionsCount={collections}
             surface={surface}
             {...menuProps('save')}

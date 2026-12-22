@@ -309,6 +309,8 @@ export interface TEventFeed {
   id: string;
   /** The feed's link (`occurrence.feed_uri`). */
   uri: string;
+  /** The links people wrote for the feed (a feed's date's `refs`), where there are others. */
+  refs?: string[];
 }
 
 /**
@@ -319,11 +321,14 @@ export interface TEventFeed {
  * @param members - The card's group members; absent while read, or for a card outside a group
  */
 export function getEventFeed(
-  card: Pick<TPinakesCard, 'occurrence'>,
-  members: readonly Pick<TPinakesCard, 'occurrence'>[] | null | undefined,
+  card: Pick<TPinakesCard, 'occurrence'> & Partial<Pick<TPinakesCard, 'refs'>>,
+  members: readonly (Pick<TPinakesCard, 'occurrence'> & Partial<Pick<TPinakesCard, 'refs'>>)[] | null | undefined,
 ): TEventFeed | null {
-  const occurrence = card.occurrence ?? members?.find((member) => member.occurrence)?.occurrence;
-  return occurrence ? { id: occurrence.feed_id, uri: occurrence.feed_uri } : null;
+  const date = card.occurrence ? card : members?.find((member) => member.occurrence);
+  if (!date?.occurrence) return null;
+  const { feed_id: id, feed_uri: uri } = date.occurrence;
+  const refs = (date.refs ?? []).filter((link) => link !== uri);
+  return { id, uri, ...(refs.length > 0 && { refs }) };
 }
 
 /** Characters whose escape means the character itself (RFC 3986 unreserved), and `@`, as Google spells it. */
@@ -349,8 +354,8 @@ function normalizeLink(link: string): string {
 
 /**
  * The links of a series date that are the date's own, for its tags on this date: `links` (its link and
- * spellings) without the feed's (`feed.uri`, and a feed's date's `refs`, which are the feed's: every
- * occurrence carries them), compared exactly but for plain escapes (`normalizeLink`). Empty for a
+ * spellings) without the feed's (`feed.uri` and `feed.refs`, and a feed's date's `refs`, which are the feed's:
+ * every occurrence carries them), compared exactly but for plain escapes (`normalizeLink`). Empty for a
  * feed's date whose link is the calendar itself (a holiday calendar's dates): such a date has no tags
  * of its own to tell apart.
  *
@@ -361,7 +366,9 @@ export function getEventDateLinks(
   feed: TEventFeed,
   card?: Pick<TPinakesCard, 'refs' | 'occurrence'> | null,
 ): string[] {
-  const feedLinks = new Set([feed.uri, ...(card?.occurrence ? card.refs : [])].map(normalizeLink));
+  const feedLinks = new Set(
+    [feed.uri, ...(feed.refs ?? []), ...(card?.occurrence ? card.refs : [])].map(normalizeLink),
+  );
   return links.filter((link) => !feedLinks.has(normalizeLink(link)));
 }
 
@@ -482,14 +489,21 @@ export function getCalendarLinks(rows: readonly Pick<TPinakesCard, 'refs' | 'occ
   return rows.flatMap((row) => (row.occurrence ? [row.occurrence.feed_uri, ...(row.refs ?? [])] : []));
 }
 
-/** The form of a calendar's link: a `webcal:` one, an `.ics` file, an `/ical` export, one shared from Nextcloud. */
-const CALENDAR_LINK = /^webcals?:|\.ics(?:$|[?#])|\/ical(?:$|[/?#])/i;
-const hasCalendarForm = (link: string) => CALENDAR_LINK.test(link) || SHARED_CALENDAR.test(link);
+/**
+ * The form of a calendar's link: a `webcal:` one, an `.ics` file, an `/ical` export, one shared from Nextcloud. Read
+ * without its query and fragment, which may name another link (`?back=/ical/`).
+ */
+const CALENDAR_LINK = /^webcals?:|\.ics$|\/ical(?:$|\/)/i;
+const hasCalendarForm = (link: string) => {
+  const [address] = link.split(/[?#]/);
+  return CALENDAR_LINK.test(address) || SHARED_CALENDAR.test(address);
+};
 
 /**
  * An event with no calendar's link among its other links (`aliases`): not one of `calendars` in any spelling
  * (`normalizeLink`), nor, for an event with a page, one of a calendar's form, as the event's calendar may be in
  * no row. A calendar is a resource of its own: saving, removing or counting the event is never the calendar's.
+ * What neither says, the event's group does, read by its card's footer (`useEventFeed`).
  */
 export function withoutCalendarLinks(event: TEventInstance, calendars: readonly string[]): TEventInstance {
   if (!event.aliases?.length) return event;

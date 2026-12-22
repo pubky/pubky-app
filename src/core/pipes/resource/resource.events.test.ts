@@ -463,6 +463,18 @@ describe('getEventFeed', () => {
     expect(getEventFeed(MEETUP_DATE, MEETUP_MEMBERS)).toEqual(FEED);
   });
 
+  it('has the links people wrote for the feed, which its date carries', () => {
+    const ref = 'https://cal.example/zurich-meetups';
+    const members = MEETUP_MEMBERS.map((member) => (member.occurrence ? { ...member, refs: [ref] } : member));
+
+    const feed = getEventFeed(MEETUP_DATE, members)!;
+    expect(feed).toEqual({ ...FEED, refs: [ref] });
+    expect(getEventDateLinks([MEETUP_DATE.uri, FEED.uri, ref, ...MEETUP_DATE.aliases], feed)).toEqual([
+      MEETUP_DATE.uri,
+      ...MEETUP_DATE.aliases,
+    ]);
+  });
+
   it('is none for a group without a feed’s date, and for a card outside a group', () => {
     const pages = MEETUP_MEMBERS.map((member) => ({ ...member, occurrence: null }));
 
@@ -640,6 +652,17 @@ describe('toEventInstance', () => {
 
     expect(toEventInstance(page, details, listed).aliases).toEqual([dec9.uri]);
     expect(toEventInstance(page, MEETUP_DATE).aliases).toEqual([dec9.uri]);
+  });
+
+  it('reads a calendar’s form in a link’s path alone', () => {
+    const aliases = ['https://luma.com/a?back=/ical/', 'https://luma.com/a?file=x.ics', 'https://luma.com/a#/ical'];
+    const calendars = ['https://luma.com/ical/a?b=1', 'https://luma.com/a.ics?b=1'];
+
+    expect(toEventInstance(CONCERT, { ...DETAILS, id: CONCERT.id, aliases: [...aliases, ...calendars] })).toMatchObject(
+      {
+        aliases,
+      },
+    );
   });
 
   it('keeps the other spelling of an event that is a calendar file itself', () => {
