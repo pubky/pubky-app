@@ -13,6 +13,7 @@ import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { resolveResumeAnchor } from '@/controllers/stream/posts/posts.utils';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
 import { isPostDeleted } from '@/libs/utils/utils';
@@ -24,6 +25,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
 import { CollectionCardSkeleton } from '@/organisms/Collections/CollectionCard/CollectionCard.skeleton';
 import { uniqueAuthors } from '@/organisms/Collections/collections.utils';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 interface DiscoverCursor {
@@ -118,6 +120,7 @@ export function DiscoverCollections() {
   // pubky once the store rehydrates — that race surfaces as a flash of
   // unfiltered cards followed by the empty state.
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
+  const discover = useCapability('collections');
   const streamId = buildDiscoverCollectionsStreamId();
 
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
@@ -223,11 +226,14 @@ export function DiscoverCollections() {
       }
       Logger.error('[DiscoverCollections] Failed to fetch slice', { error });
       // Mirror `MyCollections`' `useStreamPagination({ onError })` toast so the
-      // three Collections sections fail consistently from the user's POV.
-      toast({
-        variant: 'error',
-        description: ui('failedToLoadCollectionsPleaseTryAgain'),
-      });
+      // three Collections sections fail consistently from the user's POV. A read
+      // the local index cannot offer here is no failure, and the section is left out.
+      if (unavailableCapability(error) === null) {
+        toast({
+          variant: 'error',
+          description: ui('failedToLoadCollectionsPleaseTryAgain'),
+        });
+      }
       // Give up on this load so the spinner clears.
       setReachedEnd(true);
     } finally {
@@ -287,10 +293,12 @@ export function DiscoverCollections() {
     } catch (error) {
       if (!isCurrent()) return;
       Logger.error('[DiscoverCollections] Failed to fetch slice', { error });
-      toast({
-        variant: 'error',
-        description: ui('failedToLoadCollectionsPleaseTryAgain'),
-      });
+      if (unavailableCapability(error) === null) {
+        toast({
+          variant: 'error',
+          description: ui('failedToLoadCollectionsPleaseTryAgain'),
+        });
+      }
       // Give up on this action so the spinner clears.
       setReachedEnd(true);
     } finally {
@@ -407,11 +415,14 @@ export function DiscoverCollections() {
   // false and Show More will be visible instead — that's intentional.
   const showEmpty = !loading && reachedEnd && displayIds.length === 0;
 
+  // A visitor's local index has no network to discover from, and no Nexus answers for it
+  if (discover?.class === 'unavailable') return null;
+
   return (
     <Container overrideDefaults data-cy="discover-collections-section" className="flex w-full flex-col gap-4">
       <Container overrideDefaults className="flex items-center gap-3">
         <Heading level={2} size="lg" className="font-light text-muted-foreground">
-          {ui('discoverCollections')}
+          {discover?.tag ? ui('discoverInYourNetwork') : ui('discoverCollections')}
         </Heading>
         {showSkeletons ? <AvatarStackSkeleton count={3} size="md" /> : <AvatarStack pubkys={headerPubkys} />}
       </Container>

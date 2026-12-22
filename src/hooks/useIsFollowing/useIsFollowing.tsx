@@ -32,6 +32,7 @@ export function useIsFollowing(targetUserId: string): UseIsFollowingResult {
   const enabled = !!targetUserId && !!currentUserPubky && targetUserId !== currentUserPubky;
 
   const { data: relationship, isLoading } = useLocalFirstQuery<NexusUserRelationship>({
+    key: ['user.relationships', targetUserId, currentUserPubky],
     queryFn: () => UserController.getRelationships({ userId: targetUserId }),
     fetchFn: () => UserController.fetch({ userId: targetUserId }),
     deps: [targetUserId, currentUserPubky],

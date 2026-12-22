@@ -202,6 +202,41 @@ describe('PostStreamApplication: score cursors come from Nexus, not from local i
     await expect(PostStreamApplication.getCachedLastPostTimestamp({ streamId })).resolves.toBe(NOT_FOUND_CACHED_STREAM);
   });
 
+  it('keeps a post that landed inside a page at its place when another walker built the row meanwhile', async () => {
+    // Two walkers find the row empty and read the stream's top. The first to answer builds the row; the other's read
+    // answers once a post landed inside that page. A next visit loads the row, so it must hold that post in stream
+    // order, not below the oldest post.
+    const shown = [2000, 1998, 1996, 1994, 1992, 1990].map((score) => ({
+      id: `${AUTHOR}:post-${score}`,
+      score,
+      indexedAt: score,
+    }));
+    const late = { id: `${AUTHOR}:late`, score: 1999, indexedAt: 1999 };
+    await persistDetails([...shown, late]);
+    const held = [...shown];
+    const slowAnswer = Promise.withResolvers<void>();
+    let reads = 0;
+    vi.spyOn(NexusPostStreamService, 'fetch').mockImplementation(async ({ params }) => {
+      reads += 1;
+      if (reads === 1) await slowAnswer.promise;
+      const start = params.start;
+      const page = held.filter((post) => start === undefined || post.score <= start).slice(0, params.limit);
+      return { post_keys: ids(page), last_post_score: page[page.length - 1]?.score ?? null };
+    });
+
+    const slow = runRound(streamId, { lastPostId: undefined, streamTail: NOT_FOUND_CACHED_STREAM });
+    await vi.waitFor(() => expect(reads).toBe(1));
+    const fast = await runRound(streamId, { lastPostId: undefined, streamTail: NOT_FOUND_CACHED_STREAM });
+    expect(fast.nextPageIds).toEqual(ids(shown));
+    held.splice(1, 0, late);
+    slowAnswer.resolve();
+    await slow;
+
+    const row = await LocalStreamPostsService.read({ streamId });
+    expect(row?.stream).toEqual(ids([shown[0], late, ...shown.slice(1)]));
+    expect(row?.tailCursor).toBe(1990);
+  });
+
   it('converges within a bounded number of rounds when a legacy row ends on an edited post', async () => {
     // Legacy row (no cursor) whose tail is an edited post: the one-time indexed_at seed
     // points above the cache, so the first Nexus page repeats cached posts. The Nexus

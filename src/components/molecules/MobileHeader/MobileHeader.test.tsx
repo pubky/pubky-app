@@ -67,33 +67,27 @@ describe('MobileHeader', () => {
     expect(document.querySelector('.lucide-lightbulb')).toBeInTheDocument();
   });
 
-  it('renders with outer container classes', () => {
+  // The row paints the background, above what the header layers under itself, as the shade of the sync details.
+  it('renders with outer container classes and the background on its row', () => {
     const { container } = render(<MobileHeader />);
     const outerContainer = container.firstChild as HTMLElement;
-    expect(outerContainer).toHaveClass(
-      'sticky',
-      'top-0',
-      'z-(--z-mobile-menu)',
+    expect(outerContainer).toHaveClass('sticky', 'top-0', 'z-(--z-mobile-menu)', 'lg:hidden');
+    expect(outerContainer).not.toHaveClass('bg-linear-to-b');
+    expect(outerContainer.firstChild).toHaveClass(
       'bg-linear-to-b',
       'from-(--background)',
       'from-35%',
       'to-transparent',
-      'lg:hidden',
     );
   });
 
   it('renders with solid background when hasGradientBackground is false', () => {
     const { container } = render(<MobileHeader hasGradientBackground={false} />);
     const outerContainer = container.firstChild as HTMLElement;
-    expect(outerContainer).toHaveClass(
-      'sticky',
-      'top-0',
-      'z-(--z-mobile-menu)',
-      'lg:hidden',
-      'bg-background',
-      'shadow-xs',
-    );
-    expect(outerContainer).not.toHaveClass('bg-linear-to-b');
+    expect(outerContainer).toHaveClass('sticky', 'top-0', 'z-(--z-mobile-menu)', 'lg:hidden');
+    expect(outerContainer).not.toHaveClass('bg-background');
+    expect(outerContainer.firstChild).toHaveClass('bg-background', 'shadow-xs');
+    expect(outerContainer.firstChild).not.toHaveClass('bg-linear-to-b');
   });
 
   it('uses fixed positioning when fixed prop is true', () => {

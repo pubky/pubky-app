@@ -73,3 +73,58 @@ describe('concurrent picker regression', () => {
     },
   );
 });
+
+describe('closed pickers', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ currentUserPubky: AUTHOR, session: mockSession(), restoreStatus: 'ready' });
+    stubMemoryHomeserver(AUTHOR);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  // A settled picker has nothing left to deliver: let every pending read and effect land.
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it("share one read of the viewer's collections and fetch none on a miss", async () => {
+    const postId = await PostController.commitCreate({ authorId: AUTHOR, content: 'A post' });
+    const read = vi.spyOn(PostController, 'getAuthoredCollections');
+    const fetch = vi.spyOn(PostController, 'fetchAuthoredCollections').mockResolvedValue(null);
+
+    const pickers = [1, 2, 3, 4].map(() => renderHook(() => usePostSaveTargets(postId, { isPickerOpen: false })));
+    await waitFor(() => pickers.forEach((picker) => expect(picker.result.current.isBookmarkLoading).toBe(false)));
+    await settle();
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('render only when a collections change flips their own saved state', async () => {
+    const postId = await PostController.commitCreate({ authorId: AUTHOR, content: 'A post' });
+    const otherPostId = await PostController.commitCreate({ authorId: AUTHOR, content: 'Another post' });
+    const collectionId = await PostController.commitCreateCollection({ authorId: AUTHOR, name: 'Reading', items: [] });
+    const renders = [0, 0, 0];
+    const pickers = renders.map((_, i) =>
+      renderHook(() => {
+        renders[i] += 1;
+        return usePostSaveTargets(postId, { isPickerOpen: false });
+      }),
+    );
+    const open = renderHook(() => usePostSaveTargets(otherPostId, { isPickerOpen: true }));
+    await waitFor(() => expect(open.result.current.collections).toHaveLength(1));
+    await settle();
+    const settled = [...renders];
+
+    await act(async () => {
+      await PostController.commitCreateCollection({ authorId: AUTHOR, name: 'Elsewhere', items: [] });
+    });
+    await waitFor(() => expect(open.result.current.collections).toHaveLength(2));
+    await settle();
+    expect(renders).toEqual(settled);
+    pickers.forEach((picker) => expect(picker.result.current.isSaved).toBe(false));
+
+    await act(async () => {
+      await PostController.commitUpdateCollectionItem({ collectionId, postId, shouldAdd: true });
+    });
+    await waitFor(() => pickers.forEach((picker) => expect(picker.result.current.isSaved).toBe(true)));
+  });
+});

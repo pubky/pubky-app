@@ -11,7 +11,7 @@ import {
 } from '@/config/tags';
 import { useEnrichedTags } from '@/hooks/useEnrichedTags/useEnrichedTags';
 import { useEntityTags } from '@/hooks/useEntityTags/useEntityTags';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { cn, generateRandomColor, getDisplayTags } from '@/libs/utils/utils';
 import { PostTag } from '@/molecules/PostTag/PostTag';
 import { PostTagAddButton } from '@/molecules/PostTagAddButton/PostTagAddButton';
@@ -59,12 +59,14 @@ export function ClickableTagsList({
   onTagClose,
   onTagAdd,
   onAddButtonClick,
+  emptySlot,
 }: ClickableTagsListProps) {
   // State for add mode input visibility
   const [isAdding, setIsAdding] = React.useState(addMode ? false : showInput);
 
   // Auth requirement for tag actions
-  const { isAuthenticated, requireAuth } = useRequireAuth();
+  const isAuthenticated = useIsAuthenticated();
+  const { requireAuth } = useRequireAuth();
 
   // Use unified entity tags hook
   const {
@@ -132,7 +134,9 @@ export function ClickableTagsList({
   const hasVisibleTags = visibleTags.length > 0;
   const hasAddButton = !readOnly && showAddButton && !showInput && !isAdding;
 
-  if (!hasVisibleTags && !hasInput && !hasAddButton) return null;
+  const showEmptySlot = !hasVisibleTags && emptySlot != null;
+
+  if (!hasVisibleTags && !hasInput && !hasAddButton && !showEmptySlot) return null;
 
   // Handle add button click with auth requirement
   const handleAddButtonClick = () => {
@@ -172,6 +176,8 @@ export function ClickableTagsList({
             />
           </PostTagPopoverWrapper>
         ))}
+
+        {showEmptySlot && emptySlot}
 
         {/* Add tag input / add button switch with shared animation */}
         {(hasInput || hasAddButton) && (

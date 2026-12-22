@@ -43,6 +43,7 @@ function mockStream(users: UserStreamUser[], overrides: Partial<ReturnType<typeo
     isLoading: false,
     isLoadingMore: false,
     error: null,
+    unavailable: null,
     refetch: vi.fn(),
     ...overrides,
   });

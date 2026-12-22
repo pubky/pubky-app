@@ -9,6 +9,7 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
 import { HOT_TAGS_FEATURED_COUNT } from '@/config/tags';
 import { useBulkUserAvatars } from '@/hooks/useBulkUserAvatars/useBulkUserAvatars';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useHotTags } from '@/hooks/useHotTags/useHotTags';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
@@ -80,12 +81,20 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   const handleTagClick = (tagName: string) => {
     router.push(`${APP_ROUTES.SEARCH}?tags=${encodeURIComponent(tagName)}`);
   };
+  // The local index ranks the tags of the user's network, not everyone's
+  const rankings = useCapability('rankings');
+  const title = rankings?.tag ? ui('hotInYourNetwork') : ui('hotTags');
+  // A title that says whose tags these are shows on a phone too, where the tab bar alone would lose it
+  const headingClass = cn('font-light text-muted-foreground', !rankings?.tag && 'sr-only lg:not-sr-only');
+
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (rankings?.class === 'unavailable') return null;
 
   if (error) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
-        <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {ui('hotTags')}
+        <Heading level={5} size="lg" className={headingClass}>
+          {title}
         </Heading>
         <Typography className="text-destructive">{ui('failedToLoadTags')}</Typography>
       </Container>
@@ -95,8 +104,8 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   if (isEffectivelyLoading) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
-        <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {ui('hotTags')}
+        <Heading level={5} size="lg" className={headingClass}>
+          {title}
         </Heading>
         <HotTagsCardsSectionSkeleton maxAvatars={maxAvatars} />
       </Container>
@@ -109,8 +118,8 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
       className={cn('flex w-full flex-col gap-2', className)}
       data-testid="hot-tags-cards-section"
     >
-      <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-        {ui('hotTags')}
+      <Heading level={5} size="lg" className={headingClass}>
+        {title}
       </Heading>
       {featuredTags.length === 0 ? (
         <Typography className="font-light text-muted-foreground">{ui('noTagsToShow')}</Typography>

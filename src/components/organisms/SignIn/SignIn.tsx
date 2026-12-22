@@ -32,7 +32,7 @@ import { useSignInStore } from '@/stores/signIn/signIn.store';
 import type { SignInState } from '@/stores/signIn/signIn.types';
 
 // Step configuration for the progress display
-const SIGN_IN_STEPS = ['profileChecked', 'bootstrapFetched', 'dataPersisted', 'homeserverSynced'] as const;
+const SIGN_IN_STEPS = ['profileChecked', 'homeserverSynced', 'bootstrapFetched'] as const;
 type StepKey = (typeof SIGN_IN_STEPS)[number];
 type StepStatus = 'completed' | 'running' | 'pending';
 const getStepStatus = (stepKey: StepKey, state: SignInState): StepStatus => {

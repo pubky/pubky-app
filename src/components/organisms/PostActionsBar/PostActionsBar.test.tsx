@@ -1,11 +1,36 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
+import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import type { Pubky } from '@/models/models.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { authInitialState } from '@/stores/auth/auth.types';
 import { PostActionsBar } from './PostActionsBar';
+
+const VIEWER = 'viewer-pubky' as Pubky;
+
+/** Runs the app on the local index for a signed-in viewer, as counts are then of their network. */
+function runLocalIndexForViewer() {
+  process.env.PUBKY_RUNTIME_INDEXER_SOURCES = 'local';
+  resetRuntimeConfigForTests();
+  useAuthStore.setState({ currentUserPubky: VIEWER });
+}
+
+function runNexus() {
+  delete process.env.PUBKY_RUNTIME_INDEXER_SOURCES;
+  resetRuntimeConfigForTests();
+  useAuthStore.setState({ ...authInitialState });
+}
 
 // Mock hooks
 const mockUsePostCounts = vi.fn();
 const mockUsePostDetails = vi.fn();
 const mockUseBookmark = vi.fn();
+const tagsMayGrow = vi.hoisted(() => ({ current: false }));
+
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useTagsArriving: () => tagsMayGrow.current,
+}));
 
 vi.mock('@/hooks/usePostCounts/usePostCounts', () => ({
   usePostCounts: (postId: string) => mockUsePostCounts(postId),
@@ -20,8 +45,8 @@ vi.mock('@/hooks/useBookmark/useBookmark', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
-    isAuthenticated: true,
     waitForAuth: async () => true,
     requireAuth: <T,>(action: () => T) => action(),
   }),
@@ -122,6 +147,7 @@ vi.mock('@/atoms/Typography/Typography', () => {
 describe('PostActionsBar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tagsMayGrow.current = false;
     // Default mock implementations
     mockUseBookmark.mockReturnValue({
       isBookmarked: false,
@@ -158,6 +184,20 @@ describe('PostActionsBar', () => {
     expect(screen.getByTestId('post-save-picker')).toHaveAttribute('data-post-id', 'viewer:repost');
     expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(5);
+  });
+
+  it('holds back a tag count of zero while tags may still arrive, and shows a count it has', () => {
+    tagsMayGrow.current = true;
+    mockUsePostCounts.mockReturnValue({ postCounts: { unique_tags: 0, replies: 0, reposts: 0 }, isLoading: false });
+    const { rerender } = render(<PostActionsBar postId="post-1" />);
+
+    expect(screen.getByRole('button', { name: 'Tag post, tags still arriving' })).toBeInTheDocument();
+    expect(screen.getByTestId('post-tag-count-arriving')).toBeInTheDocument();
+
+    mockUsePostCounts.mockReturnValue({ postCounts: { unique_tags: 2, replies: 0, reposts: 0 }, isLoading: false });
+    rerender(<PostActionsBar postId="post-1" />);
+    expect(screen.getByRole('button', { name: 'Tag post (2)' })).toBeInTheDocument();
+    expect(screen.queryByTestId('post-tag-count-arriving')).not.toBeInTheDocument();
   });
 
   it('keeps saved membership on the repost while actions address the original', () => {
@@ -264,5 +304,24 @@ describe('PostActionsBar', () => {
       'hover:bg-black/70',
     );
     expect(screen.getAllByTestId('typography')[0]).toHaveClass('text-white/80');
+  });
+
+  describe('with the local index', () => {
+    afterEach(runNexus);
+
+    it('says the tag, reply and repost counts are of the viewer network', () => {
+      runLocalIndexForViewer();
+      mockUsePostCounts.mockReturnValue({ postCounts: { unique_tags: 2, replies: 8, reposts: 3 }, isLoading: false });
+      render(
+        <TooltipProvider>
+          <PostActionsBar postId="author:original" />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('button', { name: 'Tag post (2), in your network' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reply to post (8), in your network' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Repost (3), in your network' })).toBeInTheDocument();
+      expect(screen.getByText('8')).toBeInTheDocument();
+    });
   });
 });

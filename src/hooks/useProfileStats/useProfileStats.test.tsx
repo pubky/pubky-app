@@ -33,15 +33,12 @@ const {
   };
 });
 
-// Mock dexie-react-hooks
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: vi.fn((queryFn, deps) => {
-    // Execute the query function to return mock data
-    if (queryFn) {
-      void queryFn();
-    }
-    return mockUserCounts.current === undefined ? undefined : { query: deps[0], data: mockUserCounts.current };
-  }),
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
+    return mockUserCounts.current;
+  },
 }));
 
 // Mock useNotifications from direct path (used by useProfileStats)
@@ -134,6 +131,24 @@ describe('useProfileStats', () => {
       expect(result.current.stats.friends).toBe(0);
       expect(result.current.stats.uniqueTags).toBe(0);
       expect(result.current.stats.notifications).toBe(0);
+    });
+
+    it('stays loading while counts missing locally are fetched', () => {
+      setMockUserCounts(undefined);
+      const fetchCounts = vi.mocked(UserController.fetchCounts);
+      const settles = fetchCounts.getMockImplementation();
+      fetchCounts.mockImplementation(() => new Promise(() => {}));
+      try {
+        const { result, rerender } = renderHook(() => useProfileStats('test-user-id'));
+        expect(result.current.isLoading).toBe(true);
+
+        setMockUserCounts(null);
+        rerender();
+
+        expect(result.current.isLoading).toBe(true);
+      } finally {
+        if (settles !== undefined) fetchCounts.mockImplementation(settles);
+      }
     });
 
     it('returns correct stats when user counts exist', () => {
@@ -330,14 +345,12 @@ describe('useProfileStats', () => {
   });
 
   describe('Edge cases', () => {
-    it('handles empty userId - returns loading true (query returns null for empty userId)', () => {
-      // When userId is empty, the query returns null (not found)
-      // but the mock returns undefined by default (query not executed)
+    it('handles empty userId: zero stats, not loading', () => {
       setMockUserCounts(undefined);
       const { result } = renderHook(() => useProfileStats(''));
 
       expect(result.current.stats.posts).toBe(0);
-      expect(result.current.isLoading).toBe(true);
+      expect(result.current.isLoading).toBe(false);
     });
 
     it('handles large count values', () => {

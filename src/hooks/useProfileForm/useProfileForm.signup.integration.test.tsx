@@ -15,7 +15,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/test',
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
 }));
-vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({ useRequireAuth: () => ({ waitForAuth: async () => true }) }));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
+  useRequireAuth: () => ({ waitForAuth: async () => true }),
+}));
 vi.mock('@/libs/image/stripImageMetadata', () => ({ stripImageMetadata: async (file: File) => file }));
 vi.mock('@/molecules/Toaster/toast');
 

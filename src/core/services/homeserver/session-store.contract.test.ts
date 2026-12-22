@@ -2,7 +2,8 @@ import { webcrypto } from 'node:crypto';
 import { AuthFlowKind, Keypair, Pubky, validateCapabilities } from '@synonymdev/pubky';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApplication } from '@/application/auth/auth';
-import { APP_CAPABILITIES, getAuthClientId, LOCKS_CAPABILITIES } from '@/config/auth';
+import { APP_CAPABILITIES, getAuthClientId, INDEXER_KEY_CAPABILITY, LOCKS_CAPABILITIES } from '@/config/auth';
+import { getHomeserverCapabilities } from '@/config/network';
 import { isRetryable } from '@/libs/error/error.utils';
 import grantAuth015 from './grant-auth-0.15.fixture.json';
 import { HomeserverService } from './homeserver';
@@ -244,6 +245,26 @@ describe('SDK upgrade grant compatibility', () => {
       }
     },
   );
+
+  it('builds the app’s signed approval link: no relay secret, a key to seal the approval to, and the index key apart', async () => {
+    const flow = await new Pubky().startGrantAuthFlow(getHomeserverCapabilities(), AuthFlowKind.signin(), {
+      clientId: getAuthClientId(),
+      relay: 'https://relay.example/inbox/',
+      approvalFormat: 'signedApprovalV1',
+    });
+    try {
+      const params = new URL(flow.authorizationUrl).searchParams;
+      expect(params.get('af')).toBe('v1');
+      expect(params.get('epk')).toBeTruthy();
+      // Signers that take only the bare-grant link require this secret, so they refuse the app's link.
+      expect(params.has('secret')).toBe(false);
+      const caps = params.get('caps')!.split(',');
+      expect(caps).toContain(INDEXER_KEY_CAPABILITY);
+      expect(caps).toContain('/priv/app.pubky/v1/:rw');
+    } finally {
+      flow.free();
+    }
+  });
 
   it.each(['local', 'delegated'] as const)('resumes a %s pending login saved by SDK 0.15', async (mode) => {
     // Generated offline with 0.15 saveLocal/saveDelegated, never authorized by a user.

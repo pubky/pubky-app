@@ -19,12 +19,11 @@ vi.mock('@/controllers/user/user', () => ({
   },
 }));
 
-// Mock dexie-react-hooks: run the query (so the controller call can be asserted) and hand
-// the hook a controlled value instead of the real IndexedDB read.
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (queryFn: () => Promise<unknown>, deps: unknown[]) => {
-    queryFn();
-    return mockState.liveQueryValue === undefined ? undefined : { query: deps[0], data: mockState.liveQueryValue };
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
+    return mockState.liveQueryValue;
   },
 }));
 

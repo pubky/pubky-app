@@ -23,7 +23,7 @@ import type {
   TUpdateCollectionItemParams,
 } from '@/controllers/post/post.types';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer, captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { hasRequiredCapabilities } from '@/libs/capabilities/capabilities';
 import { ClientErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -132,7 +132,7 @@ export class PostController {
    * @returns Post details or null if not found
    */
   static async getOrFetch(params: TGetOrFetchPostParams): Promise<PostDetailsModelSchema | null> {
-    return await PostApplication.getOrFetch({ ...this.withViewer(params), isCurrent: captureViewerSession() });
+    return await PostApplication.getOrFetch({ ...this.withViewer(params), isCurrent: captureViewer() });
   }
 
   /**
@@ -144,7 +144,7 @@ export class PostController {
    * @returns Post details or null if not found
    */
   static async fetch(params: TGetOrFetchPostParams): Promise<PostDetailsModelSchema | null> {
-    return await PostApplication.fetch({ ...this.withViewer(params), isCurrent: captureViewerSession() });
+    return await PostApplication.fetch({ ...this.withViewer(params), isCurrent: captureViewer() });
   }
 
   /**
@@ -160,7 +160,7 @@ export class PostController {
   }
 
   static async fetchAuthoredCollections(params: TAuthoredCollectionsParams): Promise<CollectionPost[] | null> {
-    return await PostApplication.fetchAuthoredCollections({ ...params, isCurrent: captureViewerSession() });
+    return await PostApplication.fetchAuthoredCollections({ ...params, isCurrent: captureViewer() });
   }
 
   /**

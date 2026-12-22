@@ -40,8 +40,8 @@ vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
-    isAuthenticated: true,
     waitForAuth: async () => true,
     requireAuth: (action: () => void) => action(),
   }),

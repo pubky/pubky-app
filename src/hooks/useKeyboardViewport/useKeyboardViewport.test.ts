@@ -229,6 +229,40 @@ describe('useKeyboardViewport', () => {
     expect(mockVisualViewport.addEventListener).not.toHaveBeenCalled();
   });
 
+  // A closed dialog keeps the hook mounted but disabled, once per dialog of every card on a feed: a read of the
+  // viewport there would force a layout of the page each card's commit had just changed.
+  it('reads no viewport size while disabled', () => {
+    const innerHeightReads = vi.fn(() => 800);
+    Object.defineProperty(window, 'innerHeight', { configurable: true, get: innerHeightReads });
+    const clientHeightReads = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+
+    const { result, rerender } = renderHook(({ enabled }) => useKeyboardViewport({ enabled }), {
+      initialProps: { enabled: false },
+    });
+    rerender({ enabled: false });
+
+    expect(result.current.isKeyboardVisible).toBe(false);
+    expect(result.current.keyboardHeight).toBe(0);
+    expect(innerHeightReads).not.toHaveBeenCalled();
+    expect(clientHeightReads).not.toHaveBeenCalled();
+  });
+
+  it('measures once enabled', () => {
+    const { result, rerender } = renderHook(({ enabled }) => useKeyboardViewport({ enabled }), {
+      initialProps: { enabled: false },
+    });
+    mockVisualViewport.height = 500;
+    rerender({ enabled: true });
+
+    expect(result.current).toEqual({
+      isKeyboardVisible: true,
+      keyboardHeight: 300,
+      keyboardTop: 500,
+      viewportHeight: 500,
+      viewportOffsetTop: 0,
+    });
+  });
+
   it('debounces viewport updates while opening', async () => {
     const { result } = renderHook(() => useKeyboardViewport({ debounceMs: 50 }));
 

@@ -1,8 +1,22 @@
-import { getCdnUrl, getNexusUrl, getStreamCacheMaxAgeMs } from '@/libs/runtime-config/runtime-config';
+import {
+  getCdnUrl,
+  getIndexerSources,
+  getNexusUrl,
+  getStreamCacheMaxAgeMs,
+} from '@/libs/runtime-config/runtime-config';
 
 // Runtime-configurable: read via getters at call time (PUBKY_RUNTIME_*, staging defaults in
 // dev/test). See @/libs/runtime-config.
-export { getCdnUrl, getNexusUrl, getStreamCacheMaxAgeMs };
+export { getCdnUrl, getIndexerSources, getNexusUrl, getStreamCacheMaxAgeMs };
+
+/**
+ * Whether this build can read from Nexus at all (`PUBKY_RUNTIME_INDEXER_SOURCES`). Which source answers a read now is
+ * the read source's call (`ReadSourceService`).
+ */
+export const buildHasNexus = (): boolean => getIndexerSources().includes('nexus');
+
+/** Whether this build can read from the index this browser builds from homeservers at all. */
+export const buildHasLocalIndex = (): boolean => getIndexerSources().includes('local');
 
 /**
  * The path Nexus serves v1 files under, in place of the `/static` the CDN runtime value ends in:
@@ -20,8 +34,14 @@ export const NEXUS_V1_STATIC_PATH = '/v1/static';
 export const NEXUS_API_VERSION = 'v1';
 export type NexusApiVersion = typeof NEXUS_API_VERSION | 'v0';
 
-/** The base of the v1 file routes, derived from the CDN runtime value: it has no env var of its own. */
-export const getV1CdnUrl = (): string => `${getCdnUrl().replace(/(?:\/static)?\/?$/, '')}${NEXUS_V1_STATIC_PATH}`;
+/**
+ * The base of the v1 file routes, derived from the CDN runtime value: it has no env var of its own. `undefined`
+ * like the CDN value, only when the indexer sources leave Nexus out.
+ */
+export const getV1CdnUrl = (): string | undefined => {
+  const cdnUrl = getCdnUrl();
+  return cdnUrl === undefined ? undefined : `${cdnUrl.replace(/(?:\/static)?\/?$/, '')}${NEXUS_V1_STATIC_PATH}`;
+};
 
 export const NEXUS_NOTIFICATIONS_LIMIT = 30;
 export const NEXUS_POSTS_PER_PAGE = 10; // Number of posts to fetch per page in streams
@@ -78,3 +98,24 @@ export const STARTER_PACK_RESERVED_TAGS = [
   'illegal_activities',
   'il_adult_nu_sex_act',
 ] as const;
+
+/** Calls in a row that must fail to reach Nexus (network error, timeout, 5xx) before it counts as unreachable. */
+export const NEXUS_HEALTH_FAILURES = 3;
+
+/** A request to Nexus not answered by then is ended and counts as a failed one, so a hung Nexus is found too. */
+export const NEXUS_REQUEST_TIMEOUT_MS = 10_000;
+
+/** Least time Nexus counts as unreachable before a probe may bring it back, so the read source does not flap. */
+export const NEXUS_HEALTH_MIN_STAY_MS = 60_000;
+
+/** How often an unreachable Nexus is probed once the minimum stay has passed. */
+export const NEXUS_HEALTH_PROBE_INTERVAL_MS = 15_000;
+
+/** The user's read source choice on this device, in local storage under this prefix and the account's key. */
+export const READ_SOURCE_CHOICE_PREFIX = 'pubky-read-source:';
+
+/** The read sources the app's cache was filled from on this device, so a switch in any tab empties it once. */
+export const READ_SOURCE_CACHE_KEY = 'pubky-read-source-cache';
+
+/** Whether this device's tabs reach Nexus (`up:<time>`, `down:<time>`): every tab turns with the first to find out. */
+export const NEXUS_HEALTH_KEY = 'pubky-nexus-health';

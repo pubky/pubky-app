@@ -159,6 +159,7 @@ describe('NexusBootstrapService', () => {
 
       expect(mockFetch).toHaveBeenCalledWith(bootstrapApi.get(pubky), {
         method: 'GET',
+        signal: expect.any(AbortSignal),
       });
       // Past the read boundary: local kinds, every tag with its derived `relationship`
       const folded = (tags: { label: string }[]) => tags.map((tag) => ({ ...tag, relationship: false }));
@@ -273,6 +274,7 @@ describe('NexusBootstrapService', () => {
         headers: {
           'Content-Type': 'application/json',
         },
+        signal: expect.any(AbortSignal),
       });
     });
 

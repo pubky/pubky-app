@@ -1,4 +1,6 @@
 import './globals.css';
+import { Suspense } from 'react';
+import { connection } from 'next/server';
 import type { Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
@@ -8,6 +10,7 @@ import { TOOLTIP_DELAY_MS } from '@/config/ui';
 import { clientMessages } from '@/i18n/clientMessages';
 import { LanguageSync } from '@/i18n/LanguageSync';
 import { localizedMetadata } from '@/i18n/metadata';
+import { Env } from '@/libs/env/env';
 import { RootContainer } from '@/molecules/ContainerRoot/ContainerRoot';
 import { StructuredData } from '@/molecules/StructuredData/StructuredData';
 import { Toaster } from '@/molecules/Toaster/Toaster';
@@ -34,12 +37,12 @@ export async function generateMetadata() {
   });
 }
 
-// Force dynamic rendering since RootContainer serializes runtime config per-request
-// (PUBKY_RUNTIME_* env vars must be read at request time, not baked in at build time)
-export const dynamic = 'force-dynamic';
-
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // RootContainer serializes the runtime config into the HTML, so a server renders every request
+  // (PUBKY_RUNTIME_* is read at request time). The static export bakes the build's config instead.
+  if (!Env.NEXT_PUBLIC_STATIC_EXPORT) await connection();
   const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
+  const appShell = <AppShell>{children}</AppShell>;
   return (
     <RootContainer locale={locale}>
       <NextIntlClientProvider messages={clientMessages(messages)}>
@@ -67,7 +70,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <PwaManager />
               <Toaster />
               <ErrorBoundaryProvider>
-                <AppShell>{children}</AppShell>
+                {/*
+                  useSearchParams() (RouteGuardProvider and others) has to sit under a Suspense boundary
+                  when a page is prerendered, as every page of the static export is. A server render
+                  gets none: there it would stream the app as a late hidden segment, swapped in after
+                  the first paint, instead of in the first flush.
+                */}
+                {Env.NEXT_PUBLIC_STATIC_EXPORT ? <Suspense>{appShell}</Suspense> : appShell}
               </ErrorBoundaryProvider>
             </GlobalErrorHandlerProvider>
           </ServiceWorkerRegistrationProvider>

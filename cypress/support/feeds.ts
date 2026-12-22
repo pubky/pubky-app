@@ -134,8 +134,8 @@ const timelineShows = ($body: JQuery<HTMLElement>, text: string) =>
  * behind 'See new posts', which this clicks. Waits on the post's text, not its card, because a card
  * mounts with a loading skeleton before its post details arrive.
  */
-export const revealPostInTimeline = (text: string) => {
-  cy.get('body', { timeout: 30_000 })
+export const revealPostInTimeline = (text: string, { timeout = 30_000 }: Partial<Cypress.Timeoutable> = {}) => {
+  cy.get('body', { timeout })
     .should(($body) => {
       const revealable = timelineShows($body, text) || $body.find(NEW_POSTS_BUTTON).length > 0;
       expect(revealable, `'${text}' or 'See new posts' in the timeline`).to.equal(true);

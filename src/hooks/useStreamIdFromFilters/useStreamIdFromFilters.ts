@@ -1,3 +1,6 @@
+import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { useDefaultHomeReach } from '@/hooks/useDefaultHomeReach/useDefaultHomeReach';
+import { servableReach, useReachGates } from '@/hooks/useReachGates/useReachGates';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useHomeStore } from '@/stores/home/home.store';
@@ -36,17 +39,20 @@ export function useStreamIdFromFilters(contentOverride?: ContentType): PostStrea
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const authHasHydrated = useAuthStore((state) => state.hasHydrated);
   const effectiveContent = contentOverride ?? content;
+  // A reach the device's setting cannot serve reads as All, as its filter shows
+  const gates = useReachGates();
+  const reachPending = useDefaultHomeReach();
 
-  if (!homeHasHydrated || !authHasHydrated) {
+  if (!homeHasHydrated || !authHasHydrated || reachPending) {
     return undefined;
   }
 
   return getHomeStreamIdFromFilters({
     sort,
-    reach,
+    reach: servableReach(reach, gates),
     content: effectiveContent,
     currentUserPubky,
     profileTags,
-    taggedAsActive,
+    taggedAsActive: taggedAsActive && !gates.has(TAGGED_AS_FILTER_KEY),
   });
 }

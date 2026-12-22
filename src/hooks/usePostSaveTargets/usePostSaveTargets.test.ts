@@ -42,6 +42,7 @@ vi.mock('@/hooks/useBookmark/useBookmark', () => ({
 }));
 
 vi.mock('@/hooks/useAuthoredCollections/useAuthoredCollections', () => ({
+  useIsInOwnCollection: () => mocks.collection1Saved,
   useAuthoredCollectionsPagination: ({ enabled }: { enabled?: boolean }) => {
     mocks.paginationEnabled = enabled ?? null;
     return {
@@ -284,5 +285,6 @@ describe('usePostSaveTargets', () => {
 
 // These tests exercise the mutation after auth readiness; restore races use the real store in auth-wait tests.
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ waitForAuth: async () => true }),
 }));

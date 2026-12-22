@@ -39,6 +39,13 @@ export const LOCKS_READER_COPY_CAPABILITIES = [
   '/priv/app.pubky/v1/:rw',
 ] as const satisfies readonly Capabilities[];
 
+/**
+ * The key that seals the local index's saved copy (`INDEXER_FILES_PATH`): `e` delivers the user's content keys of that
+ * folder, which a signer may let the user decline. Requested only where the build runs the local index, and never
+ * required to sign in: without it the index stays on the device.
+ */
+export const INDEXER_KEY_CAPABILITY = '/priv/app.pubky/v1/index/:e' satisfies Capabilities;
+
 /** Shared App/Shop storage. Encryption-key permissions are a separate feature. */
 export const SHOP_CAPABILITIES = [
   APP_CAPABILITIES,

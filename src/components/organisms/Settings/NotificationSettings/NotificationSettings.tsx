@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useSettingsActions } from '@/hooks/useSettingsActions/useSettingsActions';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { SettingsSwitchGroup } from '@/molecules/Settings/SettingsSwitchGroup/SettingsSwitchGroup';
 import { SettingsSwitchItem } from '@/molecules/Settings/SettingsSwitchItem/SettingsSwitchItem';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -21,6 +22,7 @@ export function NotificationSettings() {
 
   return (
     <SettingsSwitchGroup>
+      <CapabilityNote capability="notifications" />
       {notificationTypes.map((type) => (
         <SettingsSwitchItem
           key={type}

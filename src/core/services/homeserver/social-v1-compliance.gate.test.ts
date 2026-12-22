@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
  * its URI builders, its hard-coded homeserver paths, the Nexus bookmark fields or the frozen Nexus `/v0`
  * API. `LEGACY_RATCHET` held every file that matched when the gate landed and shrank with each port until
  * the cleanup PR emptied it. `PERMANENT` names the 0.x spellings that stay after the port, with the reason.
+ * It scans the app's own `src/`: the local index's optional reader of the 0.x tree ships in the
+ * `@synonymdev/pubky-indexer` dependency, outside this scan.
  */
 
 const ROOT = join(__dirname, '../../../..');
@@ -60,7 +62,8 @@ const PERMANENT: Record<string, { patterns: readonly PatternName[]; reason: stri
     patterns: ['nexusV0'],
     reason:
       '`POST v0/files/by_ids` stays: the file details of 0.x attachments, which `/v1` does not serve; sunset when `/v0` ' +
-      'gets a removal date or every author has migrated (ADR-0027)',
+      'gets a removal date or every author has migrated (ADR-0027); the local index answers the same route, so its ' +
+      'answer in `@synonymdev/pubky-indexer` goes with this call',
   },
   'src/config/app-files.ts': {
     patterns: ['legacyTree'],

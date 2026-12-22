@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { TagKind } from '@/application/tag/tag.types';
 import type { TagWithAvatars } from '@/molecules/TaggedItem/TaggedItem.types';
 import type { NexusTag } from '@/services/nexus/nexus.types';
@@ -51,4 +51,6 @@ export interface ClickableTagsListProps {
   onTagAdd?: (label: string) => void | Promise<unknown>;
   /** Callback when add button is clicked */
   onAddButtonClick?: () => void;
+  /** Shown in the row while it has no tag, such as a placeholder while tags may still arrive. */
+  emptySlot?: ReactNode;
 }

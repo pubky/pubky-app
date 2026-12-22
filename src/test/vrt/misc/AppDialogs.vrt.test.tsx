@@ -153,9 +153,9 @@ vi.mock('@/hooks/usePublicRoute/usePublicRoute', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => true,
   useRequireAuth: () => ({
     requireAuth: (action: () => void) => action(),
-    isAuthenticated: true,
     isWaiting: false,
     waitForAuth: async () => true,
   }),

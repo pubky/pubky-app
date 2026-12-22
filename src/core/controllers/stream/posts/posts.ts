@@ -9,7 +9,7 @@ import type {
   TReadPostStreamChunkResponse,
   TStreamIdParams,
 } from '@/controllers/stream/posts/posts.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import {
   isAuthorScopedContentSearchStream,
   isCollectionItemsStream,
@@ -63,9 +63,9 @@ export class StreamPostsController {
    * ```
    */
   static getOrFetchStreamSlice(params: TReadPostStreamChunkParams): Promise<TReadPostStreamChunkResponse> {
-    const isSessionCurrent = captureViewerSession();
+    const isViewerCurrent = captureViewer();
     return postStreamQueue.withPage(params.streamId, (isPageCurrent) =>
-      this.readPage(params, () => isSessionCurrent() && isPageCurrent()),
+      this.readPage(params, () => isViewerCurrent() && isPageCurrent()),
     );
   }
 
@@ -167,6 +167,17 @@ export class StreamPostsController {
     return { nextPageIds: visibleIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount };
   }
 
+  /** The stream's newest `limit` posts as its source holds them now, without touching the feed's cache or cursors. */
+  static async readStreamTop({ streamId, limit }: { streamId: PostStreamId; limit: number }): Promise<string[]> {
+    const viewerId = useAuthStore.getState().currentUserPubky;
+    return await PostStreamApplication.readStreamTop({ streamId, limit, viewerId, isCurrent: captureViewer() });
+  }
+
+  /** Keeps for the new-posts head the posts a read of the stream's top found above what the feed shows. */
+  static async keepNewerPosts(params: { streamId: PostStreamId; postIds: string[] }): Promise<void> {
+    await PostStreamApplication.keepNewerPosts(params);
+  }
+
   /**
    * Warm the local cache for posts referenced by `pubky://` URIs (e.g. a
    * collection envelope's `items`). Converts URIs to composite ids, skips
@@ -183,7 +194,7 @@ export class StreamPostsController {
     // Access currentUserPubky directly (not selectCurrentUserPubky) so
     // unauthenticated viewers get null instead of a thrown error.
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
     await PostStreamApplication.fetchOriginalPostsByUris({ repostedUris: uris, viewerId, isCurrent });
   }
 
@@ -220,7 +231,7 @@ export class StreamPostsController {
     return PostStreamApplication.getOrFetchStreamHead({
       ...params,
       viewerId: useAuthStore.getState().currentUserPubky,
-      isCurrent: captureViewerSession(),
+      isCurrent: captureViewer(),
     });
   }
 
@@ -269,8 +280,9 @@ export class StreamPostsController {
    *
    * This method should be called before fetching the initial stream slice to ensure
    * the stream state is consistent. It performs the following operations:
-   * 1. Clears the cache if the main head is older than the configured max age, or has no
-   *    details: such a head can be neither aged nor polled from (#2608)
+   * 1. Clears the cache if the main head has no details: such a head can be neither aged nor
+   *    polled from (#2608); keeps a main row whose head is older than the configured max age,
+   *    dropping its unread row
    * 2. Merges the unread posts into the main stream in polled order, from the first one whose
    *    details are cached and not a tombstone; the ids above it without details stay unread,
    *    since as the main head one of them would resolve no timestamp
@@ -283,9 +295,16 @@ export class StreamPostsController {
    * that are already in the main stream (due to stale unread stream head).
    *
    * @param params.streamId - The ID of the stream to prepare
+   * @returns Whether the cached row is aged: painted first, it is to be revalidated (`revalidateStream`)
    */
-  static async prepareStreamForInitialLoad(params: TStreamIdParams): Promise<void> {
-    await PostStreamApplication.prepareStreamForInitialLoad(params);
+  static async prepareStreamForInitialLoad(params: TStreamIdParams): Promise<boolean> {
+    return await PostStreamApplication.prepareStreamForInitialLoad(params);
+  }
+
+  /** Takes in the source's top `limit` posts the cached row lacks, on the new-posts head; whether there were any. */
+  static async revalidateStream({ streamId, limit }: { streamId: PostStreamId; limit: number }): Promise<boolean> {
+    const viewerId = useAuthStore.getState().currentUserPubky;
+    return await PostStreamApplication.revalidateStream({ streamId, limit, viewerId, isCurrent: captureViewer() });
   }
 
   /**

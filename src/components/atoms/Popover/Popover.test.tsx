@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useIsTouchDevice } from '@/hooks/useIsTouchDevice/useIsTouchDevice';
@@ -31,6 +32,28 @@ describe('Popover', () => {
 
     // Content should appear after click
     expect(screen.getByText('Popover Content')).toBeInTheDocument();
+  });
+
+  // A post card holds a popover, and a feed mounts cards by the dozen
+  it('mounts closed popovers in one commit and opens one on click', () => {
+    const commits = vi.fn();
+    render(
+      <Profiler id="popovers" onRender={commits}>
+        {[1, 2, 3].map((i) => (
+          <Popover key={i}>
+            <PopoverTrigger asChild>
+              <button>Open {i}</button>
+            </PopoverTrigger>
+            <PopoverContent>Body {i}</PopoverContent>
+          </Popover>
+        ))}
+      </Profiler>,
+    );
+
+    expect(commits).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('Open 2'));
+    expect(screen.getByText('Body 2')).toBeInTheDocument();
+    expect(screen.getByText('Open 2')).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

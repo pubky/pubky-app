@@ -7,6 +7,11 @@ import { useStreamIdFromFilters } from './useStreamIdFromFilters';
 
 let mockCurrentUserPubky: string | null = 'viewer-pubky';
 let mockAuthHasHydrated = true;
+let mockReachPending = false;
+
+vi.mock('@/hooks/useDefaultHomeReach/useDefaultHomeReach', () => ({
+  useDefaultHomeReach: () => mockReachPending,
+}));
 const mockHomeStore = vi.hoisted(() => {
   const initialState = {
     sort: 'timeline',
@@ -66,6 +71,15 @@ describe('useStreamIdFromFilters', () => {
     result.current();
     mockCurrentUserPubky = 'viewer-pubky';
     mockAuthHasHydrated = true;
+    mockReachPending = false;
+  });
+
+  it('should not resolve a stream while the default reach may still change', () => {
+    mockReachPending = true;
+
+    const { result } = renderHook(() => useStreamIdFromFilters());
+
+    expect(result.current).toBeUndefined();
   });
 
   it('should not resolve a stream before auth hydration', () => {

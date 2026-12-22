@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useIsAuthenticated, useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import type {
   CreateKeyDownHandlerDeps,
   UsePostInputAuthHandlersOptions,
@@ -31,7 +31,8 @@ export function usePostInputAuthHandlers(options: UsePostInputAuthHandlersOption
     removeExistingAttachment,
   } = options;
 
-  const { isAuthenticated, requireAuth, waitForAuth, isWaiting } = useRequireAuth(options.active ?? true);
+  const isAuthenticated = useIsAuthenticated();
+  const { requireAuth, waitForAuth, isWaiting } = useRequireAuth(options.active ?? true);
 
   const openSignInDialog = () => {
     requireAuth(() => undefined);

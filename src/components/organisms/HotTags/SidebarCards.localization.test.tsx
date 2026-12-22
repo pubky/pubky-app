@@ -11,7 +11,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePat
 vi.mock('@/hooks/useHotTags/useHotTags', () => ({ useHotTags: () => ({ tags: [], isLoading: false }) }));
 vi.mock('@/hooks/useUserStream/useUserStream', () => ({ useUserStream: () => ({ users: [], isLoading: false }) }));
 vi.mock('@/hooks/useFollowUser/useFollowUser', () => ({ useFollowUser: () => ({}) }));
-vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({ useRequireAuth: () => ({}) }));
+vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
+  useRequireAuth: () => ({}),
+}));
 vi.mock('@/hooks/useWhoToFollowFollowPreservation/useWhoToFollowFollowPreservation', () => ({
   useWhoToFollowFollowPreservation: () => ({ preservedFollowedUserIds: [] }),
 }));

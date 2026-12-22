@@ -279,6 +279,9 @@ export const createSeedTasks = (config: SeedConfig) => {
         id: await sessionFor(taggerId).writer.writeTag(uri, label),
       })),
 
+    // A key that never signs up nor publishes a record: a follow of it resolves to no homeserver
+    seedUnpublishedKey: () => step('unpublished key', async () => ({ id: Keypair.random().publicKey.z32() })),
+
     seedFollow: ({ followerId, followeeId }: SeedFollowArgs) =>
       step(`'${nameOf(followerId)}' follows '${nameOf(followeeId)}'`, async () => {
         await sessionFor(followerId).writer.writeFollow(followeeId);

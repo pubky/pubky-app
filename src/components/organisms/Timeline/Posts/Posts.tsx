@@ -24,6 +24,8 @@ interface TimelinePostsProps {
   emptyState?: ReactNode;
   trailingSlot?: ReactNode;
   showEndMessage?: boolean;
+  /** In place of the plain end message once the feed is fully loaded; `null` shows none. */
+  endMessage?: ReactNode;
 }
 
 /**
@@ -45,6 +47,7 @@ export function TimelinePosts({
   emptyState,
   trailingSlot,
   showEndMessage = true,
+  endMessage,
 }: TimelinePostsProps) {
   // Filtering is client-side, so a load round can come back with nothing visible while the
   // stream still has more. Rounds that fail to grow the list are budgeted: past the budget
@@ -111,7 +114,11 @@ export function TimelinePosts({
 
           {error && postIds.length > 0 && <TimelineError message={error} />}
 
-          {showEndMessage && !hasMore && !loadingMore && postIds.length > 0 && <TimelineEndMessage />}
+          {showEndMessage &&
+            !hasMore &&
+            !loadingMore &&
+            postIds.length > 0 &&
+            (endMessage !== undefined ? endMessage : <TimelineEndMessage />)}
 
           {hasMore && isStalled && !loadingMore && <TimelineLoadMore onLoadMore={resumeAutoLoad} />}
 

@@ -4,7 +4,10 @@ import { Ellipsis, MessageCircle, Repeat, Tag } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
+import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
+import { useTagsArriving } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { usePostCounts } from '@/hooks/usePostCounts/usePostCounts';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -28,6 +31,10 @@ export function PostActionsBar({
   const { postCounts, isLoading: isCountsLoading } = usePostCounts(postId);
   const { postDetails } = usePostDetails(postId);
   const { requireAuth } = useRequireAuth();
+  // The local index counts the tags, replies and reposts the user's network reaches
+  const scopeHint = useCapabilityTag('counts');
+  // While the local index may still add tags, no tag yet is not zero tags: the count waits, as the tag row does
+  const arriving = useTagsArriving();
   const buttonClassName = postActionsButtonVariants({
     variant,
   });
@@ -43,6 +50,7 @@ export function PostActionsBar({
     className: buttonClassName,
   };
   const tagCount = postCounts.unique_tags ?? 0;
+  const tagsArriving = arriving && tagCount === 0;
   const isCollection = postDetails?.kind === 'collection';
   const actionButtons: ActionButtonConfig[] = [
     {
@@ -50,21 +58,21 @@ export function PostActionsBar({
       icon: Tag,
       count: tagCount,
       onClick: () => onTagClick?.(),
-      ariaLabel: ui('tag', { count: tagCount }),
+      ariaLabel: tagsArriving ? ui('tagArriving') : withCapabilityTag(ui('tag', { count: tagCount }), scopeHint),
     },
     {
       id: 'reply',
       icon: MessageCircle,
       count: postCounts.replies,
       onClick: () => requireAuth(() => onReplyClick?.()),
-      ariaLabel: ui('reply', { count: postCounts.replies }),
+      ariaLabel: withCapabilityTag(ui('reply', { count: postCounts.replies }), scopeHint),
     },
     {
       id: 'repost',
       icon: Repeat,
       count: postCounts.reposts,
       onClick: () => requireAuth(() => onRepostClick?.()),
-      ariaLabel: ui('repost', { count: postCounts.reposts }),
+      ariaLabel: withCapabilityTag(ui('repost', { count: postCounts.reposts }), scopeHint),
     },
   ];
   const moreButton = (
@@ -86,10 +94,24 @@ export function PostActionsBar({
             aria-label={ariaLabel}
           >
             <Icon {...iconProps} />
-            {count !== undefined && (
-              <Typography as="span" overrideDefaults className={countClassName}>
-                {count}
-              </Typography>
+            {id === 'tag' && tagsArriving ? (
+              // A digit's width, so the button keeps its size when the count lands. Still: a pulse on every card cost the
+              // browser a compositing pass each frame for as long as tags arrive.
+              <span
+                aria-hidden="true"
+                className={cn(countClassName, 'rounded-sm bg-foreground/15 text-transparent')}
+                data-testid="post-tag-count-arriving"
+              >
+                {'0'}
+              </span>
+            ) : (
+              count !== undefined && (
+                <HintTooltip hint={scopeHint}>
+                  <Typography as="span" overrideDefaults className={countClassName}>
+                    {count}
+                  </Typography>
+                </HintTooltip>
+              )
             )}
           </Button>
         ),

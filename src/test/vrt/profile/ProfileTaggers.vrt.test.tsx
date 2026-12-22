@@ -25,6 +25,7 @@ vi.mock('@/hooks/useIsFollowing/useIsFollowing', () => ({
 }));
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({ useTtlSubscription: () => ({ ref: () => {} }) }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => false,
   useRequireAuth: () => ({ requireAuth: (action: () => void) => action() }),
 }));
 vi.mock('@/hooks/useBulkUserAvatars/useBulkUserAvatars', () => ({

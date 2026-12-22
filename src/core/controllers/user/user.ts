@@ -1,7 +1,7 @@
 import { UserApplication } from '@/application/user/user';
 import type { TUserCountsOrFetchResult, TUserSocialGraphStatusResult } from '@/application/user/user.types';
 import type { TReadProfileParams } from '@/controllers/profile/profile.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import type {
   TFetchUserDetailsParams,
   TFetchUserParams,
@@ -64,7 +64,7 @@ export class UserController {
    * Get user counts from local database, fetching from Nexus API if not found.
    */
   static async getOrFetchCounts(params: TReadProfileParams): Promise<TUserCountsOrFetchResult | null> {
-    return await UserApplication.getOrFetchCounts({ ...params, isCurrent: captureViewerSession() });
+    return await UserApplication.getOrFetchCounts({ ...params, isCurrent: captureViewer() });
   }
 
   /**
@@ -72,7 +72,7 @@ export class UserController {
    * Use instead of `getOrFetchCounts` when the caller already knows counts are not cached.
    */
   static async fetchCounts(params: TReadProfileParams): Promise<NexusUserCounts | null> {
-    return await UserApplication.fetchCounts({ ...params, isCurrent: captureViewerSession() });
+    return await UserApplication.fetchCounts({ ...params, isCurrent: captureViewer() });
   }
 
   /**
@@ -125,7 +125,7 @@ export class UserController {
    * row is viewer-relative.
    */
   static async getOrFetch(params: TFetchUserParams): Promise<NexusUserDetails | null> {
-    return await UserApplication.getOrFetch({ ...this.withViewer(params), isCurrent: captureViewerSession() });
+    return await UserApplication.getOrFetch({ ...this.withViewer(params), isCurrent: captureViewer() });
   }
 
   /**
@@ -135,7 +135,7 @@ export class UserController {
    * relationship row never reads as "not following" for a user the viewer follows.
    */
   static async fetch(params: TFetchUserParams): Promise<NexusUserDetails | null> {
-    return await UserApplication.fetch({ ...this.withViewer(params), isCurrent: captureViewerSession() });
+    return await UserApplication.fetch({ ...this.withViewer(params), isCurrent: captureViewer() });
   }
 
   /**
@@ -143,7 +143,7 @@ export class UserController {
    * This is a read-only operation that queries the local cache
    */
   static async getOrFetchDetails(param: TReadProfileParams): Promise<NexusUserDetails | null> {
-    return await UserApplication.getOrFetchDetails({ ...param, isCurrent: captureViewerSession() });
+    return await UserApplication.getOrFetchDetails({ ...param, isCurrent: captureViewer() });
   }
 
   /**
@@ -151,7 +151,7 @@ export class UserController {
    * Use instead of `getOrFetchDetails` when the caller already knows the user is not cached.
    */
   static async fetchDetails(param: TFetchUserDetailsParams): Promise<NexusUserDetails | null> {
-    return await UserApplication.fetchDetails({ ...param, isCurrent: captureViewerSession() });
+    return await UserApplication.fetchDetails({ ...param, isCurrent: captureViewer() });
   }
 
   /**
@@ -161,7 +161,7 @@ export class UserController {
   static async getManyTagsOrFetch(params: TPubkyListParams & { viewerId?: Pubky }): Promise<Map<Pubky, NexusTag[]>> {
     // Same viewer default as `withViewer`: missing windows are fetched and stored for the signed-in user.
     const viewerId = params.viewerId ?? useAuthStore.getState().currentUserPubky ?? undefined;
-    return await UserApplication.getManyTagsOrFetch({ ...params, viewerId, isCurrent: captureViewerSession() });
+    return await UserApplication.getManyTagsOrFetch({ ...params, viewerId, isCurrent: captureViewer() });
   }
 
   /**

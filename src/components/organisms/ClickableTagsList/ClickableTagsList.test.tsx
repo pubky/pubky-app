@@ -97,8 +97,8 @@ vi.mock('@/hooks/useTagSuggestions/useTagSuggestions', () => ({
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
+  useIsAuthenticated: () => mockIsAuthenticated,
   useRequireAuth: () => ({
-    isAuthenticated: mockIsAuthenticated,
     requireAuth: <T,>(action: () => T) => {
       if (mockIsAuthenticated) return action();
       useAuthStore.getState().setShowSignInDialog(true);
@@ -253,6 +253,17 @@ describe('ClickableTagsList', () => {
       const { container } = render(<ClickableTagsList taggedId="post-123" taggedKind={TagKind.POST} tags={[]} />);
 
       expect(container.firstChild).toBeNull();
+    });
+
+    it('shows the empty slot while the row has no tag, and drops it once one is there', () => {
+      const slot = <span data-testid="empty-slot" />;
+      const { rerender } = render(
+        <ClickableTagsList taggedId="post-123" taggedKind={TagKind.POST} tags={[]} emptySlot={slot} />,
+      );
+      expect(screen.getByTestId('empty-slot')).toBeInTheDocument();
+
+      rerender(<ClickableTagsList taggedId="post-123" taggedKind={TagKind.POST} tags={mockTags} emptySlot={slot} />);
+      expect(screen.queryByTestId('empty-slot')).not.toBeInTheDocument();
     });
 
     it('shows tag count when showCount is true', () => {

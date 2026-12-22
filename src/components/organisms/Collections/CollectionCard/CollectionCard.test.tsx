@@ -28,7 +28,7 @@ vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({
 }));
 
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
-  useTtlSubscription: vi.fn(() => ({ ref: mockTtlRef, isVisible: false })),
+  useTtlSubscription: vi.fn(() => ({ ref: mockTtlRef })),
 }));
 
 vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({

@@ -12,14 +12,12 @@ vi.mock('@/controllers/post/post', () => ({
   },
 }));
 
-// Mock dexie-react-hooks
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (queryFn: () => Promise<unknown>, _deps: unknown[], defaultValue: unknown) => {
-    // Execute the query function to trigger it
-    queryFn();
-    // Return the mock value based on what mockReadPostDetails returns
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
     const result = mockReadPostDetails.mock.results[mockReadPostDetails.mock.results.length - 1];
-    return result?.value == null ? defaultValue : { query: _deps[0], data: result.value };
+    return result?.value == null ? undefined : result.value;
   },
 }));
 
@@ -29,12 +27,10 @@ describe('usePostDetails', () => {
     mockReadPostDetails.mockReturnValue(null);
   });
 
-  it('returns loading state initially when compositeId is null', () => {
+  it('is not loading when compositeId is null', () => {
     const { result } = renderHook(() => usePostDetails(null));
 
-    // When compositeId is null, the query returns null but mock returns undefined (default)
-    // This is the expected behavior since the hook defaults to undefined
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('returns post details when compositeId is valid', () => {

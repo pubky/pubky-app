@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagCacheController } from '@/controllers/tag/tag-cache';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { NetworkErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -10,7 +10,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useTagCache } from './useTagCache';
 
 // Control database observations and pending I/O independently of React's lifecycle.
-vi.mock('dexie-react-hooks', () => ({ useLiveQuery: vi.fn() }));
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({ useSharedLiveQuery: vi.fn() }));
 vi.mock('@/controllers/tag/tag-cache', () => ({
   TagCacheController: { get: vi.fn(), getOrFetch: vi.fn(), getOrFetchNext: vi.fn() },
 }));
@@ -45,14 +45,14 @@ function offlineError() {
 describe('useTagCache', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useLiveQuery).mockReset().mockReturnValue(null);
+    vi.mocked(useSharedLiveQuery).mockReset().mockReturnValue(null);
     vi.mocked(TagCacheController.getOrFetch).mockReset().mockResolvedValue(undefined);
     vi.mocked(TagCacheController.getOrFetchNext).mockReset().mockResolvedValue(undefined);
   });
 
   describe('initial loading', () => {
     it('projects unchanged and updated local observations', async () => {
-      vi.mocked(useLiveQuery).mockReturnValue(cachedRecord);
+      vi.mocked(useSharedLiveQuery).mockReturnValue(cachedRecord);
       const { result, rerender } = renderHook(() => useTagCache('user', 'profile', 'viewer'));
       const tags = result.current.record?.tags;
 
@@ -61,7 +61,7 @@ describe('useTagCache', () => {
 
       expect(result.current.record?.tags).toEqual(tags);
 
-      vi.mocked(useLiveQuery).mockReturnValue({
+      vi.mocked(useSharedLiveQuery).mockReturnValue({
         ...cachedRecord,
         tags: [{ ...cachedRecord.tags[0], taggers_count: 2 }],
       });
@@ -74,7 +74,7 @@ describe('useTagCache', () => {
     it.each(['other-viewer', null])(
       'projects retained observations for the new viewer %s immediately',
       async (viewerId) => {
-        vi.mocked(useLiveQuery).mockReturnValue({
+        vi.mocked(useSharedLiveQuery).mockReturnValue({
           ...cachedRecord,
           tags: [{ ...cachedRecord.tags[0], taggers: ['viewer'], relationship: true }],
         });
@@ -105,7 +105,7 @@ describe('useTagCache', () => {
             },
           },
         };
-        vi.mocked(useLiveQuery).mockReturnValue(shared);
+        vi.mocked(useSharedLiveQuery).mockReturnValue(shared);
         const { result } = renderHook(() => useTagCache('user', 'profile', 'other-viewer'));
         expect(result.current.record?.tags[0].relationship).toBe(relationship);
         expect(shared.tags[0].relationship).toBe(false);
@@ -116,7 +116,7 @@ describe('useTagCache', () => {
     it('contains a local read failure so the query does not reject into React', async () => {
       vi.mocked(TagCacheController.get).mockRejectedValueOnce(offlineError());
       renderHook(() => useTagCache('user', 'profile', null));
-      const query = vi.mocked(useLiveQuery).mock.calls[0][0];
+      const query = vi.mocked(useSharedLiveQuery).mock.calls[0][1];
       await expect(query()).resolves.toBeNull();
     });
 
@@ -132,7 +132,7 @@ describe('useTagCache', () => {
       const shared = { ...cachedRecord, mutations: { active, expired: { ...active, expiresAt: 0 } } };
       vi.mocked(TagCacheController.get).mockResolvedValueOnce(shared);
       renderHook(() => useTagCache('user', 'profile', 'viewer'));
-      const query = vi.mocked(useLiveQuery).mock.calls[0][0];
+      const query = vi.mocked(useSharedLiveQuery).mock.calls[0][1];
       await expect(query()).resolves.toEqual({ ...shared, mutations: { active } });
       expect(shared.mutations.expired).toBeDefined();
       await act(async () => {});
@@ -149,12 +149,12 @@ describe('useTagCache', () => {
     });
 
     it('remains loading until the first local query resolves', async () => {
-      vi.mocked(useLiveQuery).mockReturnValue(undefined);
+      vi.mocked(useSharedLiveQuery).mockReturnValue(undefined);
       const { result, rerender } = renderHook(() => useTagCache('user', 'profile', null));
       await act(async () => {});
       expect(result.current.isLoading).toBe(true);
 
-      vi.mocked(useLiveQuery).mockReturnValue({ id: 'profile', tags: [] });
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ id: 'profile', tags: [] });
       rerender();
       expect(result.current.isLoading).toBe(false);
       expect(result.current.record?.tags).toEqual([]);
@@ -182,7 +182,7 @@ describe('useTagCache', () => {
         cache: { cursor: 0, exhausted: false, fetchedAt: 0, revision: 1, initialized: false },
       } satisfies TagCollectionModelSchema<string>;
       const request = deferred();
-      vi.mocked(useLiveQuery).mockReturnValue(placeholder);
+      vi.mocked(useSharedLiveQuery).mockReturnValue(placeholder);
       vi.mocked(TagCacheController.getOrFetch).mockReturnValue(request.promise);
       const { result } = renderHook(() => useTagCache('user', 'profile', 'viewer'));
 
@@ -196,7 +196,7 @@ describe('useTagCache', () => {
 
     it('keeps cached tags visible while initialization is pending', async () => {
       const request = deferred();
-      vi.mocked(useLiveQuery).mockReturnValue(cachedRecord);
+      vi.mocked(useSharedLiveQuery).mockReturnValue(cachedRecord);
       vi.mocked(TagCacheController.getOrFetch).mockReturnValue(request.promise);
       const { result } = renderHook(() => useTagCache('user', 'profile', 'viewer'));
 
@@ -209,7 +209,7 @@ describe('useTagCache', () => {
       'keeps optimistic tags visible on remount until and after initialization %s',
       async (outcome) => {
         const placeholder = { ...cachedRecord, cache: { ...cachedRecord.cache, initialized: false } };
-        vi.mocked(useLiveQuery).mockReturnValue(placeholder);
+        vi.mocked(useSharedLiveQuery).mockReturnValue(placeholder);
         const firstMount = renderHook(() => useTagCache('user', 'profile', 'viewer'));
         await act(async () => {});
         firstMount.unmount();
@@ -230,20 +230,23 @@ describe('useTagCache', () => {
     );
 
     it('hides the previous profile while the new local query is unresolved', async () => {
-      vi.mocked(useLiveQuery).mockReturnValue({
-        ...cachedRecord,
-        cache: { ...cachedRecord.cache, exhausted: true },
-      });
+      const reads: Record<string, unknown> = {
+        [JSON.stringify(['tag.cache', 'user', 'profile'])]: {
+          ...cachedRecord,
+          cache: { ...cachedRecord.cache, exhausted: true },
+        },
+      };
+      vi.mocked(useSharedLiveQuery).mockImplementation(((key: string | null) =>
+        key === null ? undefined : reads[key]) as typeof useSharedLiveQuery);
       const { result, rerender } = renderHook((id) => useTagCache('user', id, 'viewer'), {
         initialProps: 'profile',
       });
       await act(async () => {});
-      // Dexie's observable retains its previous result until the new query emits.
       rerender('other-profile');
       expect(result.current.record).toBeUndefined();
       expect(result.current.isLoading).toBe(true);
 
-      vi.mocked(useLiveQuery).mockReturnValue({ id: 'other-profile', tags: [] });
+      reads[JSON.stringify(['tag.cache', 'user', 'other-profile'])] = { id: 'other-profile', tags: [] };
       rerender('other-profile');
       await waitFor(() => expect(result.current.isLoading).toBe(false));
       expect(result.current.record?.tags).toEqual([]);
@@ -253,7 +256,7 @@ describe('useTagCache', () => {
       { name: 'a cold cache', record: null },
       { name: 'cached tags', record: cachedRecord },
     ])('settles an initialization failure with $name', async ({ record }) => {
-      vi.mocked(useLiveQuery).mockReturnValue(record);
+      vi.mocked(useSharedLiveQuery).mockReturnValue(record);
       vi.mocked(TagCacheController.getOrFetch).mockRejectedValueOnce(offlineError());
       const { result } = renderHook(() => useTagCache('user', 'profile', 'viewer'));
       await act(async () => {});
@@ -287,7 +290,7 @@ describe('useTagCache', () => {
   });
 
   describe('pagination', () => {
-    beforeEach(() => vi.mocked(useLiveQuery).mockReturnValue(cachedRecord));
+    beforeEach(() => vi.mocked(useSharedLiveQuery).mockReturnValue(cachedRecord));
 
     it('deduplicates concurrent load-more calls and keeps loading until the request settles', async () => {
       const request = deferred();
@@ -310,7 +313,7 @@ describe('useTagCache', () => {
     });
 
     it('does not request another page from an exhausted collection', async () => {
-      vi.mocked(useLiveQuery).mockReturnValue({
+      vi.mocked(useSharedLiveQuery).mockReturnValue({
         ...cachedRecord,
         cache: { ...cachedRecord.cache, exhausted: true },
       });
