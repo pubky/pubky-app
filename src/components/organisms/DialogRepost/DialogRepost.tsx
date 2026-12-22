@@ -23,7 +23,7 @@ export function DialogRepost({ postId, open, onOpenChangeAction, config }: Dialo
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent avoidKeyboard className="w-3xl" hiddenTitle={title}>
+      <DialogContent avoidKeyboard className="w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>

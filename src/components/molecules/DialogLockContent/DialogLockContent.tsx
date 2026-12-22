@@ -85,7 +85,6 @@ export function DialogLockContent({
       <DialogContent
         avoidKeyboard
         className="max-w-md rounded-xl border-x-0 border-y border-brand bg-card sm:max-w-xl"
-        hiddenTitle={ui('lockContent')}
         // Radix restores focus to whatever had it before the dialog opened (the lock switch). After
         // Apply Lock the creator's next step is the announcement, so focus goes there instead.
         onCloseAutoFocus={(event) => {

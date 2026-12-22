@@ -86,6 +86,7 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  /** Visually hidden accessible title for dialogs without a visible `DialogTitle`. Do not pass alongside `DialogTitle`. */
   hiddenTitle?: string;
   overrideDefaults?: boolean;
   avoidKeyboard?: boolean;

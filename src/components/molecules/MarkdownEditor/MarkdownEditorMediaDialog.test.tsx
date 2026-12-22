@@ -88,8 +88,7 @@ describe('MarkdownEditorMediaDialog — images (MDXEditor dialog cells)', () => 
   it('renders the add-image form with a disabled save button until a source exists', () => {
     render(<MarkdownEditorMediaDialog />);
 
-    // Both the visible DialogTitle and the sr-only hiddenTitle carry the text
-    expect(screen.getAllByText('Add image').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('heading', { name: 'Add image' })).toHaveLength(1);
     expect(screen.getByTestId('image-dialog-file-input')).toBeInTheDocument();
     expect(screen.getByText('Or add an image from a URL')).toBeInTheDocument();
     expect(screen.getByTestId('image-dialog-save-button')).toBeDisabled();

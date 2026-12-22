@@ -344,7 +344,6 @@ export function DialogAddContent({
   target = { type: 'bookmarks' },
   triggerVariant = 'hero',
 }: DialogAddContentProps) {
-  const dialogAddContentText = useTranslations('DialogAddContent');
   const [open, setOpen] = useState(false);
   const { requireAuth } = useRequireAuth();
   const handleOpenChange = (nextOpen: boolean) => {
@@ -390,10 +389,7 @@ export function DialogAddContent({
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogTrigger asChild>{trigger}</DialogTrigger>
-        <DialogContent
-          className="flex w-xl flex-col border-border bg-popover shadow-2xl outline-none focus:outline-none focus-visible:outline-none"
-          hiddenTitle={dialogAddContentText('addPost')}
-        >
+        <DialogContent className="flex w-xl flex-col border-border bg-popover shadow-2xl outline-none focus:outline-none focus-visible:outline-none">
           <DialogAddContentBody
             target={target}
             onSuccess={handleSuccess}

@@ -21,11 +21,7 @@ export function DialogReply({ postId, open, onOpenChangeAction }: DialogReplyPro
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        avoidKeyboard
-        className="flex max-h-[calc(100dvh-2rem)] w-3xl flex-col"
-        hiddenTitle={ui('replyToPost')}
-      >
+      <DialogContent avoidKeyboard className="flex max-h-[calc(100dvh-2rem)] w-3xl flex-col">
         <DialogHeader>
           <DialogTitle>{ui('reply')}</DialogTitle>
           <DialogDescription className="sr-only">{ui('replyDialog')}</DialogDescription>

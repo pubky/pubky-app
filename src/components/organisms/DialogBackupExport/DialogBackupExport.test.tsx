@@ -182,8 +182,9 @@ describe('DialogBackupExport', () => {
       render(<DialogBackupExport />);
 
       // Check that all main elements are present
-      const titles = screen.getAllByText('Pubky Ring export');
-      expect(titles.length).toBeGreaterThan(0);
+      expect(screen.getAllByTestId('dialog-title')).toHaveLength(1);
+      expect(screen.getAllByTestId('dialog-description')).toHaveLength(1);
+      expect(screen.getByText('Pubky Ring export')).toBeInTheDocument();
 
       expect(screen.getByText(/Open Pubky Ring, tap 'Add pubky'/)).toBeInTheDocument();
 

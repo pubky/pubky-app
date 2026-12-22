@@ -389,7 +389,7 @@ describe('Post dialogs — feedback — visual regression', () => {
   it.each(VIEWPORTS)('renders the feedback received confirmation at %s viewport', async (name, viewport) => {
     const dialog = await renderDialog(
       <Dialog open>
-        <DialogContent avoidKeyboard className="w-2xl" hiddenTitle="Provide Feedback">
+        <DialogContent avoidKeyboard className="w-2xl">
           <DialogFeedbackSuccess onOpenChange={() => undefined} />
         </DialogContent>
       </Dialog>,

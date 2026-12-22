@@ -64,7 +64,7 @@ export function DialogWelcome() {
   };
   return (
     <Dialog open={showWelcomeDialog} onOpenChange={setShowWelcomeDialog}>
-      <DialogContent className="sm:max-w-2xl" hiddenTitle={ui('welcomeToPubky')}>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader className="mb-3 gap-0 pr-6 text-left">
           <DialogTitle id="welcome-title">{ui('welcomeToPubky')}</DialogTitle>
           <DialogDescription className="font-medium">{ui('yourKeysYourContentYourRules')}</DialogDescription>
