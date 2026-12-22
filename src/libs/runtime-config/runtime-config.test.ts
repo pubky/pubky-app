@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   escapeForInlineScript,
   getAuthClientId,
+  getModerationDecisionsUrl,
   getPassportApple,
   getProfileLocalEditTtlMs,
   getPulseClientKey,
@@ -278,6 +279,21 @@ describe('runtime-config resolver', () => {
       expect(warn).toHaveBeenCalledWith(
         '[runtime-config] PUBKY_RUNTIME_MODERATION_ID is unset; moderation matching and the default follow are disabled.',
       );
+    });
+
+    it('reads the moderation statements origin from its environment variable, and leaves it unset otherwise', () => {
+      simulateDeployedEnv();
+      setNetworkRuntimeEnv();
+      expect(PUBKY_RUNTIME_ENV_NAMES.moderationDecisionsUrl).toBe('PUBKY_RUNTIME_MODERATION_DECISIONS_URL');
+      expect(readServerConfig().moderationDecisionsUrl).toBeUndefined();
+
+      process.env[PUBKY_RUNTIME_ENV_NAMES.moderationDecisionsUrl] = 'https://moderation.example.com';
+
+      const serverConfig = readServerConfig();
+      expect(serverConfig.moderationDecisionsUrl).toBe('https://moderation.example.com');
+      window[RUNTIME_CONFIG_WINDOW_KEY] = serverConfig;
+      resetRuntimeConfigForTests();
+      expect(getModerationDecisionsUrl()).toBe('https://moderation.example.com');
     });
 
     it('does not warn for a configured deployed moderation identity', () => {

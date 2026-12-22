@@ -93,6 +93,13 @@ still follows the configured unknown-country policy. `safeFetch` would construct
 and response validation. This is an availability boundary, like the existing boolean `LocksService.isServerReady`
 probe; it does not permit raw `fetch` or silent failures in ordinary data reads or writes.
 
+`ModerationDecisionService.fetchDecisions` follows the same non-reporting raw-`fetch` contract for the optional
+`PUBKY_RUNTIME_MODERATION_DECISIONS_URL` statements-of-reasons endpoint (`docs/moderation-decisions.md`): every
+unconfigured, non-grant, signing, HTTP, schema, network, or timeout outcome returns `{ status: 'unavailable' }`
+without throwing or reporting to Sentry/Pulse, logging only an HTTP status or error `name` (never tokens or error
+messages). Its signing helper `HomeserverService.createCustomPop` likewise returns `null` on mismatch or signing
+failure (logging only the error `name`) instead of throwing through `Err.*`.
+
 #### Homeserver write retries
 
 Every homeserver PUT and DELETE goes through `HomeserverService` (`request`, `putBlob`, `delete`), which runs it in `retryHomeserverWrite` (`src/core/services/homeserver/write-retry.ts`); `write-call-sites.gate.test.ts` fails on a write that bypasses it. The policy makes up to three attempts with jittered exponential backoff (a 429's `Retry-After` when the response carries one) for:
