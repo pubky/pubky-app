@@ -103,7 +103,12 @@ describe('useResourceTags', () => {
     vi.mocked(TagController.hasUnreadResourceTags).mockReturnValue(false);
     act(() => mocks.publish([...TAGS]));
     expect(result.current.partial).toBeUndefined();
-    expect(TagController.hasUnreadResourceTags).toHaveBeenCalledWith({ uri: URI, viewerId: VIEWER, spellings });
+    expect(TagController.hasUnreadResourceTags).toHaveBeenCalledWith({
+      uri: URI,
+      viewerId: VIEWER,
+      spellings,
+      spellingsByUri: false,
+    });
   });
 
   it('asks for the spellings on a Nexus without `by_ids` too when told to (the resource page)', async () => {

@@ -14,6 +14,7 @@ vi.mock('@/services/nexus/resource/resource', () => ({
     fetchBatchedTags: vi.fn(),
     applyViewerTag: vi.fn(),
     getCachedTags: vi.fn(),
+    hasCurrentTags: vi.fn(),
     subscribeTags: vi.fn(),
     hasUnconfirmedTags: vi.fn(),
     isByIdsServed: vi.fn(),
@@ -176,14 +177,34 @@ describe('TagApplication, external resources', () => {
       expect(unsubscribe).toHaveBeenCalledTimes(2);
     });
 
-    it('has an unread link while any spelling has no answer', () => {
-      const cached: Record<string, ReturnType<typeof tag>[] | undefined> = { [URI]: [] };
-      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => cached[uri]);
+    it('merges what is known of the spellings it does not ask for on a Nexus without `by_ids`', async () => {
+      vi.mocked(NexusResourceService.isByIdsServed).mockReturnValue(false);
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async ({ uri }) => answers[uri]);
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => answers[uri]);
+
+      const tags = await TagApplication.fetchResourceTags({ uri: URI, spellings: [SHARE] });
+
+      expect(NexusResourceService.fetchTagsByUri).toHaveBeenCalledTimes(1);
+      expect(tags.map((entry) => entry.label)).toEqual(['punk', 'rock']);
+    });
+
+    it('has an unread link while any spelling is without its last read’s answer', () => {
+      const current = new Set([URI]);
+      vi.mocked(NexusResourceService.hasCurrentTags).mockImplementation(({ uri }) => current.has(uri));
 
       expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(true);
-      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER })).toBe(false);
-      cached[SHARE] = [];
+      current.add(SHARE);
       expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(false);
+    });
+
+    it('has an unread link where the spellings are not asked for, unless they are read by link', () => {
+      vi.mocked(NexusResourceService.isByIdsServed).mockReturnValue(false);
+      vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(true);
+      const read = { uri: URI, viewerId: VIEWER, spellings: [SHARE] };
+
+      expect(TagApplication.hasUnreadResourceTags(read)).toBe(true);
+      expect(TagApplication.hasUnreadResourceTags({ ...read, spellingsByUri: true })).toBe(false);
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER })).toBe(false);
     });
 
     it('names the spellings the viewer’s tag is on, with their files', () => {

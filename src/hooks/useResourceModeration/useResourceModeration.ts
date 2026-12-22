@@ -101,7 +101,7 @@ export function useResourceModeration(
   const isRead = !tags.isLoading && !tags.isError;
   const detected = isOn && isRead ? detectModerationFromTags(tags.tags) : null;
   // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit or a link of the read
-  // has no answer (still being read, failed, or not asked for).
+  // has not answered it (still being read, also where an older answer is kept, failed, or not asked for).
   const isCleared = detected === false && !tags.isAtReadLimit && !tags.partial;
 
   // The stored record, tagged with its `uri`, and whether the resource was revealed on its own link

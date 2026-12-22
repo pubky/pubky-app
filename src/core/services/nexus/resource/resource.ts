@@ -188,6 +188,15 @@ export class NexusResourceService {
     return nexusQueryClient.getQueryData<NexusTag[]>(queryKey(key));
   }
 
+  /**
+   * Whether the link's tags kept for the viewer are what its last read answered: `false` with none read, and
+   * while an older answer is read again or after that read failed (`getCachedTags` still has the older one).
+   */
+  static hasCurrentTags(key: TResourceTagsKey): boolean {
+    const state = nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key));
+    return state?.data !== undefined && state.fetchStatus === 'idle' && state.status === 'success';
+  }
+
   /** Whether the configured Nexus answered a `by_ids` request; `false` while that is not known yet. */
   static isByIdsServed(): boolean {
     return isByIdsServed;
@@ -309,15 +318,20 @@ export class NexusResourceService {
   }
 
   /**
-   * Calls `listener` with the link's cached tags each time they change after this call: another
-   * reader's answer, a refetch, or a tag write applied by `applyViewerTag`. Never fetches; while
-   * subscribed the cached answer stays in the cache. Returns the unsubscribe.
+   * Calls `listener` with the link's cached tags each time they change after this call (another
+   * reader's answer, a refetch, or a tag write applied by `applyViewerTag`), and when a read ends with the
+   * tags they were, which makes them current (`hasCurrentTags`). Never fetches; while subscribed the
+   * cached answer stays in the cache. Returns the unsubscribe.
    */
   static subscribeTags(key: TResourceTagsKey, listener: (tags: NexusTag[]) => void): () => void {
     const observer = new QueryObserver<NexusTag[]>(nexusQueryClient, { queryKey: queryKey(key), enabled: false });
     let last = observer.getCurrentResult().data;
+    let wasCurrent = this.hasCurrentTags(key);
     return observer.subscribe(({ data }) => {
-      if (data === undefined || data === last) return;
+      const isCurrent = this.hasCurrentTags(key);
+      const isReadAgain = isCurrent && !wasCurrent;
+      wasCurrent = isCurrent;
+      if (data === undefined || (data === last && !isReadAgain)) return;
       last = data;
       listener(data);
     });
@@ -327,16 +341,19 @@ export class NexusResourceService {
    * Applies the viewer's tag write (accepted by the homeserver) to the cached answer for the link,
    * so every reader of the shared query sees it before Nexus indexes the write, and keeps it over
    * Nexus' later answers until one shows it or it is `RESOURCE_TAG_UNCONFIRMED_MS` old. Nothing
-   * cached means nothing to patch: the next read asks Nexus and keeps the write.
+   * cached means nothing to patch: the next read asks Nexus and keeps the write. The answer stays as
+   * old, and as current (`hasCurrentTags`), as it was: a write says nothing of the link's other tags.
    */
   static applyViewerTag({ uri, ...viewerTag }: TResourceViewerTag & { uri: string }, isAdded: boolean): void {
     const mapKey = unconfirmedKey({ uri, viewerId: viewerTag.viewerId });
     const writes = unconfirmedWrites.get(mapKey) ?? new Map<string, TUnconfirmedWrite>();
     writes.set(canonicalizeTagLabel(viewerTag.label), { ...viewerTag, isAdded, writtenAt: Date.now() });
     unconfirmedWrites.set(mapKey, writes);
-    nexusQueryClient.setQueryData<NexusTag[]>(queryKey({ uri, viewerId: viewerTag.viewerId }), (cached) =>
-      cached ? withResourceViewerTag(cached, viewerTag, isAdded) : cached,
-    );
+    const query = nexusQueryClient
+      .getQueryCache()
+      .find<NexusTag[]>({ queryKey: queryKey({ uri, viewerId: viewerTag.viewerId }) });
+    const cached = query?.state.data;
+    if (query && cached) query.setState({ data: withResourceViewerTag(cached, viewerTag, isAdded) });
   }
 }
 

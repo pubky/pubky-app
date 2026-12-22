@@ -185,6 +185,39 @@ describe('NexusResourceService', () => {
     unsubscribeOther();
   });
 
+  it('tells a subscriber that the link was read again when the answer is the same', async () => {
+    fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    await NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: VIEWER });
+    const card = vi.fn();
+    const unsubscribe = NexusResourceService.subscribeTags({ uri: URI, viewerId: VIEWER }, card);
+
+    await NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: VIEWER, fresh: true });
+
+    await vi.waitFor(() => expect(card).toHaveBeenCalledTimes(1));
+    expect(card).toHaveBeenLastCalledWith(BY_URI_RESPONSE.tags);
+    unsubscribe();
+  });
+
+  it('counts an answer as current only after a read, never after a write on an older one', async () => {
+    const key = { uri: URI, viewerId: VIEWER };
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+    fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    await NexusResourceService.fetchTagsByUri(key);
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(true);
+
+    fetchSpy.mockImplementation(async () => new Response('', { status: 500 }));
+    const failed = NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+    await failed.catch(() => {});
+    NexusResourceService.applyViewerTag({ uri: URI, label: 'city', viewerId: VIEWER }, true);
+    expect(NexusResourceService.getCachedTags(key)?.map((tag) => tag.label)).toEqual(['berlin', 'travel', 'city']);
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+
+    fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    await NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(true);
+  });
+
   it('never fetches for a subscriber', async () => {
     const unsubscribe = NexusResourceService.subscribeTags({ uri: URI, viewerId: VIEWER }, vi.fn());
 

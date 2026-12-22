@@ -13,8 +13,8 @@ export interface UseResourceTagsOptions {
 export type TResourceTagWriteResult = { success: boolean };
 
 /**
- * Some of the links a read covers have no answer: `reading`, they are still being read; `settled`, the read is
- * over without them (their read failed, or a Nexus without `by_ids` was not asked for the spellings).
+ * Not every link a read covers has answered it: `reading`, the read goes on; `settled`, it is over without one
+ * (its read failed, another card reads it again, or a Nexus without `by_ids` is not asked for the spellings).
  */
 export type TResourceTagsPartial = 'reading' | 'settled';
 
@@ -28,8 +28,8 @@ export interface UseResourceTagsResult {
    */
   isAtReadLimit: boolean;
   /**
-   * Set while `tags` are only those of the links that answered, not of every spelling read along: a label in
-   * them is set, one missing from them may be on a link without an answer. Unset once all have answered.
+   * Set while not every link of the read has answered it: `tags` have the older answer of such a link, or none,
+   * so a label missing from them may be on it. Unset once all have answered.
    */
   partial?: TResourceTagsPartial;
   /** The read failed (already reported); `tags` is empty. */

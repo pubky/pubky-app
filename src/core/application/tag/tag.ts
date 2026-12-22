@@ -31,6 +31,12 @@ type TLocalTagService = typeof LocalPostTagService | typeof LocalUserTagService;
 type TResourceTagsRead = { uri: string; viewerId?: string | null; spellings?: readonly string[] };
 type TTagWrite = Pick<TLocalTagParams, 'taggerId' | 'taggedId' | 'label' | 'mutationId' | 'tagUri'>;
 
+/**
+ * Whether a read of a link asks Nexus for its spellings too: in a `by_ids` batch, or one `by-uri` each where the
+ * caller wants that (`spellingsByUri`). Known once the link's own read is over.
+ */
+const areSpellingsAsked = (spellingsByUri: boolean) => spellingsByUri || NexusResourceService.isByIdsServed();
+
 /** Optimistic writes and conditional compensation share their operation ID in IndexedDB. */
 export class TagApplication {
   static getViewerMutations({ taggedKind, taggedId, taggerId }: TViewerTagMutationsParams) {
@@ -118,9 +124,9 @@ export class TagApplication {
    * The tags on an external resource (a web link), `[]` when nobody tagged it. Network only. With
    * `spellings`, the link's other spellings are read in the same `by_ids` batch and their tags
    * merged into its own (`mergeResourceTags`). On a Nexus without `by_ids` they are read (one
-   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. A spelling whose read
-   * failed (the service reported it) counts with its last answer, or is left out without one, and
-   * the read fails only when every read did.
+   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. A spelling not read, or
+   * whose read failed (the service reported it), counts with its last answer, or is left out without
+   * one (`hasUnreadResourceTags` says so of both), and the read fails only when no link has an answer.
    *
    * With `byIdsOnly` (another link of a card in a feed), the link is read only in the `by_ids` batch,
    * with the links asked at the same moment (`NexusResourceService.fetchBatchedTags`); where the batch
@@ -139,16 +145,15 @@ export class TagApplication {
       NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) });
     const own = read(uri);
     if (spellings.length === 0) return own;
-    if (!spellingsByUri) {
-      // The link's own read finds out whether Nexus serves `by_ids`.
-      if (!NexusResourceService.isByIdsServed()) await own.catch(() => {});
-      if (!NexusResourceService.isByIdsServed()) return own;
-    }
+    // The link's own read finds out whether Nexus serves `by_ids`.
+    if (!spellingsByUri && !NexusResourceService.isByIdsServed()) await own.catch(() => {});
     const links = [uri, ...spellings];
-    const reads = await Promise.allSettled([own, ...spellings.map(read)]);
-    const answers = reads.flatMap((result, index) => {
-      if (result.status === 'fulfilled') return [result.value];
-      const last = NexusResourceService.getCachedTags({ uri: links[index], viewerId });
+    const isAsked = areSpellingsAsked(spellingsByUri);
+    const reads = await Promise.allSettled([own, ...(isAsked ? spellings.map(read) : [])]);
+    const answers = links.flatMap((link, index) => {
+      const result = reads[index];
+      if (result?.status === 'fulfilled') return [result.value];
+      const last = NexusResourceService.getCachedTags({ uri: link, viewerId });
       return last ? [last] : [];
     });
     if (answers.length === 0) throw (reads[0] as PromiseRejectedResult).reason;
@@ -156,14 +161,19 @@ export class TagApplication {
   }
 
   /**
-   * Whether the link or a spelling has no answer: it is still being read, its read failed, or it was not asked
-   * for (the spellings on a Nexus without `by_ids`, or after its first request failed). The merged tags then
-   * say nothing of what is on that link.
+   * Whether a read of the link with its spellings (`fetchResourceTags`, with the same `spellingsByUri`) lacks an
+   * answer for one of them: it is being read (again), its last read failed, or the spellings are not asked for
+   * (`areSpellingsAsked`). The merged tags may have an older answer of that link, or none: a label missing from
+   * them may be on it.
    */
-  static hasUnreadResourceTags({ uri, viewerId, spellings = [] }: TResourceTagsRead): boolean {
-    return [uri, ...spellings].some(
-      (link) => NexusResourceService.getCachedTags({ uri: link, viewerId }) === undefined,
-    );
+  static hasUnreadResourceTags({
+    uri,
+    viewerId,
+    spellings = [],
+    spellingsByUri = false,
+  }: TResourceTagsRead & { spellingsByUri?: boolean }): boolean {
+    if (spellings.length > 0 && !areSpellingsAsked(spellingsByUri)) return true;
+    return [uri, ...spellings].some((link) => !NexusResourceService.hasCurrentTags({ uri: link, viewerId }));
   }
 
   /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */

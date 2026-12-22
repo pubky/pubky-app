@@ -97,7 +97,8 @@ export function useResourceTags(
           // A write of this card's in flight keeps its optimistic state; the chain goes on regardless,
           // so the writes before it still get their last read.
           if (pending.current.size === 0) {
-            const partial = TagController.hasUnreadResourceTags({ uri, viewerId, ...links }) ? 'settled' : undefined;
+            const isPartial = TagController.hasUnreadResourceTags({ uri, viewerId, ...links, spellingsByUri });
+            const partial = isPartial ? 'settled' : undefined;
             setSettled((state) => (state?.key === key ? { ...state, tags, partial } : state));
           }
           if (TagController.hasUnconfirmedResourceTags({ uri, viewerId, ...links })) next();
@@ -117,11 +118,12 @@ export function useResourceTags(
     // Set by the cleanup when the link or viewer changes, so a late answer never replaces a newer one.
     let cancelled = false;
     const links = withSpellings(spellingsKey);
-    // The links answer one by one: their tags show as they come, and say while they are not all of them.
+    // The links answer one by one: their tags show as they come, with the older answers of those still to come,
+    // and are all of them only once this card's own read is over.
     let isReading = true;
     const getPartial = (): TResourceTagsPartial | undefined => {
-      if (!TagController.hasUnreadResourceTags({ uri, viewerId, ...links })) return undefined;
-      return isReading ? 'reading' : 'settled';
+      if (isReading) return 'reading';
+      return TagController.hasUnreadResourceTags({ uri, viewerId, ...links, spellingsByUri }) ? 'settled' : undefined;
     };
     // Another card of the same link (a post and its repost, the resource page) read or wrote: show
     // it here too. A write of this card's own in flight keeps its optimistic state until it settles.

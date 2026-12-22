@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as moderationConfig from '@/config/moderation';
@@ -35,12 +36,48 @@ const body = (uri: string, labels: string[]) => ({
 describe('useResourceLinkModeration, a resource whose links do not all answer', () => {
   /** Settles a link's `by-uri` read: the labels on it, or a failure. */
   let answer: Record<string, (labels: string[] | 'fails') => Promise<void>>;
+  let answers: Map<string, Promise<Response>>;
+  /** From here on each link's read waits for an answer of its own. */
+  const expectReads = () => {
+    answer = {};
+    answers = new Map();
+    for (const link of LINKS) {
+      let resolve: (response: Response) => void = () => {};
+      answers.set(link, new Promise<Response>((done) => (resolve = done)));
+      answer[link] = async (labels) => {
+        resolve(
+          labels === 'fails'
+            ? new Response('', { status: 500 })
+            : new Response(JSON.stringify(body(link, labels)), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+        );
+        await settle();
+      };
+    }
+  };
+  /** Answers a `by_ids` request for these links; unset, the route fails. */
+  let answerBatch: ((uris: string[]) => Promise<Response>) | null = null;
+  /** The answers read so far are old: the next card reads every link again. */
+  const expire = async () => {
+    await nexusQueryClient.invalidateQueries({ refetchType: 'none' });
+    expectReads();
+  };
 
+  /** Counts every time the media is mounted, also for a moment. */
+  const onMedia = vi.fn();
+  function Media() {
+    useEffect(() => {
+      onMedia();
+    }, []);
+    return <span data-testid="media" />;
+  }
   const card = (spellingsByUri = true) =>
     render(
       <ResourceModerationScope uri={URI} spellings={[ALIAS]} spellingsByUri={spellingsByUri}>
         <ResourceMediaGate>
-          <span data-testid="media" />
+          <Media />
         </ResourceMediaGate>
       </ResourceModerationScope>,
     );
@@ -70,27 +107,13 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
     useSettingsStore.getState().setBlurCensored(true);
     useAuthStore.setState({ currentUserPubky: null });
+    onMedia.mockClear();
     nexusQueryClient.clear();
     NexusResourceService.clearBatch({ byIdsMissing: true });
-    answer = {};
-    const answers = new Map<string, Promise<Response>>();
-    for (const link of LINKS) {
-      let resolve: (response: Response) => void = () => {};
-      answers.set(link, new Promise<Response>((done) => (resolve = done)));
-      answer[link] = async (labels) => {
-        resolve(
-          labels === 'fails'
-            ? new Response('', { status: 500 })
-            : new Response(JSON.stringify(body(link, labels)), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-              }),
-        );
-        await settle();
-      };
-    }
-    // Any other request (`by_ids`) fails.
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    expectReads();
+    answerBatch = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST' && answerBatch) return answerBatch(JSON.parse(String(init.body)).uris);
       const link = new URL(String(input)).searchParams.get('uri') ?? '';
       return answers.get(link) ?? new Response('', { status: 500 });
     });
@@ -173,6 +196,154 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     await answer[URI]([]);
     await waitFor(async () => expect(await stored()).toBeUndefined());
     expect(media()).toBeInTheDocument();
+  });
+
+  describe('read again, with the other link’s old answer still kept', () => {
+    /** A first card of the resource, both of whose links answered without a label. */
+    const readClear = async () => {
+      const first = card();
+      await answer[URI]([]);
+      await answer[ALIAS]([]);
+      expect(media()).toBeInTheDocument();
+      await expire();
+      return first;
+    };
+
+    it('holds a new card’s media until the other link has answered again', async () => {
+      (await readClear()).unmount();
+      onMedia.mockClear();
+
+      card();
+      await answer[URI](['music']);
+      expect(overlay()).toBeNull();
+      await answer[ALIAS](['nudity']);
+
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(await stored()).toMatchObject({ is_blurred: true });
+    });
+
+    it('keeps a stored blur when the other link’s new read fails', async () => {
+      (await readClear()).unmount();
+      onMedia.mockClear();
+      await store();
+
+      card();
+      await answer[URI](['music']);
+      await answer[ALIAS]('fails');
+
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(await stored()).toMatchObject({ is_blurred: true });
+    });
+
+    it('keeps the media of a clear card that is still on the page, until the label is found', async () => {
+      await readClear();
+      onMedia.mockClear();
+
+      // Another card of it comes to the page and reads the links again.
+      card();
+      await answer[URI](['music']);
+      expect(screen.getAllByTestId('media')).toHaveLength(1);
+      expect(onMedia).not.toHaveBeenCalled();
+
+      await answer[ALIAS](['nudity']);
+      expect(media()).toBeNull();
+      expect(screen.getAllByRole('button', { name: 'Show moderated content' })).toHaveLength(2);
+    });
+
+    it('keeps a blurred card’s record while the link that had the label is without it and the other is read', async () => {
+      card();
+      await answer[URI](['nudity']);
+      await answer[ALIAS]([]);
+      expect(overlay()).toBeInTheDocument();
+      await expire();
+
+      card();
+      await answer[URI](['music']);
+      expect(media()).toBeNull();
+      expect(await stored()).toMatchObject({ is_blurred: true });
+
+      await answer[ALIAS]([]);
+      await waitFor(() => expect(screen.getAllByTestId('media')).toHaveLength(2));
+      expect(await stored()).toBeUndefined();
+    });
+  });
+
+  it('clears a card once its links are read without the label, also when the card that read them is gone', async () => {
+    card();
+    await answer[URI](['nudity']);
+    await answer[ALIAS]([]);
+    expect(overlay()).toBeInTheDocument();
+    await expire();
+
+    const second = card();
+    await answer[URI]([]);
+    second.unmount();
+    expect(overlay()).toBeInTheDocument();
+
+    // The same answer as before: the read's end is what tells the card left.
+    await answer[ALIAS]([]);
+    await waitFor(() => expect(media()).toBeInTheDocument());
+    expect(await stored()).toBeUndefined();
+  });
+
+  it('holds a new card’s media on an old answer of a link the batch has yet to be asked for', async () => {
+    const first = card();
+    await answer[URI]([]);
+    await answer[ALIAS]([]);
+    first.unmount();
+    onMedia.mockClear();
+    await expire();
+
+    // The page load's first `by_ids` request asks for the card's own link; its other link follows.
+    NexusResourceService.clearBatch();
+    const labels: Record<string, string> = { [URI]: 'music', [ALIAS]: 'nudity' };
+    const batches: { uris: string[]; send: () => Promise<void> }[] = [];
+    answerBatch = (uris) =>
+      new Promise((resolve) => {
+        const send = async () => {
+          const views = uris.map((uri) => {
+            const { resource, ...rest } = body(uri, [labels[uri]]);
+            return { details: resource, ...rest };
+          });
+          resolve(new Response(JSON.stringify(views), { headers: { 'Content-Type': 'application/json' } }));
+          await settle();
+        };
+        batches.push({ uris, send });
+      });
+    card(false);
+    await waitFor(() => expect(batches).toHaveLength(1));
+    expect(batches[0].uris).toEqual([URI]);
+    await batches[0].send();
+    await waitFor(() => expect(batches).toHaveLength(2));
+    expect(batches[1].uris).toEqual([ALIAS]);
+    expect(overlay()).toBeNull();
+
+    await batches[1].send();
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+  });
+
+  it('keeps a blur over a remount on a Nexus without the batch, where a feed card asks for its own link alone', async () => {
+    const first = card(false);
+    await answer[URI]([]);
+    // The other link is read by its own card: the label on it blurs this one too.
+    await act(async () => {
+      void NexusResourceService.fetchTagsByUri({ uri: ALIAS, viewerId: null });
+    });
+    await answer[ALIAS](['nudity']);
+    expect(overlay()).toBeInTheDocument();
+    expect(await stored()).toMatchObject({ is_blurred: true });
+
+    first.unmount();
+    onMedia.mockClear();
+    card(false);
+    await settle();
+
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+    expect(await stored()).toMatchObject({ is_blurred: true });
   });
 
   it('keeps a stored blur when the batch failed and a feed card read its own link alone', async () => {
