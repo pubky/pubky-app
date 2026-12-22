@@ -65,8 +65,8 @@ the two schedules are read together.
 Reading a link on view (`resolveOnView`) is the application's too: `PinakesApplication.subscribeResolveOnView` keeps
 the queue (two asks at once), the pause after a busy answer (its `Retry-After`, 60 s without, 10 min at most) and the
 attempts (two per link per page load); `usePinakesCard` subscribes and unsubscribes. An X post's video is read from
-the app's own route by `XPostVideoApplication` (once per page load, one more ask 30 s after a failure); `useXPost`
-awaits it. No hook holds a timer or a retry for either.
+the app's own `/api/tweet/<id>` route by `XPostVideoApplication` (once per page load, one more ask 30 s after a
+failure); `useXPost` awaits it. No hook holds a timer or a retry for either.
 
 A read added to this list needs the same properties and a line in the table.
 

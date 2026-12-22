@@ -1,7 +1,7 @@
 import type { Tweet } from 'react-tweet/api';
 import { describe, expect, it } from 'vitest';
 import { asOpaque } from '@/test-utils/type-assertions';
-import { getXPostId, getXPostRouteUrl, getXPostVideo, toXPost, X_POST_ROUTE } from './x-post';
+import { getXPostId, getXPostVideo, toXPost } from './x-post';
 
 const tweet = (overrides: Partial<Tweet> = {}): Tweet =>
   asOpaque<Tweet>({
@@ -44,13 +44,6 @@ describe('getXPostId', () => {
     'not a link',
     null,
   ])('reads no ID from %s', (link) => expect(getXPostId(link)).toBeNull());
-});
-
-describe('getXPostRouteUrl', () => {
-  it('names the app’s own route with the post’s ID', () => {
-    expect(X_POST_ROUTE).toBe('/api/x-post');
-    expect(getXPostRouteUrl('20')).toBe('/api/x-post?id=20');
-  });
 });
 
 describe('toXPost', () => {

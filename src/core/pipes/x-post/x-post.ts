@@ -1,15 +1,16 @@
 import type { Tweet } from 'react-tweet/api';
+import { isTweetId } from '@/pipes/tweet/tweet';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
 /**
- * An X post's video as the app's server reads it (`/api/x-post`), for the app's own player when Pinakes'
- * card names no video file: nothing else of the post (its text, author and media come from Pinakes'
- * card, `TPinakesCard.post`). Pure transforms only: the read itself is `NextJsXPostService`'s.
+ * An X post's video, taken from the post the app's own `/api/tweet/<id>` route serves, for the app's own
+ * player when Pinakes' card names no video file: nothing else of the post (its text, author and media come
+ * from Pinakes' card, `TPinakesCard.post`). Pure transforms only: the read itself is `XPostVideoService`'s.
  */
 
 /** An X post's video, as the app's player needs it. */
 export interface TXPost {
-  /** The post's ID (`isXPostId`). */
+  /** The post's ID (`isTweetId`). */
   id: string;
   /**
    * The video's MP4 file on X's video host (`video.twimg.com`), which the app's own player plays inside
@@ -24,22 +25,6 @@ export interface TXPost {
 const X_VIDEO_HOST = 'video.twimg.com';
 /** The highest bit rate picked for the app's player (720p): a larger file costs the viewer for little. */
 const X_VIDEO_MAX_BITRATE = 2_500_000;
-
-/** The app's own route that reads an X post's video (`?id=<post ID>`). */
-export const X_POST_ROUTE = '/api/x-post';
-
-/** The app's own address for one X post's video (`/api/x-post?id=<post ID>`). */
-export function getXPostRouteUrl(id: string): string {
-  return `${X_POST_ROUTE}?${new URLSearchParams({ id })}`;
-}
-
-/** The largest ID X gives a post: a signed 64-bit number. */
-const X_POST_ID_MAX = BigInt('9223372036854775807');
-
-/** An X post's ID as X writes it: digits, no leading zero, at most a signed 64-bit number. */
-export function isXPostId(value: string | null | undefined): value is string {
-  return typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= X_POST_ID_MAX;
-}
 
 /** Hosts an X post's link is on. */
 const X_HOSTS = new Set(['x.com', 'twitter.com', 'www.x.com', 'www.twitter.com', 'mobile.x.com', 'mobile.twitter.com']);
@@ -60,7 +45,7 @@ export function getXPostId(link: string | null | undefined): string | null {
     return null;
   }
   const [, , status, id] = url.pathname.split('/');
-  return status === 'status' && isXPostId(id) ? id : null;
+  return status === 'status' && isTweetId(id) ? id : null;
 }
 
 /** An MP4 address on X's video host (`https://video.twimg.com/...`), else `null`. */
@@ -118,7 +103,7 @@ function getVideoAspect(tweet: Pick<Tweet, 'mediaDetails' | 'video'>): number | 
  * (`getVideoFile`) and its shape. `null` for an answer that is no post.
  */
 export function toXPost(tweet: Tweet | null | undefined): TXPost | null {
-  if (!tweet || !isXPostId(tweet.id_str)) return null;
+  if (!tweet || !isTweetId(tweet.id_str)) return null;
   return {
     id: tweet.id_str,
     video: getVideoFile(tweet),

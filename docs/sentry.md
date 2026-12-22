@@ -112,19 +112,12 @@ connection). Their `context.url` names the endpoint only, as in its HTTP errors:
 `safeFetch` as `reportUrl`, so its query (the post's link and the viewer) is in no error context. Its HTTP errors and
 every other Nexus operation remain reportable.
 
-The `/api/x-post` route's read of an X post (`NextJsXPostService`, `nextjs-server` / `fetchXPost`) never throws: X
-failing answers the route's 502 and the post keeps its way out to X. The failure is reported all the same, with no drop
-rule: no answer (`safeFetch`: a failed connection, or the 6 s deadline, which `AbortSignal.timeout` rejects as a
-`TimeoutError` and `safeFetch` maps to a Network code; its context carries X's address with the post's ID, which is
-public, and nothing of the viewer's) and a 429 or 5xx (`httpResponseToError`, built but not thrown, naming X's address
-without the post; the first 429 a minute, `rate-limit-repeat-reports`). What `safeFetch` covers ends when the headers
-arrive: a 200 whose body is no post's JSON (`not JSON`, `not an object`: a challenge or HTML page) or cannot be read
-whole (`body_too_large`, or `body_unreadable` for a body broken off or cut by the same deadline) is reported by the
-service itself, a Server `INVALID_RESPONSE` built but not thrown, with X's address without the post, the status and
-that reason in its context, and nothing of X's body. X having no such post (a 404, any other client error, a JSON
-object that is no post) is a state and builds no error. `XPostApplication` asks X nothing for 30 s after a
-failed read (`X_POST_PAUSE_MS`), so an outage reports at most the reads in flight between two pauses
-(`X_POST_MAX_IN_FLIGHT`), never one per request.
+An X post's video is read through the `/api/tweet/<id>` route, as X's own embed is, so X failing is reported by the
+route, once per read (`NextJsTweetService`, `nextjs-server` / `fetchTweet`); after a failed read for the video, X's own
+embed in its place asks the route again. The browser's read of that route for the app's player
+(`XPostVideoService`, `nextjs-server` / `fetchXPostVideo`) takes its 404 as no post and its 502 and 503 as a read that may
+pass later, and builds no error for them. No answer, any other status and a body that is no post are reported; `safeFetch`'s
+context carries the route's address with the post's ID, which is public.
 
 The `/api/og-metadata` fallback paths use `Logger.warn`, which is currently platform/server logging. Sentry Logs are disabled in this app, so
 these warnings are not Sentry aggregate events unless logging infrastructure is enabled separately.

@@ -14,7 +14,7 @@ export function prefetchXPost(link: string): void {
 }
 
 /**
- * An X post read by the app's own server (`/api/x-post`), for a post its Pinakes card cannot tell:
+ * An X post read by the app's own server (`/api/tweet/<id>`), for a post its Pinakes card cannot tell:
  * nothing is asked from X by the viewer's browser. `post` is `null` until read, and when there is none
  * to show; `pending` while it is read. Nothing is read without an `id`. The read is one per post per
  * page load, and when it is asked again after a failure is the application's

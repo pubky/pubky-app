@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/libs/error/error';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import * as errorReporting from '@/libs/observability/sentry';
+import { TWEET } from '@/test-utils/tweet';
 import { X_POST_VIDEO_NOT_NOW, XPostVideoService } from './x-post-video';
-
-const POST = { id: '20', video: 'https://video.twimg.com/a.mp4', videoAspect: 16 / 9 };
 
 describe('XPostVideoService', () => {
   const fetchMock = vi.fn();
@@ -17,13 +16,13 @@ describe('XPostVideoService', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('reads the post from the app’s own route', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify(POST), { status: 200 }));
+    fetchMock.mockResolvedValue(Response.json({ data: TWEET }));
 
-    await expect(XPostVideoService.fetchPost('20')).resolves.toEqual(POST);
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/x-post?id=20', { method: 'GET' });
+    await expect(XPostVideoService.fetchPost('20')).resolves.toEqual(TWEET);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/tweet/20', { method: 'GET' });
   });
 
-  it('answers no post for a 404 (X has none, or the app has no Pinakes), reporting nothing', async () => {
+  it('answers no post for a 404 (X has none), reporting nothing', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
 
     await expect(XPostVideoService.fetchPost('20')).resolves.toBeNull();
@@ -32,7 +31,7 @@ describe('XPostVideoService', () => {
 
   it.each([
     ['the route says X failed (502)', 502],
-    ['the route is busy (503)', 503],
+    ['the route is not there for now (503)', 503],
   ])('answers not now when %s, reporting nothing', async (_case, status) => {
     fetchMock.mockResolvedValue(new Response(null, { status }));
 
@@ -47,9 +46,10 @@ describe('XPostVideoService', () => {
     ['the answer is no JSON', () => Promise.resolve(new Response('<html>', { status: 200 })), ErrorCategory.Server],
     [
       'the answer is no post',
-      () => Promise.resolve(new Response(JSON.stringify({ id: '20' }), { status: 200 })),
-      ErrorCategory.Validation,
+      () => Promise.resolve(Response.json({ data: { __typename: 'Tweet', id_str: '20' } })),
+      ErrorCategory.Server,
     ],
+    ['the answer is null', () => Promise.resolve(Response.json(null)), ErrorCategory.Server],
   ])('throws an AppError of this read, reported once, when %s', async (_case, answer, category) => {
     fetchMock.mockImplementation(answer);
 
@@ -66,6 +66,6 @@ describe('XPostVideoService', () => {
 
     const error: unknown = await XPostVideoService.fetchPost('20').catch((caught: unknown) => caught);
 
-    expect(error).toMatchObject({ context: { endpoint: '/api/x-post' } });
+    expect(error).toMatchObject({ context: { endpoint: '/api/tweet' } });
   });
 });

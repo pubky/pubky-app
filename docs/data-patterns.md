@@ -606,8 +606,8 @@ Play in its header; the press loads the file's player inside the card, started b
 What remains, route by route: `/api/image` reads any public raster image that a real, settled card or a real page's
 preview names (anyone can have Pinakes read a page of theirs), within those caps; with `?youtube=` only `i.ytimg.com`
 thumbnails.
-`/api/x-post` reads X's syndication answer for any well-formed post ID, and gives the browser that post's MP4 address
-on `video.twimg.com`, loaded only on the press of its Play, with no Referer (a frame of its own).
+`/api/tweet/<id>` gives the browser X's answer for any well-formed post ID; the app takes the post's MP4 address on
+`video.twimg.com` from it, loaded only on the press of its Play, with no Referer (a frame of its own).
 
 **Service names and icons.** Wherever a service is named from a host (a card's site link in its header, a row or
 icon of another service), its name is `getServiceName(site, host)` (`src/libs/favicon/favicon.ts`): the `site` Pinakes
@@ -692,17 +692,14 @@ post "Play on <site>", another site's post its frame in the switch. The press op
 and its video plays there, inside the post (a post's frame
 takes no autoplay parameter); a press inside that frame counts as its start, so what played stops, and the frame
 is loaded anew, stopped, when other media starts (`ResourcePlayerFrame`'s `holdsVideo`). A player the app's player
-host lays over its card is reached from the card by a skip link (`PlayerSlot`'s "Go to the player", shown while focused, acting only when pressed). The app's server reads no X post's text or images: Pinakes'
-`post` tells them. It reads an X post only for its video, on the press, when Pinakes names no file (`/api/x-post?id=`,
-which answers 404 and reads nothing without a Pinakes, its budget of reads one server instance's for all viewers;
-`XPostApplication`: X's syndication host at the one address `react-tweet` reads, only the post's ID sent, as
-`PubkyApp/<version>`, nothing of the viewer's, no redirect, 512 KB and 6 s, through `safeFetch`; a 429, a 5xx or no
-answer is reported, never thrown (`docs/sentry.md`); a 200 that is no JSON object is a failure,
-one that is no post none; posts kept an hour in a bounded cache, a per-instance budget, X paused 30 s after a 429, 5xx
-or no answer; `XPostPlayer`, the read starting as the viewer reaches for Play, pointer down or focus). The browser's
-read of that route (`XPostVideoService`, through `safeFetch`) takes the route's 404 as no video and its 502 and 503 as
-a read that may pass later, and builds no error for them; no answer, any other status and a body that is no post are
-thrown and reported as any read's failure is, and the post keeps its way out to X. A video
+host lays over its card is reached from the card by a skip link (`PlayerSlot`'s "Go to the player", shown while focused, acting only when pressed). A card takes no text or image from X's answer: Pinakes'
+`post` tells them. The app's player reads an X post only for its video, on the press, when Pinakes names no file: through the
+`/api/tweet/<id>` route X's own embed reads too, so the two share one answer in the browser's cache (`XPostPlayer`, the
+read starting as the viewer reaches for Play, pointer down or focus). `XPostVideoApplication` keeps only the MP4 and its
+shape (`toXPost`), once per page load. The browser's read of that route (`XPostVideoService`, through `safeFetch`) takes the
+route's 404 as no video and its 502 and 503 as a read that may pass later, and builds no error for them; no answer, any
+other status and a body that is no post are thrown and reported as any read's failure is (`docs/sentry.md`), and the post
+keeps its way out to X. A video
 plays in the app's own player inside the post (`XPostVideo`: an MP4, on X's `video.twimg.com` at most 720p,
 in a same-origin frame whose document sends no Referer, as X's video
 host refuses another site's; the page's own referrer policy is untouched; a page-wide Content-Security-Policy added

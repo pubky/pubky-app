@@ -3,7 +3,7 @@ import type { TXPost } from '@/pipes/x-post/x-post';
 
 /**
  * Entry point for an X post's video in the viewer's browser, read from the app's own route
- * (`/api/x-post`) for the app's player when a post's card names no video file: nothing is asked
+ * (`/api/tweet/<id>`) for the app's player when a post's card names no video file: nothing is asked
  * from X by the browser.
  */
 export class XPostVideoController {
