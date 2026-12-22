@@ -77,6 +77,11 @@ export class TagController {
     });
   }
 
+  /** Whether the link or one of its spellings has no answer, so the merged tags are only some of them. */
+  static hasUnreadResourceTags({ uri, viewerId, spellings }: TFetchResourceTagsParams) {
+    return TagApplication.hasUnreadResourceTags({ uri, viewerId, spellings });
+  }
+
   /** Whether a tag write of the viewer's on the link (or its spellings) is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings }: TFetchResourceTagsParams) {
     return TagApplication.hasUnconfirmedResourceTags({ uri, viewerId, spellings });

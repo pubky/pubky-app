@@ -12,6 +12,12 @@ export interface UseResourceTagsOptions {
 /** What `TagInput` expects back: `{ success: false }` keeps the typed label in the input. */
 export type TResourceTagWriteResult = { success: boolean };
 
+/**
+ * Some of the links a read covers have no answer: `reading`, they are still being read; `settled`, the read is
+ * over without them (their read failed, or a Nexus without `by_ids` was not asked for the spellings).
+ */
+export type TResourceTagsPartial = 'reading' | 'settled';
+
 export interface UseResourceTagsResult {
   /** The link's tags as Nexus reports them, with the viewer's writes applied; `[]` while loading. */
   tags: NexusTag[];
@@ -21,6 +27,11 @@ export interface UseResourceTagsResult {
    * have more, so a count of `tags` is a lower bound ("20+"), also after the viewer removed one.
    */
   isAtReadLimit: boolean;
+  /**
+   * Set while `tags` are only those of the links that answered, not of every spelling read along: a label in
+   * them is set, one missing from them may be on a link without an answer. Unset once all have answered.
+   */
+  partial?: TResourceTagsPartial;
   /** The read failed (already reported); `tags` is empty. */
   isError: boolean;
   /** Add the viewer's tag; a label they already hold is a no-op. */

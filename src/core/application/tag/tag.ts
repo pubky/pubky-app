@@ -155,6 +155,17 @@ export class TagApplication {
     return mergeResourceTags(answers);
   }
 
+  /**
+   * Whether the link or a spelling has no answer: it is still being read, its read failed, or it was not asked
+   * for (the spellings on a Nexus without `by_ids`, or after its first request failed). The merged tags then
+   * say nothing of what is on that link.
+   */
+  static hasUnreadResourceTags({ uri, viewerId, spellings = [] }: TResourceTagsRead): boolean {
+    return [uri, ...spellings].some(
+      (link) => NexusResourceService.getCachedTags({ uri: link, viewerId }) === undefined,
+    );
+  }
+
   /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings = [] }: TResourceTagsRead): boolean {
     return [uri, ...spellings].some((link) => NexusResourceService.hasUnconfirmedTags({ uri: link, viewerId }));

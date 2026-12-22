@@ -36,7 +36,8 @@ export function isResourceModerationConfigured(): boolean {
  * written (blurred) once the tags carry the label and none exists, so an earlier reveal stays revealed;
  * removed once they no longer do. Only a record that disagrees with the tags is written, so a card whose
  * record already says what its tags say opens no write. A full answer (`isAtReadLimit`) without the label
- * removes nothing: the label may be past the labels Nexus returned. The record is followed reactively, so
+ * removes nothing: the label may be past the labels Nexus returned. Nor does the answer of only some of the
+ * read's links (`partial`): the label may be on one without an answer. The record is followed reactively, so
  * a reveal on one card shows on every card of the resource; a reveal writes the record itself
  * (`revealResource`), so a tap before its first write stays revealed. The card that was tapped shows at
  * once, before that write is read back, and forgets the tap once the label is read as gone (by a read
@@ -62,7 +63,9 @@ export function isResourceModerationConfigured(): boolean {
  * `pending` while the tags are not read yet and no record says more, so a card asks for none of its
  * media before it knows; with no moderation id or no moderated labels configured, or the viewer's
  * "blur censored" off (`shouldBlur`), it is `clear` at once. A failed tag read is `clear` unless a
- * record says otherwise. `pending` too while the record, or the reveal under `own`, is not read yet,
+ * record says otherwise, and so is one that is over without an answer for every link; while a link is still
+ * being read, the others' answers without the label leave it `pending`.
+ * `pending` too while the record, or the reveal under `own`, is not read yet,
  * whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
  * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
  *
@@ -97,8 +100,9 @@ export function useResourceModeration(
   const isTapped = revealed?.uri === uri;
   const isRead = !tags.isLoading && !tags.isError;
   const detected = isOn && isRead ? detectModerationFromTags(tags.tags) : null;
-  // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit.
-  const isCleared = detected === false && !tags.isAtReadLimit;
+  // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit or a link of the read
+  // has no answer (still being read, failed, or not asked for).
+  const isCleared = detected === false && !tags.isAtReadLimit && !tags.partial;
 
   // The stored record, tagged with its `uri`, and whether the resource was revealed on its own link
   // (tagged with it): Dexie keeps the last answer while the next one is read.
@@ -201,7 +205,7 @@ export function useResourceModeration(
     // the label was found on: the record says what is known.
     if (record) return record.is_blurred ? blurred : 'clear';
     if (record === undefined) return 'pending';
-    return isRead || tags.isError ? 'clear' : 'pending';
+    return (isRead && tags.partial !== 'reading') || tags.isError ? 'clear' : 'pending';
   })();
   // A link found clear stays clear while its tags or its stored answers are read again (the card's other
   // links arrived, the viewer signed in or out), so what it loaded is not taken away and put back: only a

@@ -594,10 +594,13 @@ the record says, so a text link stays blurred beside its card and two cards neve
 a read asks for the removal once while it stays without the label. The label is cleared by the surface that found it,
 or a wider one, the next time it reads the tags. Detection sees what Nexus returns: the first `RESOURCE_TAGS_LIMIT`
 labels and their listed taggers, as for posts; an answer at that limit (`isAtReadLimit`) without the label removes no
-record. Its media is `pending` while the tags and the record are read (with a moderation id and moderated labels
-configured), then `clear` or `blurred`; with no moderation id, or the viewer's "blur censored" off (`shouldBlur`), it
-is `clear` at once, and a failed tag read is `clear` unless a record says otherwise. Pending or blurred, nothing of
-the media is asked for (no image, no `/api/image`, no player, no map): `ResourceMediaBlurred` holds its place (a
+record. Nor does the answer of only some of the read's links (`partial`: a spelling still being read, one whose read
+failed, or the spellings a Nexus without `by_ids` is not asked for): a label in it blurs at once, one missing from it
+proves nothing, so a stored blur stays, and a resource with no record stays `pending` while a link is still being read
+(once the read is over without that link it is `clear`, as after a failed read). Its media is `pending` while the tags
+and the record are read (with a moderation id and moderated labels configured), then `clear` or `blurred`; with no
+moderation id, or the viewer's "blur censored" off (`shouldBlur`), it is `clear` at once, and a failed tag read
+is `clear` unless a record says otherwise. Pending or blurred, nothing of the media is asked for (no image, no `/api/image`, no player, no map): `ResourceMediaBlurred` holds its place (a
 neutral fill; blurred, the shared `ModerationBlurOverlay` with "Content moderated.", named "Show moderated content"),
 and a tap reveals it on every card of the resource (`ModerationController.revealResource`, which writes the revealed
 record when none is stored yet) and moves the focus to the media (`useResourceMediaReveal`). Pending, the place keeps

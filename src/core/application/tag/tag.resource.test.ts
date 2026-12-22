@@ -176,6 +176,16 @@ describe('TagApplication, external resources', () => {
       expect(unsubscribe).toHaveBeenCalledTimes(2);
     });
 
+    it('has an unread link while any spelling has no answer', () => {
+      const cached: Record<string, ReturnType<typeof tag>[] | undefined> = { [URI]: [] };
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => cached[uri]);
+
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(true);
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER })).toBe(false);
+      cached[SHARE] = [];
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(false);
+    });
+
     it('names the spellings the viewer’s tag is on, with their files', () => {
       vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => answers[uri]);
 

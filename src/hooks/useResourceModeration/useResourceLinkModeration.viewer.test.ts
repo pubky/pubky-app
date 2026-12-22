@@ -18,6 +18,7 @@ vi.mock('@/controllers/tag/tag', () => ({
     commitCreateResource: vi.fn(),
     commitDeleteResource: vi.fn(),
     hasUnconfirmedResourceTags: vi.fn(),
+    hasUnreadResourceTags: vi.fn(),
   },
 }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
