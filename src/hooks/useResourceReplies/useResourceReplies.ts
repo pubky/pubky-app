@@ -33,6 +33,9 @@ export interface UseResourceRepliesResult extends UseThreadRepliesResult {
   addReply: (replyId: string) => void;
 }
 
+/** Replies read from a link's resources; `isPartial`: without those of a resource whose read failed. */
+type TPage = { replyIds: string[]; reachedEnd: boolean; isPartial?: boolean };
+
 /** What Nexus returned for one link and viewer: the replies read so far, newest first. */
 /** `isCapped`: "show all" stopped at `MAX_EXPAND_PAGES` before the list ended. */
 /** `expandedFrom`: the resources "show all" read every page of (a first page read later keeps them). */
@@ -94,18 +97,24 @@ export function useResourceReplies(
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     // "Show all" read every page of these resources while this read was out: what it read stays.
-    const keepExpanded = (next: TLoaded) => (state: TLoaded | null) =>
-      state?.key === key && state.expandedFrom === resourceKey ? state : next;
+    const store = (next: (shown: TLoaded | null) => TLoaded) =>
+      setLoaded((state) => {
+        const current = state?.key === key ? state : null;
+        return current?.expandedFrom === resourceKey ? current : next(current);
+      });
     const isExpanded = expandedKey.current === key;
     const resourceIds = resourceKey.split(' ');
     (isExpanded ? readEveryPage(resourceIds) : readFirstPages(resourceIds, maxReplies)).then(
       (page) => {
         if (cancelled) return;
         if (page) {
-          const next = { key, ids: page.replyIds, reachedEnd: page.reachedEnd };
-          setLoaded(
-            keepExpanded(isExpanded ? { ...next, isCapped: !page.reachedEnd, expandedFrom: resourceKey } : next),
-          );
+          store((current) => ({
+            key,
+            // A link whose read failed is missing from the page: its replies shown before stay.
+            ids: page.isPartial && current ? mergeNewestFirst([current.ids, page.replyIds]) : page.replyIds,
+            reachedEnd: page.reachedEnd,
+            ...(isExpanded && { isCapped: !page.reachedEnd, expandedFrom: resourceKey }),
+          }));
           return;
         }
         // The session changed meanwhile (another viewer: the key changes and this runs again; the same
@@ -114,12 +123,10 @@ export function useResourceReplies(
           retryTimer = setTimeout(() => setStaleRetry({ key: retryKey, count: retries + 1 }), STALE_PAGE_RETRY_MS);
         }
       },
-      // The service reported the failure through Err.*: the thread shows the composer only, or after
-      // "show all" what it read, with the button to read the rest.
+      // The service reported the failure through Err.*: what was shown stays (nothing after a first read),
+      // and "more" can ask again.
       () => {
-        if (cancelled) return;
-        if (isExpanded) setLoaded((state) => state && { ...state, reachedEnd: false, isCapped: false });
-        else setLoaded(keepExpanded({ key, ids: [], reachedEnd: true }));
+        if (!cancelled) store((current) => ({ ...(current ?? { key, ids: [] }), reachedEnd: false, isCapped: false }));
       },
     );
     return () => {
@@ -184,7 +191,8 @@ export function useResourceReplies(
         expandedFrom = shown.current.resourceKey;
       }
     } catch {
-      // The service reported the failure through Err.*: what was read stays.
+      // The service reported the failure through Err.*: what was read stays, and the button to try again.
+      setLoaded((state) => (state?.key === expandKey ? { ...state, reachedEnd: false, isCapped: false } : state));
     } finally {
       if (expanding.current === expandKey) expanding.current = null;
       setExpandingKey((value) => (value === expandKey ? null : value));
@@ -213,12 +221,10 @@ export function useResourceReplies(
 /**
  * The first page of each resource's replies (a link's spellings), merged newest first; `null` when
  * one came back for a viewer who is no longer signed in. A spelling whose read failed (the service
- * reported it) is left out, so the replies of the others still show; rejects when every read failed.
+ * reported it) is left out, so the replies of the others still show: the page is `isPartial`, and not the
+ * end of the thread. Rejects when every read failed.
  */
-async function readFirstPages(
-  resourceIds: string[],
-  limit: number,
-): Promise<{ replyIds: string[]; reachedEnd: boolean } | null> {
+async function readFirstPages(resourceIds: string[], limit: number): Promise<TPage | null> {
   const settled = await Promise.allSettled(
     resourceIds.map((resourceId) => ResourceController.fetchReplies({ resourceId, skip: 0, limit })),
   );
@@ -226,9 +232,11 @@ async function readFirstPages(
   if (pages.length === 0) throw settled.find((result) => result.status === 'rejected')?.reason;
   if (pages.some((page) => !page)) return null;
   const read = pages as NonNullable<(typeof pages)[number]>[];
+  const isPartial = read.length < resourceIds.length;
   return {
     replyIds: mergeNewestFirst(read.map((page) => page.replyIds)),
-    reachedEnd: read.every((page) => page.reachedEnd),
+    reachedEnd: !isPartial && read.every((page) => page.reachedEnd),
+    isPartial,
   };
 }
 
@@ -236,7 +244,7 @@ async function readFirstPages(
  * Every page of each resource's replies (at most `MAX_EXPAND_PAGES` each), merged newest first;
  * `null` when one came back for a viewer who is no longer signed in. Rejects when a page fails.
  */
-async function readEveryPage(resourceIds: string[]): Promise<{ replyIds: string[]; reachedEnd: boolean } | null> {
+async function readEveryPage(resourceIds: string[]): Promise<TPage | null> {
   const lists: string[][] = [];
   let isEveryEndReached = true;
   for (const resourceId of resourceIds) {

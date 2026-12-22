@@ -408,6 +408,44 @@ describe('useResourceReplies', () => {
       expect(result.current.replyIds).toHaveLength(5);
     });
 
+    it.each([
+      ['one link’s', ['r1'], 4],
+      ['every link’s', ['r1', 'r2'], 3],
+    ])('keeps the replies shown, with "more", when %s reads of the joined set fail', async (_, failing, count) => {
+      const held = holdFirstExpand();
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(result.current.replyIds).toHaveLength(3));
+      let expansion = Promise.resolve();
+      act(() => {
+        expansion = result.current.expandAll();
+      });
+
+      const reads = mocks.fetchReplies.mock.calls.length;
+      mocks.fetchReplies.mockImplementation(async ({ resourceId, limit }: { resourceId: string; limit: number }) => {
+        if (failing.includes(resourceId)) throw new Error('nexus down');
+        return answerOf(resourceId, limit);
+      });
+      addSpelling();
+      rerender();
+      await waitFor(() => expect(mocks.fetchReplies.mock.calls.length).toBe(reads + 2));
+      await act(async () => {
+        held.resolve(answerOf('r1', 50));
+        await expansion;
+      });
+
+      expect(result.current.replyIds).toHaveLength(count);
+      expect(result.current.totalCount).toBe(6);
+      expect(result.current.isExpandingAll).toBe(false);
+      expect(result.current.hasMore).toBe(true);
+
+      mocks.fetchReplies.mockImplementation(async ({ resourceId, limit }: { resourceId: string; limit: number }) =>
+        answerOf(resourceId, limit),
+      );
+      await act(() => result.current.expandAll());
+      expect(result.current.replyIds).toHaveLength(6);
+      expect(result.current.hasMore).toBe(false);
+    });
+
     it('stops waiting for the counts when another link is shown', async () => {
       const held = holdFirstExpand();
       const { result, rerender } = renderHook(({ uri }) => useResourceReplies(uri), { initialProps: { uri: URI } });
