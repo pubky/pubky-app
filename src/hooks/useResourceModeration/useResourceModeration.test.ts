@@ -876,6 +876,133 @@ describe('useResourceModeration', () => {
     });
   });
 
+  /**
+   * Every stored answer under the link and under the resource's own link, against every answer of the tags: what
+   * shows, what is left stored, and what a label set again finds, in the mounted card and in a new one.
+   */
+  describe('the records of a link and its own link, by the tags’ answer', () => {
+    const LINK = 'https://share.example/song';
+    const FAR = 'https://far.example/song';
+    type TStored =
+      | 'none'
+      | 'blurred'
+      | 'revealed'
+      | 'revealed, before a read was stored'
+      | 'blurred, by a wider read'
+      | 'revealed, of a wider read';
+    type TAnswer = 'labelled' | 'complete, without the label' | 'of some links' | 'cut' | 'failed';
+    const ANSWERS: Record<TAnswer, TResourceModerationTags> = {
+      labelled: MODERATED,
+      'complete, without the label': read([]),
+      'of some links': { ...read([]), partial: 'settled' },
+      cut: read([], true),
+      failed: { ...read([]), isError: true },
+    };
+    const UNDER_LINK: TStored[] = ['none', 'blurred', 'revealed', 'revealed, before a read was stored'];
+    const UNDER_OWN: TStored[] = [
+      'none',
+      'blurred',
+      'revealed',
+      'revealed, before a read was stored',
+      'blurred, by a wider read',
+      'revealed, of a wider read',
+    ];
+    const isWide = (stored: TStored) => stored.includes('wider');
+    const store = async (id: string, stored: TStored) => {
+      if (stored === 'none') return;
+      // A tap's own record names no read
+      const scope = stored.includes('before') ? undefined : toModerationResourceScope(id, isWide(stored) ? [FAR] : []);
+      await ModerationModel.upsert({
+        id,
+        type: ModerationType.RESOURCE,
+        is_blurred: stored.startsWith('blurred'),
+        created_at: 1,
+        scope,
+      });
+    };
+    const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 15)));
+    const mount = (tags: TResourceModerationTags, own: string | null = URI) => {
+      const seen: string[] = [];
+      const hook = renderHook(
+        (props: { tags: TResourceModerationTags; own: string | null }) => {
+          const moderation = useResourceModeration(LINK, props.tags, {
+            spellings: props.own ? [props.own] : [],
+            own: props.own,
+          });
+          seen.push(moderation.status);
+          return moderation;
+        },
+        { initialProps: { tags, own } },
+      );
+      return { ...hook, seen };
+    };
+    /** Clear by a reveal under either link; else blurred by the label, or by a record this answer does not cover. */
+    const expected = (link: TStored, own: TStored, answer: TAnswer) => {
+      const left = answer === 'complete, without the label' ? (isWide(own) ? own : 'none') : null;
+      const isRevealed = link.startsWith('revealed') || own.startsWith('revealed');
+      const isBlurred =
+        answer === 'labelled' || (left ?? own).startsWith('blurred') || (left === null && link === 'blurred');
+      return { status: !isRevealed && isBlurred ? 'blurred' : 'clear', left, isRevealed };
+    };
+    const TABLE = UNDER_LINK.flatMap((link) =>
+      UNDER_OWN.flatMap((own) => (Object.keys(ANSWERS) as TAnswer[]).map((answer) => [link, own, answer] as const)),
+    );
+
+    it.each(TABLE)('%s under the link, %s under its own, an answer %s', async (link, own, answer) => {
+      await store(LINK, link);
+      await store(URI, own);
+      const { status, left, isRevealed } = expected(link, own, answer);
+      const card = mount(ANSWERS[answer]);
+      await waitFor(() => expect(card.result.current.status).toBe(status));
+      await settle();
+      expect(card.result.current.status).toBe(status);
+      if (status === 'blurred') expect(card.seen).not.toContain('clear');
+      else expect(card.seen).not.toContain('blurred');
+      if (left === 'none') expect(await ModerationModel.table.count()).toBe(0);
+      else if (left !== null) expect(await ModerationModel.table.get(URI)).toBeTruthy();
+
+      // Labelled again: only a reveal no answer has ended still shows it, here and in a card opened later
+      const again = left === 'none' || !isRevealed ? 'blurred' : 'clear';
+      card.rerender({ tags: MODERATED, own: URI });
+      await settle();
+      await waitFor(() => expect(card.result.current.status).toBe(again));
+      card.unmount();
+      const reopened = mount(MODERATED);
+      await waitFor(() => expect(reopened.result.current.status).toBe(again));
+      await settle();
+      expect(reopened.result.current.status).toBe(again);
+    });
+
+    // The own link arrives with the card, on a link already found clear: nothing of the card shows before a blur
+    it.each(
+      UNDER_OWN.flatMap((own) =>
+        (Object.keys(ANSWERS) as TAnswer[]).flatMap((answer) => [
+          [own, answer, 'at once'] as const,
+          [own, answer, 'after it is read'] as const,
+        ]),
+      ),
+    )('%s under an own link that arrives late, an answer %s, %s', async (own, answer, when) => {
+      await store(URI, own);
+      const { status } = expected('none', own, answer);
+      const card = mount(read([]), null);
+      await waitFor(() => expect(card.result.current.status).toBe('clear'));
+      card.seen.length = 0;
+
+      if (when === 'after it is read') {
+        card.rerender({ tags: LOADING, own: URI });
+        await settle();
+      }
+      card.rerender({ tags: ANSWERS[answer], own: URI });
+      await waitFor(() => expect(card.result.current.status).toBe(status));
+      await settle();
+      expect(card.result.current.status).toBe(status);
+      // While the tags are read, a stored blur says so
+      const isBlurredMeanwhile = when === 'after it is read' && own.startsWith('blurred');
+      if (status === 'blurred') expect(card.seen).not.toContain('clear');
+      else if (!isBlurredMeanwhile) expect(card.seen).not.toContain('blurred');
+    });
+  });
+
   describe('a settled answer while the link’s tags are read again', () => {
     /** Every status the hook answered, in order. */
     const follow = (initial: { uri: string; tags: TResourceModerationTags; spellings?: string[]; own?: string }) => {
@@ -914,16 +1041,27 @@ describe('useResourceModeration', () => {
       expect(seen).not.toContain('pending');
     });
 
-    it('stays clear while the resource’s own link arrives with the tags read again', async () => {
+    it('holds what the resource’s own link brings until its tags and record are read, and keeps what was loaded', async () => {
       const { result, rerender, seen } = follow({ uri: URI, tags: read([]) });
       await waitFor(() => expect(result.current.status).toBe('clear'));
+      expect(result.current.keepsLoaded).toBeUndefined();
       seen.length = 0;
 
       rerender({ uri: URI, tags: LOADING, spellings: [ALIAS], own: ALIAS });
       await act(async () => {});
+      expect(seen).toEqual(seen.map(() => 'pending'));
+      expect(result.current.keepsLoaded).toBe(true);
       rerender({ uri: URI, tags: read([]), spellings: [ALIAS], own: ALIAS });
-      await act(async () => {});
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+      seen.length = 0;
 
+      // Known now: read again, or gone with its card, it takes nothing away
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS], own: ALIAS });
+      await act(async () => {});
+      rerender({ uri: URI, tags: LOADING });
+      await act(async () => {});
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS], own: ALIAS });
+      await act(async () => {});
       expect(seen).toEqual(seen.map(() => 'clear'));
     });
 

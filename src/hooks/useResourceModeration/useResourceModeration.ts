@@ -53,7 +53,9 @@ export function isResourceModerationConfigured(): boolean {
  * their own. A blur found on `own` counts here too until every link it was found on answers without the label: a card
  * on a new share link may get no answer for `own` (a Nexus without `by_ids`), and is revealed by a tap as
  * any other. Any linked reveals in the removing read's `scope` (such as `own`, or a share link when
- * the resource's own page removes the record) are removed together where that read covers them.
+ * the resource's own page removes the record) are removed together where that read covers them, a reveal kept
+ * under `own` alone too: a label set again later is not met by it. A reveal is not removed while a blur of a
+ * wider read is left under `own`, which it still answers: it is kept there first.
  *
  * Cards of one resource read its tags on different links: a card with the card's other links, a link in
  * a post's text on the written link alone, the resource page by link on any Nexus. The record keeps the
@@ -72,13 +74,13 @@ export function isResourceModerationConfigured(): boolean {
  * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
  *
  * A settled `clear` stays while the same link's tags or stored answers are read again (the card's
- * spellings or own link arrived, the viewer signed in or out): what a clear link loaded is never held
+ * spellings arrived, the viewer signed in or out): what a clear link loaded is never held
  * again for a re-read, and only a read that finds the label, or a record of it, moves it to `blurred`
  * (through `pending` while a reveal on the own link is still read).
- * The kept answer is the link's: media of it that first shows during the re-read (a card that arrives
- * after the link's own card showed) shows under it too, until the read settles, and is blurred then if
- * the label is found. Another `uri` starts again, `pending`; so does a `blurred` link whose own link
- * arrives (the reveal there is read first).
+ * The kept answer is the one of the link and its own link together: another `uri` starts again, `pending`, and so
+ * does an own link that arrives, which has a record and tags of its own not read yet, and comes with the card's
+ * media. That media waits for both. What the link had loaded before is not new: a place that keeps showing it
+ * goes on (`keepsLoaded`), as a loaded player does (`pending` unloads none).
  *
  * @param uri - The URI the tags are read on (`getResourceTarget`'s `uri`; a file's URI as tagged); `null` is `clear`
  * @param tags - Its tags (`useResourceTags`); `isLoading` while they are read
@@ -174,12 +176,18 @@ export function useResourceModeration(
   // Any linked reveals in this read's `scope` (and `ownLink`, where not already in `scope.links`)
   // go with it when covered, so a label set again later blurs again; a record a wider read wrote
   // there (the page's, by link) is that read's to remove.
-  const needsRemoval = (isCleared && isCovered) || isOwnBlurGone;
+  // So does a reveal under the own link alone, with nothing under this one. But not a reveal here while the own
+  // link's blur, of a wider read, stays: it is that blur's answer, copied to it below first.
+  const isOwnRevealGone =
+    isRevealedOnOwn && record === null && Boolean(scope && coversModerationResourceScope(scope, ownRecord?.scope));
+  const answersOwnBlur = record?.is_blurred === false && isBlurredOnOwn;
+  const needsRemoval = (isCleared && ((isCovered && !answersOwnBlur) || isOwnRevealGone)) || isOwnBlurGone;
   const removedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!isCleared) removedFor.current = null;
-    if (!uri || !needsRemoval || removedFor.current === scopeKey) return;
-    removedFor.current = scopeKey;
+    const read = `${scopeKey} ${ownLink}`;
+    if (!uri || !needsRemoval || removedFor.current === read) return;
+    removedFor.current = read;
     const removalScope = parseScope(scopeKey);
     ModerationController.syncResource(uri, false, removalScope).catch(() => {});
     if (ownLink && !removalScope.links.includes(ownLink)) {
@@ -230,11 +238,16 @@ export function useResourceModeration(
   // A link found clear stays clear while its tags or its stored answers are read again (the card's other
   // links arrived, the viewer signed in or out), so what it loaded is not taken away and put back: only a
   // read that finds the label, or a record of it, blurs it. With the label found it is not kept, also while
-  // the reveal on the own link is still read. Another link starts again, pending.
-  const [clearUri, setClearUri] = useState<string | null>(null);
-  const known = found === 'pending' && clearUri === uri && !detected ? 'clear' : found;
-  const nextClearUri = isOn && known === 'clear' ? uri : null;
-  if (clearUri !== nextClearUri) setClearUri(nextClearUri);
+  // the reveal on the own link is still read. Another link starts again, pending, as does an own link not
+  // known when it was found clear; an own link that goes away (its card is read again) tells nothing new.
+  const [clear, setClear] = useState<{ uri: string; own: string | null } | null>(null);
+  const wasClear = found === 'pending' && !detected && clear !== null && clear.uri === uri;
+  const isOwnNew = ownLink !== null && ownLink !== clear?.own;
+  const known = wasClear && !isOwnNew ? 'clear' : found;
+  const keepsLoaded = wasClear && isOwnNew;
+  const foundClear = isOn && uri && known === 'clear' ? { uri, own: ownLink ?? (wasClear ? clear.own : null) } : null;
+  const nextClear = foundClear ?? (keepsLoaded ? clear : null);
+  if (clear?.uri !== nextClear?.uri || clear?.own !== nextClear?.own) setClear(nextClear);
 
-  return { status: blurCensored ? known : 'clear', reveal };
+  return { status: blurCensored ? known : 'clear', ...(blurCensored && keepsLoaded && { keepsLoaded }), reveal };
 }

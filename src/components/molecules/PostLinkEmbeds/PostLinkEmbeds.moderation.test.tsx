@@ -164,6 +164,34 @@ describe('PostLinkEmbeds, a platform link written into the composer’s text (`E
       expect(frame?.isConnected).toBe(true);
     });
 
+    it.each([
+      ['answers without the label: the same frame plays on', []],
+      ['finds the moderator’s label: the frame goes', [NUDITY]],
+    ])(
+      'keeps a frame playing from a share link while the card’s own link is first read, which %s',
+      async (_, found) => {
+        const content = `Watch ${SHARE}`;
+        const { rerender } = render(<PostLinkEmbeds content={content} isComposing />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Play on YouTube' }));
+        const frame = document.querySelector('iframe');
+        expect(frame).not.toBeNull();
+
+        // Pinakes answered: the share link's card names the video's own link, whose tags and record are not read yet.
+        mocks.card.mockReturnValue({ data: CARD, isLoading: false, isError: false });
+        rerender(<PostLinkEmbeds content={content} isComposing />);
+        await act(async () => {});
+        expect(mocks.tags.mock.calls.at(-1)?.[1]).toMatchObject({ spellings: [VIDEO.uri] });
+        expect(mocks.tags.mock.results.at(-1)?.value).toMatchObject({ isLoading: true });
+        expect(document.querySelector('iframe')).toBe(frame);
+        expect(screen.queryByTestId('show-embed-placeholder')).not.toBeInTheDocument();
+
+        answers[`|${VIDEO.uri}`] = found;
+        rerender(<PostLinkEmbeds content={content} isComposing />);
+        await act(async () => {});
+        expect(document.querySelector('iframe')).toBe(found.length > 0 ? null : frame);
+      },
+    );
+
     it('unloads the frame once the read with the card’s other link finds the moderator’s label', async () => {
       const { rerender } = show();
       fireEvent.click(await screen.findByRole('button', { name: 'Play on YouTube' }));

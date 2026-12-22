@@ -47,6 +47,12 @@ describe('useVisualLinkModeration', () => {
     expect(result.current).toBe(answer);
   });
 
+  it('keeps the thumbnail it showed while the card that came late brings the video’s own link', () => {
+    mocks.useResourceLinkModeration.mockReturnValue({ status: 'pending', keepsLoaded: true, reveal: vi.fn() });
+
+    expect(renderHook(() => useVisualLinkModeration(YOUTUBE, true)).result.current.status).toBe('clear');
+  });
+
   it('reads neither Pinakes nor the tags before the tile is near the screen, then keeps both once it was', () => {
     mocks.usePinakesCard.mockImplementation((uri: string | null) => ({
       data: uri ? CARD : null,

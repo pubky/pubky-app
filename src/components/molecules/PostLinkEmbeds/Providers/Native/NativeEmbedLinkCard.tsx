@@ -8,7 +8,10 @@ import { extractYouTubeVideoId } from '@/libs/utils/videoUrl';
 import { getLinkHost } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
-import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
+import {
+  ResourceModerationProvider,
+  useResourceMediaModeration,
+} from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { getPlayerTarget } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { ModeratedPlayOnPill } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import type { EmbedResourceKind } from '../Provider.types';
@@ -48,7 +51,9 @@ export function NativeEmbedLinkCard({ link, kind, renderEmbed, actions, open, on
   const isOpen = open ?? ownOpen;
   // On the post card's surface (a collection's item, a quoted post) the pill is the post's own.
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
-  const moderation = useResourceMediaModeration();
+  const given = useResourceMediaModeration();
+  // An embed opened while the link was clear plays on while its card's own link, which came later, is read
+  const moderation = isOpen && given.keepsLoaded ? { ...given, status: 'clear' as const } : given;
   const isVideo = kind === 'video';
   // No card, so no site from Pinakes: a link one of the app's players plays is named by that player
   // (as its row in Players), any other by its host, else as written.
@@ -62,34 +67,36 @@ export function NativeEmbedLinkCard({ link, kind, renderEmbed, actions, open, on
       ? []
       : undefined;
   return (
-    <ResourceLinkCard
-      url={link}
-      actions={actions}
-      typeLabel={isVideo ? ui('video') : ui('post')}
-      images={images}
-      headerControl={
-        <ModeratedPlayOnPill
-          moderation={moderation}
-          uri={link}
-          isOpen={isOpen}
-          label={getShowPostLabel(siteName, isOpen, isVideo, embedText)}
-          text={isVideo ? ui('play') : ui('show')}
-          aria-expanded={isOpen}
-          surface={surface}
-          onClick={() => {
-            setIsOpen(!isOpen);
-            onOpen?.(!isOpen);
-          }}
-          data-testid="show-embed"
-        />
-      }
-      player={
-        isOpen ? (
-          <Container overrideDefaults className="min-w-0" data-testid="native-embed-body">
-            {renderEmbed()}
-          </Container>
-        ) : undefined
-      }
-    />
+    <ResourceModerationProvider value={moderation}>
+      <ResourceLinkCard
+        url={link}
+        actions={actions}
+        typeLabel={isVideo ? ui('video') : ui('post')}
+        images={images}
+        headerControl={
+          <ModeratedPlayOnPill
+            moderation={moderation}
+            uri={link}
+            isOpen={isOpen}
+            label={getShowPostLabel(siteName, isOpen, isVideo, embedText)}
+            text={isVideo ? ui('play') : ui('show')}
+            aria-expanded={isOpen}
+            surface={surface}
+            onClick={() => {
+              setIsOpen(!isOpen);
+              onOpen?.(!isOpen);
+            }}
+            data-testid="show-embed"
+          />
+        }
+        player={
+          isOpen ? (
+            <Container overrideDefaults className="min-w-0" data-testid="native-embed-body">
+              {renderEmbed()}
+            </Container>
+          ) : undefined
+        }
+      />
+    </ResourceModerationProvider>
   );
 }

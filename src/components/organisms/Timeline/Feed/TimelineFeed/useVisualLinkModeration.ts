@@ -44,9 +44,11 @@ export function useVisualLinkModeration(
   const isSlow = useSlowRead(lookup, isLoading, PINAKES_SLOW_READ_MS);
   const card = getNativeEmbedCandidate(data);
   const target = link ? getResourceTarget(card, link) : null;
-  return useResourceLinkModeration(target?.uri ?? null, {
+  const moderation = useResourceLinkModeration(target?.uri ?? null, {
     spellings: target?.spellings ?? [],
     own: getResourceOwnLink(card),
     isOnScreen: wasOnScreen && (!isLoading || isSlow),
   });
+  // A card slower than the tags brings the tile no media of its own: the thumbnail shown stays
+  return moderation.keepsLoaded ? { ...moderation, status: 'clear' } : moderation;
 }

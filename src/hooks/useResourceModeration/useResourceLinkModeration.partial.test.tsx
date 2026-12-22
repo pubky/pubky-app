@@ -534,6 +534,92 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       expect(overlay()).toBeInTheDocument();
     });
 
+    /** A link in a post before its card is read (nothing of the card yet), then the card with the own link. */
+    const lateCard = (spellingsByUri: boolean) => {
+      const show = (isRead: boolean) => (
+        <ResourceModerationScope
+          uri={URI}
+          spellings={isRead ? [ALIAS] : []}
+          spellingsByUri={spellingsByUri}
+          own={isRead ? ALIAS : null}
+        >
+          {isRead && (
+            <ResourceMediaGate>
+              <Media />
+            </ResourceMediaGate>
+          )}
+        </ResourceModerationScope>
+      );
+      const { rerender } = render(show(false));
+      return { cardArrives: () => rerender(show(true)) };
+    };
+
+    it.each([
+      ['with no batch, so the own link is not asked for', false, null],
+      ['its own link still read', true, null],
+      ['its own link failing', true, 'fails'],
+      ['its own link labelled', true, ['nudity']],
+    ] as const)('mounts nothing of a card that comes after the link was found clear, %s', async (_, byUri, own) => {
+      await storeOwn();
+      const { cardArrives } = lateCard(byUri);
+      await answer[URI]([]);
+
+      cardArrives();
+      await settle();
+      if (own) await answer[ALIAS](own === 'fails' ? own : [...own]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it('mounts nothing of such a card before a first label on its own link is read', async () => {
+      const { cardArrives } = lateCard(true);
+      await answer[URI]([]);
+
+      cardArrives();
+      await settle();
+      expect(onMedia).not.toHaveBeenCalled();
+      await answer[ALIAS](['nudity']);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it('mounts the media of such a card once, when neither link has a label', async () => {
+      const { cardArrives } = lateCard(true);
+      await answer[URI]([]);
+
+      cardArrives();
+      await answer[ALIAS]([]);
+      await waitFor(() => expect(media()).toBeInTheDocument());
+      expect(onMedia).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends a reveal of its own link once both links answer without the label: set again, it blurs', async () => {
+      await storeOwn();
+      await ModerationModel.table.update(ALIAS, { is_blurred: false });
+      const first = card(true, ALIAS);
+      await answer[URI]([]);
+      await answer[ALIAS]([]);
+      await waitFor(async () => expect(await ModerationModel.table.count()).toBe(0));
+      expect(media()).toBeInTheDocument();
+
+      // Set again: read by another card while this one is shown, then by a new one after a reload
+      await expire();
+      await act(async () => void NexusResourceService.fetchTagsByUri({ uri: ALIAS, viewerId: null }));
+      await answer[ALIAS](['nudity']);
+      await waitFor(() => expect(overlay()).toBeInTheDocument());
+      expect(media()).toBeNull();
+
+      first.unmount();
+      nexusQueryClient.clear();
+      expectReads();
+      onMedia.mockClear();
+      card(true, ALIAS);
+      await answer[URI]([]);
+      await answer[ALIAS](['nudity']);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
     it.each(['still read', 'failed'])('stays blurred while the read of its own link is %s', async (state) => {
       await storeOwn();
       card(true, ALIAS);
