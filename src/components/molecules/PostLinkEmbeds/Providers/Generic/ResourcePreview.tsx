@@ -86,6 +86,9 @@ function ResourcePreviewCard({
   const target = getResourceTarget(shownCard, url);
   const actions = (
     <ResourceActions
+      // Another link an edit puts here gets a footer of its own, without what was typed as a tag for the first
+      // one. In the composer the link changes with every key, and its footer stays.
+      key={isComposing ? undefined : url}
       uri={target.uri}
       spellings={target.spellings}
       postUri={url}

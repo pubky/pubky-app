@@ -55,7 +55,8 @@ vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
     toggleTag: vi.fn(),
   }),
 }));
-vi.mock('./ResourceTagBar', () => ({ ResourceTagBar: () => null }));
+// What was typed as a tag stays in its field, as in the real bar
+vi.mock('./ResourceTagBar', () => ({ ResourceTagBar: () => <input aria-label="Tag" /> }));
 vi.mock('@/hooks/useResourceBookmark/useResourceBookmark', () => ({
   useResourceBookmark: () => ({ isBookmarked: true, isLoading: false, isToggling: false, toggle: vi.fn() }),
 }));
@@ -305,6 +306,20 @@ describe('what is open in a resource’s footer', () => {
       changeAndReturn(rerender, () => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     });
   });
+
+  it.each([['a post’s link', (uri: string) => <GenericResourcePreview url={uri} />]])(
+    'drops a half-typed tag when another link, already read, takes the place of %s',
+    (_place, ui) => {
+      Object.assign(mocks, { configured: true, og: PAGE, card: KNOWN });
+      const { rerender } = render(ui(LINK));
+      fireEvent.change(screen.getByLabelText('Tag'), { target: { value: 'mone' } });
+      rerender(ui(LINK));
+      expect(screen.getByLabelText('Tag')).toHaveValue('mone');
+
+      rerender(ui('https://luma.com/376whqyw'));
+      expect(screen.getByLabelText('Tag')).toHaveValue('');
+    },
+  );
 
   it('opens no menu on another link shown in the same place', async () => {
     Object.assign(mocks, { configured: true, og: PAGE, card: UNKNOWN });
