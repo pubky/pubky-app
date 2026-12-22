@@ -57,6 +57,37 @@ describe('useOgMetadata', () => {
     expect(result.current).toMatchObject({ metadata: { title: 'Second' }, isLoading: false, error: null });
   });
 
+  it('sends one request for a link several readers ask for at once', async () => {
+    const [link] = links('shared');
+    const readers = [renderHook(() => useOgMetadata(link)), renderHook(() => useOgMetadata(link))];
+    expect(requests.map(({ address }) => address)).toEqual([`/api/og-metadata?url=${encodeURIComponent(link)}`]);
+
+    await requests[0].answer(preview('Shared'));
+    for (const { result } of readers) expect(result.current.metadata?.title).toBe('Shared');
+  });
+
+  it('answers the readers left when the one that sent the request is gone', async () => {
+    const [link] = links('left');
+    const first = renderHook(() => useOgMetadata(link));
+    const second = renderHook(() => useOgMetadata(link));
+    first.unmount();
+    await requests[0].answer(preview('Shared'));
+
+    expect(second.result.current.metadata?.title).toBe('Shared');
+  });
+
+  it('asks again for a link whose request failed', async () => {
+    const [link] = links('again');
+    const readers = [renderHook(() => useOgMetadata(link)), renderHook(() => useOgMetadata(link))];
+    await requests[0].answer(refused());
+    for (const { result } of readers) expect(result.current.error).toBeInstanceOf(Error);
+
+    const later = renderHook(() => useOgMetadata(link));
+    expect(requests).toHaveLength(2);
+    await requests[1].answer(preview('Back'));
+    expect(later.result.current.metadata?.title).toBe('Back');
+  });
+
   it('reads nothing without a link', async () => {
     const { result } = renderHook(() => useOgMetadata(null));
 

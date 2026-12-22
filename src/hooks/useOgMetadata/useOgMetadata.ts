@@ -21,6 +21,34 @@ const metadataCache = new Map<
 
 const CACHE_TTL = 3600000; // 1 hour in milliseconds
 
+// Requests on their way, by address: everyone who asks for the same link meanwhile shares one.
+// A failed one is not kept, so the link is asked for again later.
+const inFlight = new Map<string, Promise<OgMetadata>>();
+
+function fetchMetadata(apiUrl: string): Promise<OgMetadata> {
+  const existing = inFlight.get(apiUrl);
+  if (existing) return existing;
+
+  const request = fetch(apiUrl)
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error('Failed to fetch metadata');
+      }
+      return response.json();
+    })
+    .then((data: OgMetadata) => {
+      // Update cache
+      metadataCache.set(apiUrl, {
+        data,
+        timestamp: Date.now(),
+      });
+      return data;
+    })
+    .finally(() => inFlight.delete(apiUrl));
+  inFlight.set(apiUrl, request);
+  return request;
+}
+
 /**
  * Hook to fetch OpenGraph metadata with simple caching
  *
@@ -56,21 +84,9 @@ export function useOgMetadata(url: string | null) {
     let cancelled = false;
     setRead(null);
 
-    fetch(apiUrl)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Failed to fetch metadata');
-        }
-        return response.json();
-      })
-      .then((data: OgMetadata) => {
-        // Update cache
-        metadataCache.set(apiUrl, {
-          data,
-          timestamp: Date.now(),
-        });
-
-        if (!cancelled) setRead({ url, metadata: data, error: null });
+    fetchMetadata(apiUrl)
+      .then((metadata) => {
+        if (!cancelled) setRead({ url, metadata, error: null });
       })
       .catch((error) => {
         if (!cancelled) setRead({ url, metadata: null, error });
