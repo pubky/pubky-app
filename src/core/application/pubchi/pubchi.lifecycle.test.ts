@@ -1,8 +1,9 @@
 import { Keypair } from '@synonymdev/pubky';
 import { generateMnemonic } from 'bip39';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import { getPubchiDatabase } from '@/database/pubchi/pubchi';
-import { AuthErrorCode, ClientErrorCode, DatabaseErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode, DatabaseErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
@@ -22,6 +23,7 @@ import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { installHomeserverWriteRetryDependenciesForTests } from '@/services/homeserver/write-retry';
+import { createTestWebLocks } from '@/test-utils/web-locks';
 import { PubchiApplication, refreshPublishedDelegation } from './pubchi';
 
 const OWNER = Keypair.random().publicKey.z32();
@@ -63,6 +65,35 @@ describe('PubchiApplication lifecycle', () => {
       return request(params);
     });
     return () => void vi.mocked(HomeserverService.request).mockImplementation(request);
+  };
+  /** This browser was closed until its key had this many seconds left. The permission file expired with it. */
+  const reopenWith = async (secondsLeft: number) => {
+    const signer = (await currentSigner())!;
+    const expiresAt = nowSeconds() + secondsLeft;
+    await getPubchiDatabase().deviceKeys.update(`${OWNER}:${signer}`, { expires_at: expiresAt });
+    const url = delegationUri(OWNER, signer);
+    documents.set(url, { ...delegationOf(signer), created_at: expiresAt - 6 * DAY, expires_at: expiresAt });
+    return { signer, url };
+  };
+  /** Runs `change` once, before the first request that matches is answered. */
+  const beforeRequest = (method: HttpMethod, matches: (url: string) => boolean, change: () => void | Promise<void>) => {
+    const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+    let changed = false;
+    vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+      if (!changed && params.method === method && matches(params.url)) {
+        changed = true;
+        await change();
+      }
+      return request(params);
+    });
+  };
+  /** Every request takes a moment, so two operations started together overlap. */
+  const slowRequests = () => {
+    const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+    vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      return request(params);
+    });
   };
   const refuseDeviceSignerStorage = () => {
     const setItem = Storage.prototype.setItem;
@@ -116,6 +147,7 @@ describe('PubchiApplication lifecycle', () => {
         return document === null ? (null as never) : JSON.stringify(document);
       },
     );
+    vi.spyOn(HomeserverService, 'exists').mockImplementation(async (url) => documents.has(url));
     vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockImplementation(
       () => ({ capabilities, publicKey: { z32: () => OWNER } }) as never,
     );
@@ -214,6 +246,157 @@ describe('PubchiApplication lifecycle', () => {
       });
 
       await expect(create()).rejects.toThrow('SCHEMA_INVALID');
+    });
+
+    it('leaves the Pubchi alone that another browser created first, and withdraws its own', async () => {
+      const winner = Keypair.random().publicKey.z32();
+      const at = nowSeconds();
+      const shared = { version: 1, owner: OWNER, bot: winner, key_generation: 1, created_at: at };
+      // The other browser finishes between this one's read of the bot file and its list of the bindings.
+      vi.mocked(HomeserverService.listAll).mockImplementationOnce(async ({ baseDirectory }) => {
+        documents.set(ownerBindingUri(OWNER, winner), {
+          ...shared,
+          schema: 'pubchi-owner-binding',
+          status: 'active',
+          updated_at: at,
+        });
+        documents.set(botUri(OWNER), {
+          ...shared,
+          schema: 'pubchi-bot',
+          display_name: 'First',
+          backup_confirmed_at: null,
+          homeserver_account: null,
+        });
+        return [...documents.keys()].filter((url) => url.startsWith(baseDirectory));
+      });
+
+      await expect(create()).rejects.toThrow('SCHEMA_INVALID');
+
+      const bindings = [...documents.entries()].filter(([url]) => url.includes('/bots/'));
+      expect(bindings).toHaveLength(2);
+      for (const [url, binding] of bindings) {
+        const status = url === ownerBindingUri(OWNER, winner) ? 'active' : 'revoked';
+        expect(binding).toMatchObject({ status });
+      }
+      await expect(PubchiApplication.loadPubchi(OWNER)).resolves.toMatchObject({ bot: winner, verified: true });
+      await expect(ready()).resolves.toBe(true);
+    });
+
+    it('returns the recovery words when registering this browser is never answered', async () => {
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      const asked = Promise.withResolvers<void>();
+      vi.mocked(HomeserverService.request).mockImplementation((params) => {
+        if (params.method !== HttpMethod.PUT || !params.url.includes('/devices/')) return request(params);
+        asked.resolve();
+        return new Promise(() => {});
+      });
+      // Only the timers are faked: IndexedDB schedules its work with `setImmediate`.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const creating = create();
+        await asked.promise;
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        const created = await creating;
+        expect(created.phrase.split(' ')).toHaveLength(12);
+        expect(created.browserReady).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('writes nothing more once the words were returned without waiting for a slow step', async () => {
+      const slow = Promise.withResolvers<void>();
+      const asked = Promise.withResolvers<void>();
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        const isCheck = params.method === HttpMethod.GET && params.url.includes('/bots/');
+        if (isCheck && documents.has(botUri(OWNER)) && !requests(HttpMethod.DELETE).length) {
+          const answer = await request(params);
+          asked.resolve();
+          await slow.promise;
+          return answer as never;
+        }
+        return request(params);
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let created: Awaited<ReturnType<typeof create>>;
+      try {
+        const creating = create();
+        await asked.promise;
+        await vi.advanceTimersByTimeAsync(14_000);
+        created = await creating;
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(created.phrase.split(' ')).toHaveLength(12);
+      documents.clear(); // The user removes the new Pubchi right away.
+      const writes = requests(HttpMethod.PUT).length;
+
+      slow.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(requests(HttpMethod.PUT)).toHaveLength(writes);
+      expect([...documents.keys()]).toEqual([]);
+      await expect(getPubchiDatabase().bindings.toArray()).resolves.toEqual([]);
+    });
+
+    describe('with a binding left by an earlier attempt', () => {
+      const leftover = Keypair.random().publicKey.z32();
+      const leftoverUrl = ownerBindingUri(OWNER, leftover);
+      beforeEach(() => {
+        documents.set(leftoverUrl, {
+          schema: 'pubchi-owner-binding',
+          version: 1,
+          owner: OWNER,
+          bot: leftover,
+          status: 'active',
+          created_at: 1,
+          updated_at: 1,
+        });
+      });
+
+      it('revokes it, but only once the new bot file is written', async () => {
+        const { bot } = await create();
+
+        expect(documents.get(leftoverUrl)).toMatchObject({ status: 'revoked' });
+        expect(documents.get(ownerBindingUri(OWNER, bot))).toMatchObject({ status: 'active' });
+        const writes = requests(HttpMethod.PUT);
+        expect(writes.indexOf(leftoverUrl)).toBeGreaterThan(writes.indexOf(botUri(OWNER)));
+      });
+
+      it('returns the recovery words of a ready browser when it cannot be revoked', async () => {
+        failRequests(HttpMethod.PUT, (url) => url === leftoverUrl, 403);
+
+        const created = await create();
+
+        expect(created).toMatchObject({ browserReady: true, verified: true });
+        expect(created.phrase.split(' ')).toHaveLength(12);
+        expect(documents.get(leftoverUrl)).toMatchObject({ status: 'active' });
+      });
+    });
+
+    it('returns the recovery words when the bot file turns out to be written after an error', async () => {
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      let blindReads = 0;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        if (params.url === botUri(OWNER) && params.method === HttpMethod.GET && blindReads > 0) {
+          blindReads -= 1;
+          throw httpError(502, params.url);
+        }
+        const result = await request(params);
+        if (params.url === botUri(OWNER) && params.method === HttpMethod.PUT) {
+          blindReads = 1;
+          throw httpError(502, params.url);
+        }
+        return result;
+      });
+
+      const created = await create();
+
+      expect(created.phrase.split(' ')).toHaveLength(12);
+      expect(documents.get(botUri(OWNER))).toMatchObject({ bot: created.bot });
+      expect(documents.get(ownerBindingUri(OWNER, created.bot))).toMatchObject({ status: 'active' });
     });
 
     it('writes nothing remote when this browser already holds the most device keys it may', async () => {
@@ -400,6 +583,122 @@ describe('PubchiApplication lifecycle', () => {
     });
   });
 
+  describe('opening', () => {
+    const open = (generation: string, onRegistered?: () => void) =>
+      PubchiApplication.openPubchi(OWNER, generation, 1, onRegistered);
+
+    it('reads each file once, also when the panel and Settings open together', async () => {
+      const { bot } = await create();
+      await PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' });
+      const signer = (await currentSigner())!;
+      // The save renews this browser's permission without waiting for it.
+      await vi.waitFor(() => expect(requests(HttpMethod.GET).at(-1)).toBe(delegationUri(OWNER, signer)));
+      vi.mocked(HomeserverService.request).mockClear();
+      const onRegistered = vi.fn();
+
+      const [panel, settings, isReady] = await Promise.all([
+        open('together', onRegistered),
+        open('together', onRegistered),
+        PubchiApplication.ensureDeviceReady(OWNER, 'together', onRegistered),
+      ]);
+
+      expect(panel).toMatchObject({ ready: true, pubchi: { bot, verified: true }, config: { bot, tier: 'assisted' } });
+      expect(settings).toEqual(panel);
+      expect(isReady).toBe(true);
+      expect(requests(HttpMethod.GET)).toEqual([
+        botUri(OWNER),
+        ownerBindingUri(OWNER, bot),
+        CONFIG_URL,
+        delegationUri(OWNER, signer),
+      ]);
+      expect(requests(HttpMethod.PUT)).toEqual([]);
+      expect(onRegistered).not.toHaveBeenCalled();
+    });
+
+    it('leaves the settings out for a caller that saved since the pass began', async () => {
+      const { bot } = await create();
+      const before = PubchiApplication.openPubchi(OWNER, 'overtaken', 1);
+
+      const after = PubchiApplication.openPubchi(OWNER, 'overtaken', 2);
+
+      await expect(before).resolves.toHaveProperty('config');
+      const opened = await after;
+      expect(opened).toMatchObject({ ready: true, pubchi: { bot } });
+      expect(opened.config).toBeUndefined();
+    });
+
+    it('does not wait for a save that hangs, here or in another tab', async () => {
+      const { bot } = await create();
+      await PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' });
+      const hanging = Promise.withResolvers<never>();
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      vi.mocked(HomeserverService.request).mockImplementation((params) =>
+        params.method === HttpMethod.PUT && params.url === CONFIG_URL ? hanging.promise : request(params),
+      );
+      const save = PubchiApplication.savePubchiConfig(OWNER, { tier: 'read-only' });
+      await vi.waitFor(() => expect(requests(HttpMethod.PUT).filter((url) => url === CONFIG_URL)).toHaveLength(2));
+
+      await expect(open('beside a hanging save')).resolves.toMatchObject({
+        ready: true,
+        pubchi: { bot },
+        config: { tier: 'assisted' },
+      });
+      hanging.reject(httpError(403, CONFIG_URL));
+      await expect(save).rejects.toMatchObject({ message: 'HTTP 403' });
+    });
+
+    it('tells when this browser was registered', async () => {
+      await create();
+      documents.delete(delegationUri(OWNER, (await currentSigner())!));
+      await getPubchiDatabase().deviceKeys.clear();
+      const onRegistered = vi.fn();
+
+      await expect(open('registers', onRegistered)).resolves.toMatchObject({ ready: true });
+
+      expect(onRegistered).toHaveBeenCalledOnce();
+    });
+
+    it('reads the changes made since the last opening', async () => {
+      const { bot } = await create();
+      await open('first');
+      documents.set(CONFIG_URL, { ...(await PubchiApplication.savePubchiConfig(OWNER, {})), tier: 'assisted' });
+      await expect(open('second')).resolves.toMatchObject({ config: { tier: 'assisted' } });
+
+      documents.set(ownerBindingUri(OWNER, bot), {
+        ...(documents.get(ownerBindingUri(OWNER, bot)) as object),
+        status: 'revoked',
+      });
+      await expect(open('third')).resolves.toMatchObject({ ready: false, pubchi: { bot, verified: false } });
+
+      documents.delete(botUri(OWNER));
+      await expect(open('fourth')).resolves.toEqual({ pubchi: undefined, ready: false });
+    });
+
+    it('still shows the Pubchi when this browser cannot keep a key', async () => {
+      const { bot } = await create();
+      await getPubchiDatabase().deviceKeys.clear();
+      localStorage.clear();
+      refuseDeviceSignerStorage();
+
+      const opened = await open('full');
+
+      expect(opened).toMatchObject({ ready: false, pubchi: { bot, verified: true } });
+      expect(opened.setupError).toBeInstanceOf(Error);
+      await expect(PubchiApplication.ensureDeviceReady(OWNER, 'full-again')).rejects.toBeInstanceOf(Error);
+    });
+
+    it('leaves the settings out when it could not read them', async () => {
+      const { bot } = await create();
+      const restore = failRequests(HttpMethod.GET, (url) => url === CONFIG_URL, 403);
+
+      const opened = await open('unreadable');
+
+      restore();
+      expect(opened).toMatchObject({ ready: true, pubchi: { bot } });
+      expect(opened.config).toBeUndefined();
+    });
+  });
+
   describe('device registration', () => {
     it('signs seven days minus the tolerated clock difference, for exactly the served purposes', async () => {
       const before = nowSeconds();
@@ -465,6 +764,25 @@ describe('PubchiApplication lifecycle', () => {
       expect(publishedDevices()).toEqual(published);
     });
 
+    it('repairs those settings also when the first read of them is refused for a moment', async () => {
+      await create();
+      const other = Keypair.random().publicKey.z32();
+      documents.set(CONFIG_URL, { ...(await PubchiApplication.savePubchiConfig(OWNER, {})), bot: other });
+      let refused = false;
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        if (!refused && params.method === HttpMethod.GET && params.url === CONFIG_URL) {
+          refused = true;
+          throw httpError(503, CONFIG_URL);
+        }
+        return request(params);
+      });
+
+      await expect(ready()).resolves.toBe(true);
+
+      expect(documents.get(CONFIG_URL)).toMatchObject({ bot: (documents.get(botUri(OWNER)) as { bot: string }).bot });
+    });
+
     it('repairs an account that is already stuck on settings of another bot', async () => {
       const { bot } = await create();
       const config = await PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' });
@@ -500,6 +818,159 @@ describe('PubchiApplication lifecycle', () => {
       expect(isBrowserRevoked(OWNER)).toBe(true);
       expect(publishedDevices()).toEqual([]);
       expect(await currentSigner()).toBeUndefined();
+    });
+
+    it.each([
+      { state: 'expired', secondsLeft: -DAY },
+      { state: 'is about to be replaced', secondsLeft: DAY },
+    ])('respects a revocation made on another device after the key $state', async ({ secondsLeft }) => {
+      await create();
+      const { url } = await reopenWith(secondsLeft);
+      documents.delete(url);
+
+      await expect(ready()).resolves.toBe(false);
+      await expect(ready()).resolves.toBe(false);
+
+      expect(isBrowserRevoked(OWNER)).toBe(true);
+      expect(publishedDevices()).toEqual([]);
+      await expect(getDeviceKeys(OWNER)).resolves.toEqual([]);
+
+      await expect(PubchiApplication.setUpDevice(OWNER, 'explicit')).resolves.toBe(true);
+      expect(isBrowserRevoked(OWNER)).toBe(false);
+      expect(publishedDevices()).toEqual([delegationUri(OWNER, (await currentSigner())!)]);
+    });
+
+    it('sets this browser up again after a week away, and removes only its own old permission', async () => {
+      await create();
+      const { signer, url } = await reopenWith(-DAY);
+      const otherBrowser = Keypair.random().publicKey.z32();
+      const elsewhere = delegationUri(OWNER, otherBrowser);
+      documents.set(elsewhere, { ...delegationOf(signer), signer: otherBrowser });
+
+      await expect(ready()).resolves.toBe(true);
+      // Part of every load. It finishes the deletions that wait for a session with access.
+      await PubchiApplication.reconcileActiveBinding(OWNER);
+
+      expect(isBrowserRevoked(OWNER)).toBe(false);
+      expect(await currentSigner()).not.toBe(signer);
+      expect(documents.has(url)).toBe(false);
+      expect(publishedDevices().sort()).toEqual([elsewhere, delegationUri(OWNER, (await currentSigner())!)].sort());
+      expect((await getDeviceKeys(OWNER)).map((key) => key.signer)).toEqual([await currentSigner()]);
+      expect(pendingSigners()).toEqual([]);
+    });
+
+    // A removal deletes every permission, so a browser that was revoked before it looks the same as any other.
+    it.each([
+      { name: 'after more than a week', secondsLeft: -DAY },
+      { name: 'within the week', secondsLeft: 5 * DAY },
+    ])('waits for the user when the Pubchi was removed and made again elsewhere, $name', async ({ secondsLeft }) => {
+      const first = await create();
+      await reopenWith(secondsLeft);
+      const pointer = documents.get(botUri(OWNER)) as object;
+      const binding = documents.get(ownerBindingUri(OWNER, first.bot)) as object;
+      documents.clear();
+      const bot = Keypair.random().publicKey.z32();
+      documents.set(botUri(OWNER), { ...pointer, bot });
+      documents.set(ownerBindingUri(OWNER, bot), { ...binding, bot });
+
+      await expect(ready()).resolves.toBe(false);
+      expect(publishedDevices()).toEqual([]);
+
+      await expect(PubchiApplication.setUpDevice(OWNER, 'explicit')).resolves.toBe(true);
+      expect(delegationOf((await currentSigner())!)).toMatchObject({ bot });
+    });
+
+    it('sets a returning browser up at once when one read of its old permission fails', async () => {
+      await create();
+      const { url } = await reopenWith(-DAY);
+      let failures = 0;
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        if (params.method === HttpMethod.GET && params.url === url && ++failures === 1) throw httpError(502, url);
+        return request(params);
+      });
+
+      await expect(ready()).resolves.toBe(true);
+    });
+
+    it('decides nothing when the old permission cannot be read, and tries again later', async () => {
+      await create();
+      const { signer, url } = await reopenWith(-DAY);
+      const restore = failRequests(HttpMethod.GET, (requested) => requested === url, 503);
+
+      await expect(ready()).resolves.toBe(false);
+
+      expect(isBrowserRevoked(OWNER)).toBe(false);
+      expect((await getDeviceKeys(OWNER)).map((key) => key.signer)).toEqual([signer]);
+      expect(publishedDevices()).toEqual([url]);
+
+      restore();
+      await expect(ready()).resolves.toBe(true);
+    });
+
+    it('is not revoked when another tab renewed the key while this one was reading', async () => {
+      await create();
+      const { url } = await reopenWith(-DAY);
+      beforeRequest(
+        HttpMethod.GET,
+        (requested) => requested === url,
+        async () => {
+          await PubchiApplication.setUpDevice(OWNER, 'another-tab');
+          await PubchiApplication.reconcileActiveBinding(OWNER);
+          expect(documents.has(url)).toBe(false);
+        },
+      );
+
+      await expect(ready()).resolves.toBe(true);
+
+      expect(isBrowserRevoked(OWNER)).toBe(false);
+      expect(publishedDevices()).toEqual([delegationUri(OWNER, (await currentSigner())!)]);
+    });
+
+    it('registers this browser when the user asks while an automatic check is finding it revoked', async () => {
+      await create();
+      const { url } = await reopenWith(-DAY);
+      documents.delete(url);
+      slowRequests();
+
+      const automatic = PubchiApplication.ensureDeviceReady(OWNER, 'same-session');
+      const explicit = PubchiApplication.setUpDevice(OWNER, 'same-session');
+
+      await expect(automatic).resolves.toBe(false);
+      await expect(explicit).resolves.toBe(true);
+      expect(isBrowserRevoked(OWNER)).toBe(false);
+      expect(publishedDevices()).toHaveLength(1);
+    });
+
+    it('lists only the browsers that can still ask, and removes the expired permissions with the others', async () => {
+      await create();
+      const signer = (await currentSigner())!;
+      const withExpiry = (secondsLeft: number) => {
+        const other = Keypair.random().publicKey.z32();
+        const expiresAt = nowSeconds() + secondsLeft;
+        documents.set(delegationUri(OWNER, other), {
+          ...delegationOf(signer),
+          signer: other,
+          created_at: expiresAt - DAY,
+          expires_at: expiresAt,
+        });
+        return other;
+      };
+      // The service still accepts a permission this shortly after it expired.
+      const tolerated = withExpiry(-30);
+      const expired = [withExpiry(-90), withExpiry(-30 * DAY)];
+
+      const listed = await PubchiApplication.listDeviceDelegations(OWNER);
+
+      expect(listed.map((device) => device.signer).sort()).toEqual([signer, tolerated].sort());
+      expect(PubchiApplication.hadDeviceListingFailures()).toBe(false);
+      expect(PubchiApplication.getUnlistedDeviceSigners()).toEqual([]);
+
+      const result = await PubchiApplication.revokeAllDevices(OWNER);
+
+      expect(result).toMatchObject({ failed: [], unlisted: 0 });
+      expect(result.revoked).toEqual(expect.arrayContaining(expired));
+      expect(publishedDevices()).toEqual([]);
     });
 
     it('keeps this browser registered when a different device is revoked', async () => {
@@ -584,6 +1055,19 @@ describe('PubchiApplication lifecycle', () => {
       expect(publishedDevices()).toHaveLength(1);
     });
 
+    it('forgets a revocation of this browser that was cut off, once the user is back', async () => {
+      await create();
+      const restore = failRequests(HttpMethod.DELETE, (url) => url.includes('/devices/'));
+      // The tab is closed before the local cleanup, so the key stays.
+      await PubchiApplication.unpublishKnownDelegations(OWNER, { attemptRemote: true });
+      restore();
+      expect(pendingSigners()).toEqual([await currentSigner()]);
+
+      await expect(ready()).resolves.toBe(true);
+
+      expect(pendingSigners()).toEqual([]);
+    });
+
     it('finishes the revocation when the feature was turned off in the meantime', async () => {
       await create();
       setPubchiEnabled(false);
@@ -596,6 +1080,105 @@ describe('PubchiApplication lifecycle', () => {
 
       await PubchiApplication.clearOwnerData(OWNER);
       expect(pendingSigners()).toEqual([]);
+    });
+  });
+
+  describe('saving the settings', () => {
+    const save = (change: Partial<PubchiConfigV1>) => PubchiApplication.savePubchiConfig(OWNER, change);
+    const useWebLocks = () =>
+      Object.defineProperty(navigator, 'locks', { value: createTestWebLocks(), configurable: true });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, 'locks');
+    });
+
+    it('is refused when another device replaced the Pubchi, before anything is written', async () => {
+      const { bot: oldBot } = await create();
+      const oldConfig = await save({ tier: 'assisted' });
+      const newBot = Keypair.random().publicKey.z32();
+      documents.set(botUri(OWNER), { ...(documents.get(botUri(OWNER)) as object), bot: newBot });
+      documents.set(CONFIG_URL, { ...oldConfig, bot: newBot, tier: 'read-only' });
+      const before = structuredClone([...documents.entries()]);
+
+      await expect(save({ tier: 'assisted' })).rejects.toThrow('BOT_MISMATCH');
+      await expect(save({ display_name: 'Scout' })).rejects.toThrow('BOT_MISMATCH');
+
+      await expect(PubchiApplication.getActiveBinding(OWNER)).resolves.toMatchObject({ bot: oldBot });
+      expect([...documents.entries()]).toEqual(before);
+    });
+
+    it('drops the level of a previous bot, unless the user has just chosen one', async () => {
+      const { bot } = await create();
+      const config = await save({ tier: 'assisted', language: 'es' });
+      const left = { ...config, bot: Keypair.random().publicKey.z32() };
+
+      documents.set(CONFIG_URL, left);
+      await expect(save({ language: 'pt' })).resolves.toMatchObject({ bot, tier: 'read-only', language: 'pt' });
+
+      documents.set(CONFIG_URL, left);
+      await expect(save({ tier: 'assisted' })).resolves.toMatchObject({ bot, tier: 'assisted', language: 'es' });
+    });
+
+    it.each([
+      { locks: 'the locks every tab shares', arrange: useWebLocks },
+      { locks: 'the queue of one tab', arrange: () => undefined },
+    ])('keeps both of two changes that overlap, with $locks', async ({ arrange }) => {
+      arrange();
+      await create();
+      await save({ tier: 'assisted' });
+      slowRequests();
+
+      await Promise.all([save({ tier: 'read-only' }), save({ language: 'es' }), save({ display_name: 'Scout' })]);
+
+      expect(documents.get(CONFIG_URL)).toMatchObject({ tier: 'read-only', language: 'es', display_name: 'Scout' });
+      expect(documents.get(botUri(OWNER))).toMatchObject({ display_name: 'Scout' });
+    });
+
+    it('does not lose a change to settings that are being pointed at the current bot', async () => {
+      const { bot } = await create();
+      const config = await save({ tier: 'assisted' });
+      documents.set(CONFIG_URL, { ...config, bot: Keypair.random().publicKey.z32() });
+      slowRequests();
+
+      await Promise.all([ready(), save({ language: 'es' })]);
+
+      expect(documents.get(CONFIG_URL)).toMatchObject({ bot, tier: 'read-only', language: 'es' });
+    });
+
+    it('lets the next save through after one that failed', async () => {
+      useWebLocks();
+      await create();
+      const restore = failRequests(HttpMethod.PUT, (url) => url === CONFIG_URL, 403);
+
+      const failed = save({ tier: 'assisted' });
+      const next = failed.catch(() => restore()).then(() => save({ language: 'es' }));
+
+      await expect(failed).rejects.toMatchObject({ context: { statusCode: 403 } });
+      await expect(next).resolves.toMatchObject({ tier: 'read-only', language: 'es' });
+    });
+
+    it('does not hold every tab up when a read never answers', async () => {
+      useWebLocks();
+      await create();
+      // Only the timers are faked: IndexedDB schedules its work with `setImmediate`.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const reads = vi.mocked(HomeserverService.requestRawText);
+      const answer = reads.getMockImplementation()!;
+      const asked = Promise.withResolvers<void>();
+      reads.mockImplementationOnce(() => {
+        asked.resolve();
+        return new Promise(() => undefined);
+      });
+      const hung = save({ tier: 'assisted' }).catch((error: unknown) => error);
+      await asked.promise;
+      reads.mockImplementation(answer);
+      const next = save({ language: 'es' });
+
+      await vi.advanceTimersByTimeAsync(HOMESERVER_SYNC_READ_TIMEOUT_MS);
+
+      await expect(hung).resolves.toMatchObject({ code: TimeoutErrorCode.REQUEST_TIMEOUT });
+      await expect(next).resolves.toMatchObject({ language: 'es' });
     });
   });
 
@@ -736,6 +1319,25 @@ describe('PubchiApplication lifecycle', () => {
         expect(await currentSigner()).toBeDefined();
       },
     );
+
+    it.each([429, 500, 503])('goes on after the homeserver answered one deletion with %i', async (status) => {
+      const { bot } = await create();
+      const receipts = ['a', 'b', 'c'].map((name) => privateFile(`draft-posts/${name}.json`));
+      for (const url of receipts) documents.set(url, {});
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      let refusals = 1;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        if (params.method === HttpMethod.DELETE && params.url === receipts[1] && refusals-- > 0) {
+          throw httpError(status, params.url);
+        }
+        return request(params);
+      });
+
+      await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot });
+
+      expect([...documents.keys()]).toEqual([]);
+      expect(requests(HttpMethod.DELETE).slice(-2)).toEqual([ownerBindingUri(OWNER, bot), botUri(OWNER)]);
+    });
 
     it('keeps the bot pointer when the settings cannot be removed, so removal can be retried', async () => {
       const { bot } = await create();

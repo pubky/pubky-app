@@ -33,7 +33,7 @@ export class TagApplication {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
   }
 
-  static async commitCreate({ tagList, isCurrent, preserveExisting = false }: TCreateTagListInput) {
+  static async commitCreate({ tagList, isCurrent, preserveExisting = false, onBeforeWrite }: TCreateTagListInput) {
     const results: TCreateTagResult[] = [];
     // Sequential: a failed entry leaves no hidden in-flight writes for later tags.
     for (const { taggerId, taggedId, label, tagUrl, tagBody, taggedKind } of tagList) {
@@ -65,6 +65,11 @@ export class TagApplication {
             if (isCurrent && !isCurrent()) return undefined;
             fence.assertCurrent();
             if (stored) return { tagUrl, alreadyExisted: tagDocumentSha256 !== sentSha256, tagDocumentSha256 };
+            if (sentSha256 === undefined) {
+              await onBeforeWrite?.(tagDocumentSha256);
+              if (isCurrent && !isCurrent()) return undefined;
+              fence.assertCurrent();
+            }
             sentSha256 = tagDocumentSha256;
             await HomeserverService.putBlob({ url: tagUrl, blob: tagBody, fence });
             return { tagUrl, alreadyExisted: false, tagDocumentSha256 };

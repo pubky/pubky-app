@@ -25,6 +25,7 @@ import {
   DEVICE_DELEGATION_REFRESH_SECONDS,
   getCurrentDeviceKey,
   getDeviceKeys,
+  getLastDeviceKey,
   listDeviceKeysNotOwnedBy,
   loadOrGenerateDeviceKey,
   markDeviceKeyPublished,
@@ -112,16 +113,19 @@ import type { PubchiTagApplicationRecord, PubchiTagSuggestionChange } from '@/mo
 import { pickHeadVersion } from '@/pipes/post/post.head';
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
-import { retryHomeserverWriteAfterReread } from '@/services/homeserver/write-retry';
+import { endFenceWhen, retryHomeserverWriteAfterReread } from '@/services/homeserver/write-retry';
 import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
 import { LocalPubchiRecordService } from '@/services/local/pubchi/records';
 import { PubchiService } from '@/services/pubchi/pubchi';
+import { awaitBounded } from '@/utils/bounded-read';
+import { withSyncLock } from '@/utils/sync-lock';
 import type {
   ConfirmPubchiBackupParams,
   CreatedPubchi,
   CreatePubchiParams,
   DiscoveredTagSuggestion,
   LoadedPubchi,
+  OpenedPubchi,
   PubchiAskBody,
   PubchiBindingRecordResult,
   PubchiBindingWriteParams,
@@ -130,6 +134,9 @@ import type {
 } from './pubchi.types';
 
 export const PUBCHI_DELEGATION_DELETE_TIMEOUT_MS = 4_000;
+/** The recovery words wait for these steps, so neither may take long. */
+const CREATION_FINISH_WAIT_MS = 10_000;
+const LEFTOVER_BINDINGS_WAIT_MS = 4_000;
 /** A record is only useful while its answer can be approved or undone. It also holds the user's question. */
 const RECORD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Suggestions live for seven days, so the newest eight daily files hold every current one. */
@@ -225,7 +232,10 @@ function randomNonce(): string {
 }
 
 export class PubchiApplication {
-  private static readonly deviceReadiness = new Map<string, Promise<boolean>>();
+  private static readonly deviceReadiness = new Map<
+    string,
+    { explicit: boolean; revision: number | undefined; done: Promise<OpenedPubchi> }
+  >();
   private static readonly approvalOperationsInFlight = new Set<string>();
   private static deviceListingHadFailures = false;
   private static deviceListingUnlistedSigners: string[] = [];
@@ -292,7 +302,9 @@ export class PubchiApplication {
     await LocalPubchiRecordService.clearOwnerData(owner, isCurrent);
   }
 
-  static fetchBuiltFeedProvenance(owner: string) {
+  /** The records are private. Without that grant the homeserver refuses the request. */
+  static async fetchBuiltFeedProvenance(owner: string) {
+    if (!sessionCanWritePrivatePubchi(owner)) throw pubchiValidationError('PATH_FORBIDDEN', 'fetchBuiltFeedProvenance');
     return listPubchiFeedProvenance(owner);
   }
 
@@ -308,41 +320,96 @@ export class PubchiApplication {
     return LocalPubchiRecordService.getDraftPost(recordId);
   }
 
-  static ensureDeviceReady(owner: string, generation: string): Promise<boolean> {
-    const key = `${owner}:${generation}`;
-    const inFlight = this.deviceReadiness.get(key);
-    if (inFlight) return inFlight;
-    const readiness = this.ensureDeviceReadyOnce(owner).finally(() => this.deviceReadiness.delete(key));
-    this.deviceReadiness.set(key, readiness);
-    return readiness;
+  /**
+   * The Pubchi, its config and this browser's permission in one pass. The panel and Settings need all of it when they
+   * open, often together, so calls that overlap take the same pass. `onRegistered` runs when the permission of this
+   * browser was written, and not when it was already there. `revision` grows with every save. A pass that began under
+   * another one can have read the config before that save, so the config is left out.
+   */
+  static async openPubchi(
+    owner: string,
+    generation: string,
+    revision: number,
+    onRegistered?: () => void,
+  ): Promise<OpenedPubchi> {
+    const running = this.deviceReadiness.get(`${owner}:${generation}`);
+    const opened = await this.checkDevice(owner, generation, false, onRegistered, revision);
+    return running && running.revision !== revision ? { ...opened, config: undefined } : opened;
+  }
+
+  static async ensureDeviceReady(owner: string, generation: string, onRegistered?: () => void): Promise<boolean> {
+    return deviceReady(await this.checkDevice(owner, generation, false, onRegistered));
   }
 
   /** The user asked for this browser to be set up, so an earlier revocation no longer applies. */
-  static setUpDevice(owner: string, generation: string): Promise<boolean> {
+  static async setUpDevice(owner: string, generation: string, onRegistered?: () => void): Promise<boolean> {
+    // An automatic check that is still running can mark this browser revoked, so it has to end first.
+    const automatic = () => {
+      const running = this.deviceReadiness.get(`${owner}:${generation}`);
+      return running?.explicit ? undefined : running;
+    };
+    for (let running = automatic(); running; running = automatic()) await running.done.catch(() => undefined);
     clearBrowserRevoked(owner);
-    return this.ensureDeviceReady(owner, generation);
+    return deviceReady(await this.checkDevice(owner, generation, true, onRegistered));
   }
 
-  private static async ensureDeviceReadyOnce(owner: string): Promise<boolean> {
+  private static checkDevice(
+    owner: string,
+    generation: string,
+    explicit: boolean,
+    onRegistered: (() => void) | undefined,
+    revision?: number,
+  ): Promise<OpenedPubchi> {
+    const key = `${owner}:${generation}`;
+    const running = this.deviceReadiness.get(key);
+    if (running) return running.done;
+    const done = this.openPubchiOnce(owner, explicit, onRegistered).finally(() => this.deviceReadiness.delete(key));
+    this.deviceReadiness.set(key, { explicit, revision, done });
+    return done;
+  }
+
+  private static async openPubchiOnce(
+    owner: string,
+    explicit: boolean,
+    onRegistered: (() => void) | undefined,
+  ): Promise<OpenedPubchi> {
     const operationFence = HomeserverService.createWriteFence({ guardFirstPass: true });
-    if (!isPubchiEnabled()) return false;
+    if (!isPubchiEnabled()) return { pubchi: undefined, ready: false };
+    await wipeLocalStateFromOtherIdentities(owner);
     const pointer = await readBotIfPresent(owner);
-    if (!pointer) return false;
+    if (!pointer) return { pubchi: undefined, ready: false };
     const binding = await readOwnerBindingIfPresent(owner, pointer.bot);
-    if (!binding || binding.owner !== owner || binding.bot !== pointer.bot || binding.status !== 'active') {
-      return false;
-    }
+    const verified = isActiveBindingOf(pointer, binding);
+    const pubchi = toLoadedPubchi(pointer, verified);
+    if (!verified) return { pubchi, ready: false };
     await replaceLocalActiveBinding(binding, operationFence.assertCurrent);
-    if (!sessionCanWritePubchi(owner)) return false;
-    if (isBrowserRevoked(owner)) return false;
-    const device = await loadTrustedDeviceKey(owner, Math.floor(Date.now() / 1000));
+    if (!sessionCanWritePubchi(owner)) return { pubchi, ready: false };
+    if (isBrowserRevoked(owner)) return { pubchi, ready: false };
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      if (!explicit && (await wasRevokedBeforeRenewal(owner, now, operationFence))) return { pubchi, ready: false };
+      operationFence.assertCurrent();
+    } catch {
+      // The file could not be read, which says nothing about a revocation. The next check tries again.
+      return { pubchi, ready: false };
+    }
+    let device: Awaited<ReturnType<typeof loadTrustedDeviceKey>>;
+    try {
+      device = await loadTrustedDeviceKey(owner, now);
+    } catch (setupError) {
+      // The Pubchi itself was read. A browser that cannot keep a key must not hide it.
+      return { pubchi, ready: false, setupError };
+    }
+    let config: PubchiConfigV1 | null | undefined;
     try {
       operationFence.assertCurrent();
-      await alignConfigWithBot(owner, binding.bot);
+      config = await alignConfigWithBot(owner, binding.bot);
       operationFence.assertCurrent();
-      return await publishDeviceDelegation(owner, binding.bot, device);
+      const permission = await publishDeviceDelegation(owner, binding.bot, device, { explicit });
+      if (permission === 'published') onRegistered?.();
+      return { pubchi, config, ready: permission !== 'revoked' };
     } catch {
-      return false;
+      return { pubchi, config, ready: false };
     }
   }
 
@@ -354,44 +421,54 @@ export class PubchiApplication {
   }
 
   static async savePubchiConfig(owner: string, partial: Partial<PubchiConfigV1>): Promise<PubchiConfigV1> {
+    // Taken before the wait for the lock, so a save that waited across a session change writes nothing.
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
-    return retryHomeserverWriteAfterReread(fence, async () => {
-      assertPubchiCapability(owner);
-      const binding = await LocalPubchiBindingService.readActive(owner);
-      if (!binding) throw pubchiValidationError('BOT_MISMATCH', 'savePubchiConfig');
-      const url = pubchiConfigUri(owner);
-      const existing = await this.loadPubchiConfig(owner, false);
-      const now = Math.floor(Date.now() / 1000);
-      const currentBot = await readBotIfPresent(owner);
-      if (!currentBot) throw pubchiValidationError('BOT_MISMATCH', 'savePubchiConfig');
-      const requestedDisplayName = partial.display_name?.trim();
-      const displayName = requestedDisplayName ?? currentBot.display_name;
-      const candidate = {
-        ...(existing ?? defaultPubchiConfig(owner, binding.bot, now)),
-        ...partial,
-        owner,
-        bot: binding.bot,
-        display_name: displayName,
-        updated_at: now,
-      };
-      const parsed = parsePubchiConfigV1(candidate);
-      if (!parsed.ok) throw pubchiValidationError(parsed.code, 'savePubchiConfig');
-      const forbidden = scanForbiddenPublicState(candidate);
-      if (!forbidden.ok) throw pubchiValidationError(forbidden.code, 'savePubchiConfig');
-      const root = validatePublicRootReferences(candidate);
-      if (!root.ok) throw pubchiValidationError(root.code, 'savePubchiConfig');
-      const size = validatePubchiDocumentSize(candidate);
-      if (!size.ok) throw pubchiValidationError(size.code, 'savePubchiConfig');
-      if (displayName !== currentBot.display_name) {
-        await putAndVerifyBot(owner, { ...currentBot, display_name: displayName }, currentBot);
-      }
-      await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: parsed.value });
-      const readBack = await this.loadPubchiConfig(owner);
-      if (!readBack || !deepEqual(readBack, parsed.value)) {
-        throw pubchiValidationError('SCHEMA_INVALID', 'savePubchiConfig');
-      }
-      return readBack;
-    });
+    assertPubchiCapability(owner);
+    // Also read before the wait: it names the bot whose settings the user changed.
+    const binding = await LocalPubchiBindingService.readActive(owner);
+    if (!binding) throw pubchiValidationError('BOT_MISMATCH', 'savePubchiConfig');
+    const url = pubchiConfigUri(owner);
+    const saved = await withSyncLock(pubchiConfigLock(owner), 'exclusive', () =>
+      retryHomeserverWriteAfterReread(fence, async () => {
+        const existing = await this.loadPubchiConfig(owner, false);
+        const now = Math.floor(Date.now() / 1000);
+        const currentBot = await readBotIfPresent(owner);
+        // Another device replaced the Pubchi, so these changes, a permission level included, were meant for the old one.
+        if (!currentBot || currentBot.bot !== binding.bot) {
+          throw pubchiValidationError('BOT_MISMATCH', 'savePubchiConfig');
+        }
+        const requestedDisplayName = partial.display_name?.trim();
+        const displayName = requestedDisplayName ?? currentBot.display_name;
+        const candidate = {
+          ...(existing ? configForBot(existing, currentBot.bot) : defaultPubchiConfig(owner, currentBot.bot, now)),
+          ...partial,
+          owner,
+          bot: currentBot.bot,
+          display_name: displayName,
+          updated_at: now,
+        };
+        const parsed = parsePubchiConfigV1(candidate);
+        if (!parsed.ok) throw pubchiValidationError(parsed.code, 'savePubchiConfig');
+        const forbidden = scanForbiddenPublicState(candidate);
+        if (!forbidden.ok) throw pubchiValidationError(forbidden.code, 'savePubchiConfig');
+        const root = validatePublicRootReferences(candidate);
+        if (!root.ok) throw pubchiValidationError(root.code, 'savePubchiConfig');
+        const size = validatePubchiDocumentSize(candidate);
+        if (!size.ok) throw pubchiValidationError(size.code, 'savePubchiConfig');
+        if (displayName !== currentBot.display_name) {
+          await putAndVerifyBot(owner, { ...currentBot, display_name: displayName }, currentBot);
+        }
+        await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: parsed.value });
+        const readBack = await this.loadPubchiConfig(owner, false);
+        if (!readBack || !deepEqual(readBack, parsed.value)) {
+          throw pubchiValidationError('SCHEMA_INVALID', 'savePubchiConfig');
+        }
+        return readBack;
+      }),
+    );
+    // Not awaited: saves have to end in the order they were made, or an older one would be shown last.
+    refreshPublishedDelegation(owner).catch(() => undefined);
+    return saved;
   }
 
   private static async loadPubchiSuggestion(
@@ -505,20 +582,16 @@ export class PubchiApplication {
     return locked.acquired ? locked.value : listed;
   }
 
-  static async loadPubchiContext(owner: string): Promise<PubchiOwnerContextV1 | null> {
-    const session = HomeserverService.getCurrentSessionInfo();
-    if (
-      !session ||
-      session.publicKey.z32() !== owner ||
-      !sessionCovers(session.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY)
-    )
-      return null;
+  /** `null` when nothing is saved. `undefined` when this session may not read it, which says nothing about the text. */
+  static async loadPubchiContext(owner: string): Promise<PubchiOwnerContextV1 | null | undefined> {
+    if (!sessionCanWritePrivatePubchi(owner)) return undefined;
     try {
-      const raw = await HomeserverService.request<unknown>({
-        method: HttpMethod.GET,
-        url: pubchiContextUri(owner),
-        notFoundAsNull: true,
-      });
+      const url = pubchiContextUri(owner);
+      // Every question waits for this read, and the SDK has no time limit of its own.
+      const raw = await awaitBounded(
+        HomeserverService.request<unknown>({ method: HttpMethod.GET, url, notFoundAsNull: true }),
+        { operation: 'loadPubchiContext', context: { url } },
+      );
       if (raw === null) return null;
       const size = validatePubchiDocumentSize(raw);
       const parsed = size.ok ? parsePubchiOwnerContextV1(raw) : size;
@@ -529,12 +602,9 @@ export class PubchiApplication {
       }
       return parsed.value;
     } catch (error) {
-      if (
-        hasHttpStatus(error, HttpStatusCode.NOT_FOUND) ||
-        hasHttpStatus(error, HttpStatusCode.UNAUTHORIZED) ||
-        hasHttpStatus(error, HttpStatusCode.FORBIDDEN)
-      ) {
-        return null;
+      if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) return null;
+      if (hasHttpStatus(error, HttpStatusCode.UNAUTHORIZED) || hasHttpStatus(error, HttpStatusCode.FORBIDDEN)) {
+        return undefined;
       }
       throw error;
     }
@@ -555,6 +625,8 @@ export class PubchiApplication {
         throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiContext');
       }
       const existing = await this.loadPubchiContext(owner);
+      // Text that could not be read must not be replaced.
+      if (existing === undefined) throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiContext');
       const text = { ...existing, ...partial };
       const problem = privateContextProblem(text);
       if (problem) {
@@ -632,7 +704,14 @@ export class PubchiApplication {
     return LocalPubchiBindingService.readActive(owner);
   }
 
+  /** The browsers that can ask. The service refuses an expired permission, so one is not listed. */
   static async listDeviceDelegations(owner: string): Promise<DeviceDelegationV1[]> {
+    const now = Math.floor(Date.now() / 1000);
+    const delegations = await this.readDeviceDelegations(owner);
+    return delegations.filter((device) => now <= device.expires_at + CLOCK_SKEW_SECONDS);
+  }
+
+  private static async readDeviceDelegations(owner: string): Promise<DeviceDelegationV1[]> {
     if (!isPubchiEnabled()) return [];
     const files = await HomeserverService.listAll({ baseDirectory: devicesUri(owner) });
     const results = await Promise.allSettled(
@@ -715,7 +794,8 @@ export class PubchiApplication {
     failed: string[];
     unlisted: number;
   }> {
-    const [remote, local] = await Promise.all([this.listDeviceDelegations(owner), getDeviceKeys(owner)]);
+    // Expired permissions are not listed, but their files go too.
+    const [remote, local] = await Promise.all([this.readDeviceDelegations(owner), getDeviceKeys(owner)]);
     for (const device of local) {
       if (!isPubkyId(device.signer)) {
         await deleteDeviceKey(owner, device.signer);
@@ -776,7 +856,8 @@ export class PubchiApplication {
         operation: 'createPubchi',
       });
     }
-    await tombstoneUnreferencedRemoteBindings(params.owner, existingPointer?.bot);
+    // Only read here. A binding that `bot.json` does not name yet can belong to a browser that is creating one now.
+    const earlierBots = await listBoundBots(params.owner);
     if (existingPointer?.homeserver_account !== null && existingPointer?.homeserver_account !== undefined) {
       throw Err.client(ClientErrorCode.CONFLICT, 'PUBCHI_ALREADY_EXISTS', {
         service: ErrorService.Pubchi,
@@ -823,21 +904,35 @@ export class PubchiApplication {
 
     operationFence.assertCurrent();
     await putAndVerifyOwnerBinding(params.owner, parsedBinding.value);
-    operationFence.assertCurrent();
-    await putAndVerifyBot(params.owner, parsedPointer.value, existingPointer, { acceptUnread: true });
-
-    let browserReady = false;
     try {
-      await readAndVerifyOwnerBinding(params.owner, parsedBinding.value);
-      if (existingPointer) await tombstoneBindingIfActive(params.owner, existingPointer.bot, now);
-      await replaceLocalActiveBinding(parsedBinding.value, operationFence.assertCurrent);
-      await alignConfigWithBot(params.owner, bot);
       operationFence.assertCurrent();
-      browserReady = await publishDeviceDelegation(params.owner, bot, device, { now, explicit: true });
+      await putAndVerifyBot(params.owner, parsedPointer.value, existingPointer, { acceptUnread: true });
     } catch (error) {
-      // `ensureDeviceReady` repairs each of these steps, so the new Pubchi is returned with its words.
-      Logger.warn('Pubchi was created, but this browser is not ready yet', { error });
+      if (!(await botWasWrittenAnyway(params.owner, bot, now))) throw error;
     }
+
+    let givenUp = false;
+    const isGivenUp = () => givenUp;
+    const finishFence = endFenceWhen(operationFence, isGivenUp);
+    const finish = async (): Promise<boolean> => {
+      try {
+        await readAndVerifyOwnerBinding(params.owner, parsedBinding.value);
+        await replaceLocalActiveBinding(parsedBinding.value, finishFence.assertCurrent);
+        await alignConfigWithBot(params.owner, bot, isGivenUp);
+        finishFence.assertCurrent();
+        const permission = await publishDeviceDelegation(params.owner, bot, device, { now, explicit: true, isGivenUp });
+        return permission !== 'revoked';
+      } catch (error) {
+        // `ensureDeviceReady` repairs each of these steps, so the new Pubchi is returned with its words.
+        Logger.warn('Pubchi was created, but this browser is not ready yet', { error });
+        return false;
+      }
+    };
+    // A request that is never answered, or a save that hangs in another tab, must not hold the words back.
+    const browserReady = (await withinTime(finish(), CREATION_FINISH_WAIT_MS)) === true;
+    givenUp = true;
+    if (existingPointer) earlierBots.add(existingPointer.bot);
+    await withinTime(revokeLeftoverBindings(params.owner, earlierBots, now), LEFTOVER_BINDINGS_WAIT_MS);
 
     return {
       bot,
@@ -855,19 +950,12 @@ export class PubchiApplication {
     const pointer = await readBotIfPresent(owner);
     if (!pointer) return undefined;
     const binding = await readOwnerBindingIfPresent(owner, pointer.bot);
-    const verified = binding?.bot === pointer.bot && binding.owner === pointer.owner && binding.status === 'active';
-    if (verified && binding) {
+    const verified = isActiveBindingOf(pointer, binding);
+    if (verified) {
       await replaceLocalActiveBinding(binding, operationFence.assertCurrent);
       await refreshPublishedDelegation(owner);
     }
-
-    return {
-      bot: pointer.bot,
-      displayName: pointer.display_name,
-      createdAt: pointer.created_at,
-      backupConfirmedAt: pointer.backup_confirmed_at,
-      verified,
-    };
+    return toLoadedPubchi(pointer, verified);
   }
 
   static async confirmBackup(params: ConfirmPubchiBackupParams): Promise<LoadedPubchi> {
@@ -914,7 +1002,10 @@ export class PubchiApplication {
     const identity = [ownerBindingUri(params.owner, bot), botUri(params.owner)];
     const files = (await listPubchiFiles(params.owner)).filter((url) => !identity.includes(url));
     for (const url of files) {
-      await HomeserverService.request({ fence, method: HttpMethod.DELETE, url, notFoundOk: true });
+      // Each file gets its own attempts, so one refused request in a long list does not stop the removal.
+      await retryHomeserverWriteAfterReread(fence, () =>
+        HomeserverService.request({ fence, method: HttpMethod.DELETE, url, notFoundOk: true }),
+      );
     }
     fence.assertCurrent();
     for (const url of identity) await deleteAndVerifyMissing(url, 'commitDeleteBinding');
@@ -1235,7 +1326,7 @@ export class PubchiApplication {
         if (statuses[index] !== 'proposed') return;
         try {
           const applicationId = await this.tagSuggestionApplicationId(binding, suggestion.label);
-          const receipt = await this.readTagSuggestionReceipt(binding.owner, applicationId);
+          const receipt = await this.readTagSuggestionReceipt(binding.owner, binding.target.uri, applicationId);
           if (receipt?.status !== 'applying') return;
           // An approval that started while this was loading owns the state from here on.
           const latest = await LocalPubchiRecordService.getTagApplication(recordId);
@@ -1280,12 +1371,19 @@ export class PubchiApplication {
     try {
       const tag = TagNormalizer.from(this.tagSuggestionParams(binding.target, binding.owner, suggestion.label));
       const applicationId = await this.tagSuggestionApplicationId(binding, suggestion.label);
-      const receipt = await this.readTagSuggestionReceipt(binding.owner, applicationId);
+      const receipt = await this.readTagSuggestionReceipt(binding.owner, binding.target.uri, applicationId);
       if (receipt) {
-        const alreadyExisted = record.already_existed?.[suggestionIndex];
+        const { state: tagState, sha256 } = await this.readTagSuggestionPublicFile(tag.tagUrl);
+        let alreadyExisted = record.already_existed?.[suggestionIndex];
+        // Another file than the one that was sent: the write never landed, and the user added the tag since.
+        const sentSha256 = record.tag_document_sha256?.[suggestionIndex];
+        if (receipt.status !== 'applied' && alreadyExisted === false && sentSha256 && sha256 && sha256 !== sentSha256) {
+          alreadyExisted = true;
+          await this.recordTagSuggestionApplyOutcome(recordId, suggestionIndex, true, sha256);
+        }
         const reconciled = reconcileTagSuggestionState({
           receiptStatus: receipt.status,
-          tagState: await this.readTagSuggestionPublicTag(tag.tagUrl),
+          tagState,
           operation: record.operations?.[suggestionIndex] ?? 'apply',
           alreadyExisted,
           reportOutsideRemoval: false,
@@ -1337,7 +1435,7 @@ export class PubchiApplication {
       });
     }
     const applicationId = await this.tagSuggestionApplicationId(binding, suggestion.label);
-    const receipt = await this.readTagSuggestionReceipt(binding.owner, applicationId);
+    const receipt = await this.readTagSuggestionReceipt(binding.owner, binding.target.uri, applicationId);
     const tagParams = this.tagSuggestionParams(binding.target, binding.owner, suggestion.label);
     const tag = TagNormalizer.from(tagParams);
     const tagDocumentSha256 = receipt?.tag_document_sha256;
@@ -1374,6 +1472,7 @@ export class PubchiApplication {
     isCurrent: () => boolean = () => true,
     liveRecordId?: string,
   ): Promise<DiscoveredTagSuggestion[]> {
+    if (!sessionCanWritePrivatePubchi(owner)) return [];
     const liveIds = new Set<string>();
     const liveRecord = liveRecordId ? await LocalPubchiRecordService.getTagApplication(liveRecordId) : undefined;
     if (liveRecord) {
@@ -1386,8 +1485,7 @@ export class PubchiApplication {
       }
     }
     if (!isCurrent()) return [];
-    // File names are hashes, so any one of them can hold the receipt for this target.
-    const directory = `pubky://${owner}${PUBCHI_PRIVATE_DIRECTORY}tag-applications/`;
+    const directory = await tagReceiptsDirectory(owner, targetUri);
     const files = await HomeserverService.listAll({ baseDirectory: directory });
     const discovered: Array<DiscoveredTagSuggestion | undefined> = new Array(files.length);
     let next = 0;
@@ -1398,7 +1496,7 @@ export class PubchiApplication {
         const file = files[index];
         if (!file) return;
         const applicationId = file.slice(directory.length, -'.json'.length);
-        if (file !== tagReceiptUri(owner, applicationId) || !SHA256_HEX_RE.test(applicationId)) continue;
+        if (file !== `${directory}${applicationId}.json` || !SHA256_HEX_RE.test(applicationId)) continue;
         if (liveIds.has(applicationId)) continue;
         try {
           const raw = await HomeserverService.requestRawText(file, { notFoundAsNull: true });
@@ -1438,7 +1536,7 @@ export class PubchiApplication {
   }
 
   static async prepareDiscoveredTagSuggestionRevert(owner: string, targetUri: string, applicationId: string) {
-    const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, applicationId);
+    const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, targetUri, applicationId);
     const tagDocumentSha256 = receipt.tag_document_sha256;
     if (
       receipt.owner !== owner ||
@@ -1479,7 +1577,7 @@ export class PubchiApplication {
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
     return retryHomeserverWriteAfterReread(fence, async () => {
       if (!isCurrent()) return undefined;
-      const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, applicationId);
+      const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, targetUri, applicationId);
       if (!isCurrent()) return undefined;
       if (
         receipt.owner !== owner ||
@@ -1494,7 +1592,7 @@ export class PubchiApplication {
           operation: 'validatePubchiState',
         });
       const updated = { ...receipt, status: 'reverted' as const, reverted_at: Math.floor(Date.now() / 1000) };
-      await writeReceipt(tagReceiptUri(owner, applicationId), updated, fence);
+      await writeReceipt(await tagReceiptUri(owner, targetUri, applicationId), updated, fence);
       return this.toDiscoveredTagSuggestion(updated, 'reverted');
     });
   }
@@ -1506,7 +1604,7 @@ export class PubchiApplication {
     isCurrent: () => boolean = () => true,
   ): Promise<DiscoveredTagSuggestion | undefined> {
     if (!isCurrent()) return undefined;
-    const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, applicationId);
+    const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, targetUri, applicationId);
     if (!isCurrent()) return undefined;
     if (receipt.owner !== owner || receipt.target.uri !== targetUri || receipt.application_id !== applicationId)
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Receipt cannot be reconciled', {
@@ -1545,7 +1643,7 @@ export class PubchiApplication {
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
     return retryHomeserverWriteAfterReread(fence, async () => {
       if (!isCurrent()) return undefined;
-      const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, applicationId);
+      const receipt = await this.readDiscoveredTagSuggestionReceipt(owner, targetUri, applicationId);
       if (!isCurrent()) return undefined;
       if (
         receipt.owner !== owner ||
@@ -1558,16 +1656,17 @@ export class PubchiApplication {
           operation: 'validatePubchiState',
         });
       const updated = { ...receipt, status };
-      await writeReceipt(tagReceiptUri(owner, applicationId), updated, fence);
+      await writeReceipt(await tagReceiptUri(owner, targetUri, applicationId), updated, fence);
       return this.toDiscoveredTagSuggestion(updated, status);
     });
   }
 
   private static async readDiscoveredTagSuggestionReceipt(
     owner: string,
+    targetUri: string,
     applicationId: string,
   ): Promise<PubchiTagApplication> {
-    const receipt = await this.readTagSuggestionReceipt(owner, applicationId);
+    const receipt = await this.readTagSuggestionReceipt(owner, targetUri, applicationId);
     if (!receipt)
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Receipt is missing', {
         service: ErrorService.Pubchi,
@@ -1626,28 +1725,33 @@ export class PubchiApplication {
     };
   }
 
-  private static readTagSuggestionReceipt(
+  private static async readTagSuggestionReceipt(
     owner: string,
+    targetUri: string,
     applicationId: string,
   ): Promise<PubchiTagApplication | undefined> {
     return readPrivateDocument(
-      tagReceiptUri(owner, applicationId),
+      await tagReceiptUri(owner, targetUri, applicationId),
       parsePubchiTagApplication,
       'readTagSuggestionReceipt',
     );
   }
 
-  private static async readTagSuggestionPublicTag(
+  private static async readTagSuggestionPublicTag(tagUrl: string): Promise<TagSuggestionPublicState> {
+    return (await this.readTagSuggestionPublicFile(tagUrl)).state;
+  }
+
+  private static async readTagSuggestionPublicFile(
     tagUrl: string,
-  ): Promise<'absent' | 'present-canonical' | 'indeterminate'> {
+  ): Promise<{ state: TagSuggestionPublicState; sha256?: string }> {
     try {
       const stored = await HomeserverService.getFreshBytes(tagUrl, { notFoundAsNull: true });
-      if (!stored) return 'absent';
+      if (!stored) return { state: 'absent' };
       // The codec checks the stored target and label against the hash in the expected tag URL.
       decodeObject(tagUrl, stored, 'tag');
-      return 'present-canonical';
+      return { state: 'present-canonical', sha256: await sha256Hex(stored) };
     } catch {
-      return 'indeterminate';
+      return { state: 'indeterminate' };
     }
   }
 
@@ -1669,7 +1773,7 @@ export class PubchiApplication {
           operation: 'writeTagSuggestionReceipt',
         });
       }
-      const existing = (await this.readTagSuggestionReceipt(binding.owner, applicationId)) ?? {};
+      const existing = (await this.readTagSuggestionReceipt(binding.owner, binding.target.uri, applicationId)) ?? {};
       const receipt = {
         ...existing,
         schema: 'pubchi-tag-application',
@@ -1699,7 +1803,7 @@ export class PubchiApplication {
         ...(status === 'applied' ? { applied_at: Math.floor(Date.now() / 1000) } : {}),
         ...(status === 'reverted' ? { reverted_at: Math.floor(Date.now() / 1000) } : {}),
       };
-      await writeReceipt(tagReceiptUri(binding.owner, applicationId), receipt, fence);
+      await writeReceipt(await tagReceiptUri(binding.owner, binding.target.uri, applicationId), receipt, fence);
     });
   }
 
@@ -2362,7 +2466,10 @@ async function putAndVerifyBot(
     }
     let readBack: unknown;
     try {
-      readBack = await HomeserverService.request({ method: HttpMethod.GET, url });
+      readBack = await awaitBounded(HomeserverService.request({ method: HttpMethod.GET, url }), {
+        operation: 'putAndVerifyBot',
+        context: { url },
+      });
     } catch (error) {
       if (!acceptUnread) throw error;
       Logger.warn('Pubchi was written, but could not be read back', { error });
@@ -2377,7 +2484,11 @@ async function putAndVerifyBot(
 
 async function tryReadBot(url: string, candidate: PubchiBotV1): Promise<boolean> {
   try {
-    const parsed = parsePubchiDocumentText(await HomeserverService.requestRawText(url), parsePubchiBotV1);
+    const text = await awaitBounded(HomeserverService.requestRawText(url), {
+      operation: 'tryReadBot',
+      context: { url },
+    });
+    const parsed = parsePubchiDocumentText(text, parsePubchiBotV1);
     return parsed.ok && sameBot(parsed.value, candidate);
   } catch {
     return false;
@@ -2386,7 +2497,8 @@ async function tryReadBot(url: string, candidate: PubchiBotV1): Promise<boolean>
 
 /**
  * Read a public Pubchi document. Every one of them is the base of a later write, so the browser cache is
- * bypassed, and a missing document is a normal state that must not be reported as an error.
+ * bypassed, and a missing document is a normal state that must not be reported as an error. The wait is bounded,
+ * because the config lock is held across it and every tab waits for that lock.
  */
 async function readPublicDocument<T>(
   url: string,
@@ -2395,7 +2507,10 @@ async function readPublicDocument<T>(
 ): Promise<T | undefined> {
   let text: string | null;
   try {
-    text = await HomeserverService.requestRawText(url, { notFoundAsNull: true, fresh: true });
+    text = await awaitBounded(HomeserverService.requestRawText(url, { notFoundAsNull: true, fresh: true }), {
+      operation,
+      context: { url },
+    });
   } catch (error) {
     if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) return undefined;
     throw error;
@@ -2429,6 +2544,25 @@ async function writeReceipt(
   await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: receipt });
 }
 
+function isActiveBindingOf(pointer: PubchiBotV1, binding: OwnerBindingV1 | undefined): binding is OwnerBindingV1 {
+  return binding?.bot === pointer.bot && binding.owner === pointer.owner && binding.status === 'active';
+}
+
+function toLoadedPubchi(pointer: PubchiBotV1, verified: boolean): LoadedPubchi {
+  return {
+    bot: pointer.bot,
+    displayName: pointer.display_name,
+    createdAt: pointer.created_at,
+    backupConfirmedAt: pointer.backup_confirmed_at,
+    verified,
+  };
+}
+
+function deviceReady({ ready, setupError }: OpenedPubchi): boolean {
+  if (setupError) throw setupError;
+  return ready;
+}
+
 async function readBotIfPresent(owner: string): Promise<PubchiBotV1 | undefined> {
   const bot = await readPublicDocument(botUri(owner), parsePubchiBotV1, 'readBotIfPresent');
   if (bot && bot.owner !== owner) throw pubchiValidationError('SCHEMA_INVALID', 'readBotIfPresent');
@@ -2444,12 +2578,42 @@ async function readOwnerBindingIfPresent(owner: string, bot: string): Promise<Ow
   return binding;
 }
 
-async function tombstoneUnreferencedRemoteBindings(owner: string, referencedBot: string | undefined): Promise<void> {
+/** Every bot that has a binding, active or not. */
+async function listBoundBots(owner: string): Promise<Set<string>> {
   const files = await HomeserverService.listAll({ baseDirectory: ownerBindingsUri(owner) });
-  for (const file of files) {
-    const bot = file.match(/\/bots\/([^/]+)\.json$/)?.[1];
-    if (!bot || !isPubkyId(bot) || bot === referencedBot) continue;
-    await tombstoneBindingIfActive(owner, bot, Math.floor(Date.now() / 1000));
+  return new Set(
+    files.flatMap((file) => {
+      const bot = file.match(/\/bots\/([^/]+)\.json$/)?.[1];
+      return bot && isPubkyId(bot) ? [bot] : [];
+    }),
+  );
+}
+
+/**
+ * Settles a failed write of `bot.json`. When it names the new bot after all, the user must get the recovery words.
+ * When it does not, for example because another browser created a Pubchi first, the new binding is revoked again.
+ * When it cannot be read, nothing is known and nothing changes.
+ */
+async function botWasWrittenAnyway(owner: string, bot: string, now: number): Promise<boolean> {
+  try {
+    if ((await readBotIfPresent(owner))?.bot === bot) return true;
+    await tombstoneBindingIfActive(owner, bot, now);
+  } catch (error) {
+    Logger.warn('The binding of a Pubchi that was not created could not be revoked', { error });
+  }
+  return false;
+}
+
+/** Revokes bindings that `bot.json` does not name. Never rejects: the new Pubchi exists whether or not this works. */
+async function revokeLeftoverBindings(owner: string, bots: ReadonlySet<string>, now: number): Promise<void> {
+  for (const bot of bots) {
+    try {
+      // Read for each one, because another browser can replace the bot at any time.
+      const current = await readBotIfPresent(owner);
+      if (current && current.bot !== bot) await tombstoneBindingIfActive(owner, bot, now);
+    } catch (error) {
+      Logger.warn('A leftover Pubchi binding could not be revoked', { error });
+    }
   }
 }
 
@@ -2654,8 +2818,13 @@ function pubchiSuggestionUri(owner: string, suggestionId: string): string {
   return `${pubchiSuggestionsDirectory(owner)}${suggestionId}.json`;
 }
 
-function tagReceiptUri(owner: string, applicationId: string): string {
-  return `pubky://${owner}${PUBCHI_PRIVATE_DIRECTORY}tag-applications/${applicationId}.json`;
+/** The receipts of one post or profile. Opening the panel there must not download the receipts of every other one. */
+async function tagReceiptsDirectory(owner: string, targetUri: string): Promise<string> {
+  return `pubky://${owner}${PUBCHI_PRIVATE_DIRECTORY}tag-applications/${await sha256Hex(targetUri)}/`;
+}
+
+async function tagReceiptUri(owner: string, targetUri: string, applicationId: string): Promise<string> {
+  return `${await tagReceiptsDirectory(owner, targetUri)}${applicationId}.json`;
 }
 
 function draftReceiptUri(owner: string, applicationId: string): string {
@@ -2699,22 +2868,77 @@ function defaultPubchiConfig(owner: string, bot: string, now: number): PubchiCon
 const SERVED_DELEGATION_PURPOSES = ['ask', 'who-tagged-me', 'build-feed'] as const;
 
 /**
- * A config written for another bot makes the service refuse every request (`BOT_MISMATCH`). Keep the owner's
- * preferences, name the current bot, and drop the permission level, which was granted to the previous bot.
+ * One write of an owner's config at a time, in every tab. Each one rewrites the whole file it read, so two that
+ * overlap would undo each other. Not re-entrant: nothing that holds it may save or align the config again.
  */
-async function alignConfigWithBot(owner: string, bot: string): Promise<void> {
-  const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
+const pubchiConfigLock = (owner: string) => `pubchi-config:${owner}`;
+
+/** Keeps the owner's preferences, but not the permission level, which was granted to the previous bot. */
+function configForBot(config: PubchiConfigV1, bot: string): PubchiConfigV1 {
+  return config.bot === bot ? config : { ...config, bot, tier: 'read-only' };
+}
+
+/** A config written for another bot makes the service refuse every request (`BOT_MISMATCH`). */
+async function alignConfigWithBot(
+  owner: string,
+  bot: string,
+  isGivenUp: () => boolean = () => false,
+): Promise<PubchiConfigV1 | null | undefined> {
+  const fence = endFenceWhen(HomeserverService.createWriteFence({ guardFirstPass: true }), isGivenUp);
   try {
-    await retryHomeserverWriteAfterReread(fence, async () => {
-      const config = await PubchiApplication.loadPubchiConfig(owner, false);
-      if (!config || config.bot === bot) return;
-      const next: PubchiConfigV1 = { ...config, bot, tier: 'read-only', updated_at: Math.floor(Date.now() / 1000) };
-      await HomeserverService.request({ fence, method: HttpMethod.PUT, url: pubchiConfigUri(owner), bodyJson: next });
-    });
+    // Almost always there is nothing to rewrite, and opening the panel must not wait behind a save that hangs.
+    const current = await retryHomeserverWriteAfterReread(fence, () =>
+      PubchiApplication.loadPubchiConfig(owner, false),
+    );
+    if (!current || current.bot === bot) return current;
+    return await withSyncLock(pubchiConfigLock(owner), 'exclusive', () =>
+      retryHomeserverWriteAfterReread(fence, async () => {
+        const config = await PubchiApplication.loadPubchiConfig(owner, false);
+        if (!config || config.bot === bot) return config;
+        const next = { ...configForBot(config, bot), updated_at: Math.floor(Date.now() / 1000) };
+        await HomeserverService.request({ fence, method: HttpMethod.PUT, url: pubchiConfigUri(owner), bodyJson: next });
+        return next;
+      }),
+    );
   } catch (error) {
     // An unreadable config must not keep the browser from being set up. The next readiness check tries again.
     Logger.warn('Pubchi config could not be aligned with the current bot', { error });
+    return undefined;
   }
+}
+
+/**
+ * A new key has no history, so before one replaces a published key, the file of the old one is checked. When it is
+ * gone, another device revoked this browser, however long ago. Throws when the file cannot be read.
+ */
+async function wasRevokedBeforeRenewal(
+  owner: string,
+  now: number,
+  fence: ReturnType<typeof HomeserverService.createWriteFence>,
+): Promise<boolean> {
+  const previous = await getLastDeviceKey(owner);
+  if (previous?.published_at === undefined || !isPubkyId(previous.signer)) return false;
+  // `publishDeviceDelegation` checks a key that stays in use.
+  if (previous.expires_at - now > DEVICE_DELEGATION_REFRESH_SECONDS) return false;
+  const readOldPermission = () =>
+    retryHomeserverWriteAfterReread(fence, () =>
+      HomeserverService.requestRawText(delegationUri(owner, previous.signer), { notFoundAsNull: true, fresh: true }),
+    );
+  // A second try, because one failed read would leave a browser that returns after a week waiting for a click.
+  const file = await readOldPermission().catch(readOldPermission);
+  if (file !== null) return false;
+  // Another tab may have replaced the key since, and removed its file.
+  if ((await getLastDeviceKey(owner))?.signer !== previous.signer) return false;
+  markBrowserRevoked(owner);
+  await deleteDeviceKey(owner, previous.signer);
+  return true;
+}
+
+/** A sign-out that was cut off can leave a revocation waiting for a browser that the user has signed in to again. */
+function forgetPendingRevocation(owner: string, signer: string): void {
+  const pending = ownerPending(owner);
+  const rest = pending.filter((item) => item.signer !== signer);
+  if (rest.length < pending.length) replacePendingDelegationDeletesForOwner(owner, rest);
 }
 
 export async function refreshPublishedDelegation(owner: string): Promise<void> {
@@ -2735,17 +2959,24 @@ async function publishDeviceDelegation(
   owner: string,
   bot: string,
   device: Awaited<ReturnType<typeof loadOrGenerateDeviceKey>>,
-  { now = Math.floor(Date.now() / 1000), explicit = false }: { now?: number; explicit?: boolean } = {},
-): Promise<boolean> {
-  const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
+  {
+    now = Math.floor(Date.now() / 1000),
+    explicit = false,
+    isGivenUp = () => false,
+  }: { now?: number; explicit?: boolean; isGivenUp?: () => boolean } = {},
+): Promise<'published' | 'unchanged' | 'revoked'> {
+  const fence = endFenceWhen(HomeserverService.createWriteFence({ guardFirstPass: true }), isGivenUp);
   return retryHomeserverWriteAfterReread(fence, async () => {
     const url = delegationUri(owner, device.signer);
-    const raw = await HomeserverService.requestRawText(url, { notFoundAsNull: true, fresh: true });
+    const raw = await awaitBounded(HomeserverService.requestRawText(url, { notFoundAsNull: true, fresh: true }), {
+      operation: 'publishDeviceDelegation',
+      context: { url },
+    });
     if (raw === null && device.published_at !== undefined && !explicit) {
       // Published before and gone now: another device revoked this browser. Publishing again would undo that.
       markBrowserRevoked(owner);
       await deleteDeviceKey(owner, device.signer);
-      return false;
+      return 'revoked';
     }
     const current = raw === null ? undefined : parsePubchiDocumentText(raw, parseDeviceDelegationV1);
     if (
@@ -2758,7 +2989,8 @@ async function publishDeviceDelegation(
       current.value.expires_at - now > DEVICE_DELEGATION_REFRESH_SECONDS
     ) {
       if (device.published_at === undefined) await markDeviceKeyPublished(owner, device.signer, now);
-      return true;
+      forgetPendingRevocation(owner, device.signer);
+      return 'unchanged';
     }
     const unsigned: UnsignedDeviceDelegationV1 = {
       schema: 'pubchi-device-delegation',
@@ -2777,13 +3009,21 @@ async function publishDeviceDelegation(
     const size = validatePubchiDocumentSize(signed);
     if (!size.ok) throw pubchiValidationError(size.code, 'refreshPublishedDelegation');
     await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: signed });
-    const readBack = parseDeviceDelegationV1(await HomeserverService.request<unknown>({ method: HttpMethod.GET, url }));
+    const readBack = parseDeviceDelegationV1(
+      await awaitBounded(HomeserverService.request<unknown>({ method: HttpMethod.GET, url }), {
+        operation: 'publishDeviceDelegation',
+        context: { url },
+      }),
+    );
     if (!readBack.ok || JSON.stringify(readBack.value) !== JSON.stringify(signed)) {
       throw pubchiValidationError('SCHEMA_INVALID', 'refreshPublishedDelegation');
     }
     await updateDeviceKeyExpiry(owner, device.signer, signed.expires_at);
     await markDeviceKeyPublished(owner, device.signer, now);
-    return true;
+    // The user may have revoked this browser while a slow answer was awaited.
+    fence.assertCurrent();
+    forgetPendingRevocation(owner, device.signer);
+    return 'published';
   });
 }
 

@@ -24,11 +24,16 @@ export class TagController {
     await TagApplication.commitCreate({ tagList: [tag], isCurrent: captureViewerSession() });
   }
 
-  static async commitCreatePreservingExisting(params: TTagEventParams) {
+  /** `onBeforeWrite` gets the hash of the tag file right before it is sent, and not at all when the tag exists. */
+  static async commitCreatePreservingExisting(
+    params: TTagEventParams,
+    onBeforeWrite?: (tagDocumentSha256: string) => Promise<void>,
+  ) {
     return TagApplication.commitCreate({
       tagList: [TagNormalizer.from(params)],
       isCurrent: captureViewerSession(),
       preserveExisting: true,
+      onBeforeWrite,
     });
   }
 

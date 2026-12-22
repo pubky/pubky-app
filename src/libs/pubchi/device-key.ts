@@ -55,11 +55,11 @@ export async function getDeviceKeys(owner: string): Promise<StoredDeviceKey[]> {
   return await getPubchiDatabase().deviceKeys.where('owner').equals(owner).toArray();
 }
 
-export async function getCurrentDeviceKey(
+/** The key this browser was last set up with, also when it has expired. */
+export async function getLastDeviceKey(
   owner: string,
-  now = Math.floor(Date.now() / 1000),
   assertCurrent?: () => void,
-) {
+): Promise<StoredDeviceKey | undefined> {
   assertCurrent?.();
   const keys = await getDeviceKeys(owner);
   assertCurrent?.();
@@ -76,7 +76,16 @@ export async function getCurrentDeviceKey(
     }
     signer = legacySigner;
   }
-  return keys.find((key) => key.expires_at > now && key.signer === signer);
+  return keys.find((key) => key.signer === signer);
+}
+
+export async function getCurrentDeviceKey(
+  owner: string,
+  now = Math.floor(Date.now() / 1000),
+  assertCurrent?: () => void,
+): Promise<StoredDeviceKey | undefined> {
+  const key = await getLastDeviceKey(owner, assertCurrent);
+  return key && key.expires_at > now ? key : undefined;
 }
 
 export async function loadOrGenerateDeviceKey(
@@ -118,19 +127,22 @@ async function mintDeviceKeyWithoutLock(
   const current = await getCurrentDeviceKey(owner, now, assertCurrent);
   assertCurrent?.();
   if (current && current.expires_at - now > DEVICE_DELEGATION_REFRESH_SECONDS) return current;
-  if (current) {
-    if (!rememberPendingDelegationDeletes([{ owner, signer: current.signer }])) {
+
+  // Every key stored here is this browser's own, so the permission file of one that is replaced can go with it.
+  const keys = await getDeviceKeys(owner);
+  assertCurrent?.();
+  const live = keys.filter((key) => key.expires_at > now && key.signer !== current?.signer);
+  const replaced = keys.filter((key) => !live.includes(key));
+  if (replaced.length) {
+    if (!rememberPendingDelegationDeletes(replaced.map(({ signer }) => ({ owner, signer })))) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Could not persist expiring Pubchi device deletion', {
         service: ErrorService.Pubchi,
         operation: 'loadOrGenerateDeviceKey',
       });
     }
-    await getPubchiDatabase().deviceKeys.delete(current.id);
+    await getPubchiDatabase().deviceKeys.bulkDelete(replaced.map(({ id }) => id));
     assertCurrent?.();
   }
-
-  const live = (await getDeviceKeys(owner)).filter((key) => key.expires_at > now);
-  assertCurrent?.();
   if (live.length >= 3) {
     throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DEVICE_LIMIT', {
       service: ErrorService.Pubchi,

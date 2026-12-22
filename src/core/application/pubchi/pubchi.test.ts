@@ -66,6 +66,7 @@ vi.mock('@/libs/pubchi/device-key', () => {
     DEVICE_DELEGATION_MAX_SECONDS: 7 * 24 * 60 * 60,
     DEVICE_DELEGATION_REFRESH_SECONDS: 3 * 24 * 60 * 60,
     getCurrentDeviceKey: get,
+    getLastDeviceKey: get,
     loadOrGenerateDeviceKey: get,
     getDeviceKeys: async () => [],
     markDeviceKeyPublished: async () => undefined,
@@ -117,6 +118,14 @@ function notFoundError(): Error {
     service: ErrorService.Pubchi,
     operation: 'test',
     context: { statusCode: 404 },
+  });
+}
+
+function refusedError(statusCode: HttpStatusCode): Error {
+  return Err.auth(AuthErrorCode.FORBIDDEN, 'refused', {
+    service: ErrorService.Homeserver,
+    operation: 'test',
+    context: { statusCode },
   });
 }
 
@@ -549,12 +558,24 @@ describe('PubchiApplication', () => {
     expect(HomeserverService.request).not.toHaveBeenCalled();
   });
 
-  it('treats private context authorization failures as an absent context', async () => {
-    vi.mocked(HomeserverService.request).mockRejectedValueOnce({
-      context: { statusCode: HttpStatusCode.FORBIDDEN },
-    });
+  it('does not take private context that it may not read for an absent one', async () => {
+    await expect(PubchiApplication.loadPubchiContext(OWNER)).resolves.toBeUndefined();
+    expect(HomeserverService.request).not.toHaveBeenCalled();
 
-    await expect(PubchiApplication.loadPubchiContext(OWNER)).resolves.toBeNull();
+    sessionIdentity.capabilities = ['/priv/app.pubchi/v1/:rw'];
+    for (const statusCode of [HttpStatusCode.UNAUTHORIZED, HttpStatusCode.FORBIDDEN]) {
+      vi.mocked(HomeserverService.request).mockRejectedValueOnce(refusedError(statusCode));
+      await expect(PubchiApplication.loadPubchiContext(OWNER)).resolves.toBeUndefined();
+    }
+  });
+
+  it('does not replace private context that it could not read', async () => {
+    sessionIdentity.capabilities = ['/priv/app.pubchi/v1/:rw'];
+    vi.mocked(HomeserverService.request).mockRejectedValueOnce(refusedError(HttpStatusCode.FORBIDDEN));
+
+    await expect(PubchiApplication.savePubchiContext(OWNER, { about: 'New' })).rejects.toThrow('PATH_FORBIDDEN');
+
+    expect(HomeserverService.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: HttpMethod.PUT }));
   });
 
   it('allows read-only asks with a degraded session', async () => {
@@ -996,8 +1017,8 @@ describe('PubchiApplication', () => {
       signer,
       bot: BOT,
       purposes: ['ask', 'who-tagged-me', 'build-feed'] as const,
-      created_at: 1,
-      expires_at: 2_000_000,
+      created_at: Math.floor(Date.now() / 1000),
+      expires_at: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
       signature: 'a'.repeat(128),
     };
     vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([delegationUri(OWNER, signer)]);
@@ -1041,8 +1062,8 @@ describe('PubchiApplication', () => {
       signer: goodSigner,
       bot: BOT,
       purposes: ['ask', 'who-tagged-me', 'build-feed'] as const,
-      created_at: 1,
-      expires_at: 2_000_000,
+      created_at: Math.floor(Date.now() / 1000),
+      expires_at: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
       signature: 'a'.repeat(128),
     };
     const badSigner = Keypair.random().publicKey.z32();

@@ -10,6 +10,8 @@ export interface TCreateTagListInput {
   tagList: TCreateTagInput[];
   isCurrent?: () => boolean;
   preserveExisting?: boolean;
+  /** With `preserveExisting`: runs once with the hash of the file, right before the first write. A failure stops it. */
+  onBeforeWrite?: (tagDocumentSha256: string) => Promise<void>;
 }
 
 /** The tag file is resolved from the viewer's local tag row or Nexus `tag_uri`, never rebuilt from ids. */

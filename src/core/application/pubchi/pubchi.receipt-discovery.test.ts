@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Keypair } from '@synonymdev/pubky';
 import { buildTag, buildUri } from 'pubky-social-specs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ const otherOwner = Keypair.random().publicKey.z32();
 const targetAuthor = Keypair.random().publicKey.z32();
 const bot = Keypair.random().publicKey.z32();
 const targetUri = buildUri(targetAuthor, 'post', '0035Q0HAH8V6G');
-const identity = { current: owner };
+const identity = { current: owner, capabilities: ['/priv/app.pubchi/v1/:rw'] };
 const tagDocumentSha256 = 'e'.repeat(64);
 
 vi.mock('@/database/pubchi/pubchi', () => ({ getPubchiDatabase: vi.fn() }));
@@ -33,6 +34,9 @@ vi.mock('@/stores/auth/auth.store', () => ({
       generation: 'generation-1',
       isLoggingOut: false,
       selectCurrentUserPubky: () => identity.current,
+      selectSession: () => ({
+        info: { publicKey: { z32: () => identity.current }, capabilities: identity.capabilities },
+      }),
     }),
   },
 }));
@@ -73,12 +77,28 @@ function receipt(applicationId: string, overrides: Record<string, unknown> = {})
 }
 
 function receiptUrl(applicationId: string, receiptOwner = owner) {
-  return `pubky://${receiptOwner}/priv/app.pubchi/v1/tag-applications/${applicationId}.json`;
+  const folder = createHash('sha256').update(targetUri).digest('hex');
+  return `pubky://${receiptOwner}/priv/app.pubchi/v1/tag-applications/${folder}/${applicationId}.json`;
+}
+
+/** The local record of a tag that was approved on the profile at `uri`. */
+function approvedRecord(uri: string) {
+  const target = { kind: 'user' as const, uri };
+  const response = {
+    owner,
+    bot,
+    run_id: 'run-a',
+    generated_at: 1,
+    target: { ...target, snapshot_sha256: 'c'.repeat(64) },
+    tag_suggestions: [{ label: 'label-a', rationale: 'Because', evidence: [targetUri], source: 'vocab' }],
+  };
+  return { id: uri, owner, bot, served_purpose: 'ask', target, response_run_id: 'run-a', response };
 }
 
 describe('Pubchi durable tag receipt discovery', () => {
   beforeEach(() => {
     identity.current = owner;
+    identity.capabilities = ['/priv/app.pubchi/v1/:rw'];
     vi.spyOn(AuthController, 'isCurrentGeneration').mockReturnValue(true);
     vi.spyOn(HomeserverService, 'getFreshBytes').mockResolvedValue(buildTag(owner, targetUri, 'label-a').body);
     vi.mocked(getPubchiDatabase).mockReturnValue(
@@ -172,6 +192,50 @@ describe('Pubchi durable tag receipt discovery', () => {
     expect(found).toHaveLength(own.length - 1);
     expect(reads).toHaveBeenCalledTimes(own.length);
     expect(reads).not.toHaveBeenCalledWith(receiptUrl('f'.repeat(64), otherOwner));
+  });
+
+  it('downloads only the receipts of this target, however many tags were approved elsewhere', async () => {
+    const files = new Map<string, unknown>();
+    const uris = Array.from({ length: 20 }, () => buildUri(Keypair.random().publicKey.z32(), 'user'));
+    vi.mocked(getPubchiDatabase).mockReturnValue(
+      asOpaque<ReturnType<typeof getPubchiDatabase>>({
+        tagApplications: { get: async (uri: string) => approvedRecord(uri), update: async () => 1 },
+      }),
+    );
+    vi.spyOn(HomeserverService, 'request').mockImplementation(async ({ method, url, bodyJson }) => {
+      if (method === HttpMethod.PUT) files.set(url, bodyJson);
+      return undefined as never;
+    });
+    const reads = vi
+      .spyOn(HomeserverService, 'requestRawText')
+      .mockImplementation(async (url) => (files.has(url) ? JSON.stringify(files.get(url)) : (null as never)));
+    const lists = vi
+      .spyOn(HomeserverService, 'listAll')
+      .mockImplementation(async ({ baseDirectory }) =>
+        [...files.keys()].filter((url) => url.startsWith(baseDirectory)),
+      );
+    for (const uri of uris) {
+      const applicationId = await sha256Hex(uri);
+      await PubchiApplication.finalizeTagSuggestionApplication(uri, 0, applicationId, 'superseded', undefined, true);
+    }
+    expect(files.size).toBe(uris.length);
+    reads.mockClear();
+
+    const found = await PubchiApplication.discoverTagSuggestions(owner, uris[7]!);
+
+    expect(found).toMatchObject([{ target: { uri: uris[7] }, label: 'label-a', status: 'superseded' }]);
+    expect(lists).toHaveBeenCalledOnce();
+    expect(reads).toHaveBeenCalledOnce();
+  });
+
+  it('sends no request without the private grant', async () => {
+    identity.capabilities = ['/pub/app.pubchi/v1/:rw', '/pub/social/v1/:rw'];
+    const lists = vi.spyOn(HomeserverService, 'listAll').mockResolvedValue([receiptUrl('a'.repeat(64))]);
+
+    await expect(PubchiApplication.discoverTagSuggestions(owner, targetUri)).resolves.toEqual([]);
+    expect(lists).not.toHaveBeenCalled();
+    await expect(PubchiApplication.fetchBuiltFeedProvenance(owner)).rejects.toThrow('PATH_FORBIDDEN');
+    expect(lists).not.toHaveBeenCalled();
   });
 
   it('lets the current live answer row win deduplication', async () => {

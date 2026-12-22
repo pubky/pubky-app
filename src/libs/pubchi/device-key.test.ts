@@ -9,6 +9,8 @@ import {
   DEVICE_DELEGATION_MAX_SECONDS,
   DEVICE_DELEGATION_REFRESH_SECONDS,
   getCurrentDeviceKey,
+  getDeviceKeys,
+  getLastDeviceKey,
   loadOrGenerateDeviceKey,
   signWithDeviceKey,
 } from './device-key';
@@ -133,6 +135,21 @@ describe('Pubchi device signer persistence', () => {
 
     expect(readPendingDelegationDeletes()).toEqual([{ owner: OWNER, signer: created.signer }]);
     expect(await getPubchiDatabase().deviceKeys.get(created.id)).toBeUndefined();
+  });
+
+  it('replaces an expired key and queues its permission file for deletion', async () => {
+    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
+    resetRuntimeConfigForTests();
+    const expired = await loadOrGenerateDeviceKey(OWNER, 1_800_000_000);
+    const weekLater = expired.expires_at + 1;
+
+    await expect(getCurrentDeviceKey(OWNER, weekLater)).resolves.toBeUndefined();
+    await expect(getLastDeviceKey(OWNER)).resolves.toMatchObject({ signer: expired.signer });
+    const renewed = await loadOrGenerateDeviceKey(OWNER, weekLater);
+
+    expect(renewed.signer).not.toBe(expired.signer);
+    expect((await getDeviceKeys(OWNER)).map(({ signer }) => signer)).toEqual([renewed.signer]);
+    expect(readPendingDelegationDeletes()).toEqual([{ owner: OWNER, signer: expired.signer }]);
   });
 
   it('keeps an expiring key when its pending-delete record cannot be persisted', async () => {

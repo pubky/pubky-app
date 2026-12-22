@@ -12,8 +12,15 @@ import { getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { useDiscoveredTagSuggestions } from '@/hooks/useDiscoveredTagSuggestions/useDiscoveredTagSuggestions';
 import { useDraftPostApplication } from '@/hooks/useDraftPostApplication/useDraftPostApplication';
 import { useTagSuggestionApplication } from '@/hooks/useTagSuggestionApplication/useTagSuggestionApplication';
-import { AuthErrorCode, ClientErrorCode, NetworkErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import {
+  AuthErrorCode,
+  ClientErrorCode,
+  DatabaseErrorCode,
+  NetworkErrorCode,
+  ServerErrorCode,
+} from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
+import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
@@ -26,6 +33,7 @@ import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.sc
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { installHomeserverWriteRetryDependenciesForTests } from '@/services/homeserver/write-retry';
+import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { AUTH_PERSIST_KEY, AUTH_STORE_VERSION } from '@/stores/persistedKeys';
 import { stubMemoryHomeserver } from '@/test-utils/homeserver';
@@ -394,6 +402,101 @@ describe('approved Pubchi writes', () => {
       expect(result.current.errors[0]).toBeUndefined();
     });
 
+    it('does not offer Retry for a tag whose write may have landed', async () => {
+      await storeTags('one');
+      const { result } = renderHook(() => useTagSuggestionApplication(TAGS));
+      await waitFor(() => expect(result.current.statuses[0]).toBe('proposed'));
+      const original = home.spies.putBlob.getMockImplementation()!;
+      // A gateway that gives up answers 504. The write behind it can still land, and it is not repeated.
+      home.spies.putBlob.mockImplementationOnce(async (params) => {
+        await original(params);
+        throw httpStatusCodeToError(504, 'HTTP 504', ErrorService.Homeserver, 'putBlob', params.url);
+      });
+
+      await act(async () => result.current.approve(0));
+
+      expect(result.current.statuses[0]).toBe('reconciliation-pending');
+      expect(await publicTags()).toHaveLength(1);
+      expect(await receipts('tag-applications')).toMatchObject([{ status: 'applying' }]);
+
+      await act(async () => result.current.reconcile(0));
+      expect(result.current.statuses[0]).toBe('applied');
+      await act(async () => result.current.revert(0));
+      expect(result.current.statuses[0]).toBe('reverted');
+      expect(await publicTags()).toEqual([]);
+    });
+
+    it('does not claim a tag that the user added after the write was lost', async () => {
+      await storeTags('one');
+      const { result } = renderHook(() => useTagSuggestionApplication(TAGS));
+      await waitFor(() => expect(result.current.statuses[0]).toBe('proposed'));
+      const restore = failBlobs(
+        () => true,
+        () => httpStatusCodeToError(504, 'HTTP 504', ErrorService.Homeserver, 'putBlob', 'pubky://tag'),
+      );
+      await act(async () => result.current.approve(0));
+      restore();
+      expect(result.current.statuses[0]).toBe('reconciliation-pending');
+      await new Promise((resolve) => setTimeout(resolve, 2)); // Another creation time makes another file.
+      await TagController.commitCreate({ taggedKind: TagKind.USER, taggedId: owner, label: 'one', taggerId: owner });
+
+      await act(async () => result.current.reconcile(0));
+
+      expect(result.current.statuses[0]).toBe('superseded');
+      expect(await receipts('tag-applications')).toMatchObject([{ status: 'superseded', already_existed: true }]);
+      expect(await publicTags()).toHaveLength(1);
+    });
+
+    it('stays uncertain when the session ends between a lost write and its check', async () => {
+      await storeTags('one');
+      const original = home.spies.putBlob.getMockImplementation()!;
+      home.spies.putBlob.mockImplementationOnce(async (params) => {
+        await original(params);
+        useAuthStore.setState({ session: mockRingSession(capabilities, owner) });
+        throw unanswered();
+      });
+
+      await PubchiController.applyTagSuggestion(TAGS, 0).catch(() => undefined);
+
+      expect((await tagRecord()).statuses).toEqual({ 0: 'reconciliation-pending' });
+      await expect(PubchiController.reconcileTagSuggestion(TAGS, 0)).resolves.toBe('applied');
+      await expect(PubchiController.revertTagSuggestion(TAGS, 0)).resolves.toBe('reverted');
+    });
+
+    it('keeps its own tag revertible when only the local cache failed after the write', async () => {
+      await storeTags('one');
+      const { result } = renderHook(() => useTagSuggestionApplication(TAGS));
+      await waitFor(() => expect(result.current.statuses[0]).toBe('proposed'));
+      vi.spyOn(LocalTagCacheService, 'completeMutation').mockRejectedValueOnce(
+        Err.database(DatabaseErrorCode.WRITE_FAILED, 'full', { service: ErrorService.Local, operation: 'test' }),
+      );
+
+      await act(async () => result.current.approve(0));
+      expect(result.current.statuses[0]).toBe('reconciliation-pending');
+
+      await act(async () => result.current.reconcile(0));
+      await act(async () => result.current.revert(0));
+      expect(result.current.statuses[0]).toBe('reverted');
+      expect(await publicTags()).toEqual([]);
+    });
+
+    it('offers Retry when the homeserver refused the tag', async () => {
+      await storeTags('one');
+      const { result } = renderHook(() => useTagSuggestionApplication(TAGS));
+      await waitFor(() => expect(result.current.statuses[0]).toBe('proposed'));
+      const restore = failBlobs(
+        () => true,
+        () => httpStatusCodeToError(403, 'HTTP 403', ErrorService.Homeserver, 'putBlob', 'pubky://tag'),
+      );
+
+      await act(async () => result.current.approve(0));
+      expect(result.current.statuses[0]).toBe('failed');
+
+      restore();
+      await act(async () => result.current.approve(0));
+      expect(result.current.statuses[0]).toBe('applied');
+    });
+
     it('does not say Reverted when the session is replaced during the undo', async () => {
       await storeTags('one');
       await PubchiController.applyTagSuggestion(TAGS, 0);
@@ -464,12 +567,14 @@ describe('approved Pubchi writes', () => {
     it('finds a receipt behind many others', async () => {
       const applicationId = await applied();
       const [receipt] = await receipts('tag-applications');
+      const uri = buildUri(author, 'user');
+      const folder = `pubky://${owner}/priv/app.pubchi/v1/tag-applications/${await sha256Hex(uri)}/`;
       for (let index = 0; index < 60; index += 1) {
         const id = `0${index.toString(16).padStart(63, '0')}`;
         await HomeserverService.request({
           method: HttpMethod.PUT,
-          url: `pubky://${owner}/priv/app.pubchi/v1/tag-applications/${id}.json`,
-          bodyJson: { ...receipt, application_id: id, target: { ...receipt.target, uri: buildUri(author, 'user') } },
+          url: `${folder}${id}.json`,
+          bodyJson: { ...receipt, application_id: id, target: { ...receipt.target, uri } },
         });
       }
 

@@ -93,6 +93,40 @@ describe('Pubchi tag adoption', () => {
     });
   });
 
+  it('reports the hash once, right before the first write, and never for a tag that exists', async () => {
+    const calls: string[] = [];
+    const onBeforeWrite = vi.fn(async () => void calls.push('before'));
+    vi.mocked(HomeserverService.putBlob).mockImplementation(async () => void calls.push('write'));
+    vi.mocked(HomeserverService.putBlob).mockImplementationOnce(async () => {
+      calls.push('write');
+      throw Err.server(ServerErrorCode.SERVICE_UNAVAILABLE, 'busy', {
+        service: ErrorService.Homeserver,
+        operation: 'test',
+        context: { statusCode: 503 },
+      });
+    });
+    await TagApplication.commitCreate({ tagList: [tag], preserveExisting: true, onBeforeWrite });
+    expect(calls).toEqual(['before', 'write', 'write']);
+    expect(onBeforeWrite).toHaveBeenCalledExactlyOnceWith(await sha256Hex(tag.tagBody));
+
+    onBeforeWrite.mockClear();
+    vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(tag.tagBody);
+    await TagApplication.commitCreate({ tagList: [tag], preserveExisting: true, onBeforeWrite });
+    expect(onBeforeWrite).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when the hash could not be recorded', async () => {
+    const full = new Error('database full');
+    const onBeforeWrite = vi.fn().mockRejectedValue(full);
+
+    await expect(TagApplication.commitCreate({ tagList: [tag], preserveExisting: true, onBeforeWrite })).rejects.toBe(
+      full,
+    );
+
+    expect(HomeserverService.putBlob).not.toHaveBeenCalled();
+    expect(LocalPostTagService.delete).toHaveBeenCalledOnce();
+  });
+
   it('recognises its own write when the answer to the PUT was lost', async () => {
     vi.mocked(HomeserverService.getFreshBytes).mockResolvedValueOnce(null).mockResolvedValueOnce(tag.tagBody);
     vi.mocked(HomeserverService.putBlob).mockRejectedValueOnce(

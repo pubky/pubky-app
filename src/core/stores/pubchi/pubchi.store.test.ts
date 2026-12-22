@@ -1,10 +1,28 @@
 import { buildUri } from 'pubky-social-specs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePubchiStore } from './pubchi.store';
 
 const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 const firstPost = buildUri(OWNER, 'post', '0032W6CBGDBP0');
 const secondPost = buildUri(OWNER, 'post', '0035Q0HAH8V6G');
+
+describe('usePubchiStore in the root layout', () => {
+  afterEach(() => {
+    vi.doUnmock('@synonymdev/pubky');
+    vi.resetModules();
+  });
+
+  it('does not load the Pubky SDK, which every page would then download', async () => {
+    const loadSdk = vi.fn(() => ({}));
+    vi.resetModules();
+    vi.doMock('@synonymdev/pubky', loadSdk);
+
+    // The auth store imports this one, and the app shell imports the auth store on every page.
+    await import('@/stores/auth/auth.store');
+
+    expect(loadSdk).not.toHaveBeenCalled();
+  });
+});
 
 describe('PubchiStore', () => {
   beforeEach(() => {
@@ -25,6 +43,16 @@ describe('PubchiStore', () => {
         OWNER,
       ),
     ).toThrow('Pubchi recovery phrase cannot be stored');
+  });
+
+  it('does not make old data look fresh when suggestions are stored', () => {
+    // Suggestions are checked on every return to the tab, before the pages decide whether to reload.
+    usePubchiStore.getState().setPubchi(undefined, OWNER);
+    usePubchiStore.setState({ lastUpdatedAt: 1 });
+
+    usePubchiStore.getState().setProactiveSuggestions([], OWNER);
+
+    expect(usePubchiStore.getState().lastUpdatedAt).toBe(1);
   });
 
   it('opens, closes, and consumes flyout prefill', () => {

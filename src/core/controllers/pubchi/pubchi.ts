@@ -4,6 +4,7 @@ import type {
   CreatedPubchi,
   DiscoveredTagSuggestion,
   LoadedPubchi,
+  OpenedPubchi,
   PubchiBindingRecordResult,
   PubchiQuerySuccess,
 } from '@/application/pubchi/pubchi.types';
@@ -15,7 +16,7 @@ import { TagController } from '@/controllers/tag/tag';
 import { AuthErrorCode, ClientErrorCode, NetworkErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
-import { isAppError, isRateLimitError, isRetryable } from '@/libs/error/error.utils';
+import { isAppError, isDatabaseError, isRateLimitError, isRetryable } from '@/libs/error/error.utils';
 import { Identity } from '@/libs/identity/identity';
 import { commitContentForDraftPost } from '@/libs/pubchi/draft-post';
 import { isPubchiEnabled, isPubchiPanelEnabled } from '@/libs/pubchi/flags';
@@ -37,7 +38,7 @@ import type {
   TCreatePubchiParams,
   TPubchiQueryParams,
 } from './pubchi.types';
-import { publishPubchiSync } from './pubchi-sync';
+import { PUBCHI_SYNC_MAX_AGE_MS, publishPubchiSync, subscribeToPubchiSync } from './pubchi-sync';
 
 export class PubchiController {
   private constructor() {}
@@ -72,12 +73,16 @@ export class PubchiController {
     const auth = useAuthStore.getState();
     const owner = auth.selectCurrentUserPubky();
     const capabilities = auth.selectSession()?.info.capabilities ?? [];
-    const created = await PubchiApplication.createPubchi({ owner, displayName: params.displayName, capabilities });
+    const created = await this.trackSave(() =>
+      PubchiApplication.createPubchi({ owner, displayName: params.displayName, capabilities }),
+    );
     const { phrase: _phrase, browserReady: _browserReady, ...loaded } = created;
     if (useAuthStore.getState().currentUserPubky === owner) {
       usePubchiStore.getState().setPubchi(loaded, owner);
     }
     publishPubchiSync(owner, 'created');
+    // The creation registers this browser too, and Settings can have been opened again meanwhile.
+    publishPubchiSync(owner, 'devices-changed');
     return created;
   }
 
@@ -85,10 +90,33 @@ export class PubchiController {
     if (!isPubchiEnabled()) return undefined;
     const { currentUserPubky: owner, generation, isLoggingOut } = useAuthStore.getState();
     if (!owner || isLoggingOut) return undefined;
+    const isLatest = this.captureSaveRevision(owner);
     const pubchi = await PubchiApplication.loadPubchi(owner);
     if (!this.isSetupSessionCurrent(owner, generation)) return undefined;
-    usePubchiStore.getState().setPubchi(pubchi, owner);
+    this.showLoadedPubchi(pubchi, owner, isLatest());
     return pubchi;
+  }
+
+  /** The Pubchi, its config and this browser's permission. Openings that overlap share one pass. */
+  static async openPubchi(): Promise<OpenedPubchi> {
+    const { currentUserPubky: owner, generation, isLoggingOut } = useAuthStore.getState();
+    if (!isPubchiEnabled() || !owner || isLoggingOut) return { pubchi: undefined, ready: false };
+    const isLatest = this.captureSaveRevision(owner);
+    const opened = await PubchiApplication.openPubchi(owner, generation, usePubchiStore.getState().saveRevision, () =>
+      this.announceDevice(owner, generation),
+    );
+    if (!this.isSetupSessionCurrent(owner, generation)) return { pubchi: undefined, ready: false };
+    this.showLoadedPubchi(opened.pubchi, owner, isLatest());
+    if (opened.config !== undefined && isLatest()) usePubchiStore.getState().setConfig(opened.config, owner);
+    return opened;
+  }
+
+  /** A read that a save overtook has the old name. It still counts while nothing else was loaded. */
+  private static showLoadedPubchi(pubchi: LoadedPubchi | undefined, owner: string, isLatest: boolean): void {
+    const store = usePubchiStore.getState();
+    const known = store.ownerPubky === owner && store.pubchiLoaded ? store.pubchi : undefined;
+    const keepName = !isLatest && known !== undefined && known.bot === pubchi?.bot;
+    store.setPubchi(keepName ? { ...pubchi!, displayName: known.displayName } : pubchi, owner);
   }
 
   /** `owner:generation` whose saved settings were read once and had proactive suggestions off. */
@@ -124,7 +152,7 @@ export class PubchiController {
 
   static async confirmBackup(params: TConfirmPubchiBackupParams): Promise<LoadedPubchi> {
     const owner = useAuthStore.getState().selectCurrentUserPubky();
-    const pubchi = await PubchiApplication.confirmBackup({ owner, ...params });
+    const pubchi = await this.trackSave(() => PubchiApplication.confirmBackup({ owner, ...params }));
     if (useAuthStore.getState().currentUserPubky === owner) {
       usePubchiStore.getState().setPubchi(pubchi, owner);
     }
@@ -182,7 +210,9 @@ export class PubchiController {
     const owner = useAuthStore.getState().selectCurrentUserPubky();
     const isCurrent = this.captureQueryGeneration(owner);
     const { context, config } =
-      params.purpose === 'who-tagged-me' ? { context: null, config: null } : await this.getRequestPreferences(owner);
+      params.purpose === 'who-tagged-me'
+        ? { context: null, config: null }
+        : await untilAborted(this.getRequestPreferences(owner), params.signal);
     params.signal?.throwIfAborted();
     return PubchiApplication.query({
       owner,
@@ -204,14 +234,26 @@ export class PubchiController {
 
   /**
    * The rules the owner saved for answers. A question can be sent before the panel finished loading, and an
-   * answer that silently ignores those rules is worse than a short wait, so a missing load is awaited here.
+   * answer that silently ignores those rules is worse than a short wait, so a missing load is awaited here. Another
+   * device can change them without telling this one, so they are read again when they are not recent: a question
+   * must not carry private text the user has deleted.
    */
   private static async getRequestPreferences(owner: string): Promise<{
     context: PubchiOwnerContextV1 | null;
     config: PubchiConfigV1 | null;
   }> {
-    const key = `${owner}:${useAuthStore.getState().generation}`;
-    if (usePubchiStore.getState().requestPreferencesFor !== key) {
+    const { generation } = useAuthStore.getState();
+    const currentKey = () => `${owner}:${generation}:${usePubchiStore.getState().saveRevision}`;
+    const isLoaded = () => {
+      const loaded = usePubchiStore.getState().requestPreferencesFor;
+      return loaded?.key === currentKey() && Date.now() - loaded.at <= PUBCHI_SYNC_MAX_AGE_MS;
+    };
+    const isCurrent = () => {
+      const auth = useAuthStore.getState();
+      return auth.currentUserPubky === owner && auth.generation === generation;
+    };
+    while (!isLoaded() && isCurrent()) {
+      const key = currentKey();
       if (this.preferencesLoading?.key !== key) {
         const done = Promise.all([this.loadPubchiContext(), this.loadPubchiConfig()])
           .then(() => {
@@ -223,6 +265,8 @@ export class PubchiController {
         this.preferencesLoading = { key, done };
       }
       await this.preferencesLoading.done;
+      // Only a save during the read is a reason to read again.
+      if (currentKey() === key) break;
     }
     const store = usePubchiStore.getState();
     return store.ownerPubky === owner
@@ -279,9 +323,17 @@ export class PubchiController {
       auth.selectSession()?.info.capabilities ?? [],
     );
     let tag;
+    let sent = false;
     try {
       this.assertSameSession(isCurrent, 'applyTagSuggestion');
-      const result = await TagController.commitCreatePreservingExisting(prepared.tagParams);
+      // Recorded before the write, so "Check again" can tell this tag from one the user had already.
+      const result = await TagController.commitCreatePreservingExisting(
+        prepared.tagParams,
+        async (tagDocumentSha256) => {
+          await PubchiApplication.recordTagSuggestionApplyOutcome(recordId, suggestionIndex, false, tagDocumentSha256);
+          sent = true;
+        },
+      );
       tag = Array.isArray(result) ? result[0] : result;
       if (!tag) {
         throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag application did not return a result', {
@@ -290,15 +342,20 @@ export class PubchiController {
         });
       }
     } catch (cause) {
-      // The connection that lost the tag often loses the receipt too. "Check again" then finds out which one landed.
-      await PubchiApplication.finalizeTagSuggestionApplication(
-        recordId,
-        suggestionIndex,
-        prepared.applicationId,
-        'failed',
-      )
-        .catch(() => PubchiApplication.markTagSuggestionReconciliationPending(recordId, suggestionIndex))
-        .catch(() => undefined);
+      // Without an answer the tag can be public already, and "Retry" would then take it for one that was there before.
+      // The connection that lost the tag often loses the receipt too. "Check again" finds out what landed.
+      const markPending = () =>
+        PubchiApplication.markTagSuggestionReconciliationPending(recordId, suggestionIndex).catch(() => undefined);
+      if (!sent || wasTagRefused(cause)) {
+        await PubchiApplication.finalizeTagSuggestionApplication(
+          recordId,
+          suggestionIndex,
+          prepared.applicationId,
+          'failed',
+        ).catch(markPending);
+      } else {
+        await markPending();
+      }
       throw cause;
     }
     const status = tag.alreadyExisted ? 'superseded' : 'applied';
@@ -623,25 +680,28 @@ export class PubchiController {
   }
 
   static async ensureDeviceReady(): Promise<boolean> {
-    return this.prepareDevice((owner, generation) => PubchiApplication.ensureDeviceReady(owner, generation));
+    return this.prepareDevice((...session) => PubchiApplication.ensureDeviceReady(...session));
   }
 
   /** An explicit user action. Unlike `ensureDeviceReady`, it may register a browser that was revoked. */
   static async setUpDevice(): Promise<boolean> {
-    return this.prepareDevice((owner, generation) => PubchiApplication.setUpDevice(owner, generation));
+    return this.prepareDevice((...session) => PubchiApplication.setUpDevice(...session));
   }
 
   private static async prepareDevice(
-    prepare: (owner: string, generation: string) => Promise<boolean>,
+    prepare: (owner: string, generation: string, onRegistered: () => void) => Promise<boolean>,
   ): Promise<boolean> {
     if (!isPubchiEnabled()) return false;
     const auth = useAuthStore.getState();
     if (auth.isLoggingOut) return false;
     const owner = auth.selectCurrentUserPubky();
-    const ready = await prepare(owner, auth.generation);
-    if (!ready || !this.isSetupSessionCurrent(owner, auth.generation)) return false;
-    publishPubchiSync(owner, 'devices-changed');
-    return true;
+    const ready = await prepare(owner, auth.generation, () => this.announceDevice(owner, auth.generation));
+    return ready && this.isSetupSessionCurrent(owner, auth.generation);
+  }
+
+  /** Every open page reads its list of browsers again, so this is sent only when that list changed. */
+  private static announceDevice(owner: string, generation: string): void {
+    if (this.isSetupSessionCurrent(owner, generation)) publishPubchiSync(owner, 'devices-changed');
   }
 
   /** The device key this browser signs with, if it is set up. */
@@ -667,27 +727,44 @@ export class PubchiController {
 
   static async loadPubchiConfig(): Promise<PubchiConfigV1 | null> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
+    const isLatest = this.captureSaveRevision(ownerAtStart);
     const config = await PubchiApplication.loadPubchiConfig(ownerAtStart);
-    if (useAuthStore.getState().currentUserPubky === ownerAtStart) {
-      usePubchiStore.getState().setConfig(config, ownerAtStart);
-    }
+    if (isLatest()) usePubchiStore.getState().setConfig(config, ownerAtStart);
     return config;
   }
 
-  static async loadPubchiContext(): Promise<PubchiOwnerContextV1 | null> {
+  /** `undefined` when the session may not read the private folder. That says nothing about what is saved there. */
+  static async loadPubchiContext(): Promise<PubchiOwnerContextV1 | null | undefined> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
+    const isLatest = this.captureSaveRevision(ownerAtStart);
     const context = await PubchiApplication.loadPubchiContext(ownerAtStart);
-    if (useAuthStore.getState().currentUserPubky === ownerAtStart) {
-      usePubchiStore.getState().setContext(context, ownerAtStart);
-    }
+    // A session without the grant must not send text that an earlier one read.
+    if (isLatest()) usePubchiStore.getState().setContext(context ?? null, ownerAtStart);
     return context;
+  }
+
+  /** False once the account changed or a save began, so a slow read cannot put the old values back. */
+  private static captureSaveRevision(owner: string): () => boolean {
+    const { saveRevision } = usePubchiStore.getState();
+    return () =>
+      useAuthStore.getState().currentUserPubky === owner && usePubchiStore.getState().saveRevision === saveRevision;
+  }
+
+  /** Reads that overlap a save can return either value, so both its start and its end make them old. */
+  private static async trackSave<T>(save: () => Promise<T>): Promise<T> {
+    usePubchiStore.getState().bumpSaveRevision();
+    try {
+      return await save();
+    } finally {
+      usePubchiStore.getState().bumpSaveRevision();
+    }
   }
 
   static async savePubchiContext(
     partial: Pick<PubchiOwnerContextV1, 'about' | 'instructions'>,
   ): Promise<PubchiOwnerContextV1> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
-    const context = await PubchiApplication.savePubchiContext(ownerAtStart, partial);
+    const context = await this.trackSave(() => PubchiApplication.savePubchiContext(ownerAtStart, partial));
     if (useAuthStore.getState().currentUserPubky === ownerAtStart) {
       usePubchiStore.getState().setContext(context, ownerAtStart);
     }
@@ -697,7 +774,13 @@ export class PubchiController {
 
   static async savePubchiConfig(partial: Partial<PubchiConfigV1>): Promise<PubchiConfigV1> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
-    const config = await PubchiApplication.savePubchiConfig(ownerAtStart, partial);
+    const config = await this.trackSave(() => PubchiApplication.savePubchiConfig(ownerAtStart, partial)).catch(
+      (error: unknown) => {
+        // The Pubchi was replaced on another device. Every open page has to read it again before a save can work.
+        if (isAppError(error) && error.message === 'BOT_MISMATCH') publishPubchiSync(ownerAtStart, 'devices-changed');
+        throw error;
+      },
+    );
     const store = usePubchiStore.getState();
     if (useAuthStore.getState().currentUserPubky === ownerAtStart) {
       store.setConfig(config, ownerAtStart);
@@ -726,6 +809,15 @@ export class PubchiController {
         operation: 'adoptCapabilityApproval',
       });
     }
+  }
+
+  /** Runs without the panel or Settings open, where nothing else hears that another tab changed the saved rules. */
+  static subscribeSavedRulesChanged(): () => void {
+    return subscribeToPubchiSync(({ owner, kind }) => {
+      if (kind !== 'devices-changed' && owner === useAuthStore.getState().currentUserPubky) {
+        usePubchiStore.getState().bumpSaveRevision();
+      }
+    });
   }
 
   static subscribeDatabaseBlocked(): () => void {
@@ -789,6 +881,26 @@ export class PubchiController {
     publishPubchiSync(owner, 'devices-changed');
     return result;
   }
+}
+
+/** Stops waiting when the user cancels. The read itself goes on, because the next question can use it. */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) abort();
+    signal.addEventListener('abort', abort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+/**
+ * Like `wasNotWritten`, for a tag whose write was sent. The local cache is updated after it, and a session that ends
+ * in between stops the check of a lost answer, so neither error says that the tag is missing.
+ */
+function wasTagRefused(error: unknown): boolean {
+  if (!isAppError(error) || isDatabaseError(error) || error.code === AuthErrorCode.SESSION_EXPIRED) return false;
+  return wasNotWritten(error);
 }
 
 /** The homeserver refused the write, or the App did before sending it. An unanswered request or a server error can still have written it. */

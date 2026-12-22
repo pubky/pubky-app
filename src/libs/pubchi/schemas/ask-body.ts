@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import {
+  MAX_CONVERSATION_CODE_POINTS,
+  MAX_CONVERSATION_TURN_CODE_POINTS,
+  MAX_CONVERSATION_TURNS,
+} from '@/libs/pubchi/conversation-limits';
 import { parsePubchiTarget } from '@/libs/pubchi/uri';
 import { type PubchiAnswerBasis, PubchiAnswerBasisSchema, PubchiCitationSchema } from './answer';
 import type { ParseResult } from './codes';
 import { fromZod } from './zod';
-
-export const MAX_CONVERSATION_TURNS = 8;
-export const MAX_CONVERSATION_TURN_CODE_POINTS = 600;
-export const MAX_CONVERSATION_CODE_POINTS = 4_800;
 
 const codePointLength = (value: string) => Array.from(value).length;
 

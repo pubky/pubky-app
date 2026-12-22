@@ -85,6 +85,16 @@ export type CreatedPubchi = {
 
 export type LoadedPubchi = Omit<CreatedPubchi, 'phrase' | 'browserReady'>;
 
+export type OpenedPubchi = {
+  pubchi: LoadedPubchi | undefined;
+  /** Whether this browser may ask. */
+  ready: boolean;
+  /** Left out when this pass had no reason to read it, or could not. `null` means that none is saved. */
+  config?: PubchiConfigV1 | null;
+  /** This browser could not keep a key. The Pubchi itself was read. */
+  setupError?: unknown;
+};
+
 export type ConfirmPubchiBackupParams = {
   owner: Pubky;
   phrase: string;

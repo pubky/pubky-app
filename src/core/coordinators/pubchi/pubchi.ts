@@ -18,9 +18,10 @@ export class PubchiCoordinator {
 
   private authStoreUnsubscribe: (() => void) | null = null;
   private databaseUnsubscribe: (() => void) | null = null;
+  private savedRulesUnsubscribe: (() => void) | null = null;
   private isStarted = false;
-  private loadedOwner: Pubky | null = null;
   private loadingOwner: Pubky | null = null;
+  private loadAgain = false;
   private tickingOwner: Pubky | null = null;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly onVisibilityChange = (): void => {
@@ -31,16 +32,12 @@ export class PubchiCoordinator {
   private constructor() {
     this.authStoreUnsubscribe = useAuthStore.subscribe((state, prevState) => {
       if (state.currentUserPubky !== prevState.currentUserPubky) {
-        if (!state.currentUserPubky) {
-          this.loadedOwner = null;
-          this.clearWake();
-        }
+        if (!state.currentUserPubky) this.clearWake();
         this.loadForCurrentOwner();
-      } else if (state.session !== prevState.session) {
-        // Losing the session cleared the store. A page load has the owner before the session, and the daily
-        // question needs both, so a session that arrives later has to try again.
-        if (state.session) this.loadForCurrentOwner();
-        else this.loadedOwner = null;
+      } else if (state.session && state.session !== prevState.session) {
+        // A page load has the owner before the session, and the daily question needs both. The session also ends a
+        // load that began without it.
+        this.loadForCurrentOwner();
       }
     });
   }
@@ -61,6 +58,7 @@ export class PubchiCoordinator {
     if (this.isStarted) return;
     this.isStarted = true;
     this.databaseUnsubscribe = PubchiController.subscribeDatabaseBlocked();
+    this.savedRulesUnsubscribe = PubchiController.subscribeSavedRulesChanged();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
@@ -71,6 +69,8 @@ export class PubchiCoordinator {
     this.isStarted = false;
     this.databaseUnsubscribe?.();
     this.databaseUnsubscribe = null;
+    this.savedRulesUnsubscribe?.();
+    this.savedRulesUnsubscribe = null;
     this.clearWake();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -87,27 +87,37 @@ export class PubchiCoordinator {
     if (!this.isStarted || !isPubchiEnabled()) return;
 
     const owner = useAuthStore.getState().currentUserPubky;
-    if (!owner || owner === this.loadedOwner || owner === this.loadingOwner) {
-      if (owner && owner === this.loadedOwner) this.tickProactive();
+    if (!owner) return;
+    if (this.isLoaded(owner)) {
+      this.tickProactive();
+      return;
+    }
+    if (owner === this.loadingOwner) {
+      this.loadAgain = true;
       return;
     }
 
     this.loadingOwner = owner;
+    this.loadAgain = false;
     void PubchiController.loadPubchi()
       .then(() => {
-        if (useAuthStore.getState().currentUserPubky === owner) {
-          this.loadedOwner = owner;
-          this.tickProactive();
-        }
+        if (this.isLoaded(owner)) this.tickProactive();
       })
       .catch((error) => {
         Logger.warn('Pubchi bootstrap load failed', { error, owner });
       })
       .finally(() => {
-        if (this.loadingOwner === owner) {
-          this.loadingOwner = null;
-        }
+        if (this.loadingOwner !== owner) return;
+        this.loadingOwner = null;
+        // The panel can have finished its own load meanwhile. Then this only starts the daily question.
+        if (this.loadAgain) this.loadForCurrentOwner();
       });
+  }
+
+  /** The store is the only record of a finished load: signing out and in again clears it for the same owner too. */
+  private isLoaded(owner: Pubky): boolean {
+    const store = usePubchiStore.getState();
+    return useAuthStore.getState().currentUserPubky === owner && store.ownerPubky === owner && store.pubchiLoaded;
   }
 
   private tickProactive(): void {

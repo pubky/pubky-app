@@ -3,12 +3,8 @@ import type { LoadedPubchi, PubchiQuerySuccess } from '@/application/pubchi/pubc
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import {
-  type Conversation,
-  type ConversationTurn,
-  MAX_CONVERSATION_TURNS,
-  type PubchiTarget,
-} from '@/libs/pubchi/schemas/ask-body';
+import { MAX_CONVERSATION_TURNS } from '@/libs/pubchi/conversation-limits';
+import type { Conversation, ConversationTurn, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
@@ -43,15 +39,27 @@ export type PubchiFeedBuilderState = {
 export type PubchiLastAnswer = {
   success: Extract<PubchiQuerySuccess, { kind: 'answer' | 'query' }>;
   cursorSource: 'device' | 'remote' | 'none';
+  /** A catch-up that began at the saved place, so its end can become the next one. A typed one begins elsewhere. */
+  savesPlace?: boolean;
+  /** The user chose to leave out the rest of this catch-up. */
+  skipped?: boolean;
 };
 
 export interface PubchiStore {
   pubchi: StoredPubchi | undefined;
+  /** The bot of `ownerPubky` was read. While this is false, a missing `pubchi` says nothing about the account. */
+  pubchiLoaded: boolean;
   config: PubchiConfigV1 | null;
   context: PubchiOwnerContextV1 | null;
-  /** `owner:generation` whose context and config were read. Null inside them then means "nothing saved". */
-  requestPreferencesFor: string | null;
+  /** The sign-in and save revision whose context and config were read. Null inside them then means "nothing saved". */
+  requestPreferencesFor: { key: string; at: number } | null;
+  /**
+   * Grows when the config or the private text changes: when a save here starts and ends, and when another tab saved.
+   * A read that began under another number is old.
+   */
+  saveRevision: number;
   ownerPubky: Pubky | null;
+  /** When the bot, its config or the private text were last read or saved. A returning tab reloads when this is old. */
   lastUpdatedAt: number | null;
   syncReloadCount: number;
   databaseBlocked: boolean;
@@ -66,6 +74,7 @@ export interface PubchiStore {
   setConfig: (config: PubchiConfigV1 | null, ownerPubky: Pubky | null) => void;
   setContext: (context: PubchiOwnerContextV1 | null, ownerPubky: Pubky | null) => void;
   setRequestPreferencesFor: (key: string) => void;
+  bumpSaveRevision: () => void;
   setProactiveSuggestions: (suggestions: PubchiSuggestionV1[], ownerPubky: Pubky | null) => void;
   openFlyout: (prefill?: PubchiFlyoutPrefill, ownerPubky?: Pubky | null) => void;
   closeFlyout: () => void;
@@ -83,9 +92,11 @@ export interface PubchiStore {
 
 const initialState = {
   pubchi: undefined,
+  pubchiLoaded: false,
   config: null,
   context: null,
   requestPreferencesFor: null,
+  saveRevision: 0,
   ownerPubky: null,
   lastUpdatedAt: null,
   syncReloadCount: 0,
@@ -102,6 +113,7 @@ const initialState = {
 /** Everything that belongs to one account. A setter for another owner starts from these values. */
 const ownedState = {
   pubchi: initialState.pubchi,
+  pubchiLoaded: initialState.pubchiLoaded,
   config: initialState.config,
   context: initialState.context,
   requestPreferencesFor: initialState.requestPreferencesFor,
@@ -122,6 +134,7 @@ export const usePubchiStore = create<PubchiStore>((set, get) => ({
     set({
       ...(get().ownerPubky !== ownerPubky ? ownedState : {}),
       pubchi,
+      pubchiLoaded: true,
       ownerPubky,
       lastUpdatedAt: Date.now(),
     });
@@ -140,13 +153,13 @@ export const usePubchiStore = create<PubchiStore>((set, get) => ({
       ownerPubky,
       lastUpdatedAt: Date.now(),
     }),
-  setRequestPreferencesFor: (requestPreferencesFor) => set({ requestPreferencesFor }),
+  setRequestPreferencesFor: (key) => set({ requestPreferencesFor: { key, at: Date.now() } }),
+  bumpSaveRevision: () => set((state) => ({ saveRevision: state.saveRevision + 1 })),
   setProactiveSuggestions: (proactiveSuggestions, ownerPubky) =>
     set({
       ...(get().ownerPubky !== ownerPubky ? ownedState : {}),
       proactiveSuggestions,
       ownerPubky,
-      lastUpdatedAt: Date.now(),
     }),
   openFlyout: (prefill, ownerPubky) => {
     if (prefill?.source === 'post-menu') {
@@ -198,5 +211,6 @@ export const usePubchiStore = create<PubchiStore>((set, get) => ({
     }
     return undefined;
   },
-  clear: () => set(initialState),
+  // The revision only grows. Going back to zero would let a read from before the clear look current again.
+  clear: () => set((state) => ({ ...initialState, saveRevision: state.saveRevision + 1 })),
 }));

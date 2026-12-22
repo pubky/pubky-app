@@ -22,7 +22,8 @@ import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
-import { deletePubchiFeedProvenance } from '@/libs/pubchi/feed-provenance';
+import { deletePubchiFeedProvenance, movePubchiFeedProvenance } from '@/libs/pubchi/feed-provenance';
+import { isPubchiEnabled } from '@/libs/pubchi/flags';
 import { FeedModel } from '@/models/feed/feed';
 import { buildFeedStreamId, feedSyncLock } from '@/models/feed/feed.helpers';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
@@ -34,6 +35,7 @@ import { toSpecsValidationError } from '@/pipes/specs.errors';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { retryHomeserverWriteAfterReread } from '@/services/homeserver/write-retry';
 import { LocalFeedService } from '@/services/local/feed/feed';
+import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
 import { LocalStreamPostsService } from '@/services/local/stream/posts/posts';
 import { awaitBounded } from '@/utils/bounded-read';
 import { withSyncLock } from '@/utils/sync-lock';
@@ -51,6 +53,7 @@ import type {
 export class FeedApplication {
   private constructor() {}
   private static readonly FETCH_FEEDS_BATCH_SIZE = 10;
+  private static readonly PUBCHI_RECORD_WAIT_MS = 5_000;
 
   static async getList(): Promise<FeedModelSchema[]> {
     return LocalFeedService.readAll();
@@ -124,6 +127,7 @@ export class FeedApplication {
         });
       });
 
+      if (!isCurrent || isCurrent()) await this.movePubchiRecord(userId, existingId, newId);
       return persistedNewFeed;
     }
 
@@ -224,6 +228,32 @@ export class FeedApplication {
    */
   static async fetchFeeds(userId: Pubky, { isCurrent }: FeedFetchOptions = {}): Promise<FeedModelSchema[]> {
     return withSyncLock(feedSyncLock(userId), 'exclusive', () => this.fetchFeedsUnderLock(userId, isCurrent));
+  }
+
+  /**
+   * A feed that Pubchi built stays one when the user edits it. The feed itself is already saved, so this never
+   * rejects, and it holds the feed lock only for a moment. An account that has no Pubchi in this browser has no such
+   * record to look for.
+   */
+  private static async movePubchiRecord(userId: Pubky, previousFeedId: string, feedId: string): Promise<void> {
+    const capabilities = HomeserverService.getCurrentSessionInfo()?.capabilities ?? [];
+    if (!isPubchiEnabled() || !sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY)) return;
+    let givenUp = false;
+    const move = async () => {
+      if (!(await LocalPubchiBindingService.readActive(userId)) || givenUp) return;
+      await movePubchiFeedProvenance(userId, previousFeedId, feedId, () => givenUp);
+    };
+    try {
+      await awaitBounded(move(), {
+        ms: this.PUBCHI_RECORD_WAIT_MS,
+        operation: 'movePubchiRecord',
+        context: { previousFeedId, feedId },
+      });
+    } catch (error) {
+      Logger.warn('Failed to move the Pubchi record of an edited feed', { previousFeedId, feedId, error });
+    } finally {
+      givenUp = true;
+    }
   }
 
   /** Only a session with the Pubchi grant can have such a record. Without it the homeserver refuses, three times. */

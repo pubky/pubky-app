@@ -6,6 +6,8 @@ import { AuthController } from '@/controllers/auth/auth';
 import { TagController } from '@/controllers/tag/tag';
 import * as pubchiDatabase from '@/database/pubchi/pubchi';
 import { useTagSuggestionApplication } from '@/hooks/useTagSuggestionApplication/useTagSuggestionApplication';
+import { httpStatusCodeToError } from '@/libs/error/error.http';
+import { ErrorService } from '@/libs/error/error.types';
 import * as flags from '@/libs/pubchi/flags';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -55,7 +57,10 @@ describe('PubchiController tag suggestion application', () => {
     const remove = vi.spyOn(TagController, 'commitDeleteIfUnchanged');
 
     await expect(PubchiController.applyTagSuggestion('record', 0)).resolves.toBe(status);
-    expect(create).toHaveBeenCalledWith({ taggedKind: 'user', taggedId: owner, label: 'builder', taggerId: owner });
+    expect(create).toHaveBeenCalledWith(
+      { taggedKind: 'user', taggedId: owner, label: 'builder', taggerId: owner },
+      expect.any(Function),
+    );
     expect(PubchiApplication.recordTagSuggestionApplyOutcome).toHaveBeenCalledWith(
       'record',
       0,
@@ -73,8 +78,10 @@ describe('PubchiController tag suggestion application', () => {
     );
   });
 
-  it('C records failure and exposes failed hook status when creation throws', async () => {
-    vi.spyOn(TagController, 'commitCreatePreservingExisting').mockRejectedValue(new Error('tag write failed'));
+  it('C records failure and exposes failed hook status when the write is refused', async () => {
+    vi.spyOn(TagController, 'commitCreatePreservingExisting').mockRejectedValue(
+      httpStatusCodeToError(403, 'HTTP 403', ErrorService.Homeserver, 'putBlob', tagUrl),
+    );
     const { result } = renderHook(() => useTagSuggestionApplication('record'));
 
     await act(async () => result.current.approve(0));

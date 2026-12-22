@@ -482,11 +482,9 @@ describe('Pubchi tag suggestion applications', () => {
   });
 
   it('C records failed receipt and surfaces create failures without retrying the tag write', async () => {
-    const create = vi
-      .spyOn(TagController, 'commitCreatePreservingExisting')
-      .mockRejectedValue(new Error('tag write failed'));
+    const create = vi.spyOn(TagController, 'commitCreatePreservingExisting').mockRejectedValue(forbidden());
 
-    await expect(PubchiController.applyTagSuggestion(record.id, 0)).rejects.toThrow('tag write failed');
+    await expect(PubchiController.applyTagSuggestion(record.id, 0)).rejects.toThrow('FORBIDDEN');
 
     expect(create).toHaveBeenCalledTimes(1);
     expect(JSON.parse(receiptText!)).toMatchObject({ status: 'failed' });
