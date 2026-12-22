@@ -12,6 +12,12 @@ export interface DraftInlineMediaSchema {
   file: DraftFileSchema;
 }
 
+/** The link picked to be embedded instead of the text's first one, and the link whose embed was removed. */
+export interface DraftEmbedSchema {
+  picked: string | null;
+  removed: string | null;
+}
+
 export interface DraftModelSchema {
   /** `DRAFT_AUTOSAVE_ID` for the autosave row, a generated id for a saved draft. */
   id: string;
@@ -22,6 +28,8 @@ export interface DraftModelSchema {
   /** A post's attachments, or an article's cover. */
   attachments: DraftFileSchema[];
   inline_media: DraftInlineMediaSchema[];
+  /** The author's choice of embed, which stays on this device like the tags; absent in rows written before it was kept. */
+  embed?: DraftEmbedSchema | null;
   updated_at: number;
   /** The last known private version, including a pending first PUT so it can be found after a lost reply. */
   remote_head: string | null;

@@ -3,7 +3,12 @@ import { db } from '@/database/franky/franky';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import type { DraftFileSchema, DraftInlineMediaSchema, DraftModelSchema } from '@/models/draft/draft.schema';
+import type {
+  DraftEmbedSchema,
+  DraftFileSchema,
+  DraftInlineMediaSchema,
+  DraftModelSchema,
+} from '@/models/draft/draft.schema';
 import { RecordModelBase } from '@/models/shared/base/record/baseRecord';
 
 export class DraftModel extends RecordModelBase<string, DraftModelSchema> implements DraftModelSchema {
@@ -15,6 +20,7 @@ export class DraftModel extends RecordModelBase<string, DraftModelSchema> implem
   tags: string[];
   attachments: DraftFileSchema[];
   inline_media: DraftInlineMediaSchema[];
+  embed?: DraftEmbedSchema | null;
   updated_at: number;
   remote_head: string | null;
   remote_media: string[];
@@ -28,6 +34,7 @@ export class DraftModel extends RecordModelBase<string, DraftModelSchema> implem
     this.tags = draft.tags;
     this.attachments = draft.attachments;
     this.inline_media = draft.inline_media;
+    this.embed = draft.embed ?? null;
     this.updated_at = draft.updated_at;
     this.remote_head = draft.remote_head;
     this.remote_media = draft.remote_media;

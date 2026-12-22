@@ -689,6 +689,51 @@ describe('DraftApplication', () => {
       expect(drafts.find(({ id }) => id === 'kept')!.tags).toEqual(['mine']);
     });
 
+    it('keeps the tags and the choice of embed of a draft whose text another device changed', async () => {
+      const embed = { picked: 'https://b.example/', removed: null };
+      await save('a', content({ content: 'https://a.example/ https://b.example/', tags: ['mine'], embed }));
+      const head = await headOf('a');
+      freezeSpecClock(Date.now() + 3_600_000);
+      const next = editPost(owner, head, {
+        ...decodeObject(head, await HomeserverService.getBytes(head), 'post'),
+        content: 'https://a.example/ https://b.example/ edited',
+      });
+      restoreSpecClock();
+      await HomeserverService.putBlob({ url: next.url, blob: next.body });
+
+      await DraftApplication.fetchDrafts(owner);
+
+      expect(await DraftApplication.get('a')).toMatchObject({
+        content: 'https://a.example/ https://b.example/ edited',
+        tags: ['mine'],
+        embed,
+      });
+    });
+
+    it.each([
+      ['a picked link', { picked: 'https://b.example/', removed: null }, null],
+      ['a removed one', { picked: null, removed: 'https://b.example/' }, null],
+      [
+        'the picked one of two',
+        { picked: 'https://b.example/', removed: 'https://a.example/' },
+        { picked: null, removed: 'https://a.example/' },
+      ],
+    ])('drops %s that the text of another device no longer holds', async (_, embed, kept) => {
+      await save('a', content({ content: 'https://a.example/ https://b.example/', embed }));
+      const head = await headOf('a');
+      freezeSpecClock(Date.now() + 3_600_000);
+      const next = editPost(owner, head, {
+        ...decodeObject(head, await HomeserverService.getBytes(head), 'post'),
+        content: 'https://a.example/',
+      });
+      restoreSpecClock();
+      await HomeserverService.putBlob({ url: next.url, blob: next.body });
+
+      await DraftApplication.fetchDrafts(owner);
+
+      expect(await DraftApplication.get('a')).toMatchObject({ content: 'https://a.example/', embed: kept });
+    });
+
     it('keeps a save made while the fetch reads, and writes it over the head', async () => {
       await save('a', content());
       const head = await headOf('a');

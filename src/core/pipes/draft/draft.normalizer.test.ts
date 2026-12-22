@@ -35,6 +35,14 @@ describe('DraftNormalizer', () => {
     expect(DraftNormalizer.isSameContent(draft(), draft({ content: 'hi!' }))).toBe(false);
     expect(DraftNormalizer.isSameContent(draft(), draft({ articleTitle: 'Title' }))).toBe(false);
     expect(DraftNormalizer.isSameContent(draft(), draft({ isArticle: true }))).toBe(false);
+    expect(
+      DraftNormalizer.isSameContent(draft(), draft({ embed: { picked: 'https://b.example/', removed: null } })),
+    ).toBe(false);
+    expect(
+      DraftNormalizer.isSameContent(draft(), draft({ embed: { picked: null, removed: 'https://a.example/' } })),
+    ).toBe(false);
+    // A draft saved before the choice was kept
+    expect(DraftNormalizer.isSameContent(draft(), draft({ embed: null }))).toBe(true);
     const inline = (uri: string) => ({ uri, file: file(1) });
     expect(
       DraftNormalizer.isSameContent(draft({ inlineMedia: [inline('a')] }), draft({ inlineMedia: [inline('b')] })),

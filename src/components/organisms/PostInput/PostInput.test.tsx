@@ -569,6 +569,7 @@ function createUsePostInputReturn(options: UsePostInputOptions, overrides: Recor
     embedUrl: null,
     embedChoices: [],
     isEmbedRemoved: false,
+    draftEmbed: null,
     removeEmbed: vi.fn(),
     restoreEmbed: vi.fn(),
     pickEmbed: vi.fn(),

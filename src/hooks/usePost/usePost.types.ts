@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { DraftContent } from '@/pipes/draft/draft.types';
+import type { DraftContent, DraftEmbed } from '@/pipes/draft/draft.types';
 
 export interface UsePostOptions {
   active?: boolean;
@@ -113,6 +113,8 @@ export interface ComposerDraft {
   attachments: File[];
   isArticle: boolean;
   articleTitle: string;
+  /** Kept and restored by `usePostInput`, which holds the choice. */
+  embed?: DraftEmbed | null;
 }
 
 export interface UsePostReturn {

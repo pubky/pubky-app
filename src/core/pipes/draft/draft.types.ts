@@ -4,6 +4,14 @@ export interface DraftInlineMedia {
   file: File;
 }
 
+/** The author's choice of which link of the text a post embeds, each link as the text writes it. */
+export interface DraftEmbed {
+  /** The link picked instead of the first one. */
+  picked: string | null;
+  /** The link whose embed was removed. */
+  removed: string | null;
+}
+
 /** What a composer holds, as a draft saves and restores it. */
 export interface DraftContent {
   content: string;
@@ -13,6 +21,8 @@ export interface DraftContent {
   /** A post's attachments, or an article's cover. */
   attachments: File[];
   inlineMedia: DraftInlineMedia[];
+  /** Left out or null without a choice, as in a draft saved before drafts kept one: the first link is embedded. */
+  embed?: DraftEmbed | null;
 }
 
 export interface Draft extends DraftContent {

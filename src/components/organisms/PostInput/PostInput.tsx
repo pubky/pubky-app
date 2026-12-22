@@ -189,6 +189,7 @@ export function PostInput({
     embedUrl,
     embedChoices,
     isEmbedRemoved,
+    draftEmbed,
     removeEmbed,
     restoreEmbed,
     pickEmbed,
@@ -317,7 +318,7 @@ export function PostInput({
     captureComposer: () => {
       if (!isArticle) {
         if (refuseFilesForLock(attachments)) return null;
-        return { content, attachments, isArticle: false, articleTitle };
+        return { content, attachments, isArticle: false, articleTitle, embed: draftEmbed };
       }
 
       // `articleTitle` and `content` trail the inputs by the debounce: a capture from them would

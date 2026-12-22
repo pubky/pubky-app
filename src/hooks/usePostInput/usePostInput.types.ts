@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import type { ComposerDraft, ExistingAttachment, UsePostReturn } from '@/hooks/usePost/usePost.types';
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { EditLock, PostInputVariant } from '@/organisms/PostInput/PostInput.types';
-import type { Draft } from '@/pipes/draft/draft.types';
+import type { Draft, DraftEmbed } from '@/pipes/draft/draft.types';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 
 export interface UsePostInputOptions {
@@ -151,6 +151,8 @@ export interface UsePostInputReturn {
   embedChoices: string[];
   /** True when a link of the text could be embedded and the author removed it. */
   isEmbedRemoved: boolean;
+  /** The author's choice of embed for the links of the text, as a draft or a lock keeps it; null without one. */
+  draftEmbed: DraftEmbed | null;
 
   // Mention autocomplete state
   mentionUsers: AutocompleteUserData[];

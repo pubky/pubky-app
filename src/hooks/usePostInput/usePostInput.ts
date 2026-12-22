@@ -36,6 +36,7 @@ import {
   type MentionInsertion,
 } from '@/hooks/useMentionAutocomplete/useMentionAutocomplete.utils';
 import { usePost } from '@/hooks/usePost/usePost';
+import type { ComposerDraft, LatestArticle } from '@/hooks/usePost/usePost.types';
 import { useUndoRepost } from '@/hooks/useUndoRepost/useUndoRepost';
 import { Logger } from '@/libs/logger/logger';
 import { parseArticleContent } from '@/libs/post/articleContent';
@@ -48,7 +49,7 @@ import { isViewerExcludedWotStream } from '@/models/stream/post/postStream.types
 import { toast } from '@/molecules/Toaster/toast';
 import { POST_INPUT_PLACEHOLDER, POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
-import type { Draft } from '@/pipes/draft/draft.types';
+import type { Draft, DraftContent, DraftEmbed } from '@/pipes/draft/draft.types';
 import { postBelongsToStream } from '@/stores/home/home.utils';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import type { UsePostInputOptions, UsePostInputReturn } from './usePostInput.types';
@@ -173,8 +174,8 @@ export function usePostInput({
     setArticleTitle,
     lockTitle,
     setLockTitle,
-    restoreComposerDraft,
-    captureDraft,
+    restoreComposerDraft: restoreComposerFields,
+    captureDraft: captureComposerFields,
     restoreDraft,
     reply,
     post,
@@ -195,7 +196,8 @@ export function usePostInput({
   // the embed; the link stays in the text. The removal is kept per link, so a different link is
   // embedded again. An edit of a note follows the same rules, starting from the post's embed while
   // the text holds it; `editEmbedUrl` left out (a repost, a reply, an article, a lock, unknown
-  // relationships) keeps the stored embed.
+  // relationships) keeps the stored embed. A reply or a repost embeds no link, but keeps the choice of a
+  // draft it loads for the draft it saves.
   const isEmbedEdit = variant === POST_INPUT_VARIANT.EDIT && editEmbedUrl !== undefined;
   // Seeded once from the mount snapshot, like the edit text
   const [editEmbedSeed] = useState(() => (isEmbedEdit ? getEditEmbedSeed(editContent ?? '', editEmbedUrl) : null));
@@ -204,17 +206,17 @@ export function usePostInput({
   const [removedEmbedUrl, setRemovedEmbedUrl] = useState<string | null>(editEmbedSeed?.removed ?? null);
   // A new post also offers a link to a post on this host, which it embeds as a quote of that post;
   // an edit can't change which post a post quotes.
-  const embedOptions = { quotesAppPosts: variant === POST_INPUT_VARIANT.POST };
-  const firstEmbedUrl =
-    (variant === POST_INPUT_VARIANT.POST || isEmbedEdit) && !isArticle
-      ? getComposerEmbedUrl(content, embedOptions)
-      : null;
-  const embedUrls = firstEmbedUrl ? getComposerEmbedUrls(content, embedOptions) : [];
-  const isPickInText = pickedEmbedUrl !== null && embedUrls.includes(pickedEmbedUrl);
+  const embedOptions = { quotesAppPosts: variant !== POST_INPUT_VARIANT.EDIT };
+  const textEmbedUrls =
+    !isArticle && getComposerEmbedUrl(content, embedOptions) ? getComposerEmbedUrls(content, embedOptions) : [];
+  const embedUrls = variant === POST_INPUT_VARIANT.POST || isEmbedEdit ? textEmbedUrls : [];
+  const firstEmbedUrl = embedUrls[0] ?? null;
+  const isPickInText = pickedEmbedUrl !== null && textEmbedUrls.includes(pickedEmbedUrl);
   // Forget a pick the text no longer holds (state adjusted while rendering, not in an effect)
   if (pickedEmbedUrl !== null && !isPickInText) setPickedEmbedUrl(null);
   const isOpenedInText = openedEmbedUrl !== null && embedUrls.includes(openedEmbedUrl);
-  const selectedEmbedUrl = isPickInText ? pickedEmbedUrl : isOpenedInText ? openedEmbedUrl : firstEmbedUrl;
+  const selectedEmbedUrl =
+    firstEmbedUrl === null ? null : isPickInText ? pickedEmbedUrl : isOpenedInText ? openedEmbedUrl : firstEmbedUrl;
   const isEmbedRemoved = selectedEmbedUrl !== null && selectedEmbedUrl === removedEmbedUrl;
   const embedUrl = isEmbedRemoved ? null : selectedEmbedUrl;
   const embedChoices = embedUrl !== null && embedUrls.length > 1 ? embedUrls : [];
@@ -223,6 +225,24 @@ export function usePostInput({
   };
   const removeEmbed = () => setRemovedEmbedUrl(selectedEmbedUrl);
   const restoreEmbed = () => setRemovedEmbedUrl(null);
+  // The choice a draft keeps, for the links its text holds
+  const isRemovalInText = removedEmbedUrl !== null && textEmbedUrls.includes(removedEmbedUrl);
+  const draftEmbed: DraftEmbed | null =
+    isPickInText || isRemovalInText
+      ? { picked: isPickInText ? pickedEmbedUrl : null, removed: isRemovalInText ? removedEmbedUrl : null }
+      : null;
+  const setEmbedChoice = (embed: DraftEmbed | null | undefined) => {
+    setPickedEmbedUrl(embed?.picked ?? null);
+    setRemovedEmbedUrl(embed?.removed ?? null);
+  };
+  const captureDraft = (article?: LatestArticle): DraftContent => ({
+    ...captureComposerFields(article),
+    embed: draftEmbed,
+  });
+  const restoreComposerDraft = (draft: ComposerDraft) => {
+    restoreComposerFields(draft);
+    setEmbedChoice(draft.embed);
+  };
 
   // A save writes the embed only when it differs from the one the edit opened with, so an edit of the
   // text alone keeps it. A stored embed the text does not offer opens as none, so a link shown in its
@@ -493,6 +513,8 @@ export function usePostInput({
   const clearPublishedDraft = () => {
     const publishedDraftId = loadedDraftIdRef.current;
     loadedDraftIdRef.current = null;
+    // The next post starts without the choice made for this one
+    if (draftTarget) setEmbedChoice(null);
     void autosave.clear();
     if (publishedDraftId) {
       DraftController.commitDelete(publishedDraftId).catch((error: unknown) =>
@@ -661,9 +683,6 @@ export function usePostInput({
         onSuccess?.(createdPostId);
         return;
       }
-
-      setRemovedEmbedUrl(null);
-      setPickedEmbedUrl(null);
 
       if (!isArticle && attachments.length) {
         useLocalFilesStore.getState().setPostAttachments(createdPostId, attachments.map(newFileToLocalAttachment));
@@ -870,9 +889,11 @@ export function usePostInput({
   };
 
   // An article composer stays one: a post draft becomes its body, under the title it has, if any. One with files
-  // opens as a post, since an article takes a single cover image and no other file
+  // opens as a post, since an article takes a single cover image and no other file. An article embeds no link
   const toComposerDraft = (draft: Draft): Draft =>
-    isArticle && !draft.isArticle && draft.attachments.length === 0 ? { ...draft, isArticle: true } : draft;
+    isArticle && !draft.isArticle && draft.attachments.length === 0
+      ? { ...draft, isArticle: true, embed: null }
+      : draft;
 
   const loadDraft = (draft: Draft): boolean => {
     if (!draftTarget) return false;
@@ -884,6 +905,7 @@ export function usePostInput({
     setArticleEditorKey((key) => key + 1);
     const loaded = toComposerDraft(draft);
     restoreDraft(loaded);
+    setEmbedChoice(loaded.embed);
     // Publishing or discarding it then deletes the autosave, unless a mounted composer still shows that text
     if (draft.isAutosave) autosave.claim();
     // A post draft turned into an article is not linked, so a save makes a new draft instead of overwriting the post
@@ -1312,6 +1334,7 @@ export function usePostInput({
     embedUrl,
     embedChoices,
     isEmbedRemoved,
+    draftEmbed,
 
     // Mention autocomplete state
     mentionUsers,

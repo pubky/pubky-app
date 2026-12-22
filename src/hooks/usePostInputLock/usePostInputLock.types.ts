@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { TLockConfig } from '@/application/locks/locks.types';
 import type { SerializedArticle } from '@/hooks/usePost/usePost.types';
+import type { DraftEmbed } from '@/pipes/draft/draft.types';
 import type { TLockContentKind } from '@/services/locks/locks.types';
 
 /**
@@ -13,6 +14,8 @@ export type TLockDraft = {
   content: string;
   attachments: File[];
   articleTitle: string;
+  /** The author's choice of embed: a lock publishes none, and an abandoned one gives the choice back. */
+  embed?: DraftEmbed | null;
 } & (
   | { isArticle: false }
   | {
