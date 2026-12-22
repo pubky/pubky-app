@@ -138,6 +138,34 @@ describe('useShowEpisodes', () => {
       expect(asked).toHaveLength(6);
     });
 
+    it.each([
+      ['answers', (late: (typeof asked)[number]) => late.answer(page(41, 60))],
+      ['fails', (late: (typeof asked)[number]) => late.fail()],
+    ])('changes nothing when it %s after a filter cleared before its own first answer', async (_name, settle) => {
+      const { result, rerender } = renderHook(({ q }) => useShowEpisodes(SHOW, q), { initialProps: { q: '' } });
+      await act(async () => asked[0].answer(page(1, 20)));
+      act(() => void result.current.loadMore());
+      await act(async () => asked[1].answer(page(21, 40)));
+      act(() => void result.current.loadMore());
+
+      rerender({ q: 'khabib' });
+      rerender({ q: '' });
+      expect(asked).toHaveLength(5);
+      // Read anew, as a search left and come back to is: never the list from before
+      expect(result.current).toMatchObject({ episodes: [], isLoading: true, hasMore: false });
+
+      await act(async () => settle(asked[2]));
+      expect(result.current).toMatchObject({ episodes: [], isLoading: true, hasMore: false, isMoreError: false });
+
+      // The filter's own late answer is not this search's either
+      await act(async () => asked[3].answer(page(7, 7)));
+      expect(result.current.isLoading).toBe(true);
+
+      await act(async () => asked[4].answer(page(1, 20)));
+      expect(names(result.current.episodes)).toEqual(names(page(1, 20).items));
+      expect(result.current.hasMore).toBe(true);
+    });
+
     it('is dropped too when it was asked again from a render before the list moved on', async () => {
       const { result } = renderHook(() => useShowEpisodes(SHOW));
       await act(async () => asked[0].answer(page(1, 20)));

@@ -68,6 +68,9 @@ export function useShowEpisodes(id: string | null | undefined, q = ''): UseShowE
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<TRead | null>(null);
   const key = `${id ?? ''}\n${query}\n${attempt}`;
+  // Another search ends the run before it, in the same render: come back to before it answered, the first
+  // search has the same key, and would show that run's list and take its late pages
+  if (read && read.key !== key) setRead(null);
   // The run whose next page is on its way, if any: a page of an earlier run never blocks the next page
   // of this one, nor lets it be asked twice
   const loadingMoreFor = useRef<symbol | null>(null);
