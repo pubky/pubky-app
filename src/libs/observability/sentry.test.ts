@@ -20,6 +20,7 @@ import { pubchiValidationError } from '@/libs/pubchi/errors';
 import { RUNTIME_CONFIG_WINDOW_KEY } from '@/libs/runtime-config/runtime-config';
 import { NETWORK_RUNTIME_DEFAULTS } from '@/libs/runtime-config/runtime-config.schema';
 import { asOpaque } from '@/test-utils/type-assertions';
+import english from '../../../messages/en-US.json';
 import { getSentryInitBase } from './sentry';
 import { OBSERVABILITY_IGNORE_ERRORS } from './sentry.constants';
 import { shouldDropAppErrorFromSentry } from './sentry.utils';
@@ -65,6 +66,44 @@ describe('Pubchi custody scrubbing', () => {
       'abandon abandon addict abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon boy';
     const result = runBeforeSend({ type: undefined, message: `before ${phrase} after` });
     expect(result.message).toBe('before [redacted: sensitive field] after');
+  });
+
+  it.each([
+    ['upper case', TEST_MNEMONIC.toUpperCase()],
+    ['several spaces', TEST_MNEMONIC.replaceAll(' ', '   ')],
+    ['one word per line', TEST_MNEMONIC.replaceAll(' ', '\n')],
+    ['tabs and line ends', TEST_MNEMONIC.replaceAll(' ', '\t\r\n')],
+  ])('redacts a phrase written with %s', (_, phrase) => {
+    const result = runBeforeSend({ type: undefined, message: `words: ${phrase}.` });
+    expect(result.message).toBe('words: [redacted: sensitive field].');
+  });
+
+  it("leaves the App's own English text alone", () => {
+    const texts: string[] = [];
+    const collect = (value: unknown) => {
+      if (typeof value === 'string') texts.push(value);
+      else Object.values(value as object).forEach(collect);
+    };
+    collect(english);
+    expect(texts.length).toBeGreaterThan(1_000);
+    // Joined as well, so that a phrase cannot appear by accident where two texts meet.
+    for (const message of [...texts, texts.join(' ')]) {
+      expect(runBeforeSend({ type: undefined, message }).message).not.toContain('[redacted: sensitive field]');
+    }
+  });
+
+  it('does not load the bip39 library, which brings ten word lists to every visitor', async () => {
+    vi.resetModules();
+    vi.doMock('bip39', () => {
+      throw new Error('The scrubber loaded the bip39 library');
+    });
+    try {
+      const { sanitizeForSentry } = await import('./sentry.utils');
+      expect(sanitizeForSentry(TEST_MNEMONIC)).toBe('[redacted: sensitive field]');
+    } finally {
+      vi.doUnmock('bip39');
+      vi.resetModules();
+    }
   });
 
   it('scrubs mnemonic strings and custody field names from error payloads', () => {

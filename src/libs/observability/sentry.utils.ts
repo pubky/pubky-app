@@ -1,11 +1,11 @@
 import type { SpanJSON, TransactionEvent } from '@sentry/core';
 import type * as Sentry from '@sentry/nextjs';
-import * as bip39 from 'bip39';
 import { AppError, hasAppErrorInCauseChain } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import type { PubchiErrorCode } from '@/libs/pubchi/errors';
+import { isEnglishMnemonic } from './english-mnemonic';
 import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
@@ -60,7 +60,7 @@ function scrubMnemonicPhrases(value: string): string {
         continue;
       }
       const candidate = window.map((word) => word[0].toLowerCase()).join(' ');
-      if (bip39.validateMnemonic(candidate, bip39.wordlists.english)) {
+      if (isEnglishMnemonic(candidate)) {
         ranges.push({ start: window[0]!.index!, end: window.at(-1)!.index! + window.at(-1)![0].length });
         index += wordCount - 1;
       }
