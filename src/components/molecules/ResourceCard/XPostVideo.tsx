@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
-import { reportMediaStart, useMediaBox } from '@/hooks/useOnePlayer/useOnePlayer';
+import { noteSound, reportMediaStart, useMediaBox } from '@/hooks/useOnePlayer/useOnePlayer';
 import { useXPost } from '@/hooks/useXPost/useXPost';
 import { claimMediaSession, type MediaSessionInfo } from '@/libs/utils/mediaSession';
 import { PictureInPictureButton } from '@/molecules/PictureInPictureButton/PictureInPictureButton';
@@ -150,11 +150,16 @@ export function XPostVideo({ src, aspect, fallback, anyHost = false, mediaSessio
     }
     // Its start stops the others and takes the browser's media session (what it shows: `useMediaSession`).
     const onStart = () => {
+      noteSound(video);
       reportMediaStart(frame);
       claimMediaSession(video);
       setPlayed({ src, video });
     };
     video.addEventListener('play', onStart);
+    // The page's own watch of an unmuted media (`useOnePlayer`) reaches no frame's document.
+    video.addEventListener('volumechange', () => {
+      if (noteSound(video)) onStart();
+    });
     video.addEventListener('error', () => setFailed(src));
     // Back from its picture-in-picture window (the browser's "Back to tab" plays on in the page) with its box
     // still off screen, where the watch has no new word: the pause it was spared there.

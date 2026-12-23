@@ -66,9 +66,30 @@ function reportMediaPause(media: Element): void {
   }
 }
 
-// A muted video (a page's decoration) plays no sound: it stops nothing.
+/** The media that played with their sound on when last noted (`noteSound`). */
+const audible = new WeakSet<HTMLMediaElement>();
+
+/**
+ * Notes at `media`'s start and at each volume change whether it plays with its sound on (`muted` alone counts, not
+ * a volume of zero). `true` when the sound just came on: a muted one that is unmuted while it plays starts to be
+ * heard, as by a play. A change of the volume alone, or one while it is paused, is no start.
+ */
+export function noteSound(media: HTMLMediaElement): boolean {
+  if (media.muted) audible.delete(media);
+  if (media.muted || media.paused || audible.has(media)) return false;
+  audible.add(media);
+  return true;
+}
+
+// A muted video (a page's decoration) plays no sound: it stops nothing, until it is unmuted.
 const onPlay = (event: Event) => {
-  if (event.target instanceof HTMLMediaElement && !event.target.muted) reportMediaStart(event.target);
+  if (!(event.target instanceof HTMLMediaElement) || event.target.muted) return;
+  noteSound(event.target);
+  reportMediaStart(event.target);
+};
+
+const onVolumeChange = (event: Event) => {
+  if (event.target instanceof HTMLMediaElement && noteSound(event.target)) reportMediaStart(event.target);
 };
 
 // Also sent when it ends.
@@ -114,6 +135,7 @@ function watchMedia() {
   watchers += 1;
   if (watchers === 1) {
     document.addEventListener('play', onPlay, true);
+    document.addEventListener('volumechange', onVolumeChange, true);
     document.addEventListener('pause', onPause, true);
     document.addEventListener('load', onFrameLoad, true);
     window.addEventListener('message', onMessage);
@@ -123,6 +145,7 @@ function watchMedia() {
     watchers -= 1;
     if (watchers > 0) return;
     document.removeEventListener('play', onPlay, true);
+    document.removeEventListener('volumechange', onVolumeChange, true);
     document.removeEventListener('pause', onPause, true);
     document.removeEventListener('load', onFrameLoad, true);
     window.removeEventListener('message', onMessage);
@@ -131,8 +154,9 @@ function watchMedia() {
 
 /**
  * One media plays on the page while mounted: when any starts, every other is stopped. It starts by
- * the browser's `play` for `<audio>`/`<video>`, or by the player's own messages for YouTube, Vimeo,
- * SoundCloud and Spotify embeds (`readFrameMessage`); any other player reports its start itself.
+ * the browser's `play` for `<audio>`/`<video>` (a muted one's by its unmuting, `noteSound`), or by the
+ * player's own messages for YouTube, Vimeo, SoundCloud and Spotify embeds (`readFrameMessage`); any other
+ * player reports its start itself.
  */
 export function useOnePlayer(): void {
   useEffect(watchMedia, []);

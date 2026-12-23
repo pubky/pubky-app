@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onMediaStop } from '@/hooks/useOnePlayer/useOnePlayer';
 import { getMediaSessionOwner, releaseMediaSession } from '@/libs/utils/mediaSession';
 import { englishTranslations } from '@/test-utils/english-messages';
 import { getPostVideoSession } from './ResourcePost.utils';
@@ -101,6 +102,45 @@ describe('XPostVideo: picture-in-picture and the media session', () => {
     unmount();
     expect(getMediaSessionOwner()).toBeNull();
     expect(session.metadata).toBeNull();
+  });
+
+  it('stops the page’s other media and takes the session when its playing video is unmuted, not on a volume change', () => {
+    const stopped = vi.fn();
+    const unsubscribe = onMediaStop(stopped);
+    render(<XPostVideo src={MP4} fallback={fallback} />);
+    const video = loadFrame(screen.getByTestId('x-post-video').querySelector('iframe')!);
+    const say = (type: string) => act(() => void video.dispatchEvent(new Event(type)));
+    let muted = true;
+    Object.defineProperty(video, 'paused', { configurable: true, value: false });
+    Object.defineProperty(video, 'muted', { configurable: true, get: () => muted });
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    say('play');
+    expect(getMediaSessionOwner()).toBeNull();
+    stopped.mockClear();
+
+    muted = false;
+    say('volumechange');
+    say('volumechange');
+    unsubscribe();
+
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(getMediaSessionOwner()).toBe(video);
+    expect(pause).not.toHaveBeenCalled();
+  });
+
+  it('stops nothing more on a volume change of its video that started with sound', () => {
+    const stopped = vi.fn();
+    const unsubscribe = onMediaStop(stopped);
+    render(<XPostVideo src={MP4} fallback={fallback} />);
+    const video = loadFrame(screen.getByTestId('x-post-video').querySelector('iframe')!);
+    Object.defineProperty(video, 'paused', { configurable: true, value: false });
+    act(() => void video.dispatchEvent(new Event('play')));
+    expect(stopped).toHaveBeenCalledTimes(1);
+
+    act(() => void video.dispatchEvent(new Event('volumechange')));
+    unsubscribe();
+
+    expect(stopped).toHaveBeenCalledTimes(1);
   });
 
   it('names a post with no text "Video", and shortens a long one', () => {

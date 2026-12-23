@@ -992,7 +992,8 @@ own player (`XPostVideo`) is no frame of the host's: it never docks, and pauses 
 away, a post open over its feed), by its own watch, as the page's pause of a post's media
 (`usePauseMediaOutsideViewport`) reaches no frame's document. One player is open on the page
 (`useResourcePlayer`: opening one anywhere replaces it) and one media plays at a time (`useOnePlayer`): a start, told
-by the browser's `play` of an `<audio>` or `<video>`, by the own messages of a YouTube, Vimeo, SoundCloud or Spotify
+by the browser's `play` of an `<audio>` or `<video>` (of a muted one, by its unmuting while it plays; a change of the
+volume alone is none, `noteSound`), by the own messages of a YouTube, Vimeo, SoundCloud or Spotify
 frame (`readFrameMessage`), or by the player itself (`reportMediaStart`), stops every other (`stopOtherMedia`: native
 media, players with a pause command, each box's `onStop`). A player let go gives way to the app's drawing of it again.
 The host's frames and the page's player are module-level state, kept for the page load and never written to IndexedDB
@@ -1243,9 +1244,10 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
 The app's own `<audio>` and `<video>` elements (post attachments, the app's audio player for podcast episodes and audio
 files, `ResourceAudioControls`, also in the dock) use the browser's media session: the lock screen, the system's media
 notification, headset and media keys (`src/libs/utils/mediaSession.ts`). One media owns it at a time, the one that
-started last, as the page plays one media at a time (`reportMediaStart`, and the `Audio` and `Video` atoms'
-`useMediaSession`). Its owner writes the actions play, pause, stop, seek back and forward (the app's audio player's own
-15 s and 30 s, else 10 s and 30 s), seek to, and previous/next track only where its list gives a queue
+started last, as the page plays one media at a time (`reportMediaStart`, by the page's watch `useOnePlayer`, which the
+`Audio` and `Video` atoms' `useMediaSession` mounts). Its owner writes the actions play, pause, stop, seek back and
+forward (the app's audio player's own 15 s and 30 s, else 10 s and 30 s), seek to, and previous/next track only where
+its list gives a queue
 (`setMediaQueue`), and its position on every time update (none for a stream of unknown length). The `metadata` (title,
 who it is by, what it is from, covers) is written only for a player that names it (`mediaSession`: the app's audio
 player, a media file link, a post's video, a post's own attachments, a pubky.app file card's file). A post's own audio
@@ -1265,7 +1267,8 @@ v1 post does keep each attachment's name (`PostNormalizer.to`), but Nexus serves
 a reader has no name for the file without reading the post from the homeserver. The name a v1 file was uploaded under
 (its row on the uploading device) and a 0.x file's name from Nexus are the file's own and are shown. Its player closing
 or unmounting, `stop`, or a service's own player starting (a YouTube, Vimeo, SoundCloud or Spotify frame) clears
-metadata, actions and position, and the service's frame keeps its own session untouched. A muted video takes nothing.
+metadata, actions and position, and the service's frame keeps its own session untouched. A muted video takes nothing
+until it is unmuted.
 Covers are only addresses of the app's image route (`/api/image?…`); any other is dropped, so the browser fetches no
 third-party artwork for the session. The route serves one size, so each cover is given once, without `sizes`.
 
