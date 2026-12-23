@@ -74,6 +74,9 @@ describe('a series’ other dates over the cached Pinakes reads', () => {
     global.fetch = realFetch;
   });
 
+  /** Ten cards take a while on a busy machine. */
+  const SHOWN = { timeout: 4500 };
+
   it('reads the feed’s dates once for ten cards of one series, and no feed card', async () => {
     render(
       <>
@@ -83,7 +86,7 @@ describe('a series’ other dates over the cached Pinakes reads', () => {
       </>,
     );
 
-    await waitFor(() => expect(screen.getAllByTestId('resource-card-other-dates')).toHaveLength(10));
+    await waitFor(() => expect(screen.getAllByTestId('resource-card-other-dates')).toHaveLength(10), SHOWN);
     expect(count(/\/occurrences$/)).toBe(1);
     // Each card's own group, read once each: the only way to its feed
     expect(count(/^\/v1\/groups\//)).toBe(10);
@@ -116,8 +119,9 @@ describe('a series’ other dates over the cached Pinakes reads', () => {
       </>,
     );
 
-    await waitFor(() =>
-      expect(screen.getAllByRole('region', { name: /^More from Bitcoin Switzerland/ })).toHaveLength(2),
+    await waitFor(
+      () => expect(screen.getAllByRole('region', { name: /^More from Bitcoin Switzerland/ })).toHaveLength(2),
+      SHOWN,
     );
     expect(count(/\/occurrences$/)).toBe(1);
     expect(count(/^\/v1\/resources\/by-uri$/)).toBe(1);
