@@ -244,6 +244,11 @@ export class TagApplication {
     return NexusResourceService.getCachedTags({ uri, viewerId });
   }
 
+  /** When Nexus gave that answer (`NexusResourceService.getTagsReadAt`). */
+  static getResourceTagsReadAt({ uri, viewerId }: { uri: string; viewerId?: string | null }): number | undefined {
+    return NexusResourceService.getTagsReadAt({ uri, viewerId });
+  }
+
   /**
    * Tag an external resource. There is no local tag table for web links, so the write goes
    * straight to the homeserver; once it is accepted the shared Nexus answer for the link takes the

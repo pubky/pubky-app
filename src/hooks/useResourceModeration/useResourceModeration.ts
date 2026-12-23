@@ -9,8 +9,11 @@ import { TagController } from '@/controllers/tag/tag';
 import {
   answersModerationLabel,
   coversModerationResourceScope,
-  isNarrowerModerationResourceScope,
+  getLinksFoundSince,
+  type TModerationAnswerTimes,
+  toModerationFoundAt,
   toModerationResourceScope,
+  withModerationFinding,
 } from '@/models/moderation/moderation.helpers';
 import type { ModerationModelSchema, ModerationResourceScope } from '@/models/moderation/moderation.schema';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -25,6 +28,20 @@ import type {
 /** The read's scope back from the one value effects follow (`scopeKey`). */
 const parseScope = (key: string): ModerationResourceScope => JSON.parse(key) as ModerationResourceScope;
 const parseLinks = (key: string): string[] => JSON.parse(key) as string[];
+const parseTimes = (key: string): TModerationAnswerTimes => JSON.parse(key) as TModerationAnswerTimes;
+
+type TTap = { uri: string; own: string | null; held: boolean; labelled: string[] };
+type TStoredRecord = Pick<ModerationModelSchema, 'is_blurred' | 'labelled' | 'found_at'>;
+
+/** When each of `links` last answered, for the ones that have. */
+function getAnswerTimes(links: readonly string[], viewerId: string | null): TModerationAnswerTimes {
+  return Object.fromEntries(
+    links.flatMap((link) => {
+      const readAt = TagController.getResourceTagsReadAt({ uri: link, viewerId });
+      return readAt === undefined ? [] : [[link, readAt]];
+    }),
+  );
+}
 
 /**
  * The links of a read that carry the moderator's label by their last answers, where its `tags` have it: `tags` are
@@ -61,14 +78,19 @@ function getLinksWithout(
   });
 }
 
-/** Whether `blur` is stored for a label the `reveal` beside it does not answer, not found gone from all its links. */
+/**
+ * Whether `blur` is stored for a label the `reveal` beside it does not answer, not found gone from all its links since
+ * that label was found (`answeredAt`).
+ */
 function isHeldByBlur(
-  blur: Pick<ModerationModelSchema, 'is_blurred' | 'labelled'> | null | undefined,
-  reveal: Pick<ModerationModelSchema, 'is_blurred' | 'labelled'> | null | undefined,
+  blur: TStoredRecord | null | undefined,
+  reveal: TStoredRecord | null | undefined,
   without: readonly string[],
+  answeredAt?: TModerationAnswerTimes,
 ): boolean {
   if (!blur?.is_blurred || reveal?.is_blurred !== false || answersModerationLabel(reveal, blur.labelled)) return false;
-  return !blur.labelled?.every((link) => without.includes(link));
+  const since = getLinksFoundSince(blur, answeredAt);
+  return !blur.labelled?.every((link) => without.includes(link) && !since.includes(link));
 }
 
 /** A moderation id and moderated labels are configured: without them no resource is moderated, nor its tags read for it. */
@@ -108,12 +130,18 @@ export function isResourceModerationConfigured(): boolean {
  * wider read is left under `own`, which it still answers: it is kept there first.
  *
  * A reveal answers the label on the links it was on when it was made (`labelled`). Once a read is over, each of these
- * links that answered without the label is taken off every reveal made for it (`endResourceReveals`), whichever link the
- * reveal is under and whether or not the two cards know of each other; a reveal with none left is gone. So a label
+ * links that answered without the label is taken off every reveal made for it (`endResourceLabel`), whichever link the
+ * reveal is under and whether or not the two cards know of each other; a reveal with none left is gone. It is taken off
+ * a blur that is of other links too: a read of those alone then says that blur is gone. So a label
  * set again blurs again, and so does one on another link: a reveal that does not answer it counts as none
  * (`answersModerationLabel`), here, under `own`, and where a reveal would be copied over a blur. A blur stored under
  * one of the two links for a label the other's reveal does not answer holds the media until it is known to be gone
- * (`isHeldByBlur`). A tap is of every label the card was blurred by, and ends on the mounted card by the same rule.
+ * (`isHeldByBlur`). A tap is of every label the card was blurred by, and ends on the mounted card by the same rule; also
+ * once all of them are gone and a blur is left that it was not of.
+ *
+ * An answer says nothing of a label found on that link since (`getLinksFoundSince`, by the times its record carries,
+ * `found_at`): another tab reads the tags on its own. Such a record is neither removed nor taken for gone before its
+ * links answer again.
  *
  * Cards of one resource read its tags on different links: a card with the card's other links, a link in
  * a post's text on the written link alone, the resource page by link on any Nexus. The record keeps the
@@ -127,8 +155,8 @@ export function isResourceModerationConfigured(): boolean {
  * "blur censored" off (`shouldBlur`), it is `clear` at once. A failed tag read is `clear` unless a
  * record says otherwise, and so is one that is over without an answer for every link; while a link is still
  * being read, the others' answers without the label leave it `pending`.
- * `pending` too while the record, or the one under `own`, is not read yet,
- * whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
+ * `pending` too while the record, or the one under `own`, is not read yet (also where the own link arrives with the
+ * card, beside a reveal already read), whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
  * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
  *
  * A settled `clear` stays while the same links' tags or stored answers are read again (the viewer signed in
@@ -160,8 +188,10 @@ export function useResourceModeration(
   const ownLink = own && own !== uri ? own : null;
   // A tap shows the media at once, before the record's write is read back; `held` once a record of the
   // resource is read while it lasts, so that record's removal ends it.
-  const [revealed, setRevealed] = useState<{ uri: string; held: boolean; labelled: string[] } | null>(null);
-  const isTapped = revealed?.uri === uri;
+  // It is of what the card knew: once the card names the own link, whose stored blur may be of another label, the
+  // stored answers decide.
+  const [revealed, setRevealed] = useState<TTap | null>(null);
+  const isTapped = revealed?.uri === uri && revealed.own === ownLink;
   const isRead = !tags.isLoading && !tags.isError;
   // While they load, a label in an answer read before is known: it blurs at once, and its absence says nothing.
   const isKnown = isOn && tags.isLoading && detectModerationFromTags(tags.kept);
@@ -195,12 +225,20 @@ export function useResourceModeration(
   const record = read?.is_blurred === false && isOver && !answersModerationLabel(read, labelled) ? null : read;
   // The links this read, once over, has found without the label.
   const without = uri && scope && isOver ? getLinksWithout(uri, scope, labelled, viewerId) : [];
-  // The record and the one under the own link are both read: only then is a blur known.
+  // When they answered: they say nothing of a label found since, by another tab.
+  const answeredAt = getAnswerTimes(scope?.links ?? [], viewerId);
+  const answeredAtKey = JSON.stringify(answeredAt);
+  // The record and the one under the own link are both read: only then is either answer whole.
   const isStored = stored?.uri === uri && stored.own === ownLink;
   const ownRecord = isStored ? stored.ownRecord : undefined;
   const isRevealedOnOwn = ownRecord?.is_blurred === false && (!isOver || answersModerationLabel(ownRecord, labelled));
   // This read covers the one that found the label: without the label here, it is gone.
-  const isCovered = Boolean(record && scope && coversModerationResourceScope(scope, record.scope));
+  const isCovered = Boolean(
+    record &&
+    scope &&
+    coversModerationResourceScope(scope, record.scope) &&
+    getLinksFoundSince(record, answeredAt).length === 0,
+  );
   // The label was found on the own link (its page, another card), and this read does not say it is gone: not
   // where it has no answer for a link it was found on, as a feed card on a Nexus without `by_ids`. A full answer
   // of those links does, also where the page read them by link; that record is then the page's to remove.
@@ -208,7 +246,8 @@ export function useResourceModeration(
     isCleared &&
     scope &&
     ownRecord?.is_blurred &&
-    coversModerationResourceScope({ ...scope, by_uri: true }, ownRecord.scope),
+    coversModerationResourceScope({ ...scope, by_uri: true }, ownRecord.scope) &&
+    getLinksFoundSince(ownRecord, answeredAt).length === 0,
   );
   const isBlurredOnOwn = ownRecord?.is_blurred === true && !isOwnBlurGone;
   // The tap's answer ends with the label it revealed: once this read is without it and no record of a
@@ -228,23 +267,33 @@ export function useResourceModeration(
     // and moved to another link, the label is another one, also where no read in between was without any.
     const left = revealed.labelled.filter((link) => !without.includes(link));
     const isOfAnother = labelled.length > 0 && !answersModerationLabel({ labelled: left }, labelled);
-    if (isOfAnother || (labelled.length > 0 && left.length === 0)) setRevealed(null);
+    // All of them gone, a stored blur the tap was not of decides, found on a link this card may not even ask for.
+    const isOther = (found: typeof record) =>
+      found?.is_blurred === true && !answersModerationLabel(revealed, found.labelled);
+    const isTapOver = left.length === 0 && (labelled.length > 0 || isOther(record) || isOther(ownRecord));
+    if (isOfAnother || isTapOver) setRevealed(null);
     else if (left.length > 0 && left.length < revealed.labelled.length) setRevealed({ ...revealed, labelled: left });
   }
 
   // The record follows the tags as last read, written only where the two disagree. With the label: written
-  // when there is none, or to keep the narrowest read that found it (a failed write was reported and is
-  // tried on the next read).
+  // when there is none, or where it says more than the record: a narrower read, and for a blur another link or a
+  // later answer (a failed write was reported and is tried on the next read).
   const needsRecord =
     detected === true &&
     record !== undefined &&
     scope !== null &&
     (record === null ||
-      ((isOver || record.is_blurred) && (!record.scope || isNarrowerModerationResourceScope(scope, record.scope))));
+      ((isOver || record.is_blurred) && withModerationFinding(record, scope, labelled, answeredAt) !== null));
   useEffect(() => {
     if (!uri || !needsRecord) return;
-    ModerationController.syncResource(uri, true, parseScope(scopeKey), parseLinks(labelledKey)).catch(() => {});
-  }, [uri, needsRecord, scopeKey, labelledKey]);
+    ModerationController.syncResource(
+      uri,
+      true,
+      parseScope(scopeKey),
+      parseLinks(labelledKey),
+      parseTimes(answeredAtKey),
+    ).catch(() => {});
+  }, [uri, needsRecord, scopeKey, labelledKey, answeredAtKey]);
   // The label is the resource's: a blur found here is kept under its own link too, so a card on that link
   // knows it where Nexus is not asked for this one (no `by_ids`), also after a reload. Only where nothing is
   // stored there: a reveal, or what a read of the own link found, stands. Its scope is the links the label is
@@ -264,8 +313,8 @@ export function useResourceModeration(
     const read = parseScope(scopeKey);
     const on = parseLinks(labelledKey);
     const links = on.length > 0 ? on : read.links;
-    ModerationController.syncResource(ownLink, true, { ...read, links }, on).catch(() => {});
-  }, [ownLink, needsOwnRecord, scopeKey, labelledKey]);
+    ModerationController.syncResource(ownLink, true, { ...read, links }, on, parseTimes(answeredAtKey)).catch(() => {});
+  }, [ownLink, needsOwnRecord, scopeKey, labelledKey, answeredAtKey]);
   // Without the label, on a read that covers the record's: removed, asked once while this read stays
   // without it. A card whose older answer still has the label may write it again; this read then leaves it.
   // Any linked reveals in this read's `scope` (and `ownLink`, where not already in `scope.links`)
@@ -274,46 +323,55 @@ export function useResourceModeration(
   // So does a reveal under the own link alone, with nothing under this one. But not a reveal here while the own
   // link's blur, of a wider read, stays: it is that blur's answer, copied to it below first.
   const isOwnRevealGone =
-    isRevealedOnOwn && record === null && Boolean(scope && coversModerationResourceScope(scope, ownRecord?.scope));
+    isRevealedOnOwn &&
+    record === null &&
+    Boolean(scope && coversModerationResourceScope(scope, ownRecord?.scope)) &&
+    getLinksFoundSince(ownRecord!, answeredAt).length === 0;
   const answersOwnBlur =
     record?.is_blurred === false && isBlurredOnOwn && answersModerationLabel(record, ownRecord?.labelled);
   const needsRemoval = (isCleared && ((isCovered && !answersOwnBlur) || isOwnRevealGone)) || isOwnBlurGone;
   const removedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!isCleared) removedFor.current = null;
-    const read = `${scopeKey} ${ownLink}`;
+    const read = `${scopeKey} ${ownLink} ${answeredAtKey}`;
     if (!uri || !needsRemoval || removedFor.current === read) return;
     removedFor.current = read;
     const removalScope = parseScope(scopeKey);
-    ModerationController.syncResource(uri, false, removalScope).catch(() => {});
+    const times = parseTimes(answeredAtKey);
+    ModerationController.syncResource(uri, false, removalScope, [], times).catch(() => {});
     if (ownLink && !removalScope.links.includes(ownLink)) {
-      ModerationController.syncResource(ownLink, false, removalScope).catch(() => {});
+      ModerationController.syncResource(ownLink, false, removalScope, [], times).catch(() => {});
     }
-  }, [uri, ownLink, isCleared, needsRemoval, scopeKey]);
+  }, [uri, ownLink, isCleared, needsRemoval, scopeKey, answeredAtKey]);
 
   // A blur that held the media for a label the other link's reveal does not answer is removed once this read has found
   // that label gone: else it would hold the media again whenever its links are read again.
   const isBlurAnswered = (blur: typeof record, reveal: typeof record) =>
-    isHeldByBlur(blur, reveal, []) && !isHeldByBlur(blur, reveal, without);
+    isHeldByBlur(blur, reveal, []) && !isHeldByBlur(blur, reveal, without, answeredAt);
   const answeredKey = JSON.stringify([
     ...(uri && isBlurAnswered(record, ownRecord) ? [uri] : []),
     ...(ownLink && isBlurAnswered(ownRecord, record) ? [ownLink] : []),
   ]);
   const withoutKey = JSON.stringify(without);
+  // Once per answer: another tab whose older answer still has the label stores it again, and this one leaves it then.
+  const endedFor = useRef<Record<string, string>>({});
   useEffect(() => {
     const links = parseLinks(withoutKey);
+    const read = `${withoutKey} ${answeredAtKey}`;
     for (const link of parseLinks(answeredKey)) {
-      ModerationController.endResourceBlur(link, links).catch(() => {});
+      if (endedFor.current[link] === read) continue;
+      endedFor.current[link] = read;
+      ModerationController.endResourceBlur(link, links, parseTimes(answeredAtKey)).catch(() => {});
     }
-  }, [answeredKey, withoutKey]);
+  }, [answeredKey, withoutKey, answeredAtKey]);
 
-  // The reveals of the label on a link that has answered without it end, under any link: once per answer.
+  // The label ends on a link that has answered without it, in the records under any link: once per answer.
   const foundWithout = isOn && isOver && (!detected || labelled.length > 0) ? tags.tags : null;
   useEffect(() => {
     if (!uri || !foundWithout) return;
     const gone = getLinksWithout(uri, parseScope(scopeKey), parseLinks(labelledKey), viewerId);
-    if (gone.length > 0) ModerationController.endResourceReveals(gone).catch(() => {});
-  }, [uri, foundWithout, scopeKey, labelledKey, viewerId]);
+    if (gone.length > 0) ModerationController.endResourceLabel(gone, parseTimes(answeredAtKey)).catch(() => {});
+  }, [uri, foundWithout, scopeKey, labelledKey, viewerId, answeredAtKey]);
 
   // A reveal made on the resource's own link is kept on this one too: a card that reads this link
   // alone (a link in a post's text) follows it. Not where this read removes the record with its label,
@@ -336,25 +394,31 @@ export function useResourceModeration(
     // Of every label it was blurred by: the ones found, and those of the blurs stored under both links.
     const blurs = [record, ownRecord].flatMap((found) => (found?.is_blurred && found.labelled) || []);
     const covered = [...new Set([...labelled, ...blurs])];
-    setRevealed({ uri, held: false, labelled: covered });
+    setRevealed({ uri, own: ownLink, held: false, labelled: covered });
     // Blurred by a stored record alone, this link's or the own link's (this read without the label, cut or not
     // answered): the reveal is written only while one is stored, not after a covering read removed it.
     // What it was blurred by may be a label this read has already found gone: such a reveal ends at once.
     const gone = scope && foundWithout ? getLinksWithout(uri, scope, labelled, viewerId) : [];
-    ModerationController.revealResource(uri, ownLink, detected === true, covered)
-      .then(() => (gone.length > 0 ? ModerationController.endResourceReveals(gone) : undefined))
+    const { found_at } = toModerationFoundAt(
+      covered,
+      toModerationFoundAt(labelled, answeredAt).found_at,
+      record?.found_at,
+      ownRecord?.found_at,
+    );
+    ModerationController.revealResource(uri, ownLink, detected === true, covered, found_at)
+      .then(() => (gone.length > 0 ? ModerationController.endResourceLabel(gone, answeredAt) : undefined))
       .catch(() => {});
   };
 
   // What the tags and the stored answers say now; `pending` while either is being read.
   const found = ((): TResourceModerationStatus => {
     if (!isOn || isTapped) return 'clear';
-    // Blurred once the stored answers are read: until then a reveal may still be found.
-    const blurred = isStored ? 'blurred' : 'pending';
+    // Until both stored answers are read either may still be a reveal, or a blur the other's reveal does not answer.
+    if (!isStored) return 'pending';
     // One link's blur is of a label the other's reveal does not answer: it holds, whatever else is read, until each
     // link it was found on has answered without the label.
-    if (isHeldByBlur(record, ownRecord, without) || isHeldByBlur(ownRecord, record, without)) {
-      return isOver || tags.isError ? blurred : 'pending';
+    if (isHeldByBlur(record, ownRecord, without, answeredAt) || isHeldByBlur(ownRecord, record, without, answeredAt)) {
+      return isOver || tags.isError ? 'blurred' : 'pending';
     }
     const reveals = [isRevealedOnOwn ? ownRecord : null, record].filter((found) => found?.is_blurred === false);
     if (reveals.length > 0) {
@@ -367,14 +431,12 @@ export function useResourceModeration(
       const isAnswer = isOver || tags.isError || reveals.some((found) => answersModerationLabel(found!, mayAnswer));
       return isAnswer ? 'clear' : 'pending';
     }
-    if (detected || isBlurredOnOwn) return blurred;
-    // Either stored answer may still say it is moderated, also with the tags read.
-    if (!isStored) return 'pending';
+    if (detected || isBlurredOnOwn) return 'blurred';
     // Read without the label on at least the links it was found on: gone, whatever the record still says.
     if (isCleared && isCovered) return 'clear';
     // The tags are not read (yet, or the read failed), cut without the label, or read on fewer links than
     // the label was found on: the record says what is known.
-    if (record) return blurred;
+    if (record) return 'blurred';
     return (isRead && tags.partial !== 'reading') || tags.isError ? 'clear' : 'pending';
   })();
   // A link found clear stays clear while its tags or its stored answers are read again (the viewer signed in
@@ -384,7 +446,12 @@ export function useResourceModeration(
   // (its card's other links and own link, `links` and `own`); links that go away (the card is read again)
   // tell nothing new.
   const [clear, setClear] = useState<{ uri: string; own: string | null; links: string[] } | null>(null);
-  const wasClear = found === 'pending' && !detected && clear !== null && clear.uri === uri;
+  // Nor past a tap, unless the card has named its own link since: what plays goes on until the stored answers are
+  // read, also where it was revealed before (the record of this link).
+  const wasTapped = revealed?.uri === uri && !isTapped;
+  if (wasTapped && found !== 'pending') setRevealed(null);
+  const isKept = !detected || wasTapped || record?.is_blurred === false;
+  const wasClear = found === 'pending' && isKept && clear !== null && clear.uri === uri;
   const cleared = clear?.uri === uri ? clear.links : [];
   const newLinks = (scope?.links ?? []).filter((link) => !cleared.includes(link));
   const isNew = newLinks.length > 0 || (ownLink !== null && ownLink !== clear?.own);

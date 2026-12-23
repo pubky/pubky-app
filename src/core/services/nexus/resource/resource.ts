@@ -194,6 +194,12 @@ export class NexusResourceService {
     return nexusQueryClient.getQueryData<NexusTag[]>(queryKey(key));
   }
 
+  /** When Nexus gave that answer (epoch milliseconds), a write of the viewer's on it no newer one; `undefined` without. */
+  static getTagsReadAt(key: TResourceTagsKey): number | undefined {
+    const state = nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key));
+    return state?.data === undefined ? undefined : state.dataUpdatedAt;
+  }
+
   /**
    * Whether the link's tags kept for the viewer are what its last read answered: `false` with none read, and
    * while an older answer is read again or after that read failed (`getCachedTags` still has the older one).

@@ -15,7 +15,7 @@ vi.mock('@/application/moderation/moderation', () => ({
     syncResource: vi.fn(),
     revealResource: vi.fn(),
     copyResourceReveal: vi.fn(),
-    endResourceReveals: vi.fn(),
+    endResourceLabel: vi.fn(),
     endResourceBlur: vi.fn(),
     getResourceRecord: vi.fn(),
     enrichPostsWithModeration: vi.fn(),
@@ -55,9 +55,17 @@ describe('ModerationController', () => {
       const spy = vi.spyOn(ModerationApplication, 'syncResource').mockResolvedValue(undefined);
 
       const scope = { links: ['https://example.com/a.jpg'], by_uri: false };
-      await ModerationController.syncResource('https://example.com/a.jpg', false, scope, ['https://example.com/a.jpg']);
+      await ModerationController.syncResource(
+        'https://example.com/a.jpg',
+        false,
+        scope,
+        ['https://example.com/a.jpg'],
+        { 'https://example.com/a.jpg': 1 },
+      );
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', false, scope, ['https://example.com/a.jpg']);
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', false, scope, ['https://example.com/a.jpg'], {
+        'https://example.com/a.jpg': 1,
+      });
     });
   });
 
@@ -75,23 +83,31 @@ describe('ModerationController', () => {
     it('should call ModerationApplication.revealResource with the resource URI and its own link', async () => {
       const spy = vi.spyOn(ModerationApplication, 'revealResource').mockResolvedValue(undefined);
 
-      await ModerationController.revealResource('https://example.com/a.jpg', 'https://example.com/a', false, [
+      await ModerationController.revealResource(
+        'https://example.com/a.jpg',
         'https://example.com/a',
-      ]);
+        false,
+        ['https://example.com/a'],
+        { 'https://example.com/a': 1 },
+      );
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false, [
+      expect(spy).toHaveBeenCalledWith(
+        'https://example.com/a.jpg',
         'https://example.com/a',
-      ]);
+        false,
+        ['https://example.com/a'],
+        { 'https://example.com/a': 1 },
+      );
     });
   });
 
-  describe('endResourceReveals', () => {
+  describe('endResourceLabel', () => {
     it('should pass on the links the label is gone from', async () => {
-      const spy = vi.spyOn(ModerationApplication, 'endResourceReveals').mockResolvedValue(undefined);
+      const spy = vi.spyOn(ModerationApplication, 'endResourceLabel').mockResolvedValue(undefined);
 
-      await ModerationController.endResourceReveals(['https://example.com/a.jpg']);
+      await ModerationController.endResourceLabel(['https://example.com/a.jpg'], { 'https://example.com/a.jpg': 1 });
 
-      expect(spy).toHaveBeenCalledWith(['https://example.com/a.jpg']);
+      expect(spy).toHaveBeenCalledWith(['https://example.com/a.jpg'], { 'https://example.com/a.jpg': 1 });
     });
   });
 
@@ -99,9 +115,13 @@ describe('ModerationController', () => {
     it('should pass on the link of the blur and the links the label is gone from', async () => {
       const spy = vi.spyOn(ModerationApplication, 'endResourceBlur').mockResolvedValue(undefined);
 
-      await ModerationController.endResourceBlur('https://example.com/a', ['https://example.com/a.jpg']);
+      await ModerationController.endResourceBlur('https://example.com/a', ['https://example.com/a.jpg'], {
+        'https://example.com/a.jpg': 1,
+      });
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a', ['https://example.com/a.jpg']);
+      expect(spy).toHaveBeenCalledWith('https://example.com/a', ['https://example.com/a.jpg'], {
+        'https://example.com/a.jpg': 1,
+      });
     });
   });
 

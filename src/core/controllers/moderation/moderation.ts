@@ -1,5 +1,6 @@
 import { ModerationApplication } from '@/application/moderation/moderation';
 import type { EnrichedPostDetails, EnrichedUserDetails } from '@/application/moderation/moderation.types';
+import type { TModerationAnswerTimes } from '@/models/moderation/moderation.helpers';
 import type {
   ModerationModelSchema,
   ModerationResourceScope,
@@ -32,14 +33,16 @@ export class ModerationController {
    * @param isModerated - `detectModerationFromTags` of those tags
    * @param scope - What the read covered (`toModerationResourceScope`)
    * @param labelled - The links of the read that carry the moderator's tag, where known
+   * @param answeredAt - When the links answered: a record of a tag found since stands
    */
   static async syncResource(
     uri: string,
     isModerated: boolean,
     scope: ModerationResourceScope,
     labelled?: string[],
+    answeredAt?: TModerationAnswerTimes,
   ): Promise<void> {
-    return ModerationApplication.syncResource(uri, isModerated, scope, labelled);
+    return ModerationApplication.syncResource(uri, isModerated, scope, labelled, answeredAt);
   }
 
   /**
@@ -50,7 +53,7 @@ export class ModerationController {
    */
   static async getResourceRecord(
     uri: string,
-  ): Promise<Pick<ModerationModelSchema, 'is_blurred' | 'scope' | 'labelled'> | null> {
+  ): Promise<Pick<ModerationModelSchema, 'is_blurred' | 'scope' | 'labelled' | 'found_at'> | null> {
     return ModerationApplication.getResourceRecord(uri);
   }
 
@@ -65,24 +68,28 @@ export class ModerationController {
    *   `false` where the card is blurred by the stored record alone: nothing is written once that record
    *   is removed
    * @param labelled - The links of that card's read that carry the moderator's tag, where known: what the reveal is of
+   * @param foundAt - When the tag was found on each of them, where known
    */
   static async revealResource(
     uri: string,
     own?: string | null,
     isModerated?: boolean,
     labelled?: string[],
+    foundAt?: TModerationAnswerTimes,
   ): Promise<void> {
-    return ModerationApplication.revealResource(uri, own, isModerated, labelled);
+    return ModerationApplication.revealResource(uri, own, isModerated, labelled, foundAt);
   }
 
   /**
-   * End the viewer's reveals of the moderator's tag on `links`, read without it: under any link, so a tag set
-   * again later blurs the resource again. Nothing is written where no reveal was made for these links.
+   * End the moderator's tag on `links`, read without it, in the records under any link: the viewer's reveals of it, so
+   * a tag set again later blurs the resource again, and these links of a blur that is of others too. Nothing is written
+   * where no record is of these links.
    *
    * @param links - The links that answered in full without the moderator's tag
+   * @param answeredAt - When they answered: a tag found since stands
    */
-  static async endResourceReveals(links: string[]): Promise<void> {
-    return ModerationApplication.endResourceReveals(links);
+  static async endResourceLabel(links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
+    return ModerationApplication.endResourceLabel(links, answeredAt);
   }
 
   /**
@@ -91,9 +98,10 @@ export class ModerationController {
    *
    * @param link - The link the blur is stored under
    * @param links - The links that answered in full without the moderator's tag
+   * @param answeredAt - When they answered: a blur of a tag found since stands
    */
-  static async endResourceBlur(link: string, links: string[]): Promise<void> {
-    return ModerationApplication.endResourceBlur(link, links);
+  static async endResourceBlur(link: string, links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
+    return ModerationApplication.endResourceBlur(link, links, answeredAt);
   }
 
   /**

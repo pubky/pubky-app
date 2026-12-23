@@ -109,6 +109,11 @@ export class TagController {
     return TagApplication.getCachedResourceTags({ uri, viewerId });
   }
 
+  /** When Nexus gave that answer (epoch milliseconds); `undefined` when the link was not read for this viewer. */
+  static getResourceTagsReadAt({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.getResourceTagsReadAt({ uri, viewerId });
+  }
+
   /**
    * Tag an external resource: a social v1 Tag whose `uri` is the link itself.
    *

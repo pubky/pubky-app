@@ -635,7 +635,7 @@ asked for the own link there); where that is the only record, a tap reveals that
 together in the same transaction (a reveal under the own link alone too), so a reveal on a share link goes with its label when the resource page removes it
 and a label set again later blurs both (a record a wider read wrote stays that read's). A reveal also names the links
 the label was on (`labelled`), and answers the label there alone. Once a read is over, each of them that answered in
-full without the label, also where another link did not answer, is taken off every reveal made for it (`ModerationController.endResourceReveals`: the few resource records are looked
+full without the label, also where another link did not answer, is taken off every reveal made for it (`ModerationController.endResourceLabel`: the few resource records are looked
 through by their type, written only where one is found), under whichever link it is stored and whether or not the cards
 name each other, and a reveal with none left is removed. A reveal that does not name a link the label is on now counts
 as none: the resource is blurred, and it is not copied over that blur (`answersModerationLabel`). One that names only
@@ -644,7 +644,17 @@ links for a label the reveal under the other does not answer, the media is held 
 has answered without the label, also where a read is cut or fails; a tap then is of both labels. That blur is
 removed once they have, so a later read does not hold the media again. The tap itself, on a card still on the page, ends
 as a stored reveal does, once the label is on other links than it was made for: also a tap on a stored blur before the
-tags answered, when they bring a label it was not of.
+tags answered, when they bring a label it was not of, and once its labels are gone while a stored blur it was not of is
+left, also under a link the card does not ask for.
+Until the records of both links are read nothing new is loaded, also where a reveal under the one was read before the
+card named the other; a tap made before that does not hold for what the card then brings. Two tabs read the tags each on
+its own and share the records: a record carries when its label was found on each of its links (`found_at`: the time of
+that answer, `TagController.getResourceTagsReadAt`), and an answer of a link from before that neither removes the record
+nor takes the label for gone there (`getLinksFoundSince`, checked in the write's own transaction). A blur takes on every
+link the label is found on (`withModerationFinding`), but one a reveal is of, made before or since: a reveal
+answers a blur by any link both name, and would lift it with labels the viewer has not revealed. A link found without it since is taken off a blur while others
+are left (`withoutModerationLinks`). So a tab left open never takes away what another has found since, and the two do not
+write in turn.
 The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
 as gone (on a read that covers the record, or with the record already removed), or once a record it showed is removed
 (another card's covering read) while its own read, cut at the limit or failed, is without the label, so a label set

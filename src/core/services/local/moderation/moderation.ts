@@ -6,7 +6,11 @@ import { ModerationModel } from '@/models/moderation/moderation';
 import {
   answersModerationLabel,
   coversModerationResourceScope,
-  isNarrowerModerationResourceScope,
+  getLinksFoundSince,
+  type TModerationAnswerTimes,
+  toModerationFoundAt,
+  withModerationFinding,
+  withoutModerationLinks,
 } from '@/models/moderation/moderation.helpers';
 import {
   type ModerationModelSchema,
@@ -46,7 +50,9 @@ export class LocalModerationService {
    * Keeps a resource's record in step with its tags as one read (`scope`) just gave them. With the
    * moderator's tag on it: a record is written (blurred) when none exists, so a reveal the viewer made
    * earlier (`is_blurred: false`) stays, as a post's or a profile's does on a refresh
-   * (`ModerationModel.bulkInsertMissing`), and the record keeps the narrowest read that found the tag.
+   * (`ModerationModel.bulkInsertMissing`), and the record keeps the narrowest read that found the tag, a blur also
+   * every link it was found on (`withModerationFinding`), but one a reveal is of
+   * (`withoutRevealed`).
    * Without it: the record is removed only when this read covers the one that found the tag
    * (`coversModerationResourceScope`), together with any resource records on the other links in `scope`
    * that it covers (a share link's reveal when the resource's own page removes the record); a narrower
@@ -56,12 +62,17 @@ export class LocalModerationService {
    *
    * A reveal is of the tag on the links it was made for (`labelled`): with the tag on none of them now, it is
    * another tag's, and the resource is blurred again.
+   *
+   * `answeredAt`: when the links answered. A record carries when its tag was found on each link (`found_at`), and
+   * answers without the tag from before that do not remove it (`getLinksFoundSince`), so a tab with an older answer
+   * never takes away what another tab found.
    */
   static async syncResource(
     id: string,
     isModerated: boolean,
     scope: ModerationResourceScope,
     labelled: string[] = [],
+    answeredAt?: TModerationAnswerTimes,
   ): Promise<void> {
     try {
       // Read and write in one transaction, so two cards of the same resource never both write.
@@ -79,19 +90,19 @@ export class LocalModerationService {
               created_at: Date.now(),
               scope,
               ...(labelled.length > 0 && { labelled }),
+              ...toModerationFoundAt(labelled, answeredAt),
             });
-          } else if (!record.scope || isNarrowerModerationResourceScope(scope, record.scope)) {
-            await ModerationModel.update(id, {
-              scope,
-              ...(labelled.length > 0 && !record.labelled && { labelled }),
-            });
+          } else {
+            const found = record.is_blurred ? await LocalModerationService.withoutRevealed(labelled, id) : labelled;
+            const finding = withModerationFinding(record, scope, found, answeredAt);
+            if (finding) await ModerationModel.update(id, finding);
           }
         } else {
           for (const link of new Set([id, ...scope.links])) {
             const target = link === id ? record : await ModerationModel.findById(link);
-            if (target?.type === ModerationType.RESOURCE && coversModerationResourceScope(scope, target.scope)) {
-              await ModerationModel.deleteById(link);
-            }
+            if (target?.type !== ModerationType.RESOURCE) continue;
+            if (getLinksFoundSince(target, answeredAt).length > 0) continue;
+            if (coversModerationResourceScope(scope, target.scope)) await ModerationModel.deleteById(link);
           }
         }
       });
@@ -112,32 +123,37 @@ export class LocalModerationService {
    * under `own`, the resource's own link where the card reads another, so the resource page, which reads
    * that link, is revealed too. No other link is written: a link a card only reads along keeps its own. The reveal
    * is of the tag on `labelled`, or where the card did not read it, on the links each record names
-   * (`endResourceReveals`).
+   * (`endResourceLabel`). A blur of others too is no longer of these links (`takeOffBlurs`).
    *
    * `isModerated` is whether the revealing card's own tags carry the moderator's tag. Without it the card
    * was blurred by a stored record alone, and the reveal is of that record (with none under `id`, `own`'s alone:
    * one written under `id` would outlive the tag, which the own link's reads remove there only): once a read
    * that covers it has removed it (the tag gone, between the tap and this write) nothing is left to reveal and
-   * nothing is written, so a tag set again later is not met by a reveal of the one before.
+   * nothing is written, so a tag set again later is not met by a reveal of the one before. `foundAt`: when that
+   * tag was found on each link, as far as the card knows.
    */
   static async revealResource(
     id: string,
     own?: string | null,
     isModerated = true,
     labelled: string[] = [],
+    foundAt?: TModerationAnswerTimes,
   ): Promise<void> {
     try {
       await db.transaction('rw', [ModerationModel.table], async () => {
         const record = await ModerationModel.findById(id);
         if (!isModerated && !record) {
           const ownRecord = own ? await ModerationModel.findById(own) : null;
-          if (ownRecord) await LocalModerationService.writeReveal(ownRecord.id, ownRecord.labelled);
+          if (!ownRecord) return;
+          await LocalModerationService.writeReveal(ownRecord.id, ownRecord.labelled);
+          await LocalModerationService.takeOffBlurs([ownRecord.id]);
           return;
         }
         for (const link of new Set(own ? [id, own] : [id])) {
           const known = labelled.length > 0 ? labelled : (await ModerationModel.findById(link))?.labelled;
-          await LocalModerationService.writeReveal(link, known ?? record?.labelled);
+          await LocalModerationService.writeReveal(link, known ?? record?.labelled, record?.found_at, foundAt);
         }
+        await LocalModerationService.takeOffBlurs(own ? [id, own] : [id]);
       });
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to reveal resource', {
@@ -164,7 +180,8 @@ export class LocalModerationService {
         if (source?.type !== ModerationType.RESOURCE || source.is_blurred) return;
         const target = await ModerationModel.findById(to);
         if (target && !answersModerationLabel(target, source.labelled)) return;
-        await LocalModerationService.writeReveal(to, source.labelled);
+        await LocalModerationService.writeReveal(to, source.labelled, source.found_at);
+        await LocalModerationService.takeOffBlurs([to]);
       });
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to copy resource reveal', {
@@ -177,27 +194,31 @@ export class LocalModerationService {
   }
 
   /**
-   * Ends the reveals of the moderator's tag on `links`, which a read has just found without it: each of these links
-   * is taken off every reveal made for it (`labelled`), under whichever link it is stored, and a reveal with none
-   * left is removed. So a share link's reveal ends with the tag on the own link, whichever card finds it gone, also
-   * where the two do not name each other, and a tag set again later is not met by it. Written only where there is one.
+   * Ends the moderator's tag on `links`, which a read has just found without it: each of these links is taken off every
+   * record it was found on (`labelled`), under whichever link it is stored, and a reveal with none left is removed. So
+   * a share link's reveal ends with the tag on the own link, whichever card finds it gone, also where the two do not
+   * name each other, and a tag set again later is not met by it. A blur with none left stays: what the read asked for
+   * decides that (`syncResource`, `endResourceBlur`). Written only where there is one. A link the tag was found on since
+   * it answered (`answeredAt`) stays on.
    */
-  static async endResourceReveals(links: string[]): Promise<void> {
+  static async endResourceLabel(links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
     try {
-      const isEnded = ({ is_blurred, labelled }: ModerationModelSchema) =>
-        !is_blurred && Boolean(labelled?.some((link) => links.includes(link)));
-      if (!(await ModerationModel.findByType(ModerationType.RESOURCE)).some(isEnded)) return;
+      const getEnded = async () =>
+        (await ModerationModel.findByType(ModerationType.RESOURCE)).flatMap(({ id, ...record }) => {
+          const left = withoutModerationLinks(record, links, answeredAt);
+          return left && !(left === 'gone' && record.is_blurred) ? [{ id, left }] : [];
+        });
+      if ((await getEnded()).length === 0) return;
       await db.transaction('rw', [ModerationModel.table], async () => {
-        for (const reveal of (await ModerationModel.findByType(ModerationType.RESOURCE)).filter(isEnded)) {
-          const left = reveal.labelled!.filter((link) => !links.includes(link));
-          if (left.length > 0) await ModerationModel.update(reveal.id, { labelled: left });
-          else await ModerationModel.deleteById(reveal.id);
+        for (const { id, left } of await getEnded()) {
+          if (left === 'gone') await ModerationModel.deleteById(id);
+          else await ModerationModel.update(id, left);
         }
       });
     } catch (error) {
-      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to end resource reveals', {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to end resource label', {
         service: ErrorService.Local,
-        operation: 'endResourceReveals',
+        operation: 'endResourceLabel',
         context: { table: ModerationModel.table.name, count: links.length },
         cause: error,
       });
@@ -206,14 +227,15 @@ export class LocalModerationService {
 
   /**
    * Removes the blur stored under `link`, and that record alone, once each link its tag was on (`labelled`) is among
-   * `links`, read without it: whatever its scope, as the reveals beside it may be of a tag that is still there.
+   * `links`, read without it: whatever its scope, as the reveals beside it may be of a tag that is still there. Not one
+   * stored since they answered (`answeredAt`), also where it took the place of the one the caller saw.
    */
-  static async endResourceBlur(link: string, links: string[]): Promise<void> {
+  static async endResourceBlur(link: string, links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
     try {
       await db.transaction('rw', [ModerationModel.table], async () => {
         const record = await ModerationModel.findById(link);
-        if (record?.type !== ModerationType.RESOURCE || !record.is_blurred || !record.labelled?.length) return;
-        if (record.labelled.every((on) => links.includes(on))) await ModerationModel.deleteById(link);
+        if (record?.type !== ModerationType.RESOURCE || !record.is_blurred) return;
+        if (withoutModerationLinks(record, links, answeredAt) === 'gone') await ModerationModel.deleteById(link);
       });
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to end resource blur', {
@@ -226,17 +248,48 @@ export class LocalModerationService {
   }
 
   /**
-   * One link's reveal of the tag on `labelled`, inside the caller's transaction: its record un-blurred, or written
-   * revealed. A reveal made there before stands for its links too, as each ends by itself.
+   * The ones among `links` no reveal beside the record under `id` is of. A reveal answers a blur by any link both name:
+   * a blur that took on a revealed one would be lifted whole, with the labels the viewer has not revealed.
    */
-  private static async writeReveal(link: string, labelled: string[] = []): Promise<void> {
+  private static async withoutRevealed(links: string[], id: string): Promise<string[]> {
+    const records = await ModerationModel.findByType(ModerationType.RESOURCE);
+    const reveals = records.filter((record) => record.id !== id && !record.is_blurred);
+    return links.filter((link) => !reveals.some(({ labelled }) => labelled?.includes(link)));
+  }
+
+  /**
+   * Takes the links the reveals just written under `ids` are of off each blur that is of others too, inside the caller's
+   * transaction, for the same reason (`withoutRevealed`).
+   */
+  private static async takeOffBlurs(ids: string[]): Promise<void> {
+    const records = await ModerationModel.findByType(ModerationType.RESOURCE);
+    const revealed = records.flatMap(
+      (record) => (ids.includes(record.id) && !record.is_blurred && record.labelled) || [],
+    );
+    for (const { id, ...record } of records) {
+      const left = record.is_blurred ? withoutModerationLinks(record, revealed) : null;
+      if (left && left !== 'gone') await ModerationModel.update(id, left);
+    }
+  }
+
+  /**
+   * One link's reveal of the tag on `labelled`, inside the caller's transaction: its record un-blurred, or written
+   * revealed, of the tag as last found on each (`foundAt`, and what the record says). A reveal made there before stands
+   * for its links too, as each ends by itself.
+   */
+  private static async writeReveal(
+    link: string,
+    labelled: string[] = [],
+    ...foundAt: (TModerationAnswerTimes | undefined)[]
+  ): Promise<void> {
     const record = await ModerationModel.findById(link);
     if (record) {
       const before = record.is_blurred ? [] : (record.labelled ?? []);
       const madeFor = [...new Set([...before, ...labelled])];
       await ModerationModel.update(link, {
         is_blurred: false,
-        ...(record.type === ModerationType.RESOURCE && madeFor.length > 0 && { labelled: madeFor }),
+        ...(record.type === ModerationType.RESOURCE &&
+          madeFor.length > 0 && { labelled: madeFor, ...toModerationFoundAt(madeFor, record.found_at, ...foundAt) }),
       });
     } else {
       await ModerationModel.create({
@@ -245,6 +298,7 @@ export class LocalModerationService {
         is_blurred: false,
         created_at: Date.now(),
         ...(labelled.length > 0 && { labelled }),
+        ...toModerationFoundAt(labelled, ...foundAt),
       });
     }
   }

@@ -202,8 +202,11 @@ describe('NexusResourceService', () => {
     const key = { uri: URI, viewerId: VIEWER };
     expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
     fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    expect(NexusResourceService.getTagsReadAt(key)).toBeUndefined();
     await NexusResourceService.fetchTagsByUri(key);
     expect(NexusResourceService.hasCurrentTags(key)).toBe(true);
+    const readAt = NexusResourceService.getTagsReadAt(key);
+    expect(readAt).toEqual(expect.any(Number));
 
     fetchSpy.mockImplementation(async () => new Response('', { status: 500 }));
     const failed = NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
@@ -212,6 +215,7 @@ describe('NexusResourceService', () => {
     NexusResourceService.applyViewerTag({ uri: URI, label: 'city', viewerId: VIEWER }, true);
     expect(NexusResourceService.getCachedTags(key)?.map((tag) => tag.label)).toEqual(['berlin', 'travel', 'city']);
     expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+    expect(NexusResourceService.getTagsReadAt(key)).toBe(readAt);
 
     fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
     await NexusResourceService.fetchTagsByUri({ ...key, fresh: true });

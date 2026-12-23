@@ -1,4 +1,5 @@
 import type { EnrichedPostDetails, EnrichedUserDetails } from '@/application/moderation/moderation.types';
+import type { TModerationAnswerTimes } from '@/models/moderation/moderation.helpers';
 import {
   type ModerationModelSchema,
   type ModerationResourceScope,
@@ -27,8 +28,9 @@ export class ModerationApplication {
     isModerated: boolean,
     scope: ModerationResourceScope,
     labelled?: string[],
+    answeredAt?: TModerationAnswerTimes,
   ): Promise<void> {
-    return LocalModerationService.syncResource(uri, isModerated, scope, labelled);
+    return LocalModerationService.syncResource(uri, isModerated, scope, labelled, answeredAt);
   }
 
   /** A resource's moderation record as stored (its blur and the read that found the tag), or `null`. */
@@ -46,18 +48,19 @@ export class ModerationApplication {
     own?: string | null,
     isModerated?: boolean,
     labelled?: string[],
+    foundAt?: TModerationAnswerTimes,
   ): Promise<void> {
-    return LocalModerationService.revealResource(uri, own, isModerated, labelled);
+    return LocalModerationService.revealResource(uri, own, isModerated, labelled, foundAt);
   }
 
-  /** Ends the reveals of a tag that is gone from `links` (`LocalModerationService.endResourceReveals`). */
-  static async endResourceReveals(links: string[]): Promise<void> {
-    return LocalModerationService.endResourceReveals(links);
+  /** Ends a tag that is gone from `links`, and the reveals of it (`LocalModerationService.endResourceLabel`). */
+  static async endResourceLabel(links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
+    return LocalModerationService.endResourceLabel(links, answeredAt);
   }
 
   /** Removes the blur under `link` whose tag is gone from `links` (`LocalModerationService.endResourceBlur`). */
-  static async endResourceBlur(link: string, links: string[]): Promise<void> {
-    return LocalModerationService.endResourceBlur(link, links);
+  static async endResourceBlur(link: string, links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
+    return LocalModerationService.endResourceBlur(link, links, answeredAt);
   }
 
   /** The reveal under `from` kept under `to` while `from` is revealed (`LocalModerationService.copyResourceReveal`). */

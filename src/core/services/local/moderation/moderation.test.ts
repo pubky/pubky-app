@@ -468,7 +468,7 @@ describe('LocalModerationService', () => {
       expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [own] });
       expect(await get(own)).toMatchObject({ is_blurred: false, labelled: [own] });
 
-      await LocalModerationService.endResourceReveals([own]);
+      await LocalModerationService.endResourceLabel([own]);
 
       expect(await ModerationModel.table.count()).toBe(0);
     });
@@ -476,7 +476,7 @@ describe('LocalModerationService', () => {
     it('should stay while the tag is still on one of its links, for that link alone', async () => {
       await reveal([own, share]);
 
-      await LocalModerationService.endResourceReveals([own, 'https://other.example/']);
+      await LocalModerationService.endResourceLabel([own, 'https://other.example/']);
 
       expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [share] });
       expect(await get(own)).toMatchObject({ is_blurred: false, labelled: [share] });
@@ -488,7 +488,7 @@ describe('LocalModerationService', () => {
       await LocalModerationService.syncResource(own, true, toModerationResourceScope(own), [own]);
       await LocalModerationService.revealResource(share, null, true, [share]);
 
-      await LocalModerationService.endResourceReveals([own]);
+      await LocalModerationService.endResourceLabel([own]);
 
       expect(await get(post.id)).toEqual(post);
       expect(await get(own)).toMatchObject({ is_blurred: true, labelled: [own] });
@@ -531,6 +531,83 @@ describe('LocalModerationService', () => {
       // And the old reveal is not copied over that blur
       await LocalModerationService.copyResourceReveal(share, own);
       expect(await get(own)).toMatchObject({ is_blurred: true });
+    });
+
+    it('should carry when its tag was found, copies too, and outlive older answers without it', async () => {
+      await LocalModerationService.syncResource(own, true, toModerationResourceScope(own), [own], { [own]: 20 });
+      expect(await get(own)).toMatchObject({ is_blurred: true, found_at: { [own]: 20 } });
+
+      // Another tab's older answer without the tag, by every way it could take the blur away
+      const scope = toModerationResourceScope(own, [share], true);
+      await LocalModerationService.syncResource(own, false, scope, [], { [own]: 10, [share]: 30 });
+      await LocalModerationService.syncResource(share, false, scope, [], { [own]: 19 });
+      await LocalModerationService.endResourceBlur(own, [own], { [own]: 10 });
+      expect(await get(own)).toMatchObject({ is_blurred: true, found_at: { [own]: 20 } });
+
+      await LocalModerationService.revealResource(own, share, true, [own], { [own]: 20 });
+      await LocalModerationService.copyResourceReveal(own, 'https://third.example/');
+      await LocalModerationService.endResourceLabel([own], { [own]: 10 });
+      for (const link of [own, share, 'https://third.example/'])
+        expect(await get(link)).toMatchObject({ is_blurred: false, found_at: { [own]: 20 } });
+
+      await LocalModerationService.endResourceLabel([own], { [own]: 21 });
+      expect(await ModerationModel.table.count()).toBe(0);
+    });
+
+    it('should make a reveal of the last answer that found its tag, never of one older than what it reveals', async () => {
+      const scope = toModerationResourceScope(own);
+      await LocalModerationService.syncResource(own, true, scope, [own], { [own]: 20 });
+      await LocalModerationService.revealResource(own, null, true, [own], { [own]: 10 });
+      expect(await get(own)).toMatchObject({ is_blurred: false, found_at: { [own]: 20 } });
+      await LocalModerationService.revealResource(own, null, true, [own], { [own]: 30 });
+      await LocalModerationService.endResourceLabel([own], { [own]: 25 });
+      expect(await get(own)).toMatchObject({ is_blurred: false, found_at: { [own]: 30 } });
+    });
+
+    it('should lose a link found without its tag while others are left, by the times of each', async () => {
+      const scope = toModerationResourceScope(own, [share]);
+      await LocalModerationService.syncResource(own, true, scope, [own, share], { [own]: 10, [share]: 100 });
+      await LocalModerationService.endResourceLabel([share], { [share]: 99 });
+      expect(await get(own)).toMatchObject({ labelled: [own, share] });
+      await LocalModerationService.endResourceLabel([share], { [share]: 120 });
+      expect(await get(own)).toMatchObject({
+        is_blurred: true,
+        labelled: [own],
+        scope: toModerationResourceScope(own),
+      });
+
+      // The last one is a read's to remove that asked for it
+      await LocalModerationService.endResourceLabel([own], { [own]: 50 });
+      expect(await get(own)).toMatchObject({ is_blurred: true, labelled: [own] });
+      await LocalModerationService.syncResource(own, false, toModerationResourceScope(own), [], { [own]: 50 });
+      expect(await get(own)).toBeUndefined();
+    });
+
+    it('should never let a blur name a link a reveal is of, stored before it or since, but for its last', async () => {
+      const third = 'https://third.example/';
+      const all = toModerationResourceScope(own, [share, third]);
+      await LocalModerationService.syncResource(third, true, all, [own, share, third], { [third]: 3 });
+      await LocalModerationService.syncResource(share, true, toModerationResourceScope(share), [share]);
+      await LocalModerationService.revealResource(own, null, true, [own, share]);
+      const left = { is_blurred: true, labelled: [third], found_at: { [third]: 3 } };
+      expect(await get(third)).toMatchObject({ ...left, scope: toModerationResourceScope(third) });
+      expect(await get(share)).toMatchObject({ is_blurred: true, labelled: [share] });
+
+      await LocalModerationService.syncResource(third, true, all, [share, third], { [share]: 9, [third]: 3 });
+      expect(await get(third)).toMatchObject(left);
+    });
+
+    it('should let a blur go by a newer answer, not one that took its place since', async () => {
+      const scope = toModerationResourceScope(own);
+      await LocalModerationService.syncResource(own, true, scope, [own], { [own]: 1 });
+      await LocalModerationService.endResourceBlur(own, [own], { [own]: 2 });
+      expect(await get(own)).toBeUndefined();
+
+      await LocalModerationService.syncResource(own, true, scope, [own], { [own]: 3 });
+      await LocalModerationService.endResourceBlur(own, [own], { [own]: 2 });
+      expect(await get(own)).toMatchObject({ is_blurred: true });
+      await LocalModerationService.syncResource(own, false, scope, [], { [own]: 4 });
+      expect(await get(own)).toBeUndefined();
     });
 
     it('should be of the links its record names where the card did not read the tag', async () => {
@@ -633,7 +710,7 @@ describe('LocalModerationService', () => {
           vi.spyOn(ModerationModel.table, 'where').mockImplementation(() => {
             throw failure;
           }),
-        () => LocalModerationService.endResourceReveals([uri, own]),
+        () => LocalModerationService.endResourceLabel([uri, own]),
       ],
       [
         'the end of a blur',

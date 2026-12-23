@@ -17,6 +17,7 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
   created_at: number;
   scope?: ModerationResourceScope;
   labelled?: string[];
+  found_at?: ModerationModelSchema['found_at'];
 
   constructor(data: ModerationModelSchema) {
     super(data);
@@ -25,6 +26,7 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
     this.created_at = data.created_at;
     this.scope = data.scope;
     this.labelled = data.labelled;
+    this.found_at = data.found_at;
   }
 
   /** The records of one type, by its index. */

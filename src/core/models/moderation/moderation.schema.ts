@@ -51,10 +51,17 @@ export interface ModerationModelSchema {
 
   /**
    * Resources only, not indexed: the links the moderator's tag was on. A reveal answers the tag on these links
-   * alone (`answersModerationLabel`): one read without it is taken off (`LocalModerationService.endResourceReveals`),
+   * alone (`answersModerationLabel`): one read without it is taken off (`LocalModerationService.endResourceLabel`),
    * so a tag set again, or on another link, is not met by it. Absent where it was not known.
    */
   labelled?: string[];
+
+  /**
+   * Resources only, not indexed: when each of `labelled` gave the answer the tag was last found by (epoch
+   * milliseconds). An answer of that link from before says nothing of the record (`getLinksFoundSince`). Absent where
+   * it was not known.
+   */
+  found_at?: Readonly<Record<string, number>>;
 }
 
 /**

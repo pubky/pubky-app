@@ -88,7 +88,7 @@ describe('useResourceModeration', () => {
   });
 
   it('ends the reveals of a link read without the label, not where a newer answer of it has the label', async () => {
-    const end = vi.spyOn(ModerationController, 'endResourceReveals').mockResolvedValue(undefined);
+    const end = vi.spyOn(ModerationController, 'endResourceLabel').mockResolvedValue(undefined);
     vi.spyOn(TagController, 'hasUnreadResourceTags').mockReturnValue(false);
     const newest = vi.spyOn(TagController, 'getCachedResourceTags').mockReturnValue(MODERATED.tags);
     // The card's own tags stand still while a tag of the viewer's is written, and are then handed over again
@@ -100,7 +100,7 @@ describe('useResourceModeration', () => {
 
     newest.mockReturnValue([]);
     rerender(read([]));
-    await waitFor(() => expect(end).toHaveBeenCalledWith([URI]));
+    await waitFor(() => expect(end).toHaveBeenCalledWith([URI], {}));
   });
 
   it('is clear at once when the viewer switched blur off', () => {
@@ -199,7 +199,7 @@ describe('useResourceModeration', () => {
     await waitFor(async () => expect(await ModerationModel.table.get(URI)).toBeTruthy());
     await act(async () => {});
     expect(sync).toHaveBeenCalledTimes(1);
-    expect(sync).toHaveBeenCalledWith(URI, true, SCOPE, []);
+    expect(sync).toHaveBeenCalledWith(URI, true, SCOPE, [], {});
   });
 
   it('keeps the record when an answer cut at the read limit lacks the label', async () => {
@@ -444,7 +444,7 @@ describe('useResourceModeration', () => {
       });
 
       // Nothing was left to reveal: no record of a reveal stays behind.
-      expect(reveal).toHaveBeenCalledWith(URI, null, false, []);
+      expect(reveal).toHaveBeenCalledWith(URI, null, false, [], undefined);
       expect(await ModerationModel.table.get(URI)).toBeUndefined();
 
       // The label set again later is stored blurred, for every card that reads the record.
@@ -480,7 +480,7 @@ describe('useResourceModeration', () => {
       });
       // One write, and the narrower read asks for no removal: no write and remove in turn.
       expect(sync).toHaveBeenCalledTimes(1);
-      expect(sync).toHaveBeenCalledWith(URI, true, toModerationResourceScope(URI, [ALIAS]), []);
+      expect(sync).toHaveBeenCalledWith(URI, true, toModerationResourceScope(URI, [ALIAS]), [], {});
     });
 
     it('keeps the resource page’s record, read by link, from a feed card’s read of the same links', async () => {
