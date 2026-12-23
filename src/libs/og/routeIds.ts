@@ -1,4 +1,4 @@
-import { isPubkyIdentifier, stripPubkyPrefix } from '@/libs/utils/utils';
+import { stripPubkyPrefix } from '@/libs/utils/utils';
 
 /**
  * Route-boundary id normalization for the crawl-facing dynamic routes
@@ -26,6 +26,13 @@ import { isPubkyIdentifier, stripPubkyPrefix } from '@/libs/utils/utils';
  * in either case. That decoder maps I, L and O onto 1, 1 and 0 and rejects only U.
  */
 const POST_ID_PATTERN = /^[0-9a-tv-z]{13}$/i;
+
+/**
+ * The user ids Nexus accepts: 52 characters of the z-base-32 alphabet, lower case. The looser
+ * `isPubkyIdentifier` (any lowercase alphanumeric) lets ids with `l`, `v`, `0` or `2` through, and
+ * Nexus answers 400 to them (PUBKY-APP-PG).
+ */
+const PUBKY_ID_PATTERN = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/;
 
 /** `decodeURIComponent` without throwing on malformed input (`'abc%'`). */
 export function safeDecode(value: string): string | null {
@@ -60,19 +67,19 @@ function normalizeSegment(raw: string): string | null {
 
 /**
  * Normalizes a profile id route param.
- * Returns `null` when the id cannot decode or is not a valid pubky identifier.
+ * Returns `null` when the id cannot decode or is not a z-base-32 pubky identifier.
  */
 export function normalizeProfileId(raw: string): string | null {
   const segment = normalizeSegment(raw);
   if (segment === null) return null;
   const id = stripPubkyPrefix(segment);
-  return isPubkyIdentifier(id) ? id : null;
+  return PUBKY_ID_PATTERN.test(id) ? id : null;
 }
 
 /**
  * Normalizes the user/post id pair of a post route param.
  * Returns `null` when either id cannot decode or is not usable: the user id
- * must be a valid pubky identifier and the post id a 13-character Crockford
+ * must be a z-base-32 pubky identifier and the post id a 13-character Crockford
  * base32 id.
  */
 export function normalizePostIds(rawUserId: string, rawPostId: string): { userId: string; postId: string } | null {
@@ -81,7 +88,7 @@ export function normalizePostIds(rawUserId: string, rawPostId: string): { userId
   if (userSegment === null || postId === null) return null;
 
   const userId = stripPubkyPrefix(userSegment);
-  if (!isPubkyIdentifier(userId)) return null;
+  if (!PUBKY_ID_PATTERN.test(userId)) return null;
 
   // Nexus accepts only a 13-character Crockford base32 post id and answers 400
   // to anything else (PUBKY-APP-KG/KF: a crawler requesting `/Next.Metadata`).

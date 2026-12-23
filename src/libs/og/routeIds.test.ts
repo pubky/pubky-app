@@ -53,6 +53,13 @@ describe('normalizeProfileId', () => {
     expect(normalizeProfileId(`${VALID_PUBKY} "`)).toBeNull();
   });
 
+  it('rejects a 52-character id with characters outside z-base-32', () => {
+    // `l`, `v`, `0` and `2` are not in the z-base-32 alphabet; Nexus answers 400 (PUBKY-APP-PG).
+    for (const char of ['l', 'v', '0', '2']) {
+      expect(normalizeProfileId(`${VALID_PUBKY.slice(0, 51)}${char}`)).toBeNull();
+    }
+  });
+
   it('rejects non-identifier ids and empty paths', () => {
     expect(normalizeProfileId('posts')).toBeNull();
     expect(normalizeProfileId('.')).toBeNull();
@@ -99,6 +106,10 @@ describe('normalizePostIds', () => {
     expect(normalizePostIds(VALID_PUBKY, `${POST_ID})`)).toBeNull();
     expect(normalizePostIds(VALID_PUBKY, `${POST_ID},`)).toBeNull();
     expect(normalizePostIds(VALID_PUBKY, `"${POST_ID}`)).toBeNull();
+  });
+
+  it('rejects an author id with characters outside z-base-32', () => {
+    expect(normalizePostIds(`${VALID_PUBKY.slice(0, 51)}l`, POST_ID)).toBeNull();
   });
 
   it('rejects malformed percent-encoding in either segment', () => {
