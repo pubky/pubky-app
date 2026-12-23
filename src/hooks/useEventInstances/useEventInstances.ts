@@ -98,6 +98,7 @@ export function useEventInstances(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [versionsText]);
 
+  const withOwnLinks = withoutCalendarLinks(calendars);
   const instances: TEventInstance[] = [];
   for (const [index, version] of versions.entries()) {
     const instance = read.get(version);
@@ -105,7 +106,7 @@ export function useEventInstances(
     if (!instance) break;
     const { group, other_groups } = cards[index];
     const event = instance.occurrence ? instance : withKnownCalendars(instance, [{ group, other_groups, refs: [] }]);
-    instances.push(withDateStatus(withoutCalendarLinks(event, calendars), getDateStatus(cards[index])));
+    instances.push(withDateStatus(withOwnLinks(event), getDateStatus(cards[index])));
   }
   return { instances, isLoading: instances.length < versions.length };
 }

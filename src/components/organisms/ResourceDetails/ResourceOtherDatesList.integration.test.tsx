@@ -1,13 +1,15 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
 import meetupFeedFixture from '@/services/pinakes/fixtures/by-uri.meetup-feed.json';
 import meetupGroupFixture from '@/services/pinakes/fixtures/group.meetup-date.json';
 import meetupDatesFixture from '@/services/pinakes/fixtures/occurrences.meetup.json';
+import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
 import { pinakesQueryClient } from '@/services/pinakes/pinakes.query-client';
 import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { asOpaque } from '@/test-utils/type-assertions';
+import { ResourceOccurrencesList } from './ResourceOccurrencesList';
 import { ResourceOtherDatesList } from './ResourceOtherDatesList';
 
 // Cards and the page over the real hooks, controller, application and service (their cache too):
@@ -88,6 +90,35 @@ describe('a series’ other dates over the cached Pinakes reads', () => {
     // Each card's own group, read once each: the only way to its feed
     expect(count(/^\/v1\/groups\//)).toBe(10);
     expect(count(/^\/v1\/resources\/by-uri$/)).toBe(0);
+  });
+
+  it.each<[string, TPinakesCard]>([
+    ['in a group', meetupCollapsedFixture.items[1]],
+    ['in no group', meetupCollapsedFixture.items[2]],
+  ])('links a feed’s date %s to a page that lists the other dates', async (_name, row) => {
+    mockFetch.mockImplementation(async (url: string) => {
+      const { pathname } = new URL(url);
+      if (pathname.startsWith('/v1/groups/')) return json({ ...GROUP, id: pathname.split('/').at(-1) });
+      return pathname.endsWith('/occurrences') ? json(meetupDatesFixture) : new Response('{}', { status: 404 });
+    });
+    const { unmount } = render(<ResourceCard card={row} href={row.uri} />);
+    const line = await screen.findByRole('link', { name: /^Other dates/ });
+    const target = new URL(line.getAttribute('href')!, 'https://app.example');
+    unmount();
+
+    // What Pinakes answers for the link: a date's own page names no calendar
+    const datePage: TPinakesResourceDetail = { ...DATE, uri: row.uri, group: row.group, occurrence: null };
+    const page = target.searchParams.get('uri') === row.uri ? datePage : FEED_CARD;
+    expect(target.searchParams.get('uri')).toBe(page.uri);
+    render(
+      <>
+        <ResourceOccurrencesList card={page} />
+        <ResourceOtherDatesList card={page} isAnchor />
+      </>,
+    );
+    const list = await screen.findByRole('region', { name: target.hash ? /^Other dates/ : 'Upcoming dates' });
+    if (target.hash) expect(list).toHaveAttribute('id', target.hash.slice(1));
+    await waitFor(() => expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(1));
   });
 
   it('reads the feed’s card once for the page’s “More from”, with the cards’ dates read already', async () => {

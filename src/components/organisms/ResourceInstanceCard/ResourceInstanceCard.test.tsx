@@ -117,6 +117,24 @@ describe('ResourceInstanceCard', () => {
     expect(actions).toHaveAttribute('data-card', nov25.id);
   });
 
+  it('opens a date that is a place on its calendar’s page there, and acts on the page', () => {
+    const page = 'https://club.example/programm';
+    const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
+    const occurrence = { ...nov25.occurrence!, feed_uri: page };
+    render(
+      <ResourceInstanceCard
+        card={toEventInstance({ ...nov25, uri: `${page}#nov-25`, refs: [page], collections: 3, occurrence }, null)}
+      />,
+    );
+
+    expect(screen.getByTestId('resource-card-source')).toHaveAttribute('href', `${page}#nov-25`);
+    const actions = screen.getByTestId('resource-actions');
+    expect(actions).toHaveAttribute('data-post-uri', `${page}#nov-25`);
+    // What is saved of it is the page's link, which is the calendar's
+    expect(actions).toHaveAttribute('data-uri', page);
+    expect(actions).toHaveAttribute('data-collections', '3');
+  });
+
   it('keeps a saved calendar apart from its date: the date reads unsaved, and saving it leaves the calendar', async () => {
     const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
     const calendar = nov25.occurrence!.feed_uri;

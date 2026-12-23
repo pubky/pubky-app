@@ -10,6 +10,7 @@ import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBook
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
+import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { CollectionResourceItems } from '@/organisms/Collections/CollectionResourceItems/CollectionResourceItems';
 import { ResourceDetails } from '@/organisms/ResourceDetails/ResourceDetails';
 import { ResourceTimelineFeed } from '@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed';
@@ -285,6 +286,47 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
       expect(vi.mocked(BookmarkController.commitDeleteResource).mock.calls).toMatchObject([[{ uri: NUMBER_LINK }]]);
       expect(saved).toEqual(calendarLinks);
     });
+  });
+
+  // What was saved of the calendar is the writer's spelling, however its dates or the date's page write it
+  describe.each([
+    ['a tracking parameter', `${REF}?utm_source=event`],
+    ['a fragment', `${REF}#top`],
+    ['both, and its host in capitals', `${REF.replace('https://cal', 'HTTPS://CAL')}?fbclid=1#top`],
+  ])('whose calendar is written with %s', (_name, written) => {
+    it.each<[string, TPinakesCard[][], string, string]>([
+      ['by the date in its group', [[PAGE]], written, REF],
+      ['by its page', [[PAGE]], REF, written],
+      ['by another date in the list', [[OTHER_DATE], [PAGE]], written, REF],
+    ])('is removed alone, written so %s', async (_by, pages, ref, alias) => {
+      const named = (card: TPinakesCard) => (card.occurrence ? { ...card, refs: [ref] } : card);
+      const calendar = getResourceTarget(null, written).uri;
+      saved = [calendar, NUMBER_LINK];
+      const rows = pages.map((page) => page.map(named));
+      serve(rows, [alias], 'answers', { members: [named(DATE), PAGE] });
+      render(<Agenda />);
+      if (rows.length > 1) {
+        const more = await screen.findByRole('button', { name: 'More' });
+        await act(async () => more.click());
+      }
+      await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+      await waitFor(() => expect(date()).toHaveAttribute('data-spellings', NUMBER_LINK));
+      await act(async () => date().click());
+
+      expect(vi.mocked(BookmarkController.commitDeleteResource).mock.calls).toMatchObject([[{ uri: NUMBER_LINK }]]);
+      expect(saved).toEqual([REF]);
+    });
+  });
+
+  it('keeps a link that differs from its calendar’s by a parameter that says something', async () => {
+    const edition = `${REF}?edition=3`;
+    saved = [REF, edition];
+    serve([[PAGE]], [edition], 'answers');
+    render(<Agenda />);
+    await waitFor(() => expect(date()).toHaveAttribute('data-spellings', `${NUMBER_LINK} ${edition}`));
+    await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+    await act(async () => date().click());
+    expect(saved).toEqual([REF]);
   });
 
   it('finds its bookmark on its other link once the group answers, and removes that alone', async () => {

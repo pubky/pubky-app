@@ -667,8 +667,8 @@ describe('the calendars a date is in', () => {
   it('are never among an event’s links, those people wrote too, but for a calendar’s own date', () => {
     const page = { ...MEETUP_DATE, refs: [NUMBER, OTHER_REF], aliases: [OTHER] };
 
-    expect(withoutCalendarLinks(page, [OTHER, OTHER_REF])).toEqual({ ...page, refs: [NUMBER], aliases: [] });
-    expect(withoutCalendarLinks(ELSEWHERE, [OTHER, OTHER_REF])).toBe(ELSEWHERE);
+    expect(withoutCalendarLinks([OTHER, OTHER_REF])(page)).toEqual({ ...page, refs: [NUMBER], aliases: [] });
+    expect(withoutCalendarLinks([OTHER, OTHER_REF])(ELSEWHERE)).toBe(ELSEWHERE);
   });
 });
 

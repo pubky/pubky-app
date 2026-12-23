@@ -29,6 +29,7 @@ import { useResourceLocationVariant } from '@/molecules/ResourceMap/ResourceLoca
 import { getMapsDestination } from '@/molecules/ResourceMap/ResourceMap.utils';
 import { ResourceAudioPlayer } from '@/molecules/ResourcePlayer/ResourceAudioPlayer';
 import { showsEmbedImage } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
+import { getKnownGroups } from '@/pipes/resource/resource.events';
 import { PinakesStatus, type TPinakesCredit } from '@/services/pinakes/pinakes.types';
 import type { ResourceCard as ResourceCardMessages } from '../../../../messages/en-US.json';
 import { ResourceArrowText } from './ResourceArrowText';
@@ -236,6 +237,10 @@ export function ResourceCard({
     isEvent && !isLarge && !series.isLoading && !series.isError
       ? formatOtherDates(series.sameName, series.hasMore, card.start, locale, ui)
       : null;
+  // A date's page finds its series by its group. Without one only this row names the calendar, whose page has the dates
+  const isInGroup = getKnownGroups(card).some(({ size: members }) => members > 1);
+  const otherDatesUrl =
+    series.feed && !isInGroup ? getResourceRoute(series.feed.uri) : `${smallTitleUrl}#${OTHER_DATES_ANCHOR}`;
   // Coordinates only for a place or event that has nothing better to say where it is.
   const point =
     family !== ResourceFamily.WEB && !venue && !cardSummary && !locationRowText && card.point
@@ -299,7 +304,7 @@ export function ResourceCard({
       {otherDates && (
         <ResourceDetail icon={Repeat} testId="resource-card-other-dates">
           <Link
-            href={`${smallTitleUrl}#${OTHER_DATES_ANCHOR}`}
+            href={otherDatesUrl}
             target={titleTarget}
             rel={titleTarget ? 'noopener noreferrer' : undefined}
             overrideDefaults

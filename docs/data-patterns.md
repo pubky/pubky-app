@@ -1085,7 +1085,8 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   occurrences from the hour on (`useEventDates`: `EVENT_SERIES_DATES_LIMIT` in one read, kept for the hour and shared
   by every card and the page of the series, the dates that have started and this date left out). A card says "Other
   dates · N" (`N+` when the feed has more than one read, and the next day after its own), linked to its page's
-  `#other-dates` (`OTHER_DATES_ANCHOR`); the page lists them under Other dates, the feed's dates of the same name
+  `#other-dates` (`OTHER_DATES_ANCHOR`), or, for a feed's date in no group, whose own page cannot tell its series, to the
+  calendar's page and its Upcoming dates; the page lists them under Other dates, the feed's dates of the same name
   (`splitFeedDates`), and the feed's other events under "More from <feed>" (`ResourceOtherDatesList`), and scrolls to
   the section once the dates are read when the address carries the anchor. When a read leaves no date to list in
   either section and the feed has more, Other dates stays without rows, for its "Show more dates".

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { foldWebLink } from '@/libs/post/externalParent';
+import { removeTracking } from '@/libs/post/linkRules';
 import type {
   TPinakesCard,
   TPinakesCardView,
@@ -450,7 +452,8 @@ const PLAIN_ESCAPED = /^[A-Za-z0-9\-._~@]$/;
 const SHARED_CALENDAR = /\/(?:apps\/calendar\/(?:p|embed)|remote\.php\/dav\/public-calendars)\//;
 
 /**
- * A link as compared with another: an escaped unreserved character or `@` as the character (Google
+ * A link as compared with another: as the app writes it (`foldWebLink`, `removeTracking`: no fragment, no tracking
+ * parameter), as that is what is saved of it; an escaped unreserved character or `@` as the character (Google
  * writes a calendar's `@` as `%40` in its feed's link and not in its dates'), other escapes with their
  * hex upper-cased. A reserved escape (`%2F`, `%3F`, `%23`, `%25`, ...) is never decoded: `a%2Fb` and
  * `a/b` are two links. A `webcal:` link is the web's, and a shared Nextcloud calendar's is one with and
@@ -458,7 +461,11 @@ const SHARED_CALENDAR = /\/(?:apps\/calendar\/(?:p|embed)|remote\.php\/dav\/publ
  */
 function normalizeLink(link: string): string {
   const web = link.replace(/^webcals?:/i, 'https:');
-  const plain = SHARED_CALENDAR.test(web) ? web.replace('/index.php/', '/').replace(/\/+(?=$|[?#])/, '') : web;
+  const folded = foldWebLink(web);
+  const written = folded ? removeTracking(folded) : web;
+  const plain = SHARED_CALENDAR.test(written)
+    ? written.replace('/index.php/', '/').replace(/\/+(?=$|[?#])/, '')
+    : written;
   return plain.replace(/%([0-9A-Fa-f]{2})/g, (escape, hex: string) => {
     const character = String.fromCharCode(parseInt(hex, 16));
     return PLAIN_ESCAPED.test(character) ? character : escape.toUpperCase();
@@ -469,7 +476,7 @@ function normalizeLink(link: string): string {
  * The links of a series date that are the date's own, for its tags on this date: `links` (its link and
  * spellings) without the feed's (`feed.uri` and `feed.refs`, and a feed's date's `refs`, which are the feed's:
  * every occurrence carries them) and any other calendar's (`feed.others`, the card's `calendar_links`, a link of a
- * calendar's form beside a page), compared exactly but for plain escapes (`normalizeLink`). Empty for a feed's date whose link is the calendar itself (a holiday calendar's dates): such a date has no tags
+ * calendar's form beside a page), compared as the app writes them (`normalizeLink`). Empty for a feed's date whose link is the calendar itself (a holiday calendar's dates): such a date has no tags
  * of its own to tell apart.
  *
  * @param links - The link acted on first, which its own form never leaves out
@@ -688,7 +695,7 @@ export function toEventInstance(
   };
   const aliases = textList.safeParse(details.aliases);
   if (!aliases.success) return instance;
-  return withoutCalendarLinks({ ...instance, aliases: aliases.data }, getCalendarLinks(listed));
+  return withoutCalendarLinks(getCalendarLinks(listed))({ ...instance, aliases: aliases.data });
 }
 
 /**
@@ -753,16 +760,19 @@ const isCalendarBeside = (link: string, uri: string) => hasCalendarForm(link) &&
  * An event with no calendar's link among its other links (`refs`, `aliases`): not one of `calendars` in any spelling
  * (`normalizeLink`), nor, for an event with a page, an alias of a calendar's form, as the event's calendar may be in
  * no row. A feed's date keeps its `refs`, which are its calendar's. A calendar is a resource of its own: saving, removing or counting the event is never the calendar's.
- * What neither says, the event's group does, read by its card's footer (`useEventFeed`).
+ * What neither says, the event's group does, read by its card's footer (`useEventFeed`). The calendars' links are
+ * read once for all the events of a list.
  */
-export function withoutCalendarLinks(event: TEventInstance, calendars: readonly string[]): TEventInstance {
-  const links = new Set(calendars.map(normalizeLink));
-  const isFile = hasCalendarForm(event.uri);
+export function withoutCalendarLinks(calendars: readonly string[]): (event: TEventInstance) => TEventInstance {
+  const links = new Set([...new Set(calendars)].map(normalizeLink));
   const isOwn = (link: string) => !links.has(normalizeLink(link));
-  const refs = event.occurrence ? event.refs : event.refs.filter(isOwn);
-  const aliases = event.aliases?.filter((link) => isOwn(link) && (isFile || !hasCalendarForm(link)));
-  if (refs.length === event.refs.length && aliases?.length === event.aliases?.length) return event;
-  return { ...event, refs, ...(aliases && { aliases }) };
+  return (event) => {
+    const isFile = hasCalendarForm(event.uri);
+    const refs = event.occurrence ? event.refs : event.refs.filter(isOwn);
+    const aliases = event.aliases?.filter((link) => isOwn(link) && (isFile || !hasCalendarForm(link)));
+    if (refs.length === event.refs.length && aliases?.length === event.aliases?.length) return event;
+    return { ...event, refs, ...(aliases && { aliases }) };
+  };
 }
 
 /**

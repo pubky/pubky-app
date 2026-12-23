@@ -84,6 +84,11 @@ describe('ResourceCard other dates', () => {
     mocks.dates = dates({ sameName: others });
     const { unmount } = render(<ResourceCard card={dec23} href={dec23.uri} />);
     expect(screen.getByTestId('resource-card-other-dates')).toHaveTextContent('Other dates · 9 · next Wed, Jan 6');
+    // In no group: only its calendar's page lists the dates
+    expect(screen.getByRole('link', { name: /^Other dates/ })).toHaveAttribute(
+      'href',
+      getResourceRoute(dec23.occurrence!.feed_uri),
+    );
     unmount();
 
     mocks.dates = dates({ sameName: [nov25] });

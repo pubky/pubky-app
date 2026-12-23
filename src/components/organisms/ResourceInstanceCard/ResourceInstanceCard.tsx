@@ -44,8 +44,8 @@ export function ResourceInstanceCard({ card, 'data-testid': testId }: ResourceIn
   const feed = getEventFeed(card, null);
   const isOwnDate = feed !== null && getEventDateLinks([card.uri], feed, card).length > 0;
   // Else the first web link people wrote for it, as a search row's link is (a calendar's date with no
-  // link of its own: the calendar's)
-  const written = isOwnDate ? card.uri : getResourceSearchRowUri(card);
+  // link of its own: the calendar's). A date that is a place on its calendar's page (`#dec-24`) opens there
+  const written = isOwnDate || card.uri.includes('#') ? card.uri : getResourceSearchRowUri(card);
   // A search row is no link the viewer had: the card's own, a web link of it for an identifier.
   const cardTarget = getResourceTarget(card, card.uri);
   const target =
