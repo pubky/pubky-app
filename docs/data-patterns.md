@@ -624,7 +624,8 @@ What remains, route by route: `/api/image` reads any public raster image that a 
 preview names (anyone can have Pinakes read a page of theirs), within those caps; with `?youtube=` only `i.ytimg.com`
 thumbnails.
 `/api/tweet/<id>` gives the browser X's answer for any well-formed post ID; the app takes the post's MP4 address on
-`video.twimg.com` from it, loaded only on the press of its Play, with no Referer (a frame of its own).
+`video.twimg.com` from it, loaded only on the press of its Play, with no Referer (a frame of its own). `/api/map` reads only the allow-listed paths of
+`tiles.openfreemap.org`. A calendar occurrence's image other than its calendar's is not one the image route serves.
 
 **Service names and icons.** Wherever a service is named from a host (a card's site link in its header, a row or
 icon of another service), its name is `getServiceName(site, host)` (`src/libs/favicon/favicon.ts`): the `site` Pinakes
@@ -950,6 +951,169 @@ an identifier, or `?by=`/`?in=` with a text or tags has no source there, and the
 offers its catalogue's `labels` as suggested tags (`getSuggestedTags`, `PostTag`'s `suggested` variant, the `Tag`
 atom's "+"): a press adds the viewer's tag. The pressed chip goes with it, so a focus it held moves to the suggestion
 that took its place, else the one before it, else the added tag's chip.
+
+**Places and events (maps, agenda, dates).** A place's or an event's card shows where it is with `ResourceLocation`
+(`src/components/molecules/ResourceMap/`): a map of its `point` when that is on the map (`getMapPoint`), else, with
+only an address, one line; an event that names neither (an online one, a venue known by name alone) gets no map and
+no destination. "Open in Maps" (`ResourceMapsMenu`) is on every one of these surfaces: the map's corner, the line's
+end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Android only, where something opens it. Maps are MapLibre GL on OpenFreeMap's tiles (`@/config/maps`), with these rules:
+
+- Nothing loads before a map is on screen (`ResourceMap`: no tile, and no library unless a search's Map button
+  started it on hover or focus), and the map is removed when it leaves the screen or its card goes away, so a feed
+  never holds one WebGL context per card. A search's map of results (`mode="explore"`, one a page) stays once it
+  is drawn, so scrolling down to the cards under it and back keeps where the viewer moved it; while it loads or
+  after it failed it is released off screen like a card's and made again on its return. Until the style is read the box shows a loading skeleton; the pins go on
+  then, before the tiles. Every request of a map (style, TileJSON, tiles, fonts, sprites) goes to the app's own
+  `/api/map?p=<path>` (`toPrivateMapRequest` → `toMapRouteUrl`), without credentials or a referrer, so a map is
+  drawn at once, with nothing asked from another host. The route reads
+  `tiles.openfreemap.org` only, and only the paths `toMapTileRequest` allows (the two styles, the planet's TileJSON
+  in either of its copies, `planet` and `backup_planet`, which the styles switch between, and vector tiles to zoom 14
+  of a tile set a TileJSON named in the last two days, the set named before a new one counted as named until the
+  instance saw the new one, so an instance that saw no traffic for days still serves it (a tile of a set not named
+  lately has its copy's TileJSON read again once the kept one expired; when that read cannot be made now, the tile is
+  answered 502 or 503, uncached, never from the expired TileJSON); a set newer than every one seen in its copy has
+  that copy's TileJSON read again past the cache, at most once a minute per copy, before it is refused (the set's
+  tiles asked while that read runs wait for it, so none of them is answered 404 before the set is noted; when that
+  read cannot be made now, the host failing or paused or the budget spent, they are answered 502 or 503, uncached,
+  not 404, until a later minute's read); a set older than the first one an instance saw named may have been named just
+  before the instance started, which it cannot know for its first two days: the first such set asked in a copy is
+  taken as that one and served for those two days (first come, first served: the instance cannot tell it from a
+  made-up one, and asking the host for each would cost a read for every made-up name, so a made-up address costs one
+  more set a copy at most), any other is answered 503, uncached, never a 404 the CDN would keep (the real set too,
+  when a made-up one was asked first), and after the two days it is a 404 as on an instance that saw every set named;
+  likewise a set dated between the two of a rotation an instance saw after not reading the copy's TileJSON for over a
+  day (it may have skipped a whole set) is answered 503, uncached, with no read, for two days from that rotation (a
+  made-up one in that range too), then a 404;
+  Natural Earth relief to zoom 6, the styles' Noto Sans font ranges, the sprites; any
+  other path is a 400 with nothing read), no redirect, 2 MB and 8 s per file, each served as its pattern's type
+  (a PNG only when its bytes are one) with nosniff, sandbox and same-origin headers, the app naming itself
+  (`PubkyApp/<version>`). Files are kept a day (a style an hour, the TileJSON ten minutes, as long as browsers
+  and the CDN are told to keep it) in a bounded cache (64 MB, 2048
+  files), at most 24 reads at once, others waiting their turn up to 4 s (a cold map asks for 12-16 files, two maps
+  20-30; MapLibre never asks again for a tile that failed), from a per-instance budget; a read whose body breaks
+  off is a failure, not a missing file, and the host is not asked for 10 s after it failed. A host
+  that fails is reported (`ErrorService.NextJsServer`, `fetchMapTile`): a failed connection or no
+  answer in time by `safeFetch`, a redirect, a 429 or a server error by `httpResponseToError`, once
+  for each read on its way when the host failed (24 at most) and not again while the host is not
+  asked; of the 429s only the first of a minute is sent (`rate-limit-repeat-reports`). A 404 or
+  another client error is a plain answer and builds no error. An address on another
+  host, or with a query, goes to the route with no path (refused), never to that host. A card that draws its own
+  map offers no map service's frame (Pinakes' OpenStreetMap `embed`, `useCardPlayer`): it would be a second map; a
+  card with no map drawn (no point, a row) keeps it. Nothing of the resource or the viewer is put into a tile
+  address or an "Open in Maps" link.
+- The library, its stylesheet and its worker file are one lazily imported unit (`src/libs/maps/maplibre.runtime.ts`),
+  kept out of the service worker's precache (`docs/pwa.md`, _Precache diet_).
+- A card's map is inert until tapped; any map asks for two fingers or a modifier key, so the page's scroll never stops
+  on it. Before each map is made the browser is asked for a WebGL2 context, given back at once (`canDrawMap`):
+  MapLibre keeps a map it failed to make for as long as the page is open. Without WebGL2, when the style or first
+  tiles fail, or when a lost WebGL context does not come back
+  (`MAP_CONTEXT_RESTORE_MS`; MapLibre restores one itself when it restarts its workers), the map says so and keeps
+  "Open in Maps". The element MapLibre draws into is sized by its box (`size-full`), never by `absolute`: the
+  library's stylesheet sets its `position` outside any layer and would leave it without a height.
+- The resource page of a place lists Nearby (`ResourceController.fetchNearbyPlaces`: `near` + `radius`, nearest
+  first, one more row asked than shown, never the place itself) as real cards; those cards and a selected pin's say
+  where they are on a line (`ResourceLocationProvider` `row`) instead of drawing one more map each.
+- A calendar's occurrences are search rows that share the calendar's `id`, `uri` and `refs`. They are told apart by
+  `getResourceInstanceKey` (`uid`, `recurrence_id`, `start`) and never merged or read by their link (that read answers
+  the calendar): the search hook keeps them with `cards: true`, `useEventInstances` reads details only for events that
+  are no occurrence, and `ResourceInstanceCard` renders a row from its own card. A list of links (`uris`) cannot carry
+  them, so the agenda (`SearchEventAgenda`) and the results map (`SearchResourceMap`) read `cards`. A date page and
+  the feed's date of it show once, as the page (`mergeResourceInstances`, `isSameEventDate`): the two share a group,
+  or the date carries one of the page's links and starts at the page's moment. A link alone never says so: every
+  date of a repeating event carries the event's link, and the event's page is one of them at most.
+- What `useEventInstances` reads is kept for the row as it was read (its whole contents, not its id alone) and only
+  while the list has that row: a row that comes again with another start, point, name or status, or a list that comes
+  again after another, is read again through the cards' cache, and an answer asked for an earlier row or list is
+  dropped. What a row says itself is always the row's; details the cache holds from before the event changed (another
+  name, read status, start, end or point than the row: `hasSameSummary`) are read again, once, unless they were read
+  this very moment (`PinakesApplication.fetchEventInstances`). The event's other links (`aliases`) come with its
+  details, so a date saved by its number link reads as saved, and is removed, on a grouped row (whose page carries no
+  `refs`) as on an ungrouped one; a value that is no list of texts is left out (`toEventInstance`),
+  and so is every calendar's link (`withoutCalendarLinks`): of the calendars any row read so far is a date of
+  (`useResourceSearch`'s `calendars`), and, for an event with a page, any link of a calendar's form. What neither
+  tells, the date's group does: every event card's footer (`ResourceActions`) keeps Save, the counts and the tags to the
+  links that are surely the date's (`getEventOwnLinks`): none of any calendar in its group (`TEventFeed`: the feed's
+  link and `refs`, and the `others`, as a date may be in more than one calendar), and the link acted on alone until that
+  group is read. The row, the page's own read and the calendar's row of the date are answers cached apart, so what one
+  of them says of the group or a calendar is kept where they are joined (`withKnownCalendars`: in the agenda, in a list
+  of links as the card's `calendar_links`). Answers read at different times may name two groups, and no size tells which
+  is the later: both are kept (`getKnownGroups`, the card's `other_groups`) and read, no calendar of either is the
+  date's, and until both have what the card says of them the link acted on stays alone: a group that is gone, or has the
+  date no more, can no longer say which of the date's links are its calendar's. A calendar's link stays one, also
+  when a later read names it no more: every answer that lists a calendar's dates (a search, related links, a group, the
+  calendar's own dates) adds the links it names to one list, kept until the page is loaded again
+  (`PinakesController.getNamedCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
+  whichever card or list the answer was read for. That list is not among the cached reads, which another account drops: an
+  event stays on the page through a sign-in in another tab, is mounted again, opened later or gets its other links only
+  then, and they would be taken for its own. A read dropped by it still adds what its answer names. After a reload the event's own
+  answers alone tell, until another one names the calendar. An event's own dates do not count, as a repeating event's page
+  is what they name. Such a link is only left out, never one to write a tag on. A
+  link held back that the viewer saved is listed in the save picker, to be opened (`getEventUnsureLinks`): it may be the
+  date's or a calendar's, so it is neither shown as the date's nor written, and the date is not saved twice unseen; while the groups are read,
+  Bookmarks waits, and so does each collection that holds one (`holdsUnsure`). An event no answer names a group or a calendar for has only the form to go by, on its page
+  and in a list of links too: a calendar's link with no such form is taken for the event's own there.
+- A group read before a member joined it is not the group the card names. `useEventFeed` asks for it with what the card
+  says of it (`expects`: its size, and the card as a member; `isWholeGroup`), again when a later answer says more while
+  the card is shown; a cached group without that is asked for once past the cache, and that answer is kept for the
+  cache's five minutes, so a Pinakes that still disagrees is not asked by every card (`PinakesService.fetchGroup`). A
+  group that does not list the card names no feed for it, so "All dates" never writes on another event's calendar.
+- `GET /v1/resources/{id}/occurrences` takes RFC 3339 times only (`getOccurrencesWindowStart`; the search's `now` is a
+  400 there), and every page of one list is asked with the first page's `from` (`useResourceOccurrences`). A next
+  page Pinakes refuses (an expired cursor, a 400) starts the list over from a fresh first page, once. That page is
+  asked past the cache (`fresh`, the app's own flag and never a request parameter): within the minute the window is
+  the same, and the five-minute cache would answer the page whose cursor was refused.
+- The agenda, the results map and a calendar's list of dates show only checked cards
+  (`src/core/pipes/resource/resource.cards.ts`). A search row (`readResourceSearchCard`) keeps its links and its
+  instance and loses a malformed field that is no part of the card (`stream`, `episodes`, `venue`, ...). A calendar's
+  date, a date's page from its group and an event's own read (`readEventCard`) lose any malformed optional value, a
+  date's lifecycle too. A page with a row that lacks what it needs is a failed read, which the list says.
+- Times show in the event's own `tz`, else in UTC, always with the zone's name; days are grouped the same way
+  (`getEventDayKey`), never in the viewer's zone. Only a card that says `all_day` shows as its day: a search row and a
+  calendar occurrence say neither `tz` nor `all_day`, and nothing is inferred from their times (a span from one UTC
+  midnight to the next can be a timed event). Pinakes sends no recurrence rule, so none is worded; "Repeats" shows
+  only for an occurrence with a `recurrence_id`. Search has no status parameter: an event's lifecycle is shown from
+  its `occurrence.status` or `event_status`, never filtered.
+- A date of a series is tagged on this date or on all dates. Its feed is the calendar feed it is part of
+  (`useEventFeed` → `getEventFeed`): a feed's date names it (`occurrence.feed_id`, `feed_uri`), a date page finds it
+  in its group, whose member is the feed's date of it (the group another reader read, else one shared group read; a
+  card only once it is on screen). The date's own links are its link and spellings without the feed's
+  (`getEventDateLinks`); a date with none of its own (its link is the calendar's) has no choice and stays as any card.
+  With a feed and own links the tag bar starts with "This date" / "All dates" (`ResourceTagScope`, in
+  `ResourceActions`): on This date the tags are read and written on the date's link (its spellings read along), on All
+  dates on the feed's link (`feed.uri`) alone, so a tag added there is a tag on the feed, not on the link the viewer
+  is looking at. The other scope's links are read as other links, in the same `by_ids` batch as the card's other
+  links, and their tags join as the secondary chips, named "on all dates" or "on this date"; the catalogue's labels
+  are not offered as suggested tags on a series date. Only the tags switch: replies, "Post about this", saves,
+  collections, bookmarks and the counts stay on the date's link. A search row of a date with a link of its own
+  (`ResourceInstanceCard`, a Meetup date's page) acts on that link: its source link, "Post about this" and "Copy
+  link" name the date, and its spellings leave out the feed's (`getEventDateLinks`), so a saved calendar is never
+  read as the date's bookmark or collection, nor removed with it. A date whose link is the calendar's keeps the
+  calendar's link and refs. The series' other coming dates are the feed's
+  occurrences from the hour on (`useEventDates`: `EVENT_SERIES_DATES_LIMIT` in one read, kept for the hour and shared
+  by every card and the page of the series, the dates that have started and this date left out). A card says "Other
+  dates · N" (`N+` when the feed has more than one read, and the next day after its own), linked to its page's
+  `#other-dates` (`OTHER_DATES_ANCHOR`), or, for a feed's date in no group, whose own page cannot tell its series, to the
+  calendar's page and its Upcoming dates; the page lists them under Other dates, the feed's dates of the same name
+  (`splitFeedDates`), and the feed's other events under "More from <feed>" (`ResourceOtherDatesList`), and scrolls to
+  the section once the dates are read when the address carries the anchor. When a read leaves no date to list in
+  either section and the feed has more, Other dates stays without rows, for its "Show more dates".
+- The results map groups pins in the browser over the rows read so far (`clusterMapPoints`), at most
+  `MAP_RESULTS_MAX` of them (counted as they come in, before an event's details are read, so none are read for a row
+  the map leaves out), and says how many rows it shows and how many have no location; it never searches the
+  area in view. Nearness is measured in the map's own screen pixels at the zoom it is drawn at (MapLibre's world is
+  `512 * 2 ** zoom` px wide, fractions of a zoom counted), so a group is never wider than the room a map leaves when
+  it fits the group's area, and a press that zooms into a group parts it. A press on a pin that selects scrolls its cards up into view, never so far that the pin goes under
+  the page's header (`revealSelection`). Boxes and nearness take the short way round the world (`getPointsBounds`), so results either side of
+  the antimeridian are fitted and grouped as the neighbours they are.
+- Events or Places alone are a search (`isResourceFiltersSearch`): `/search?kind=event` lists the coming events as an
+  agenda and `/search?kind=place` the places, either on a map with `view=map`, without a text or a tag. The agenda is
+  by day only in the Upcoming order (soonest first, the order of days); in any other order, and for past events,
+  which have no Upcoming, the same cards list as the search ranks them, with no days (an event without a date says
+  "Date not known" on its row) and the view named List
+  (`SearchEventAgenda` `byDay`), never as the list of links, which shows the dates that share their calendar's link once. Any other
+  kind alone still lists nothing. Without Pinakes no kind is browsed and there is no agenda, map or view to choose
+  (`isResourceFiltersSearch`, `useResourceResultsView`, `SearchResourceResults`): only Pinakes lists places and
+  events, and the stream that stands in for it carries no kind.
 
 ## Quick Checklist
 

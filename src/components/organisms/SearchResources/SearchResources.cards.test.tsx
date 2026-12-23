@@ -31,6 +31,8 @@ vi.mock('@/controllers/pinakes/pinakes', () => ({
     resolveCard: mocks.resolveCard,
     subscribeResolveOnView: mocks.subscribeResolveOnView,
     fetchGroup: vi.fn(async () => null),
+    getNamedCalendarLinks: () => [],
+    subscribeCalendarLinks: () => () => {},
   },
 }));
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
@@ -113,6 +115,7 @@ const YOUTUBE_CARD: TPinakesCard = toSearchCard(videoFixture, {
 
 const searchResult = (): UseResourceSearchResult => ({
   uris: [ARTICLE_CARD.uri, BOOK_CARD.uri, YOUTUBE_CARD.uri],
+  cards: [ARTICLE_CARD, BOOK_CARD, YOUTUBE_CARD],
   cardsByUri: {
     [ARTICLE_CARD.uri]: ARTICLE_CARD,
     [BOOK_CARD.uri]: BOOK_CARD,

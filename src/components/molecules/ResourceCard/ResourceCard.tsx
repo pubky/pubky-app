@@ -10,6 +10,7 @@ import {
   Globe,
   type LucideProps,
   MapPin,
+  Repeat,
   Users,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -20,15 +21,21 @@ import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useEventDates } from '@/hooks/useEventDates/useEventDates';
 import { cn } from '@/libs/utils/utils';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { getLocationRowText, isLocationRow, ResourceLocation } from '@/molecules/ResourceMap/ResourceLocation';
+import { useResourceLocationVariant } from '@/molecules/ResourceMap/ResourceLocationContext';
+import { getMapsDestination } from '@/molecules/ResourceMap/ResourceMap.utils';
 import { ResourceAudioPlayer } from '@/molecules/ResourcePlayer/ResourceAudioPlayer';
 import { showsEmbedImage } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
+import { getKnownGroups } from '@/pipes/resource/resource.events';
 import { PinakesStatus, type TPinakesCredit } from '@/services/pinakes/pinakes.types';
 import type { ResourceCard as ResourceCardMessages } from '../../../../messages/en-US.json';
 import { ResourceArrowText } from './ResourceArrowText';
 import { type ResourceCardProps, ResourceFamily } from './ResourceCard.types';
 import {
+  formatOtherDates,
   formatResourceDates,
   formatResourcePoint,
   getDisplayLink,
@@ -42,6 +49,7 @@ import {
   getResourceTypeLabel,
   hasCoverArt,
   hasWideImage,
+  OTHER_DATES_ANCHOR,
 } from './ResourceCard.utils';
 import { CARD_MUTED_TEXT, ResourceCardFrame, ResourceCardHeader } from './ResourceCardFrame';
 import { ResourceCardCover, ResourceCardMedia, ResourceCardTypeTile } from './ResourceCardMedia';
@@ -206,7 +214,14 @@ export function ResourceCard({
 
   // A Bitcoin or Lightning card shows its lines, with links to what it names, instead of a summary.
   const chain = getChainView(card, locale, chainText);
-  const summary = chain ? null : getResourceSummary(card, locale, factText);
+  // Where a place or an event is: a map of its point, or a line ending in "Open in Maps"
+  const destination = getMapsDestination(card, locale);
+  const locationVariant = useResourceLocationVariant();
+  const locationRowText =
+    destination && isLocationRow(destination, locationVariant) ? getLocationRowText(destination) : null;
+  const cardSummary = chain ? null : getResourceSummary(card, locale, factText);
+  // The location line says the address: the summary does not say it a second time
+  const summary = cardSummary !== null && cardSummary === locationRowText ? null : cardSummary;
   // A transaction's ID in its title is shortened; the copy button and the title's tooltip have it whole.
   const shownTitle = chain?.title ?? title;
   const dates = isEvent ? formatResourceDates(card, locale) : null;
@@ -215,9 +230,22 @@ export function ResourceCard({
   const attendanceKey = card.attendance?.trim().toLowerCase() ?? '';
   const attendance =
     isEvent && Object.hasOwn(ATTENDANCE_LABELS, attendanceKey) ? ui(ATTENDANCE_LABELS[attendanceKey]) : null;
+  // A date of a series says how many other dates it has, once the card has been on screen; its page lists
+  // them. Nothing shows while they are read or when they could not be: the line comes in once known.
+  const series = useEventDates(card, { enabled: isEvent && !isLarge && wasOnScreen });
+  const otherDates =
+    isEvent && !isLarge && !series.isLoading && !series.isError
+      ? formatOtherDates(series.sameName, series.hasMore, card.start, locale, ui)
+      : null;
+  // A date's page finds its series by its group. Without one only this row names the calendar, whose page has the dates
+  const isInGroup = getKnownGroups(card).some(({ size: members }) => members > 1);
+  const otherDatesUrl =
+    series.feed && !isInGroup ? getResourceRoute(series.feed.uri) : `${smallTitleUrl}#${OTHER_DATES_ANCHOR}`;
   // Coordinates only for a place or event that has nothing better to say where it is.
   const point =
-    family !== ResourceFamily.WEB && !venue && !summary && card.point ? formatResourcePoint(card.point) : null;
+    family !== ResourceFamily.WEB && !venue && !cardSummary && !locationRowText && card.point
+      ? formatResourcePoint(card.point)
+      : null;
   const eventStatusNote = isEvent ? getEventStatusNote(card.event_status, lifecycleText, ui) : null;
   const statusNote = status === PinakesStatus.OK ? null : STATUS_NOTES[status];
   // OpenStreetMap is credited once, under the resource page's Sources ("Map data"), not on every
@@ -248,7 +276,7 @@ export function ResourceCard({
   const isLongDescription = isLarge && (shownDescription?.length ?? 0) > LONG_DESCRIPTION_CHARS;
   const clampOnPhone = isLongDescription && !expanded;
 
-  const eventDetails = (dates || venue || organizer || attendance) && (
+  const eventDetails = (dates || venue || organizer || attendance || otherDates) && (
     <>
       {dates && <ResourceDetail icon={CalendarDays} text={dates} testId="resource-card-dates" />}
       {venue && <ResourceDetail icon={MapPin} text={venue} testId="resource-card-venue" />}
@@ -272,6 +300,19 @@ export function ResourceCard({
           <Globe aria-hidden="true" />
           {attendance}
         </Badge>
+      )}
+      {otherDates && (
+        <ResourceDetail icon={Repeat} testId="resource-card-other-dates">
+          <Link
+            href={otherDatesUrl}
+            target={titleTarget}
+            rel={titleTarget ? 'noopener noreferrer' : undefined}
+            overrideDefaults
+            className="hover:text-brand hover:underline"
+          >
+            {otherDates}
+          </Link>
+        </ResourceDetail>
       )}
     </>
   );
@@ -526,6 +567,8 @@ export function ResourceCard({
             )}
           </Container>,
         )}
+
+        {destination && <ResourceLocation id={card.id} destination={destination} size={size} />}
 
         {/* An episode's whole audio plays in the app's player, Play beside its date and length. */}
         {streamUrl && !card.stream?.preview && (

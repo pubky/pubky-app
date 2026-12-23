@@ -5,10 +5,16 @@ import { PostController } from '@/controllers/post/post';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
 import { dedupeAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
+import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { getEventFeed } from '@/pipes/resource/resource.events';
+import { getResourceSearchRowUri } from '@/pipes/resource/resource.search';
 import type { NexusTag } from '@/services/nexus/nexus.types';
+import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import holidaysFixture from '@/services/pinakes/fixtures/occurrences.holidays.json';
+import meetupCollapsedFixture from '@/services/pinakes/fixtures/search.meetup-collapsed.json';
+import type { TPinakesCard, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { ResourceActions } from './ResourceActions';
 
 const URI = 'https://open.spotify.com/track/5Z01UMMf7V1o0MzF86s6WJ';
@@ -19,8 +25,9 @@ const mocks = vi.hoisted(() => ({
   isSignedIn: true,
   signInRequests: 0,
   isMobile: false,
-  bookmark: { isBookmarked: false, isLoading: false, isToggling: false, toggle: vi.fn() },
+  bookmark: { unsure: [] as string[], isBookmarked: false, isLoading: false, isToggling: false, toggle: vi.fn() },
   collectionTargets: {
+    unsure: [] as string[],
     collections: [{ id: 'me:c1', name: 'Workout', description: '', isSaved: false, isUpdating: false }],
     isCollectionsLoading: false,
     isCreatingCollection: false,
@@ -57,6 +64,17 @@ const mocks = vi.hoisted(() => ({
   counts: undefined as
     undefined | null | { resourceId: string; replies?: number; embeds?: number; collections?: number },
   countsUri: null as string | null,
+  countsSpellings: undefined as readonly string[] | undefined,
+  // A series date's feed (`useEventFeed`), and what it was asked with
+  feed: { feed: null, isLoading: false } as {
+    feed: null | { id: string; uri: string; refs?: string[] };
+    isLoading: boolean;
+    isUnknown?: boolean;
+    calendarLinks?: string[];
+  },
+  feedArgs: [] as unknown[][],
+  // The link each tag write went to (the one `useResourceTags` was last given)
+  writes: [] as (string | null)[],
 }));
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
@@ -85,6 +103,12 @@ vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
     return { reads: links.length > 0 ? mocks.otherReads : [], isLoading: links.length > 0 && mocks.otherLoading };
   },
 }));
+vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
+  useEventFeed: (...args: unknown[]) => {
+    mocks.feedArgs.push(args);
+    return { calendarLinks: [], ...mocks.feed };
+  },
+}));
 vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({
   usePinakesGroup: (...args: unknown[]) => {
     mocks.groupArgs.push(args);
@@ -92,8 +116,9 @@ vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({
   },
 }));
 vi.mock('@/hooks/useResourceCounts/useResourceCounts', () => ({
-  useResourceCounts: (uri: string, options?: { fetch?: boolean }) => {
+  useResourceCounts: (uri: string, options?: { fetch?: boolean; spellings?: readonly string[] }) => {
     mocks.countsUri = uri;
+    mocks.countsSpellings = options?.spellings;
     // A card reads no counts of its own: they come with its tags.
     if (options?.fetch) throw new Error('ResourceActions must not fetch the counts itself');
     return mocks.counts;
@@ -157,14 +182,18 @@ vi.mock('./ResourceTagBar', () => ({
     isExpanded,
     otherTags,
     uri,
+    scope,
+    control,
     suggestedLabels,
   }: {
-    resourceTags: { tags: NexusTag[] };
+    resourceTags: { tags: NexusTag[]; addTag: (label: string) => unknown };
     label: string;
     id?: string;
     isExpanded: boolean;
     otherTags?: readonly { label: string }[];
     uri?: string;
+    scope?: { kind: 'date' | 'all'; uris: readonly string[] };
+    control?: React.ReactNode;
     suggestedLabels?: readonly string[] | null;
   }) => (
     <div
@@ -176,8 +205,12 @@ vi.mock('./ResourceTagBar', () => ({
       data-expanded={isExpanded}
       data-other-tags={otherTags?.map((other) => other.label).join(',') ?? ''}
       data-uri={uri}
+      data-scope={scope ? `${scope.kind === 'all' ? 'all dates' : 'this date'}: ${scope.uris.join(' ')}` : 'none'}
       data-suggested={suggestedLabels?.join(',') ?? 'none'}
-    />
+    >
+      {control}
+      <button type="button" data-testid="tag-bar-write" onClick={() => void resourceTags.addTag('zurich')} />
+    </div>
   ),
 }));
 
@@ -234,6 +267,10 @@ describe('ResourceActions', () => {
     mocks.bookmarkActive = [];
     mocks.counts = undefined;
     mocks.countsUri = null;
+    mocks.feed = { feed: null, isLoading: false };
+    mocks.feedArgs = [];
+    mocks.writes = [];
+    mocks.tags.addTag.mockImplementation(() => mocks.writes.push(mocks.tagsUri));
   });
 
   it.each([
@@ -1173,6 +1210,333 @@ describe('ResourceActions', () => {
       fireEvent.click(within(group).getByRole('link', { name: 'TIDAL' }));
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+  });
+
+  describe('a series date’s tags: this date or all dates', () => {
+    const DATE: TPinakesResourceDetail = meetupDateFixture;
+    const FEED = {
+      id: '51ee469240e25fe6a378dc8d317e3f89',
+      uri: 'https://www.meetup.com/bitcoin-meetup-switzerland/events/ical/',
+    };
+    const SCOPE_LABEL = /^Tags for this date or for all dates/;
+    const renderDate = (props: Partial<React.ComponentProps<typeof ResourceActions>> = {}) =>
+      render(
+        <ResourceActions
+          uri={DATE.uri}
+          spellings={DATE.aliases}
+          tagsLabel="Tags on this event"
+          card={DATE}
+          {...props}
+        />,
+      );
+    const lastOtherLinks = () => mocks.otherLinkReads.at(-1)!;
+    const pickScope = (name: string) => {
+      openMenu(SCOPE_LABEL);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(name, 'i') }));
+    };
+
+    beforeEach(() => {
+      mocks.feed = { feed: FEED, isLoading: false };
+    });
+
+    it('offers no suggested tags on a series date, whose tag bar may write on its feed', () => {
+      renderDate({ card: { ...DATE, labels: ['meetup'] } });
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute('data-suggested', 'none');
+    });
+
+    it('shows no switch for an event with no feed, nor for a card that is no event', () => {
+      mocks.feed = { feed: null, isLoading: false };
+      const { unmount } = renderDate();
+      expect(screen.queryByRole('button', { name: SCOPE_LABEL })).toBeNull();
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute('data-scope', 'none');
+      unmount();
+
+      mocks.feed = { feed: FEED, isLoading: false };
+      const video: TPinakesResourceDetail = videoFixture;
+      render(<ResourceActions uri={video.uri} tagsLabel="Tags on this video" card={video} />);
+      expect(mocks.feedArgs.at(-1)?.[0]).toBeNull();
+    });
+
+    it('starts on this date: the tags on the date’s link, the feed’s tags read with its other links as “all dates”', () => {
+      renderDate();
+
+      const trigger = screen.getByRole('button', { name: SCOPE_LABEL });
+      expect(trigger).toHaveTextContent('This date');
+      expect(trigger).toHaveAccessibleName('Tags for this date or for all dates: This date');
+      expect(mocks.feedArgs.at(-1)).toEqual([DATE, { enabled: true, links: [DATE.uri, ...DATE.aliases] }]);
+      expect(mocks.tagsUri).toBe(DATE.uri);
+      expect(mocks.tagsOptions.at(-1)).toMatchObject({ spellings: DATE.aliases });
+      expect(lastOtherLinks()).toEqual({ links: [{ uri: FEED.uri, name: 'All dates' }], options: { byIdsOnly: true } });
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute('data-scope', `all dates: ${FEED.uri}`);
+
+      fireEvent.click(screen.getByTestId('tag-bar-write'));
+      expect(mocks.writes).toEqual([DATE.uri]);
+    });
+
+    it('reads, writes and removes tags on the date’s link alone until its group tells which links are the calendar’s', () => {
+      mocks.feed = { feed: null, isLoading: true, isUnknown: true };
+      renderDate({ spellings: [FEED.uri, ...DATE.aliases] });
+      expect(mocks.tagsUri).toBe(DATE.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual([]);
+    });
+
+    it('keeps the tags on the other links people wrote for the calendar with those for all dates', () => {
+      const REF = 'https://cal.example/zurich-meetups';
+      mocks.feed = { feed: { ...FEED, refs: [REF] }, isLoading: false };
+      renderDate({ spellings: [REF, ...DATE.aliases] });
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+      expect(lastOtherLinks().links).toEqual([
+        { uri: FEED.uri, name: 'All dates' },
+        { uri: REF, name: 'All dates' },
+      ]);
+
+      pickScope('All dates');
+      expect(mocks.tagsUri).toBe(FEED.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual([REF]);
+    });
+
+    describe('its Save and counts, with the calendar’s links among its spellings', () => {
+      const REF = 'https://cal.example/zurich-meetups';
+      const ESCAPED = FEED.uri.replace('bitcoin-meetup', 'bitcoin%2Dmeetup');
+      const SPELLINGS = [FEED.uri, ...DATE.aliases, REF, ESCAPED];
+      const savedLinks = () => [...mocks.collectionParams!.itemUris];
+
+      it('are on the date’s own links, on a card', () => {
+        mocks.feed = { feed: { ...FEED, refs: [REF] }, isLoading: false };
+        renderDate({ spellings: SPELLINGS });
+        expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+        expect(mocks.countsSpellings).toEqual(DATE.aliases);
+      });
+
+      it('are on the date’s link alone until its group tells which links are the calendar’s, on a card', () => {
+        mocks.feed = { feed: null, isLoading: true, isUnknown: true };
+        renderDate({ spellings: SPELLINGS });
+        expect(savedLinks()).toEqual([DATE.uri]);
+        expect(mocks.countsSpellings).toEqual([]);
+      });
+
+      it('are the same on its page', () => {
+        const page = { spellings: SPELLINGS, card: undefined };
+        mocks.feed = { feed: null, isLoading: false };
+        const { unmount } = renderDate({ ...page, eventFeed: { ...FEED, refs: [REF] } });
+        expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+        unmount();
+
+        renderDate({ ...page, eventFeed: null, isEventFeedUnknown: true });
+        expect(savedLinks()).toEqual([DATE.uri]);
+      });
+
+      describe('and those of a second calendar the date is in', () => {
+        const OTHER = 'https://other.example/events/?ical=1';
+        const OTHER_REF = 'https://other.example/whats-on';
+        const LINKS = [...SPELLINGS, OTHER, OTHER_REF];
+        const BOTH = { ...FEED, refs: [REF], others: [[OTHER, OTHER_REF]] };
+
+        it.each([
+          ['a card', () => ({ spellings: LINKS })],
+          ['its page', () => ({ spellings: LINKS, card: undefined, eventFeed: BOTH })],
+        ])('are on the date’s own links, with its tags, on %s', (_name, props) => {
+          mocks.feed = { feed: BOTH, isLoading: false };
+          renderDate(props());
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.countsSpellings).toEqual(DATE.aliases);
+          expect(mocks.tagsUri).toBe(DATE.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+
+          // All dates is one calendar's: its tags are never written on the other
+          pickScope('All dates');
+          expect(mocks.tagsUri).toBe(FEED.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual([REF]);
+        });
+
+        it('are on one calendar’s links where the link acted on is that calendar’s', () => {
+          mocks.feed = { feed: BOTH, isLoading: false };
+          renderDate({ uri: OTHER, spellings: [DATE.uri, FEED.uri, OTHER_REF, REF] });
+          expect(savedLinks()).toEqual([OTHER, OTHER_REF]);
+        });
+
+        it.each([
+          ['no feed', null],
+          ['the first calendar as its feed', FEED],
+        ])('leave out a calendar only the rows of its list name, with %s, for the tags too', (_name, feed) => {
+          mocks.feed = { feed, isLoading: false };
+          renderDate({ spellings: [OTHER, ...DATE.aliases], card: { ...DATE, calendar_links: [OTHER] } });
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.tagsUri).toBe(DATE.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+        });
+
+        it.each([
+          ['no feed, on a card', null, { calendarLinks: [OTHER] }, {}],
+          ['the first calendar as its feed, on a card', FEED, { calendarLinks: [OTHER] }, {}],
+          ['no feed, on its page', null, {}, { card: undefined, eventFeed: null, eventCalendarLinks: [OTHER] }],
+          [
+            'the first calendar as its feed, on its page',
+            FEED,
+            {},
+            { card: undefined, eventFeed: FEED, eventCalendarLinks: [OTHER] },
+          ],
+        ])('leave out a calendar its group named before, with %s, for the tags too', (_name, feed, read, props) => {
+          mocks.feed = { feed, isLoading: false, ...read };
+          renderDate({ spellings: [OTHER, ...DATE.aliases], ...props });
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.countsSpellings).toEqual(DATE.aliases);
+          expect(mocks.tagsUri).toBe(DATE.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+        });
+
+        it.each([
+          ['a card', () => ({ card: { ...DATE, group: null } })],
+          ['its page', () => ({ card: undefined, eventFeed: null, isEventDate: true })],
+          [
+            'its page, in another calendar',
+            () => ({ card: undefined, eventFeed: { ...FEED, uri: OTHER }, isEventDate: true }),
+          ],
+        ])('leave out a link of a calendar’s form that no answer names, on %s', (_name, props) => {
+          mocks.feed = { feed: null, isLoading: false };
+          renderDate({ spellings: [FEED.uri, ...DATE.aliases], ...props() });
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.countsSpellings).toEqual(DATE.aliases);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+        });
+      });
+
+      it('are on the calendar’s links alone where the link acted on is the calendar’s', () => {
+        renderDate({ uri: FEED.uri, spellings: [DATE.uri, ...DATE.aliases, ESCAPED] });
+        expect(savedLinks()).toEqual([FEED.uri, ESCAPED]);
+      });
+    });
+
+    it('offers both in the post menu’s one-of-N style, the current one checked', () => {
+      renderDate();
+      openMenu(SCOPE_LABEL);
+
+      const items = screen.getAllByRole('menuitemradio');
+      expect(items.map((item) => item.textContent)).toEqual(['This date', 'All dates']);
+      expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+      // The choice shown is named so, as the composer's embedded link switch names it
+      expect(items.map((item) => item.getAttribute('aria-label'))).toEqual([
+        'This date (shown)',
+        'Show tags for all dates',
+      ]);
+      expect(items[0].querySelector('.lucide-check')).not.toBeNull();
+      expect(items[1].querySelector('.lucide-check')).toBeNull();
+    });
+
+    it('on all dates, reads and writes the feed’s tags, the date’s own as “this date”; the rest stays on the date', () => {
+      renderDate({ collectionsCount: 2 });
+      pickScope('All dates');
+
+      expect(screen.getByRole('button', { name: SCOPE_LABEL })).toHaveTextContent('All dates');
+      // The trigger's name says which one applies now
+      expect(screen.getByRole('button', { name: SCOPE_LABEL })).toHaveAccessibleName(
+        'Tags for this date or for all dates: All dates',
+      );
+      expect(mocks.tagsUri).toBe(FEED.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings ?? []).toEqual([]);
+      expect(lastOtherLinks().links).toEqual([
+        { uri: DATE.uri, name: 'This date' },
+        ...DATE.aliases.map((uri) => ({ uri, name: 'This date' })),
+      ]);
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute('data-uri', FEED.uri);
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute(
+        'data-scope',
+        `this date: ${[DATE.uri, ...DATE.aliases].join(' ')}`,
+      );
+      // Counts, saves and replies stay the date's
+      expect(mocks.countsUri).toBe(DATE.uri);
+
+      fireEvent.click(screen.getByTestId('tag-bar-write'));
+      pickScope('This date');
+      fireEvent.click(screen.getByTestId('tag-bar-write'));
+      expect(mocks.writes).toEqual([FEED.uri, DATE.uri]);
+    });
+
+    it('on the page, takes the feed it is given and joins the feed’s tags to the page’s other links’ ones', () => {
+      mocks.otherReads = [{ link: { uri: FEED.uri, name: 'All dates' }, tags: [tag('weekly')] }];
+      const otherTagList = [{ label: 'rock', taggers: ['b'], count: 1, isComplete: true, sources: [] }];
+      render(
+        <ResourceActions
+          uri={DATE.uri}
+          tagsLabel="Tags on this event"
+          otherTagList={otherTagList}
+          eventFeed={FEED}
+          size="large"
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: SCOPE_LABEL })).toBeInTheDocument();
+      expect(mocks.feedArgs.at(-1)?.[0]).toBeNull();
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute('data-other-tags', 'weekly,rock');
+    });
+  });
+
+  describe('a feed’s date in the agenda (its footer as `ResourceInstanceCard` closes it)', () => {
+    const SCOPE_LABEL = /^Tags for this date or for all dates/;
+    /** The footer of a search row, with the links `ResourceInstanceCard` gives it. */
+    const renderRow = (row: TPinakesCard) => {
+      const target = getResourceTarget(row, getResourceSearchRowUri(row));
+      mocks.feed = { feed: getEventFeed(row, null), isLoading: false };
+      return render(
+        <ResourceActions uri={target.uri} spellings={target.spellings} tagsLabel="Tags on this event" card={row} />,
+      );
+    };
+    const pickScope = (name: string) => {
+      openMenu(SCOPE_LABEL);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(name, 'i') }));
+    };
+    const readLinks = () => mocks.otherLinkReads.at(-1)!.links.map((link) => `${link.name}: ${link.uri}`);
+
+    it('tags a Meetup date with no page card of its own on its date page, the feed on all dates, never both', () => {
+      const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
+      const feed = nov25.occurrence!.feed_uri;
+      renderRow(nov25);
+
+      // This date: the date page's link alone, read, written and removed there
+      expect(mocks.tagsUri).toBe(nov25.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings ?? []).toEqual([]);
+      // The feed's tags once, as all dates'
+      expect(readLinks()).toEqual([`All dates: ${feed}`]);
+      fireEvent.click(screen.getByTestId('tag-bar-write'));
+
+      pickScope('All dates');
+      expect(mocks.tagsUri).toBe(feed);
+      expect(mocks.tagsOptions.at(-1)?.spellings ?? []).toEqual([]);
+      expect(readLinks()).toEqual([`This date: ${nov25.uri}`]);
+      fireEvent.click(screen.getByTestId('tag-bar-write'));
+
+      expect(mocks.writes).toEqual([nov25.uri, feed]);
+    });
+
+    it('never writes or removes on a feed link from this date, also when the two differ by a reserved escape', () => {
+      const [nov25]: TPinakesCard[] = meetupCollapsedFixture.items;
+      const feed = 'https://cal.example/events%2Fical';
+      const row: TPinakesCard = {
+        ...nov25,
+        uri: 'https://cal.example/events/ical',
+        refs: [feed],
+        occurrence: { ...nov25.occurrence!, feed_uri: feed },
+      };
+      renderRow(row);
+
+      expect(screen.getByRole('button', { name: SCOPE_LABEL })).toBeInTheDocument();
+      expect(mocks.tagsUri).toBe(row.uri);
+      // The set the bar writes and removes on: the date's links only
+      expect([mocks.tagsUri, ...(mocks.tagsOptions.at(-1)?.spellings ?? [])]).not.toContain(feed);
+      expect(readLinks()).toEqual([`All dates: ${feed}`]);
+    });
+
+    it('shows no switch for a calendar’s date whose link is the calendar, and tags the calendar as before', () => {
+      const [holiday]: TPinakesCard[] = holidaysFixture.items;
+      const target = getResourceTarget(holiday, getResourceSearchRowUri(holiday));
+      renderRow(holiday);
+
+      expect(screen.queryByRole('button', { name: SCOPE_LABEL })).toBeNull();
+      expect(screen.getByTestId('resource-tag-bar-stub')).toHaveAttribute('data-scope', 'none');
+      expect(mocks.tagsUri).toBe(target.uri);
+      expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(target.spellings);
+      expect(mocks.otherLinkReads.at(-1)?.links ?? []).toEqual([]);
     });
   });
 });

@@ -10,7 +10,7 @@ import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
 import { ResourceFamily } from '@/molecules/ResourceCard/ResourceCard.types';
 import { getResourceFamily, getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
-import { withDateStatus } from '@/pipes/resource/resource.events';
+import { withDateStatus, withKnownCalendars } from '@/pipes/resource/resource.events';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
 import { PinakesStatus, type TPinakesCardView, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
@@ -290,8 +290,9 @@ export function usePinakesCard(
     setAnswer,
   );
   if (hasSettledCard) {
-    // The page of a calendar's date does not take back that the calendar cancelled it
-    const data = read.data ? withDateStatus(read.data, givenCard) : givenCard;
+    // The page of a calendar's date does not take back that the calendar cancelled it, nor what its row knows of
+    // the calendars the date is in
+    const data = read.data ? withKnownCalendars(withDateStatus(read.data, givenCard), [givenCard]) : givenCard;
     return { data, isLoading: false, isError: false };
   }
   if (resolved.card && read.data === null) return { data: resolved.card, isLoading: false, isError: false };

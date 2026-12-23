@@ -1,12 +1,12 @@
 /**
  * Pinakes API shapes, hand-written from `GET <pinakes>/v1/openapi.json` (components `Card`,
  * `ResourceDetail` = `Card` + `Details`, `AlsoOn`, `OpenIn`, `GroupRef`, `GroupDetail`,
- * `SearchResponse`, `Facets`, `TypeFacet`, `Point`, `VenueRef`, `OccurrenceKey`).
+ * `SearchResponse`, `Facets`, `TypeFacet`, `Point`, `VenueRef`, `OccurrenceKey`, `OccurrencePage`).
  *
  * `Card.credits` (`Credit`) is optional: not every Pinakes deployment sends it yet.
  *
  * Only the fields the app reads are typed; the API carries more (`bbox`, `from`, `maybe_same`,
- * ...). Fields the schema lists as required are required here; every other field is
+ * `embed`, ...). Fields the schema lists as required are required here; every other field is
  * optional and nullable, as the schema declares it ("Absent values are null").
  * The captured responses in `./fixtures` are checked against these types in `pinakes.test.ts`.
  */
@@ -413,7 +413,19 @@ export interface TPinakesRelated {
  * missing `tz`/`all_day` enrich via `by-uri` once on screen and `/resource?uri=` and selected map
  * pins read full `Details`.
  */
-export type TPinakesCardView = TPinakesCard & Partial<TPinakesResourceDetail>;
+export type TPinakesCardView = TPinakesCard &
+  Partial<TPinakesResourceDetail> & {
+    /**
+     * Set by the app, never by Pinakes: links that the rows read with this event name as a calendar's
+     * (`withKnownCalendars`), so none is taken for a link of the event itself.
+     */
+    calendar_links?: readonly string[];
+    /**
+     * Set by the app, never by Pinakes: the groups besides `group` that other answers about this event name
+     * (`getKnownGroups`). Read at different times they may differ, and either may tell which links are a calendar's.
+     */
+    other_groups?: readonly NonNullable<TPinakesCard['group']>[];
+  };
 
 /** `ResourceDetail`: a resource read (`by-uri`, `resources/{id}`), the card plus `Details`. */
 export interface TPinakesResourceDetail extends TPinakesCard {
@@ -462,6 +474,20 @@ export interface TPinakesGroupDetail {
   members: TPinakesCard[];
   /** The type most members have. */
   type?: string | null;
+}
+
+/** What a card says of its group, to tell a read of the group made before that (`isWholeGroup`). */
+export interface TPinakesGroupExpectation {
+  /** How many members it has (`card.group.size`). */
+  size: number;
+  /** The card's own `id`, one of them. */
+  member: string;
+}
+
+/** `OccurrencePage`: `GET /v1/resources/{id}/occurrences`, one card per calendar instance, by start. */
+export interface TPinakesOccurrencePage {
+  items: TPinakesCard[];
+  cursor?: string | null;
 }
 
 /** `TypeFacet`: one card type and where it sits in schema.org. */

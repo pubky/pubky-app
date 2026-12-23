@@ -18,6 +18,7 @@ import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
 import { TimelineLoadingMore } from '@/molecules/Timeline/TimelineLoadingMore';
 import { TimelineLoadMore } from '@/molecules/Timeline/TimelineLoadMore';
 import { TimelineStateWrapper } from '@/molecules/Timeline/TimelineStateWrapper/TimelineStateWrapper';
+import { withListedCalendars } from '@/pipes/resource/resource.events';
 import { LAYOUT, type LayoutType } from '@/stores/home/home.types';
 
 const RESOURCE_SKELETON_COUNT = 3;
@@ -42,7 +43,7 @@ interface ResourceTimelineFeedProps {
  */
 export function ResourceTimelineFeed({ search, layout, children, leadingItem, emptyState }: ResourceTimelineFeedProps) {
   const ui = useTranslations('ResourceTimelineFeed');
-  const { uris, cardsByUri, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
+  const { uris, cardsByUri, calendars, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
   // No retry helps a search no source can answer
   const retryButton = unavailable ? null : (
     <Button variant={ButtonVariant.SECONDARY} type="button" onClick={retry}>
@@ -105,7 +106,12 @@ export function ResourceTimelineFeed({ search, layout, children, leadingItem, em
           >
             {leadingItem}
             {uris.map((uri) => (
-              <ResourceItem key={uri} uri={uri} card={cardsByUri?.[uri]} data-testid="resource-feed-item" />
+              <ResourceItem
+                key={uri}
+                uri={uri}
+                card={withListedCalendars(cardsByUri?.[uri], calendars)}
+                data-testid="resource-feed-item"
+              />
             ))}
           </Container>
 

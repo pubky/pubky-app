@@ -4,8 +4,20 @@ import {
   PINAKES_VIEW_RESOLVE_PAUSE_MS,
   PINAKES_VIEW_RESOLVES_AT_ONCE,
 } from '@/config/pinakes';
+import { ServerErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
+import { readEventCard } from '@/pipes/resource/resource.cards';
+import {
+  getDateStatus,
+  getGroupPage,
+  hasSameSummary,
+  type TEventInstance,
+  toEventInstance,
+  withDateStatus,
+} from '@/pipes/resource/resource.events';
 import {
   buildResourceSearchParams,
   type TResourceQuery,
@@ -16,9 +28,16 @@ import type {
   TPinakesCard,
   TPinakesEpisodePage,
   TPinakesGroupDetail,
+  TPinakesGroupExpectation,
   TPinakesResourceDetail,
   TPinakesSearchResponse,
 } from '@/services/pinakes/pinakes.types';
+
+/**
+ * How new a card read must be to stand for "read now" (milliseconds): the read an ask just made
+ * itself. Asking Pinakes again right after it would say the same.
+ */
+const JUST_READ_MS = 1_000;
 
 /**
  * External resource cards from Pinakes. Network only: a card enriches a link the way its Open
@@ -41,7 +60,10 @@ export class PinakesApplication {
   private static readonly viewWanted = new Map<string, number>();
 
   /** One link's card, or `null` when Pinakes has none (or is not configured). */
-  static async fetchCardByUri(uri: string, options?: { fresh?: boolean }): Promise<TPinakesResourceDetail | null> {
+  static async fetchCardByUri(
+    uri: string,
+    options?: { fresh?: boolean; maxAge?: number },
+  ): Promise<TPinakesResourceDetail | null> {
     const card = await PinakesService.fetchCardByUri(uri, options);
     return card ? withNormalizedCredits(card) : null;
   }
@@ -174,15 +196,117 @@ export class PinakesApplication {
     return page ? { ...page, items: page.items.map(withNormalizedCredits) } : null;
   }
 
+  /**
+   * One page of a calendar's dates from `from` on (RFC 3339), by start: one card per instance and
+   * the next page's cursor (`null` at the end). No dates for a resource that is no calendar, one
+   * Pinakes does not know, or without Pinakes. `fresh` asks Pinakes again whatever its cache holds
+   * (a list started over); `keepUntil` keeps the page until its window ends (epoch milliseconds).
+   * Each date is as specified, without an optional value that is not (`readEventCard`).
+   *
+   * @throws AppError when Pinakes fails or refuses the page (an expired cursor is a 400), or when a date
+   * on it lacks what it needs
+   */
+  static async fetchOccurrences(
+    id: string,
+    {
+      from,
+      limit,
+      cursor,
+      fresh,
+      keepUntil,
+    }: { from: string; limit: number; cursor?: string | null; fresh?: boolean; keepUntil?: number },
+  ): Promise<{ cards: TPinakesCard[]; cursor: string | null }> {
+    const page = await PinakesService.fetchOccurrences(
+      id,
+      { from, limit, cursor: cursor ?? undefined },
+      { fresh, ...(keepUntil !== undefined ? { keepUntil } : {}) },
+    );
+    if (!page) return { cards: [], cursor: null };
+    const cards = Array.isArray(page.items) ? page.items.map(readEventCard) : [null];
+    if (cards.includes(null)) {
+      throw Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Failed to read the dates of a calendar', {
+        service: ErrorService.Pinakes,
+        operation: 'fetchOccurrences',
+      });
+    }
+    return {
+      cards: cards.filter((card) => card !== null).map(withNormalizedCredits),
+      cursor: page.cursor ?? null,
+    };
+  }
+
+  /**
+   * The rows of an event search as a list of events shows them (`toEventInstance`), one per row in
+   * the rows' order. Each event that is no calendar occurrence is read by its own link for its
+   * details (time zone, venue, status), from the cache when a card of it was read before; a read
+   * that fails leaves the row as the search gave it. An occurrence is never read: a read by its
+   * link answers its calendar, not the instance.
+   *
+   * A feed's date in a group (`group.size` 2 or more: a date page joined with it; a search that keeps
+   * one row per group keeps the feed's) stands for its page: the group's member that is no feed's date
+   * (`getGroupPage`), read and shown as a page row is, in the row's place. The group is the shared
+   * group read (`fetchGroup`, one per group, cached for every row and card of it); without a page, or
+   * when it cannot be read, the feed's date stays.
+   *
+   * The row is what the search says now; the cache may hold the event's read from before it
+   * changed. Details that say another name, time or place than the row (`hasSameSummary`) are read
+   * again, once, unless they were read this very moment (`JUST_READ_MS`: the read was no cache
+   * hit, and asking again would say the same), so the row never shows the venue, zone or status
+   * of the event as it was. What the row itself says (name, times, point) is always the row's.
+   *
+   * The page and the details are as specified, without an optional value that is not (`readEventCard`); one
+   * that lacks what it needs counts as not read.
+   *
+   * A date its calendar says is off (cancelled) still says so with its page's details (`withDateStatus`).
+   *
+   * The details' other links of the event (`aliases`) come along, never the link of a calendar whose
+   * dates are among `cards`.
+   */
+  static async fetchEventInstances(cards: readonly TPinakesCard[]): Promise<TEventInstance[]> {
+    return Promise.all(
+      cards.map(async (row) => {
+        const card = row.occurrence ? await this.getDatePage(row) : row;
+        if (card.occurrence) return toEventInstance(card, null);
+        // The error is reported by its factory; the row stays
+        const read = (options?: { maxAge: number }) => this.fetchEventDetails(card.uri, options).catch(() => null);
+        const details = await read();
+        const isEarlier = details?.id === card.id && !hasSameSummary(card, details);
+        const instance = toEventInstance(card, isEarlier ? await read({ maxAge: JUST_READ_MS }) : details, cards);
+        return withDateStatus(instance, getDateStatus(row));
+      }),
+    );
+  }
+
+  /** An event's own read, for its row in a list (`fetchEventInstances`). */
+  private static async fetchEventDetails(
+    uri: string,
+    options?: { maxAge: number },
+  ): Promise<TPinakesResourceDetail | null> {
+    const details = await this.fetchCardByUri(uri, options);
+    const card = readEventCard(details);
+    return details && card && { ...card, aliases: card.aliases ?? [], keys: details.keys };
+  }
+
+  /** A feed's date's page, from its group (`fetchEventInstances`), else the date itself. */
+  private static async getDatePage(card: TPinakesCard): Promise<TPinakesCard> {
+    if (!card.group || card.group.size < 2) return card;
+    // The error is reported by its factory; the feed's date stays
+    const group = await this.fetchGroup(card.group.id).catch(() => null);
+    return readEventCard(getGroupPage(group?.members)) ?? card;
+  }
+
   /** What the people who tagged the resource also referenced. */
   static async fetchRelated(id: string, limit: number): Promise<TPinakesCard[]> {
     const cards = await PinakesService.fetchRelated(id, limit);
     return cards.map(withNormalizedCredits);
   }
 
-  /** A group's member cards, or `null` when the group is gone (or Pinakes is not configured). */
-  static async fetchGroup(id: string): Promise<TPinakesGroupDetail | null> {
-    const group = await PinakesService.fetchGroup(id);
+  /**
+   * A group's member cards, or `null` when the group is gone (or Pinakes is not configured). With `expects`, one
+   * cached before the card or another member joined it is asked for again (`PinakesService.fetchGroup`).
+   */
+  static async fetchGroup(id: string, expects?: TPinakesGroupExpectation): Promise<TPinakesGroupDetail | null> {
+    const group = await (expects ? PinakesService.fetchGroup(id, expects) : PinakesService.fetchGroup(id));
     return group ? { ...group, members: group.members.map(withNormalizedCredits) } : null;
   }
 
@@ -193,6 +317,16 @@ export class PinakesApplication {
   static getCachedGroup(id: string): TPinakesGroupDetail | null | undefined {
     const group = PinakesService.getCachedGroup(id);
     return group ? { ...group, members: group.members.map(withNormalizedCredits) } : group;
+  }
+
+  /** The ones among an event's links any answer named as a calendar's (`PinakesService.getNamedCalendarLinks`). */
+  static getNamedCalendarLinks(id: string | undefined, links: readonly string[]): string[] {
+    return PinakesService.getNamedCalendarLinks(id, links);
+  }
+
+  /** Follows them (`PinakesService.subscribeCalendarLinks`); returns the unsubscribe. */
+  static subscribeCalendarLinks(listener: () => void): () => void {
+    return PinakesService.subscribeCalendarLinks(listener);
   }
 
   /** One page of a show's episodes; an empty last page when Pinakes does not know the show (or is not configured). */

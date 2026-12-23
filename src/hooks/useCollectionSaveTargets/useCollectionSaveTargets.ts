@@ -30,6 +30,7 @@ import type {
  */
 export function useCollectionSaveTargets({
   itemUris,
+  unsureUris = [],
   isPickerOpen,
   active = true,
   commitToggle,
@@ -78,8 +79,11 @@ export function useCollectionSaveTargets({
       description: collection.content.description ?? '',
       isSaved,
       isUpdating: updatingCollectionIds.has(id) || (localReads.pendingReads.get(id) ?? 0) > readVersion,
+      ...(unsureUris.some((uri) => collection.content.items?.includes(uri)) && { holdsUnsure: true }),
     };
   });
+
+  const unsure = unsureUris.filter((uri) => collections.some(({ content }) => content.items?.includes(uri)));
 
   const setCollectionUpdating = (collectionId: string, isUpdating: boolean) => {
     setUpdatingCollectionIds((current) => {
@@ -165,6 +169,7 @@ export function useCollectionSaveTargets({
 
   return {
     collections: saveTargets,
+    unsure,
     isCollectionsLoading: isCollectionsLoading && collections.length === 0,
     isCreatingCollection,
     hasMoreCollections,

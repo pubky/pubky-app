@@ -4,11 +4,15 @@ export type CollectionSaveTarget = {
   description: string;
   isSaved: boolean;
   isUpdating: boolean;
+  /** It holds one of `unsureUris`: the item may be in it already. */
+  holdsUnsure?: boolean;
 };
 
 export interface UseCollectionSaveTargetsParams {
   /** The item's spellings; a new collection gets the first. */
   itemUris: readonly string[];
+  /** Links that may be the item's or another's: told where a collection holds one (`unsure`), never toggled. */
+  unsureUris?: readonly string[];
   /** Drives collection pagination: the picker loads more pages only while open. */
   isPickerOpen: boolean;
   /** Scopes the sign-in wait (`useRequireAuth`); an inactive owner never writes. */
@@ -23,6 +27,8 @@ export interface UseCollectionSaveTargetsParams {
 
 export interface UseCollectionSaveTargetsResult {
   collections: CollectionSaveTarget[];
+  /** The `unsureUris` held by one of `collections`. */
+  unsure: readonly string[];
   isCollectionsLoading: boolean;
   isCreatingCollection: boolean;
   hasMoreCollections: boolean;

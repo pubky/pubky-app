@@ -3,10 +3,11 @@
 Captured from a Pinakes instance (`api_shape` 2) on 2026-11-04. Each file is the response body exactly as
 served (`curl -sS -o <file> '<url>'`), unmodified and unformatted, except the `*.enriched.json`
 files and `search.related.because.json`, which are not captures (see _Enriched fixtures_ and
-_Related rows with `because`_ below), and two captures with made-up ids (see _Edited captures_
-below); `.prettierignore` keeps
-Prettier off them. They are typed against `../pinakes.types.ts` in `../pinakes.test.ts`, so a
-schema drift in a re-capture fails the typecheck.
+_Related rows with `because`_ below), two captures with made-up ids (see _Edited captures_ below),
+and the files a later section names as trimmed or edited, with its own capture date (_Meetup series
+fixtures_, _Place and event fixtures_); `.prettierignore` keeps Prettier off them. They are typed
+against `../pinakes.types.ts` in `../pinakes.test.ts`, so a schema drift in a re-capture fails the
+typecheck.
 
 | File                            | HTTP | Request (`GET`, on the origin above)                                                                                                                | What it is                                  |
 | ------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -88,3 +89,49 @@ Replace it with a real capture once an instance serves `because`.
 
 To re-capture, run the same requests against a Pinakes instance and update the date above; do not
 edit the bodies by hand.
+
+## Meetup series fixtures (`*meetup*.json`): captured 2026-11-14, five trimmed
+
+Captured from the candidate Pinakes (the preview's) for one Meetup series, a date page per date
+joined with the organiser's iCal feed. `by-uri.meetup-date.json` (`/v1/resources/by-uri?uri=…/events/316908442/`:
+the Dec 9 page, its token link the `uri`, its number link an alias), `by-uri.meetup-date-jan6.json`
+(the Jan 6 page, the same way) and `by-uri.meetup-feed.json` (the feed, `DataFeed`) are as served.
+`group.meetup-date.json` (`/v1/groups/73214ce6c99037f938ec3f80773de156`: the page and the feed's
+date of it) and `occurrences.meetup.json` (`/v1/resources/51ee469240e25fe6a378dc8d317e3f89/occurrences`)
+are trimmed: each card's `description` (the same long text on every date) is left out, nothing else.
+So are `group.meetup-date-jan6.json` (the Jan 6 page's group), `search.meetup.json`
+(`/v1/search?q=Bitcoin Meetup&type=Event&sort=start&from=now`: the Dec 9 and Jan 6 dates twice, page and
+feed's date) and `search.meetup-collapsed.json` (the same with `collapse=group`, as the agenda asks: those
+two dates only as the feed's rows, each with its group), captured once posts referenced the dates.
+
+Trimmed, five in all: `group.meetup-date.json`, `group.meetup-date-jan6.json`, `occurrences.meetup.json`,
+`search.meetup.json` and `search.meetup-collapsed.json`. A re-capture of any of them leaves each card's
+`description` out again.
+
+## Place and event fixtures: captured 2026-11-13, two edited
+
+Four captures for places, calendars and the events agenda. The date is the one the files themselves
+carry: the two searches' cursors hold the time of their search (2026-11-13), the occurrences' cursor
+the start of its window (2026-11-13T00:00:00Z). `by-uri.place-cafe.json` holds no time of its read
+(its card was last updated 2026-11-09) and was added with the other three. Neither the instance nor the
+requests were kept with the files, so each request in the table is inferred from its body.
+
+| File                        | HTTP | Request (`GET`)                                                                                                                     | What it is                                                                                   |
+| --------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `by-uri.place-cafe.json`    | 200  | `/v1/resources/by-uri?uri=https%3A%2F%2Fwww.openstreetmap.org%2Fnode%2F270803095`                                                   | `CafeOrCoffeeShop` (an OpenStreetMap node) with `point`, `address`, `category` and `bbox`    |
+| `occurrences.holidays.json` | 200  | `/v1/resources/2950248974677c9ca34f1f67b8a2da80/occurrences`, from 2026-11-13T00:00:00Z, 3 rows (as `from` and a limit of 3 answer) | a holiday calendar's (`DataFeed`) next 3 dates, each with the calendar's `uri`, and a cursor |
+| `search.events.json`        | 200  | `/v1/search` of events in start order (as `type=Event&sort=start` answers), 6 rows; its parameters are unknown                      | 3 event pages, each with a `point`, among 3 dates of the holiday calendar, and a cursor      |
+| `search.places-nearby.json` | 200  | `/v1/search` around the café's point, nearest first, 7 rows; its radius and other parameters are unknown                            | 7 places, each with a `point`, the café itself first, and a cursor                           |
+
+`by-uri.place-cafe.json` and `occurrences.holidays.json` are as served. Two files are edited, so that
+no fixture carries a private person's name or details (`docs/development-workflow.md`, _People and
+names_):
+
+- `search.events.json`: `items[3]`, the one event page that is no concert, is not as served. Its `id`,
+  `uri`, `refs`, `name`, `description` and `image` are made-up text and its `point` is moved to the
+  centre of the same city. The other five items and the cursor are as served.
+- `search.places-nearby.json`: the `author` of the two image credits (`items[3]` and `items[6]`) is
+  replaced with `Alice Example` and `Bob Example`. The rest is as served.
+
+A re-capture makes the same replacements before it is committed. The performers of the two concerts
+and the cafés' trade names are public catalogue data and are kept.

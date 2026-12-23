@@ -27,10 +27,11 @@ type TToggled = { key: string; isBookmarked: boolean; listing: readonly string[]
  *   for a card in a feed. Inactive, it reads `false` and not loading. Each time it turns `true` the
  *   bookmarks are listed again (loading until they answer): another tab may have changed them.
  * @param options.spellings - Other spellings of `uri` (`getResourceTarget`)
+ * @param options.unsureSpellings - Links that may be another resource's: only told when bookmarked
  */
 export function useResourceBookmark(
   uri: string | null,
-  { active = true, spellings = [] }: UseResourceBookmarkOptions = {},
+  { active = true, spellings = [], unsureSpellings = [] }: UseResourceBookmarkOptions = {},
 ): UseResourceBookmarkResult {
   // The toasts follow a sign-in and a write: said in the language shown then
   const ui = useAsyncTranslations('useResourceBookmark');
@@ -46,6 +47,7 @@ export function useResourceBookmark(
 
   // The spellings the viewer's bookmark is on.
   const bookmarked = key && listing ? links.filter((link) => listing.includes(link)) : [];
+  const unsure = key && listing ? unsureSpellings.filter((link) => listing.includes(link)) : [];
   const shown = key && toggled?.key === key && toggled.listing === listing ? toggled : null;
   const isBookmarked = shown ? shown.isBookmarked : bookmarked.length > 0;
 
@@ -97,5 +99,5 @@ export function useResourceBookmark(
     }
   };
 
-  return { isBookmarked, isLoading: Boolean(key) && listing === undefined, isToggling, toggle };
+  return { isBookmarked, unsure, isLoading: Boolean(key) && listing === undefined, isToggling, toggle };
 }

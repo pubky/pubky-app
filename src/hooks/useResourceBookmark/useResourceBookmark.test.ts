@@ -54,6 +54,19 @@ describe('useResourceBookmark', () => {
     expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledWith({ userId: USER });
   });
 
+  it('tells a bookmark on an unsure link apart: not the link’s, and never written', async () => {
+    const [unsure, other] = ['https://example.com/maybe', 'https://example.com/other'];
+    listing = [unsure];
+    const { result } = renderHook(() => useResourceBookmark(URI, { unsureSpellings: [unsure, other] }));
+
+    await waitFor(() => expect(result.current.unsure).toEqual([unsure]));
+    expect(result.current.isBookmarked).toBe(false);
+    await act(async () => void (await result.current.toggle()));
+    await waitFor(() => expect(result.current.isBookmarked).toBe(true));
+    await act(async () => void (await result.current.toggle()));
+    expect(listing).toEqual([unsure]);
+  });
+
   it('reads nothing until active, then reads once', async () => {
     listing = [URI];
     const { result, rerender } = renderHook(({ active }) => useResourceBookmark(URI, { active }), {

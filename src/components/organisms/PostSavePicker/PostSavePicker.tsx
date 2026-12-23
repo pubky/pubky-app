@@ -2,9 +2,9 @@
 
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, Check, Library, Loader2, Plus, SquareLibrary } from 'lucide-react';
+import { Bookmark, Check, Library, Link2, Loader2, Plus, SquareLibrary } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { getCollectionRoute } from '@/app/routes';
+import { getCollectionRoute, getResourceRoute } from '@/app/routes';
 import { Button, buttonVariants } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -69,6 +69,11 @@ type SavePickerContentProps = {
   layout: SavePickerLayout;
   isBookmarked: boolean;
   isBookmarkBusy: boolean;
+  /**
+   * Links the viewer saved (bookmarked, or in a collection of theirs) that may be the target's or another
+   * resource's: shown before the save targets, each to be opened, so nothing is saved twice unseen.
+   */
+  unsureLinks?: readonly string[];
   collections: PostSaveCollectionTarget[];
   isCollectionsLoading: boolean;
   isCreatingCollection: boolean;
@@ -152,6 +157,14 @@ function SavePickerLoadingRow() {
   );
 }
 
+// The design's pill fill (its `background-dark:input/30` token) is a faint lift over the popover
+// that the app's `outline` variant does not reproduce, because `--input` is an opaque grey here;
+// the muted surface token at low alpha lands on the same value and follows the theme.
+const LINK_PILL_CLASS = cn(
+  buttonVariants({ variant: 'outline', size: 'sm' }),
+  'w-full justify-start bg-muted/25 hover:bg-muted/50',
+);
+
 /**
  * One of the other users' collections that curate the post: an outline pill that
  * opens the collection page. In the dropdown it is a menu item so arrow keys reach
@@ -172,13 +185,6 @@ function OtherCollectionRow({ layout, collectionId }: { layout: SavePickerLayout
   if (!name) return null;
 
   const href = getCollectionRoute(authorId, id);
-  // The design's pill fill (its `background-dark:input/30` token) is a faint lift over the popover
-  // that the app's `outline` variant does not reproduce, because `--input` is an opaque grey here;
-  // the muted surface token at low alpha lands on the same value and follows the theme.
-  const className = cn(
-    buttonVariants({ variant: 'outline', size: 'sm' }),
-    'w-full justify-start bg-muted/25 hover:bg-muted/50',
-  );
   const content = (
     <>
       <Library className="size-4" />
@@ -203,7 +209,7 @@ function OtherCollectionRow({ layout, collectionId }: { layout: SavePickerLayout
   if (layout === 'dropdown') {
     // The className sits on the item so twMerge resolves it against the menu-item base classes.
     return (
-      <DropdownMenuItem asChild className={className} data-cy="post-save-other-collection">
+      <DropdownMenuItem asChild className={LINK_PILL_CLASS} data-cy="post-save-other-collection">
         <Link ref={ttlRef} href={href}>
           {content}
         </Link>
@@ -215,7 +221,40 @@ function OtherCollectionRow({ layout, collectionId }: { layout: SavePickerLayout
   // viewer is already on) would otherwise leave it open over the page.
   return (
     <SheetClose asChild>
-      <Link ref={ttlRef} href={href} className={className} data-cy="post-save-other-collection">
+      <Link ref={ttlRef} href={href} className={LINK_PILL_CLASS} data-cy="post-save-other-collection">
+        {content}
+      </Link>
+    </SheetClose>
+  );
+}
+
+/** A link the viewer saved that may be the target's (`unsureLinks`): the pill opens its page, where Save is its own. */
+function UnsureLinkRow({ layout, uri }: { layout: SavePickerLayout; uri: string }) {
+  const href = getResourceRoute(uri);
+  const content = (
+    <>
+      <Link2 className="size-4" />
+      <Typography
+        as="span"
+        overrideDefaults
+        className="min-w-0 flex-1 truncate text-left text-xs font-bold text-foreground"
+      >
+        {uri.replace(/^https?:\/\//, '')}
+      </Typography>
+    </>
+  );
+  if (layout === 'dropdown') {
+    return (
+      <DropdownMenuItem asChild className={LINK_PILL_CLASS} data-cy="post-save-unsure-link">
+        <Link href={href} title={uri}>
+          {content}
+        </Link>
+      </DropdownMenuItem>
+    );
+  }
+  return (
+    <SheetClose asChild>
+      <Link href={href} title={uri} className={LINK_PILL_CLASS} data-cy="post-save-unsure-link">
         {content}
       </Link>
     </SheetClose>
@@ -297,6 +336,7 @@ function SavePickerContent({
   layout,
   isBookmarked,
   isBookmarkBusy,
+  unsureLinks = [],
   collections,
   isCollectionsLoading,
   isCreatingCollection,
@@ -350,6 +390,19 @@ function SavePickerContent({
 
   return (
     <Container overrideDefaults className={cn('flex w-full flex-col', layout === 'sheet' ? 'gap-4' : 'gap-3')}>
+      {unsureLinks.length > 0 && (
+        <>
+          <Container overrideDefaults className="flex flex-col gap-2" data-cy="post-save-unsure-links">
+            <SavePickerLabel>{ui('savedMaybeForThis')}</SavePickerLabel>
+            <Container overrideDefaults className="flex max-h-48 flex-col gap-2 overflow-y-auto">
+              {unsureLinks.map((uri) => (
+                <UnsureLinkRow key={uri} layout={layout} uri={uri} />
+              ))}
+            </Container>
+          </Container>
+          {separator}
+        </>
+      )}
       <SavePickerLabel>{ui('addToCollection')}</SavePickerLabel>
       {/* Bookmark + collections scroll as one region so a long collection list
           can't push the "New collection" creator off-screen and out of reach.

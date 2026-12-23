@@ -60,11 +60,12 @@ vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
 // What was typed as a tag stays in its field, as in the real bar
 vi.mock('./ResourceTagBar', () => ({ ResourceTagBar: () => <input aria-label="Tag" /> }));
 vi.mock('@/hooks/useResourceBookmark/useResourceBookmark', () => ({
-  useResourceBookmark: () => ({ isBookmarked: true, isLoading: false, isToggling: false, toggle: vi.fn() }),
+  useResourceBookmark: () => ({ isBookmarked: true, unsure: [], isLoading: false, isToggling: false, toggle: vi.fn() }),
 }));
 vi.mock('@/hooks/useResourceSaveTargets/useResourceSaveTargets', () => ({
   useResourceSaveTargets: () => ({
     collections: [],
+    unsure: [],
     isCollectionsLoading: false,
     isCreatingCollection: false,
     hasMoreCollections: false,

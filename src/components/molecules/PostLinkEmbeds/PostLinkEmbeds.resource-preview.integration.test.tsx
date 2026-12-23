@@ -146,7 +146,13 @@ vi.mock('@/hooks/useResourceCounts/useResourceCounts', () => ({
   useResourceCounts: (uri: string) => ({ resourceId: uri, replies: 0, embeds: 0, collections: 0 }),
 }));
 vi.mock('@/hooks/useResourceBookmark/useResourceBookmark', () => ({
-  useResourceBookmark: () => ({ isBookmarked: false, isLoading: false, isToggling: false, toggle: vi.fn() }),
+  useResourceBookmark: () => ({
+    isBookmarked: false,
+    unsure: [],
+    isLoading: false,
+    isToggling: false,
+    toggle: vi.fn(),
+  }),
 }));
 vi.mock('@/hooks/useCollectionSaveTargets/useCollectionSaveTargets', () => ({
   useCollectionSaveTargets: () => ({

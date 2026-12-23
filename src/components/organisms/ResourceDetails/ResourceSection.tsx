@@ -8,8 +8,8 @@ import { CompactUserListItemSkeleton } from '@/organisms/CompactUserListItemSkel
 
 interface ResourceSectionProps {
   title: string;
-  /** Shown after the title (`· N`), when known. */
-  count?: number;
+  /** Shown after the title (`· N`, `· 50+`), when known. */
+  count?: number | string;
   /** A line under the title saying what the list is. */
   description?: string;
   /** Rows (`ResourceListRow`), shown when there is no `message` and the section is not loading. */
@@ -18,9 +18,14 @@ interface ResourceSectionProps {
   message?: string | null;
   /** Rows to show as skeletons while the list is read; nothing is loading when `0` or absent. */
   loadingRows?: number;
-  /** A toggle under the rows, in the sidebar card's footer button (`SidebarSection`): "Show N more". */
-  footer?: { icon: LucideIcon; text: string; onClick: () => void; expanded: boolean };
+  /**
+   * A button under the rows, in the sidebar card's footer (`SidebarSection`): a toggle of rows held
+   * back ("Show N more", with `expanded`), or an action that is none (reading more, trying again).
+   */
+  footer?: { icon: LucideIcon; text: string; onClick: () => void; expanded?: boolean };
   testId: string;
+  /** The section's id, for a link to it (`#other-dates`). */
+  id?: string;
 }
 
 /**
@@ -37,6 +42,7 @@ export function ResourceSection({
   loadingRows = 0,
   footer,
   testId,
+  id,
 }: ResourceSectionProps) {
   const ui = useTranslations('ResourceSection');
   const isLoading = loadingRows > 0;
@@ -44,7 +50,7 @@ export function ResourceSection({
 
   return (
     // A named region (`SidebarSection` is a plain block), busy while its list is read.
-    <Container as="section" overrideDefaults aria-label={title} aria-busy={isLoading} data-testid={testId}>
+    <Container as="section" overrideDefaults id={id} aria-label={title} aria-busy={isLoading} data-testid={testId}>
       {/* The count never wraps alone onto a line of its own in the narrow column. */}
       <SidebarSection
         title={count === undefined ? title : ui('titleCount', { title, count })}
@@ -53,7 +59,7 @@ export function ResourceSection({
         onFooterClick={footer?.onClick}
         footerTestId={footer ? `${testId}-toggle` : undefined}
         footerExpanded={footer?.expanded}
-        footerControls={footer ? listId : undefined}
+        footerControls={footer?.expanded !== undefined ? listId : undefined}
       >
         {description && (
           <Typography size="sm" className="font-normal text-muted-foreground">

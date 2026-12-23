@@ -8,6 +8,7 @@ import { RateLimitErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
+import { joinSearchCards, mergeResourceInstances } from '@/pipes/resource/resource.events';
 import type { TResourceQuery, TResourceSearchFacets } from '@/pipes/resource/resource.search';
 import type {
   TPinakesCard,
@@ -27,6 +28,8 @@ interface UseResourceSearchOptions {
   latestOnFailure?: boolean;
   /** Also read facets of the whole result (`true` for type+tags+extraFacets, `'type'`, or a facet list). */
   facets?: TResourceSearchFacets;
+  /** Also keep the rows' own cards (`cards`): for a list of events, a map of places. */
+  cards?: boolean;
 }
 
 export interface UseResourceSearchResult {
@@ -34,6 +37,17 @@ export interface UseResourceSearchResult {
   uris: string[];
   /** The returned Pinakes cards keyed by row URI, when answered by Pinakes. */
   cardsByUri?: Record<string, TPinakesCard>;
+  /**
+   * With `cards`: the rows' own cards read so far, in order, every instance once
+   * (`mergeResourceInstances`): a calendar's occurrences share one link and stay rows of their own.
+   * None from the stream standing in for Pinakes.
+   */
+  cards: TPinakesCard[];
+  /**
+   * The links of every calendar a row read so far is a date of (`getCalendarLinks`), also of a date `cards` shows
+   * as its page.
+   */
+  calendars?: string[];
   /** The types of the whole result with their paths and counts, with `facets`, once the first page is read. */
   typeFacets: TPinakesTypeFacet[] | null;
   /** Tags the results also carry, with `facets`. */
@@ -68,6 +82,8 @@ type TLoaded = {
   key: string;
   uris: string[];
   cardsByUri: Record<string, TPinakesCard>;
+  cards: TPinakesCard[];
+  calendars: string[];
   typeFacets: TPinakesTypeFacet[] | null;
   relatedTags: string[];
   hostFacets: TPinakesHostFacet[] | null;
@@ -87,6 +103,8 @@ const initialState = (key: string, isEnabled: boolean): TLoaded => ({
   key,
   uris: [],
   cardsByUri: {},
+  cards: [],
+  calendars: [],
   typeFacets: null,
   relatedTags: [],
   hostFacets: null,
@@ -129,14 +147,20 @@ const isRefused = (error: unknown) => isAppError(error) && error.context?.status
  */
 export function useResourceSearch(
   query: TResourceQuery | null,
-  { limit = PINAKES_SEARCH_PAGE_SIZE, facets = false, latestOnFailure = false }: UseResourceSearchOptions = {},
+  {
+    limit = PINAKES_SEARCH_PAGE_SIZE,
+    facets = false,
+    latestOnFailure = false,
+    cards = false,
+  }: UseResourceSearchOptions = {},
 ): UseResourceSearchResult {
   // The failure is kept and said at render: in the language the interface has now
   const ui = useTranslations('useResourceSearch');
   const errorText = useTranslations('ActionErrors');
   const [restarts, setRestarts] = useState({ queryKey: '', count: 0 });
   const isEnabled = query !== null;
-  const queryKey = JSON.stringify([query, limit, facets]);
+  const queryKey = JSON.stringify([query, limit, facets, cards]);
+  const withCards = cards ? { withCards: true } : {};
   // How often this query was started over: another query starts at 0 again, from the cache
   const attempt = restarts.queryKey === queryKey ? restarts.count : 0;
   const key = JSON.stringify([queryKey, attempt]);
@@ -176,6 +200,7 @@ export function useResourceSearch(
         query,
         limit,
         facets,
+        ...withCards,
         ...(fresh ? { fresh } : {}),
         ...(latestOnFailure ? { latestOnFailure } : {}),
       }).then(
@@ -185,7 +210,9 @@ export function useResourceSearch(
           setState({
             ...initialState(key, true),
             uris: [...new Set(page.uris)],
-            cardsByUri: page.cardsByUri ?? {},
+            cardsByUri: joinSearchCards({}, page.cardsByUri),
+            cards: mergeResourceInstances([], page.cards ?? []),
+            calendars: [...new Set(page.calendars)],
             typeFacets: page.typeFacets ?? null,
             relatedTags: page.relatedTags ?? [],
             hostFacets: page.hostFacets ?? null,
@@ -216,7 +243,7 @@ export function useResourceSearch(
       clearTimeout(timer);
       currentRun.current = null;
     };
-    // `key` spells the query, `limit`, `facets` and the attempt: an equal query object reads nothing again.
+    // `key` spells the query, `limit`, `facets`, `cards` and the attempt: an equal query object reads nothing again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -236,7 +263,7 @@ export function useResourceSearch(
     isLoadingMore.current = true;
     setState((prev) => (prev.key === readKey ? { ...prev, loadingMore: true } : prev));
     try {
-      const page = await ResourceController.fetchSearchPage({ query, cursor, limit });
+      const page = await ResourceController.fetchSearchPage({ query, cursor, limit, ...withCards });
       if (currentRun.current !== run) return;
       next.current = page.next;
       setState((prev) =>
@@ -244,7 +271,9 @@ export function useResourceSearch(
           ? {
               ...prev,
               uris: [...new Set([...prev.uris, ...page.uris])],
-              cardsByUri: { ...(page.cardsByUri ?? {}), ...prev.cardsByUri },
+              cardsByUri: joinSearchCards(prev.cardsByUri, page.cardsByUri),
+              cards: mergeResourceInstances(prev.cards, page.cards ?? []),
+              calendars: [...new Set([...prev.calendars, ...(page.calendars ?? [])])],
               hasMore: page.next !== null,
               failure: null,
               loadingMore: false,
@@ -287,6 +316,8 @@ export function useResourceSearch(
   return {
     uris: current.uris,
     cardsByUri: current.cardsByUri,
+    cards: current.cards,
+    calendars: current.calendars,
     typeFacets: current.typeFacets,
     relatedTags: current.relatedTags,
     hostFacets: current.hostFacets,

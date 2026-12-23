@@ -6,10 +6,19 @@ import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
-import { getResourceSearchRow, type TResourceSearchRow } from '@/pipes/resource/resource.events';
+import { readResourceSearchCard } from '@/pipes/resource/resource.cards';
+import {
+  getCalendarLinks,
+  getResourceSearchRow,
+  isResourceSearchCard,
+  type TResourceSearchRow,
+  withKnownCalendars,
+} from '@/pipes/resource/resource.events';
+import { getNearbyPlacesQuery, pickNearbyPlaces, RESOURCE_NEARBY_LIMIT } from '@/pipes/resource/resource.places';
 import {
   areResourceSearchFacetsReadable,
   getRelatedResourceTags,
+  getResourceSearchRowUri,
   isNexusRepresentable,
   isResourceSearchRowUri,
   type TResourceQuery,
@@ -56,6 +65,15 @@ export type TResourceSearchPage = {
   categoryFacets?: TPinakesCategoryFacet[];
   /** Pinakes searched part of a large network only (Following or Friends). */
   reachTruncated?: boolean;
+  /**
+   * The rows' own cards, on a Pinakes page asked `withCards`: every row of the page, in order. A
+   * calendar's occurrences are rows that share one id and one link, so `uris` cannot tell them
+   * apart; a list of events or a map of places reads the rows here. Each is as specified
+   * (`readResourceSearchCard`): a malformed field that is no part of the card is left out, the row kept.
+   */
+  cards?: TPinakesCard[];
+  /** The links of every calendar a row is a date of (`getCalendarLinks`), where there are any. */
+  calendars?: string[];
 };
 
 /** A place Pinakes knows, with its point: what a search's Where can be around. */
@@ -136,6 +154,7 @@ export class ResourceController {
     latestOnFailure = false,
     facets = false,
     fresh = false,
+    withCards = false,
   }: {
     query: TResourceQuery;
     cursor?: TResourceSearchCursor | null;
@@ -143,6 +162,8 @@ export class ResourceController {
     /** Let the stream answer in its own order (Recent) when Pinakes fails. */
     latestOnFailure?: boolean;
     facets?: TResourceSearchFacets;
+    /** Also give the rows' own cards (`cards`): for a list of events, a map of places. */
+    withCards?: boolean;
     /** Ask Pinakes again whatever its cache holds (a search started over). */
     fresh?: boolean;
   }): Promise<TResourceSearchPage> {
@@ -162,15 +183,19 @@ export class ResourceController {
         : facets === name || (Array.isArray(facets) && facets.includes(name));
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
     let rows: TResourceSearchRow[] = [];
+    let cards: (TPinakesCard | null)[] = [];
     let relatedTags: string[] = [];
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
       // Each row, tag and facet is read here: a page with one that is not as specified (a row without
-      // `refs` or a link, `facets: { type: {} }`) is a failed read too, never an error past this handler.
-      // A row with a link whose card is otherwise not as specified stays, without that card
+      // `refs` or a link, `facets: { type: {} }`, with `withCards` a row's card the list of events and
+      // the map read, `readResourceSearchCard`) is a failed read too, never an error past this handler.
+      // Without `withCards` a row with a link whose card is not as specified stays, without that card
       rows = page ? page.items.map(getResourceSearchRow) : [];
+      cards = page && withCards ? page.items.map(readResourceSearchCard) : [];
       if (
         !rows.every((row) => isResourceSearchRowUri(row.uri)) ||
+        cards.includes(null) ||
         (page && asksFacets && !areResourceSearchFacetsReadable(page.facets))
       ) {
         throw searchFailure();
@@ -191,14 +216,20 @@ export class ResourceController {
     }
     const cardsByUri: Record<string, TPinakesCard> = {};
     for (const { uri, card } of rows) {
-      if (card && !Object.hasOwn(cardsByUri, uri)) cardsByUri[uri] = card;
+      if (!card) continue;
+      // Two rows of one link (a date's page and its calendar's row of it): the first, with what both know
+      cardsByUri[uri] = Object.hasOwn(cardsByUri, uri) ? withKnownCalendars(cardsByUri[uri], [card]) : card;
     }
+    // Checked here: without `withCards` a row whose card is not as specified stays
+    const calendars = getCalendarLinks(page.items.filter((item) => item.occurrence && isResourceSearchCard(item)));
     return {
       source: 'pinakes',
       uris: rows.map((row) => row.uri),
       cardsByUri,
+      ...(calendars.length > 0 && { calendars }),
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
+      ...(withCards ? { cards: cards.filter((card) => card !== null) } : {}),
       ...(asksFacets
         ? {
             ...(wantsFacet('type') ? { typeFacets: page.facets?.type ?? [] } : {}),
@@ -222,6 +253,29 @@ export class ResourceController {
       uris: page.uris,
       next: page.reachedEnd ? null : { source: 'nexus', skip: skip + page.uris.length },
     };
+  }
+
+  /**
+   * The places around a place, nearest first, as links to show as cards (each the first web link
+   * people wrote for it, as a search row's): at most `RESOURCE_NEARBY_SHOWN`, never the place
+   * itself, never a row without a link to show (`pickNearbyPlaces`). One more row is asked than is
+   * shown, since the place itself is the nearest. `[]` when Pinakes is not configured.
+   *
+   * @param params.point - The place's point
+   * @param params.self - The place's own card: its id, and its group (the same place elsewhere)
+   * @throws AppError when Pinakes fails
+   */
+  static async fetchNearbyPlaces({
+    point,
+    self,
+  }: {
+    point: TPinakesPoint;
+    self: Pick<TPinakesCard, 'id'> & Partial<Pick<TPinakesCard, 'group'>>;
+  }): Promise<string[]> {
+    const page = await PinakesApplication.searchResources(getNearbyPlacesQuery(point), {
+      limit: RESOURCE_NEARBY_LIMIT,
+    });
+    return pickNearbyPlaces(page?.items ?? [], self).map(getResourceSearchRowUri);
   }
 
   /**

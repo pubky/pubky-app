@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { APP_ROUTES } from '@/app/routes';
 import {
+  isPinakesConfigured,
   RESOURCE_EVENT_WHEN,
   RESOURCE_KIND_IDENTIFIERS,
   RESOURCE_KIND_SECTIONS,
@@ -321,13 +322,20 @@ export const hasResourceFeedFilters = (params: Pick<URLSearchParams, 'get'> | nu
   JSON.stringify(toResourceFeedFilters(parseResourceSearchFilters(params))) !==
   JSON.stringify(parseResourceSearchFilters(null));
 
+/** The kinds listed without a text or a tag: their agenda and map are places to browse. */
+const BROWSED_KINDS: readonly string[] = ['event', 'place'];
+
 /**
- * Whether the filters alone, with no text or tags, are a search: the links one user shared, or the
- * ones a collection holds (the entry points from a profile and a collection). Any other filter
- * narrows a search; alone it would list the whole index.
+ * Whether the filters alone, with no text or tags, are a search: the links one user shared, the
+ * ones a collection holds (the entry points from a profile and a collection), or the Events or
+ * Places kind on its own (the coming events as an agenda, the places as a list, either on a map).
+ * Any other filter narrows a search; alone it would list the whole index. Only Pinakes lists a kind:
+ * without it no kind is browsed.
  */
 export const isResourceFiltersSearch = (filters: TResourceSearchFilters) =>
-  filters.author !== null || filters.inCollection !== null;
+  filters.author !== null ||
+  filters.inCollection !== null ||
+  (isPinakesConfigured() && BROWSED_KINDS.includes(filters.kind ?? ''));
 
 /**
  * The URL parameters with `patch` applied: a filter at its default is left out, so a plain search
