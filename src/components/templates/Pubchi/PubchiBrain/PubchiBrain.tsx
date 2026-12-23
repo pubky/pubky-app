@@ -3,9 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
-import { PubchiBrainEditor } from '@/components/organisms/Pubchi/PubchiBrainEditor/PubchiBrainEditor';
 import { usePubchiEnrollment } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment';
 import { ContentLayout } from '@/organisms/ContentLayout/ContentLayout';
+import { PubchiBrainEditor } from '@/organisms/Pubchi/PubchiBrainEditor/PubchiBrainEditor';
 
 export function PubchiBrain() {
   const ui = useTranslations('PubchiBrain');

@@ -72,7 +72,7 @@ describe('PubchiController draft post application', () => {
     vi.spyOn(PubchiApplication, 'finalizeDraftPostApplication').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'recordDraftPostApplyOutcome').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'markDraftPostReconciliationPending').mockResolvedValue();
-    vi.spyOn(PubchiController, 'getDraftPostStatus').mockResolvedValue('failed');
+    vi.spyOn(PubchiController, 'getOrFetchDraftPostStatus').mockResolvedValue('failed');
   });
 
   afterEach(() => {
@@ -208,7 +208,7 @@ describe('PubchiController draft post application', () => {
   it('does not hydrate drafts or open Dexie while Pubchi is disabled', () => {
     vi.spyOn(flags, 'isPubchiEnabled').mockReturnValue(false);
     const getDatabase = vi.spyOn(pubchiDatabase, 'getPubchiDatabase');
-    const getStatus = vi.spyOn(PubchiController, 'getDraftPostStatus');
+    const getStatus = vi.spyOn(PubchiController, 'getOrFetchDraftPostStatus');
 
     renderHook(() => useDraftPostApplication('record'));
 
@@ -218,7 +218,7 @@ describe('PubchiController draft post application', () => {
 
   it('reconciles pending applications again when the card becomes visible', async () => {
     vi.spyOn(flags, 'isPubchiEnabled').mockReturnValue(true);
-    vi.spyOn(PubchiController, 'getDraftPostStatus').mockResolvedValue('reconciliation-pending');
+    vi.spyOn(PubchiController, 'getOrFetchDraftPostStatus').mockResolvedValue('reconciliation-pending');
     const reconcile = vi.spyOn(PubchiController, 'reconcileDraftPost').mockResolvedValue('applied');
     const { rerender } = renderHook(({ visible }) => useDraftPostApplication('record', visible), {
       initialProps: { visible: true },

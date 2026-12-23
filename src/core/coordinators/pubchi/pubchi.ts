@@ -99,7 +99,7 @@ export class PubchiCoordinator {
 
     this.loadingOwner = owner;
     this.loadAgain = false;
-    void PubchiController.loadPubchi()
+    void PubchiController.fetchPubchi()
       .then(() => {
         if (this.isLoaded(owner)) this.tickProactive();
       })

@@ -88,9 +88,9 @@ const mocks = vi.hoisted(() => ({
   openPubchi: vi.fn(),
   setUpDevice: vi.fn(),
   ensureDeviceReady: vi.fn(),
-  loadPubchi: vi.fn(),
-  loadPubchiCursor: vi.fn(),
-  savePubchiCursor: vi.fn(),
+  fetchPubchi: vi.fn(),
+  fetchPubchiCursor: vi.fn(),
+  commitUpdatePubchiCursor: vi.fn(),
   sessionCapabilities: [] as string[],
   authOwner: 'a'.repeat(52),
   authGeneration: 'original-generation',
@@ -106,9 +106,9 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     fetchPubchiQuery: (...args: unknown[]) => mocks.fetchPubchiQuery(...args),
     openPubchi: (...args: unknown[]) => mocks.openPubchi(...args),
     setUpDevice: (...args: unknown[]) => mocks.setUpDevice(...args),
-    loadPubchi: (...args: unknown[]) => mocks.loadPubchi(...args),
-    loadPubchiCursor: (...args: unknown[]) => mocks.loadPubchiCursor(...args),
-    savePubchiCursor: (...args: unknown[]) => mocks.savePubchiCursor(...args),
+    fetchPubchi: (...args: unknown[]) => mocks.fetchPubchi(...args),
+    fetchPubchiCursor: (...args: unknown[]) => mocks.fetchPubchiCursor(...args),
+    commitUpdatePubchiCursor: (...args: unknown[]) => mocks.commitUpdatePubchiCursor(...args),
   },
 }));
 
@@ -138,18 +138,18 @@ vi.mock('@/stores/auth/auth.store', () => ({
 describe('usePubchiQuery', () => {
   beforeEach(() => {
     usePubchiStore.getState().clear();
-    // `loadPubchi` puts the account in the store before anything can be asked. It is mocked here.
+    // `fetchPubchi` puts the account in the store before anything can be asked. It is mocked here.
     usePubchiStore.getState().setConfig(null, 'a'.repeat(52));
     mocks.fetchPubchiQuery.mockReset();
     mocks.toast.mockReset();
     mocks.fetchPubchiQuery.mockResolvedValue(FEED_SUCCESS);
     mocks.ensureDeviceReady.mockReset().mockResolvedValue(true);
-    mocks.loadPubchi.mockReset().mockResolvedValue({ verified: true });
+    mocks.fetchPubchi.mockReset().mockResolvedValue({ verified: true });
     mocks.setUpDevice.mockReset().mockResolvedValue(true);
     // One pass, like the real one: it reads the Pubchi first, and registers this browser only in the same session.
     mocks.openPubchi.mockReset().mockImplementation(async () => {
       const session = `${mocks.authOwner}:${mocks.authGeneration}`;
-      const pubchi = await mocks.loadPubchi();
+      const pubchi = await mocks.fetchPubchi();
       const isCurrent = !mocks.isLoggingOut && session === `${mocks.authOwner}:${mocks.authGeneration}`;
       if (!isCurrent || !pubchi?.verified) return { pubchi: isCurrent ? pubchi : undefined, ready: false };
       return mocks.ensureDeviceReady().then(
@@ -157,8 +157,8 @@ describe('usePubchiQuery', () => {
         (setupError: unknown) => ({ pubchi, ready: false, setupError }),
       );
     });
-    mocks.loadPubchiCursor.mockReset().mockResolvedValue(null);
-    mocks.savePubchiCursor.mockReset().mockResolvedValue(undefined);
+    mocks.fetchPubchiCursor.mockReset().mockResolvedValue(null);
+    mocks.commitUpdatePubchiCursor.mockReset().mockResolvedValue(undefined);
     mocks.sessionCapabilities = [];
     mocks.authOwner = 'a'.repeat(52);
     mocks.authGeneration = 'original-generation';
@@ -276,7 +276,7 @@ describe('usePubchiQuery', () => {
       'Nothing.',
     ]);
     expect(localStorage.getItem(`pubchi-cursor:${'a'.repeat(52)}`)).toBeNull();
-    expect(mocks.savePubchiCursor).not.toHaveBeenCalled();
+    expect(mocks.commitUpdatePubchiCursor).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
@@ -329,7 +329,7 @@ describe('usePubchiQuery', () => {
     async (change) => {
       const cursor = Promise.withResolvers<string | null>();
       mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
-      mocks.loadPubchiCursor.mockReturnValueOnce(cursor.promise);
+      mocks.fetchPubchiCursor.mockReturnValueOnce(cursor.promise);
       const { result } = renderHook(() => usePubchiQuery());
       await waitFor(() => expect(result.current.signingAvailable).toBe(true));
       let pending!: Promise<boolean>;
@@ -337,7 +337,7 @@ describe('usePubchiQuery', () => {
         result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
         pending = result.current.submit('ask');
       });
-      await waitFor(() => expect(mocks.loadPubchiCursor).toHaveBeenCalledOnce());
+      await waitFor(() => expect(mocks.fetchPubchiCursor).toHaveBeenCalledOnce());
 
       await act(async () => {
         if (change === 'owner') mocks.authOwner = 'b'.repeat(52);
@@ -449,7 +449,7 @@ describe('usePubchiQuery', () => {
       await expect(setup).resolves.toBe(true);
       await expect(pending).resolves.toBe(true);
     });
-    expect(mocks.loadPubchi).toHaveBeenCalledOnce();
+    expect(mocks.fetchPubchi).toHaveBeenCalledOnce();
     expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce();
     expect(mocks.fetchPubchiQuery).toHaveBeenCalledOnce();
     expect(mocks.fetchPubchiQuery).toHaveBeenCalledWith(expect.objectContaining({ question: 'Original question' }));
@@ -510,7 +510,7 @@ describe('usePubchiQuery', () => {
 
   it('does not prepare a device for an obsolete enrollment lookup', async () => {
     const enrollment = Promise.withResolvers<{ verified: true }>();
-    mocks.loadPubchi.mockReturnValueOnce(enrollment.promise).mockResolvedValueOnce(undefined);
+    mocks.fetchPubchi.mockReturnValueOnce(enrollment.promise).mockResolvedValueOnce(undefined);
     const { result, rerender } = renderHook(() => usePubchiQuery());
     mocks.authOwner = 'b'.repeat(52);
     mocks.authGeneration = 'replacement-generation';
@@ -523,7 +523,7 @@ describe('usePubchiQuery', () => {
 
   it('stops a pending enrollment lookup when logout begins even before React rerenders', async () => {
     const enrollment = Promise.withResolvers<{ verified: true }>();
-    mocks.loadPubchi.mockReturnValueOnce(enrollment.promise);
+    mocks.fetchPubchi.mockReturnValueOnce(enrollment.promise);
     const { result, rerender } = renderHook(() => usePubchiQuery());
     result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Old session');
     const oldSubmit = result.current.submit;
@@ -563,7 +563,7 @@ describe('usePubchiQuery', () => {
   });
 
   it('does not set up a device when the owner has no Pubchi', async () => {
-    mocks.loadPubchi.mockResolvedValue(undefined);
+    mocks.fetchPubchi.mockResolvedValue(undefined);
     const { result } = renderHook(() => usePubchiQuery());
 
     await waitFor(() => expect(result.current.pubchiAvailable).toBe(false));
@@ -850,14 +850,14 @@ describe('usePubchiQuery', () => {
       await result.current.submit('ask');
     });
 
-    expect(mocks.savePubchiCursor).toHaveBeenCalledWith('a'.repeat(52), '2026-09-10T07:00:00Z');
+    expect(mocks.commitUpdatePubchiCursor).toHaveBeenCalledWith('a'.repeat(52), '2026-09-10T07:00:00Z');
     expect(localStorage.length).toBe(0);
   });
 
   it('keeps the answer and shows one warning when saving the cursor fails', async () => {
     mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
     mocks.fetchPubchiQuery.mockResolvedValue(answer());
-    mocks.savePubchiCursor.mockRejectedValue(new Error('save failed'));
+    mocks.commitUpdatePubchiCursor.mockRejectedValue(new Error('save failed'));
     const { result } = renderHook(() => usePubchiQuery());
     await waitFor(() => expect(result.current.signingAvailable).toBe(true));
 
@@ -1011,7 +1011,7 @@ describe('usePubchiQuery', () => {
       await act(async () => result.current.skipToNow());
       expect(localStorage.getItem(KEY)).toBe(UNTIL);
       expect(result.current.skip).toBe('saved');
-      expect(mocks.savePubchiCursor).not.toHaveBeenCalled();
+      expect(mocks.commitUpdatePubchiCursor).not.toHaveBeenCalled();
 
       // The panel can close and open again. What was skipped stays skipped.
       expect(renderHook(() => usePubchiQuery()).result.current.skip).toBe('saved');
@@ -1023,18 +1023,18 @@ describe('usePubchiQuery', () => {
     it('saves the end on the homeserver when the session covers the private directory', async () => {
       const save = Promise.withResolvers<void>();
       mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
-      mocks.savePubchiCursor.mockReturnValueOnce(save.promise);
+      mocks.commitUpdatePubchiCursor.mockReturnValueOnce(save.promise);
       mocks.fetchPubchiQuery.mockResolvedValue(cut());
       const result = await ready();
       await catchUp(result);
-      expect(mocks.savePubchiCursor).not.toHaveBeenCalled();
+      expect(mocks.commitUpdatePubchiCursor).not.toHaveBeenCalled();
 
       let skipping!: Promise<void>;
       await act(async () => {
         skipping = result.current.skipToNow();
       });
       await act(async () => result.current.skipToNow());
-      expect(mocks.savePubchiCursor).toHaveBeenCalledExactlyOnceWith('a'.repeat(52), UNTIL);
+      expect(mocks.commitUpdatePubchiCursor).toHaveBeenCalledExactlyOnceWith('a'.repeat(52), UNTIL);
       expect(result.current.skip).toBe('saving');
       await act(async () => {
         save.resolve();
@@ -1046,7 +1046,7 @@ describe('usePubchiQuery', () => {
 
     it('says so and can be tried again when the skip was not saved', async () => {
       mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
-      mocks.savePubchiCursor.mockRejectedValueOnce(new Error('offline'));
+      mocks.commitUpdatePubchiCursor.mockRejectedValueOnce(new Error('offline'));
       mocks.fetchPubchiQuery.mockResolvedValue(cut());
       const result = await ready();
       await catchUp(result);
@@ -1078,8 +1078,8 @@ describe('usePubchiQuery', () => {
   it('clears the previous answer and cursor on account switch and ignores a late save failure', async () => {
     const save = Promise.withResolvers<void>();
     mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
-    mocks.loadPubchiCursor.mockResolvedValue('2026-09-10T06:00:00Z');
-    mocks.savePubchiCursor.mockReturnValueOnce(save.promise);
+    mocks.fetchPubchiCursor.mockResolvedValue('2026-09-10T06:00:00Z');
+    mocks.commitUpdatePubchiCursor.mockReturnValueOnce(save.promise);
     mocks.fetchPubchiQuery.mockResolvedValue(answer());
     const { result, rerender } = renderHook(() => usePubchiQuery());
     await waitFor(() => expect(result.current.signingAvailable).toBe(true));
@@ -1088,7 +1088,7 @@ describe('usePubchiQuery', () => {
       result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
       pending = result.current.submit('ask');
     });
-    await waitFor(() => expect(mocks.savePubchiCursor).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mocks.commitUpdatePubchiCursor).toHaveBeenCalledOnce());
     expect(result.current.result).toEqual(answer());
     expect(result.current.cursorSource).toBe('remote');
 
@@ -1207,7 +1207,7 @@ describe('usePubchiQuery', () => {
     it('adds "What did I miss?" to the conversation before its place is saved', async () => {
       const save = Promise.withResolvers<void>();
       mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
-      mocks.savePubchiCursor.mockReturnValueOnce(save.promise);
+      mocks.commitUpdatePubchiCursor.mockReturnValueOnce(save.promise);
       mocks.fetchPubchiQuery.mockResolvedValue(answer());
       const { result } = renderHook(() => usePubchiQuery());
       await waitFor(() => expect(result.current.signingAvailable).toBe(true));
@@ -1217,7 +1217,7 @@ describe('usePubchiQuery', () => {
         result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
         pending = result.current.submit('ask');
       });
-      await waitFor(() => expect(mocks.savePubchiCursor).toHaveBeenCalledOnce());
+      await waitFor(() => expect(mocks.commitUpdatePubchiCursor).toHaveBeenCalledOnce());
 
       expect(usePubchiStore.getState().conversation.turns.map((turn) => turn.text)).toEqual([
         'What did I miss?',

@@ -9,12 +9,6 @@ import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent, CardHeader } from '@/atoms/Card/Card';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
-import { PubchiBackupDialog } from '@/components/organisms/Pubchi/PubchiBackupDialog/PubchiBackupDialog';
-import { PubchiBrainPanel } from '@/components/organisms/Pubchi/PubchiBrainPanel/PubchiBrainPanel';
-import { PubchiPreferencesForm } from '@/components/organisms/Pubchi/PubchiPreferencesForm/PubchiPreferencesForm';
-import { PubchiProfileCard } from '@/components/organisms/Pubchi/PubchiProfileCard/PubchiProfileCard';
-import { PubchiRemoveDialog } from '@/components/organisms/Pubchi/PubchiRemoveDialog/PubchiRemoveDialog';
-import { PubchiTierPanel } from '@/components/organisms/Pubchi/PubchiTierPanel/PubchiTierPanel';
 import {
   hostedModelName,
   PUBCHI_HOSTED_BRAIN,
@@ -29,7 +23,13 @@ import { DEFAULT_SEND_PUBLIC_WEB_CONTEXT, type PubchiConfigV1 } from '@/libs/pub
 import { formatPublicKey } from '@/libs/utils/utils';
 import { ControlledInputField } from '@/molecules/ControlledInputField/ControlledInputField';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
-import { RingApprovalDialog } from '@/organisms/RingApprovalDialog/RingApprovalDialog';
+import { DialogRingApproval } from '@/organisms/DialogRingApproval/DialogRingApproval';
+import { DialogPubchiBackup } from '@/organisms/Pubchi/DialogPubchiBackup/DialogPubchiBackup';
+import { DialogPubchiRemove } from '@/organisms/Pubchi/DialogPubchiRemove/DialogPubchiRemove';
+import { PubchiBrainPanel } from '@/organisms/Pubchi/PubchiBrainPanel/PubchiBrainPanel';
+import { PubchiPreferencesForm } from '@/organisms/Pubchi/PubchiPreferencesForm/PubchiPreferencesForm';
+import { PubchiProfileCard } from '@/organisms/Pubchi/PubchiProfileCard/PubchiProfileCard';
+import { PubchiTierPanel } from '@/organisms/Pubchi/PubchiTierPanel/PubchiTierPanel';
 import { PubchiSettingsSkeleton } from './Pubchi.skeleton';
 
 export const PUBCHI_SETTINGS_SURFACE = 'pubchi-settings';
@@ -290,7 +290,7 @@ export function PubchiSettings() {
           {loaded && !pubchi && (devices.length || deviceListingHadFailures) ? <PubchiBrowsers {...browsers} /> : null}
         </div>
       </SettingsSectionCard>
-      <PubchiBackupDialog
+      <DialogPubchiBackup
         open={backupOpen}
         words={backupOpen ? backupController.words() : []}
         positions={backupPositions}
@@ -300,13 +300,13 @@ export function PubchiSettings() {
         onConfirm={confirmBackup}
         onLater={closeBackup}
       />
-      <PubchiRemoveDialog
+      <DialogPubchiRemove
         open={botToRemove !== undefined}
         loading={loading}
         onOpenChange={(open) => !open && setBotToRemove(undefined)}
         onConfirm={async () => botToRemove !== undefined && remove(botToRemove)}
       />
-      <RingApprovalDialog open={approvalOpen} onOpenChange={setApprovalOpen} onApproved={reapprove} />
+      <DialogRingApproval open={approvalOpen} onOpenChange={setApprovalOpen} onApproved={reapprove} />
     </div>
   );
 }

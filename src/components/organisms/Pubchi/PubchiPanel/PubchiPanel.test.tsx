@@ -17,8 +17,8 @@ vi.mock('react-hook-form', () => ({
   useWatch: () => watchedQuestion.value,
 }));
 
-vi.mock('@/organisms/RingApprovalDialog/RingApprovalDialog', () => ({
-  RingApprovalDialog: ({ open }: { open: boolean }) => (open ? <div data-testid="ring-approval-dialog" /> : null),
+vi.mock('@/organisms/DialogRingApproval/DialogRingApproval', () => ({
+  DialogRingApproval: ({ open }: { open: boolean }) => (open ? <div data-testid="ring-approval-dialog" /> : null),
 }));
 
 const submit = vi.fn();

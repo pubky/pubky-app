@@ -872,6 +872,7 @@ export class PubchiApplication {
       throw Err.client(ClientErrorCode.CONFLICT, 'PUBCHI_ALREADY_EXISTS', {
         service: ErrorService.Pubchi,
         operation: 'createPubchi',
+        context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' },
       });
     }
     // Only read here. A binding that `bot.json` does not name yet can belong to a browser that is creating one now.
@@ -880,6 +881,7 @@ export class PubchiApplication {
       throw Err.client(ClientErrorCode.CONFLICT, 'PUBCHI_ALREADY_EXISTS', {
         service: ErrorService.Pubchi,
         operation: 'createPubchi',
+        context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' },
       });
     }
 

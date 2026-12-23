@@ -66,7 +66,7 @@ function savesPlaceRemotely(): boolean {
 
 /** Never moves a saved place back. */
 async function savePlace(owner: string, until: string, remote: boolean): Promise<void> {
-  if (remote) return PubchiController.savePubchiCursor(owner, until);
+  if (remote) return PubchiController.commitUpdatePubchiCursor(owner, until);
   const latest = parsePubchiCursor(readLocalCursor(owner));
   if (!latest || Date.parse(until) > Date.parse(latest)) writeLocalCursor(owner, until);
 }
@@ -113,7 +113,7 @@ export function usePubchiQuery() {
       try {
         // The panel's other hook opens the Pubchi at the same time, and both take the same pass.
         const { pubchi, ready } = explicit
-          ? { pubchi: await PubchiController.loadPubchi(), ready: false }
+          ? { pubchi: await PubchiController.fetchPubchi(), ready: false }
           : await PubchiController.openPubchi();
         if (!setup.isCurrent()) return false;
         const available = Boolean(pubchi?.verified);
@@ -276,7 +276,7 @@ export function usePubchiQuery() {
         const remoteCursorAvailable = Boolean(owner && savesPlace && savesPlaceRemotely());
         const requestOwner = owner;
         const remoteCursor = remoteCursorAvailable
-          ? parsePubchiCursor(await PubchiController.loadPubchiCursor())
+          ? parsePubchiCursor(await PubchiController.fetchPubchiCursor())
           : null;
         if (!isCurrent()) return;
         const savedCursor = remoteCursor ?? (owner && savesPlace ? parsePubchiCursor(readLocalCursor(owner)) : null);

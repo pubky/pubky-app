@@ -104,14 +104,15 @@ function matchesEndpointPath(error: AppError, pattern: RegExp): boolean {
   return endpointPath ? pattern.test(endpointPath) : false;
 }
 
-const PUBCHI_EXPECTED_REFUSALS: ReadonlySet<string> = new Set<PubchiErrorCode>([
-  'BUDGET_EXCEEDED',
-  'RATE_LIMITED',
-  'FEED_UNSUPPORTED_LIKES',
-  'FEED_UNSUPPORTED_REACH',
-  'PUBCHI_READ_ONLY',
-  'PROPOSAL_EXPIRED',
-  'TARGET_CHANGED',
+/** Each expected refusal with the operations that give it. */
+const PUBCHI_EXPECTED_REFUSALS: ReadonlyMap<unknown, readonly unknown[]> = new Map<PubchiErrorCode, string[]>([
+  ['BUDGET_EXCEEDED', ['query']],
+  ['RATE_LIMITED', ['query']],
+  ['FEED_UNSUPPORTED_LIKES', ['query']],
+  ['FEED_UNSUPPORTED_REACH', ['query']],
+  ['PUBCHI_READ_ONLY', ['assertAssisted']],
+  ['PROPOSAL_EXPIRED', ['prepareTagSuggestionApplication', 'prepareDraftPostApplication']],
+  ['TARGET_CHANGED', ['assertTagSuggestionTargetUnchanged']],
 ]);
 
 const LOCKS_UNLOCK_POLL_CALL_SITE_SET: ReadonlySet<unknown> = new Set(Object.values(LOCKS_UNLOCK_POLL_CALL_SITES));
@@ -205,9 +206,10 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
     reason:
       'A spent budget, a rate limit, a feed Pubchi cannot build, and an approval the App refuses (Read-only, an expired ' +
       'proposal, a changed post) are answers the user sees with an explanation. Every other Pubchi code points at a ' +
-      'broken contract, signature or service and stays reportable.',
+      'broken contract, signature or service and stays reportable, and so does one of these codes from another operation.',
     matches: (error) =>
-      error.service === ErrorService.Pubchi && PUBCHI_EXPECTED_REFUSALS.has(String(error.context?.pubchiCode)),
+      error.service === ErrorService.Pubchi &&
+      PUBCHI_EXPECTED_REFUSALS.get(error.context?.pubchiCode)?.includes(error.operation) === true,
   },
   {
     name: 'homeserver-event-stream-connect',

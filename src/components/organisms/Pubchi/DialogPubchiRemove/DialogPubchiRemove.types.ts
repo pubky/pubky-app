@@ -1,4 +1,4 @@
-export interface PubchiRemoveDialogProps {
+export interface DialogPubchiRemoveProps {
   open: boolean;
   loading: boolean;
   onOpenChange: (open: boolean) => void;

@@ -49,7 +49,7 @@ export function usePubchiPreferences() {
       if (!isCurrent()) return;
       setLoading(true);
       try {
-        const next = await PubchiController.savePubchiConfig(changedConfig(values, dirtyFields, config));
+        const next = await PubchiController.commitUpdatePubchiConfig(changedConfig(values, dirtyFields, config));
         if (!isCurrent() || next.owner !== owner) return;
         settle(values);
         toast({ variant: 'default', title: t('saved'), dismissButton: true });

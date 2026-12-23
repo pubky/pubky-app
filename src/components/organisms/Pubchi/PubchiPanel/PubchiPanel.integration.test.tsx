@@ -142,7 +142,7 @@ beforeEach(() => {
   usePubchiStore.getState().clear();
   usePubchiStore.getState().setConfig(null, OWNER);
   useAuthStore.setState({ currentUserPubky: OWNER, session: mockRingSession(['/:rw'], OWNER) });
-  vi.spyOn(PubchiController, 'loadPubchi').mockResolvedValue({
+  vi.spyOn(PubchiController, 'fetchPubchi').mockResolvedValue({
     bot: OWNER,
     displayName: 'Helper',
     createdAt: 1,
@@ -151,11 +151,11 @@ beforeEach(() => {
   });
   vi.spyOn(PubchiController, 'ensureDeviceReady').mockResolvedValue(true);
   vi.spyOn(PubchiController, 'openPubchi').mockImplementation(async () => ({
-    pubchi: await PubchiController.loadPubchi(),
+    pubchi: await PubchiController.fetchPubchi(),
     ready: await PubchiController.ensureDeviceReady(),
   }));
   vi.spyOn(PubchiController, 'fetchPubchiQuery').mockResolvedValue(answer);
-  vi.spyOn(PubchiController, 'getDraftPostStatus').mockResolvedValue('proposed');
+  vi.spyOn(PubchiController, 'getOrFetchDraftPostStatus').mockResolvedValue('proposed');
   vi.spyOn(PubchiController, 'commitApplyFeed').mockImplementation(async ({ params, existingFeedId }) => ({
     feed: { ...params, id: existingFeedId ? 'renamed-feed' : 'saved-feed', created_at: 1, updated_at: 1 },
     provenanceSaved: true,
@@ -524,8 +524,8 @@ describe('PubchiPanel answers', () => {
         ...overrides,
       },
     });
-    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue('2026-09-14T00:00:00Z');
-    const save = vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.spyOn(PubchiController, 'fetchPubchiCursor').mockResolvedValue('2026-09-14T00:00:00Z');
+    const save = vi.spyOn(PubchiController, 'commitUpdatePubchiCursor').mockResolvedValue();
     vi.mocked(PubchiController.fetchPubchiQuery)
       .mockResolvedValueOnce(
         part({
@@ -589,8 +589,8 @@ describe('PubchiPanel answers', () => {
   });
 
   it('goes on after a typed catch-up without touching the saved place', async () => {
-    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue('2026-09-01T00:00:00Z');
-    const save = vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.spyOn(PubchiController, 'fetchPubchiCursor').mockResolvedValue('2026-09-01T00:00:00Z');
+    const save = vi.spyOn(PubchiController, 'commitUpdatePubchiCursor').mockResolvedValue();
     vi.mocked(PubchiController.fetchPubchiQuery)
       .mockResolvedValueOnce(catchUpPart({}))
       .mockResolvedValueOnce(
@@ -612,8 +612,8 @@ describe('PubchiPanel answers', () => {
   });
 
   it('does not offer the skipped part again when the panel opens again', async () => {
-    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue(null);
-    vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.spyOn(PubchiController, 'fetchPubchiCursor').mockResolvedValue(null);
+    vi.spyOn(PubchiController, 'commitUpdatePubchiCursor').mockResolvedValue();
     vi.mocked(PubchiController.fetchPubchiQuery).mockResolvedValue(catchUpPart({}));
     PubchiController.openFlyout();
     render(<HeaderHarness />);
@@ -755,8 +755,8 @@ describe('PubchiPanel question field and selection', () => {
   };
 
   beforeEach(() => {
-    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue(null);
-    vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+    vi.spyOn(PubchiController, 'fetchPubchiCursor').mockResolvedValue(null);
+    vi.spyOn(PubchiController, 'commitUpdatePubchiCursor').mockResolvedValue();
   });
 
   it.each([

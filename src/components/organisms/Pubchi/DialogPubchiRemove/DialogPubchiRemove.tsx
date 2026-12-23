@@ -11,9 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/atoms/Dialog/Dialog';
-import type { PubchiRemoveDialogProps } from './PubchiRemoveDialog.types';
+import type { DialogPubchiRemoveProps } from './DialogPubchiRemove.types';
 
-export function PubchiRemoveDialog({ open, loading, onOpenChange, onConfirm }: PubchiRemoveDialogProps) {
+export function DialogPubchiRemove({ open, loading, onOpenChange, onConfirm }: DialogPubchiRemoveProps) {
   const ui = useTranslations('PubchiRemoveDialog');
   return (
     <Dialog open={open} onOpenChange={(next) => !loading && onOpenChange(next)}>

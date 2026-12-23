@@ -79,7 +79,7 @@ export async function readPubchiSnapshot(
 
   const [browser, config, { context, contextResult }] = await Promise.all([
     browsers ? readBrowserState() : undefined,
-    opened.config !== undefined ? opened.config : PubchiController.loadPubchiConfig(),
+    opened.config !== undefined ? opened.config : PubchiController.fetchPubchiConfig(),
     readContext(),
   ]);
   if (!isCurrent()) return undefined;
@@ -97,7 +97,7 @@ export async function readPubchiSnapshot(
 }
 
 async function openPubchi(setup: boolean, created: LoadedPubchi | undefined): Promise<OpenedPubchi> {
-  if (!setup) return { pubchi: await PubchiController.loadPubchi(), ready: false };
+  if (!setup) return { pubchi: await PubchiController.fetchPubchi(), ready: false };
   if (!created) return PubchiController.openPubchi();
   try {
     return { pubchi: created, ready: await PubchiController.ensureDeviceReady() };
@@ -114,7 +114,7 @@ export function canReadPrivateText(): boolean {
 async function readContext(): Promise<Pick<PubchiSnapshot, 'context' | 'contextResult'>> {
   const hasAccess = canReadPrivateText();
   try {
-    const context = await PubchiController.loadPubchiContext();
+    const context = await PubchiController.fetchPubchiContext();
     if (context !== undefined) return { context, contextResult: 'read' };
     return { context, contextResult: hasAccess ? 'refused' : 'withheld' };
   } catch {
@@ -124,7 +124,7 @@ async function readContext(): Promise<Pick<PubchiSnapshot, 'context' | 'contextR
 
 export async function readBrowserState(): Promise<Omit<PubchiBrowserState, 'binding'>> {
   const [devices, currentSigner] = await Promise.all([
-    PubchiController.listDeviceKeys(),
+    PubchiController.fetchDeviceKeys(),
     PubchiController.getCurrentDeviceSigner(),
   ]);
   const deviceListingHadFailures = PubchiController.hadDeviceListingFailures();

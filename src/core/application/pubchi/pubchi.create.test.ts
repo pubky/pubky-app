@@ -179,7 +179,7 @@ describe('PubchiApplication create protocol', () => {
 
     await expect(
       PubchiApplication.createPubchi({ owner: OWNER, displayName: 'Ignored', capabilities: ['/:rw'] }),
-    ).rejects.toThrow('PUBCHI_ALREADY_EXISTS');
+    ).rejects.toMatchObject({ message: 'PUBCHI_ALREADY_EXISTS', context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' } });
 
     expect(LocalPubchiBindingService.replaceActive).toHaveBeenCalledWith(
       expect.objectContaining({ owner: OWNER, bot: OLD_BOT, status: 'active' }),
@@ -208,7 +208,7 @@ describe('PubchiApplication create protocol', () => {
 
     await expect(
       PubchiApplication.createPubchi({ owner: OWNER, displayName: 'Ignored', capabilities: ['/:rw'] }),
-    ).rejects.toThrow('PUBCHI_ALREADY_EXISTS');
+    ).rejects.toMatchObject({ message: 'PUBCHI_ALREADY_EXISTS', context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' } });
 
     const delegationPuts = operations.filter((operation) => operation === `PUT ${delegationUri(OWNER, device.signer)}`);
     expect(delegationPuts).toHaveLength(1);
@@ -249,7 +249,7 @@ describe('PubchiApplication create protocol', () => {
 
     await expect(
       PubchiApplication.createPubchi({ owner: OWNER, displayName: 'Ignored', capabilities: ['/:rw'] }),
-    ).rejects.toThrow('PUBCHI_ALREADY_EXISTS');
+    ).rejects.toMatchObject({ message: 'PUBCHI_ALREADY_EXISTS', context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' } });
 
     expect(operations).not.toContain(`PUT ${delegationUri(OWNER, device.signer)}`);
   });

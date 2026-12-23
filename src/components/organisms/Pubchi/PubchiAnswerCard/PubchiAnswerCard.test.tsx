@@ -52,13 +52,13 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     applyTagSuggestion: vi.fn(),
     revertTagSuggestion: vi.fn(),
-    getTagSuggestionStatuses: vi.fn(),
+    getOrFetchTagSuggestionStatuses: vi.fn(),
     reconcileTagSuggestion: vi.fn(),
     applyDraftPost: vi.fn(),
     rejectDraftPost: vi.fn(),
     revertDraftPost: vi.fn(),
     reconcileDraftPost: vi.fn(),
-    getDraftPostStatus: vi.fn(),
+    getOrFetchDraftPostStatus: vi.fn(),
   },
 }));
 
@@ -81,8 +81,8 @@ describe('PubchiAnswerCard', () => {
   beforeEach(() => {
     cacheUsers({});
     vi.mocked(UserController.getOrFetchDetails).mockReset().mockResolvedValue(null);
-    vi.mocked(PubchiController.getTagSuggestionStatuses).mockReset().mockResolvedValue({});
-    vi.mocked(PubchiController.getDraftPostStatus).mockReset().mockResolvedValue('proposed');
+    vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockReset().mockResolvedValue({});
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockReset().mockResolvedValue('proposed');
     for (const method of [
       PubchiController.applyTagSuggestion,
       PubchiController.revertTagSuggestion,
@@ -685,7 +685,7 @@ describe('PubchiAnswerCard', () => {
     });
 
     it('still lets a Read-only user undo a tag that was approved earlier', async () => {
-      vi.mocked(PubchiController.getTagSuggestionStatuses).mockResolvedValue({ 0: 'applied' });
+      vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockResolvedValue({ 0: 'applied' });
       render(<PubchiAnswerCard answer={tagAnswer(['pubky-app'])} binding={tagBinding()} tier="read-only" />);
       expect(await screen.findByRole('button', { name: 'Revert tag pubky-app' })).toBeInTheDocument();
       expect(screen.queryByTestId('pubchi-read-only-notice')).not.toBeInTheDocument();
@@ -710,7 +710,7 @@ describe('PubchiAnswerCard', () => {
     });
 
     it('offers only Check again for an unknown result', async () => {
-      vi.mocked(PubchiController.getTagSuggestionStatuses).mockResolvedValue({ 0: 'reconciliation-pending' });
+      vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockResolvedValue({ 0: 'reconciliation-pending' });
       vi.mocked(PubchiController.reconcileTagSuggestion).mockResolvedValue('reconciliation-pending');
       render(<PubchiAnswerCard answer={tagAnswer(['pubky-app'])} binding={tagBinding()} tier="assisted" />);
       expect(await screen.findByText(/Couldn't confirm whether this tag was added/)).toBeInTheDocument();
@@ -783,7 +783,7 @@ describe('PubchiAnswerCard', () => {
     });
 
     it('never shows the next draft as published because the earlier one was', async () => {
-      vi.mocked(PubchiController.getDraftPostStatus).mockImplementation((id) =>
+      vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockImplementation((id) =>
         id === 'draft-a' ? Promise.resolve('applied') : new Promise(() => {}),
       );
       const { rerender } = render(draftCard('draft-a', 'First draft'));
@@ -909,7 +909,7 @@ describe('PubchiAnswerCard', () => {
     });
 
     it('offers Check again for an unknown result', async () => {
-      vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('reconciliation-pending');
+      vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('reconciliation-pending');
       vi.mocked(PubchiController.reconcileDraftPost).mockResolvedValue('reconciliation-pending');
       render(<PubchiAnswerCard answer={draftAnswer()} binding={draftBinding()} tier="assisted" />);
       expect(await screen.findByText(/Couldn't confirm whether this was published/)).toBeInTheDocument();

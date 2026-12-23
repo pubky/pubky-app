@@ -12,6 +12,7 @@ import { Switch } from '@/atoms/Switch/Switch';
 import { Typography } from '@/atoms/Typography/Typography';
 import { usePubchiPreferences } from '@/hooks/usePubchiPreferences/usePubchiPreferences';
 import {
+  PREFERENCES_FORM_FIELDS,
   PUBCHI_LANGUAGES,
   PUBCHI_SUMMARY_LENGTHS,
   type PubchiPreferencesFormData,
@@ -68,7 +69,7 @@ export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormPro
           }}
         >
           <ControlledInputField
-            name="display_name"
+            name={PREFERENCES_FORM_FIELDS.DISPLAY_NAME}
             control={form.control}
             label={ui('name')}
             maxLength={40}
@@ -77,7 +78,7 @@ export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormPro
 
           <Controller
             control={form.control}
-            name="language"
+            name={PREFERENCES_FORM_FIELDS.LANGUAGE}
             render={({ field }) => (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="pubchi-language">{ui('language')}</Label>
@@ -99,7 +100,7 @@ export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormPro
 
           <Controller
             control={form.control}
-            name="summary_length"
+            name={PREFERENCES_FORM_FIELDS.SUMMARY_LENGTH}
             render={({ field }) => (
               <fieldset className="flex min-w-0 flex-col gap-3" disabled={disabled}>
                 <legend className="mb-3 text-sm font-medium">{ui('summaryLength')}</legend>
@@ -120,7 +121,7 @@ export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormPro
 
           <SwitchField
             control={form.control}
-            name="include_disagreement"
+            name={PREFERENCES_FORM_FIELDS.INCLUDE_DISAGREEMENT}
             label={ui('includeMinorityViews')}
             disabled={disabled}
           />
@@ -128,25 +129,30 @@ export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormPro
             {ui('writtenAnswersOnly')}
           </Typography>
 
-          <SwitchField control={form.control} name="include_sources" label={ui('showSources')} disabled={disabled} />
+          <SwitchField
+            control={form.control}
+            name={PREFERENCES_FORM_FIELDS.INCLUDE_SOURCES}
+            label={ui('showSources')}
+            disabled={disabled}
+          />
 
           <SwitchField
             control={form.control}
-            name="proactive_enabled"
+            name={PREFERENCES_FORM_FIELDS.PROACTIVE_ENABLED}
             label={ui('dailyCatchUp')}
             description={ui('dailyCatchUpDescription')}
             disabled={disabled}
           />
           <HourField
             control={form.control}
-            name="quiet_hours_start"
+            name={PREFERENCES_FORM_FIELDS.QUIET_HOURS_START}
             label={ui('quietHoursStart')}
             options={hourOptions}
             disabled={disabled}
           />
           <HourField
             control={form.control}
-            name="quiet_hours_end"
+            name={PREFERENCES_FORM_FIELDS.QUIET_HOURS_END}
             label={ui('quietHoursEnd')}
             options={hourOptions}
             disabled={disabled}

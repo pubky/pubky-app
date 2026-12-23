@@ -33,7 +33,7 @@ const config: PubchiConfigV1 = {
   },
 };
 vi.mock('@/controllers/pubchi/pubchi', () => ({
-  PubchiController: { savePubchiConfig: vi.fn() },
+  PubchiController: { commitUpdatePubchiConfig: vi.fn() },
 }));
 vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 
@@ -53,7 +53,7 @@ describe('usePubchiPreferences', () => {
     useAuthStore.setState({ ...authInitialState, currentUserPubky: OWNER, generation: 'first' });
     usePubchiStore.getState().clear();
     usePubchiStore.getState().setConfig(config, OWNER);
-    vi.mocked(PubchiController.savePubchiConfig).mockResolvedValue(config);
+    vi.mocked(PubchiController.commitUpdatePubchiConfig).mockResolvedValue(config);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -70,7 +70,7 @@ describe('usePubchiPreferences', () => {
       await expect(result.current.submit()).resolves.toBe(true);
     });
 
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({ language: 'es' });
+    expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledExactlyOnceWith({ language: 'es' });
     expect(result.current.canSave).toBe(false);
     expect(result.current.form.getValues('language')).toBe('es');
   });
@@ -84,7 +84,7 @@ describe('usePubchiPreferences', () => {
       await result.current.submit();
     });
 
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({
+    expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledExactlyOnceWith({
       summary: { include_disagreement: false },
       proactive: { enabled: true },
     });
@@ -104,7 +104,7 @@ describe('usePubchiPreferences', () => {
       await result.current.submit();
     });
 
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({
+    expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledExactlyOnceWith({
       proactive: { quiet_hours_utc: { start: 22, end: 7 } },
       ext: { quiet_hours_local: { start: 21, end: 7 } },
     });
@@ -121,7 +121,7 @@ describe('usePubchiPreferences', () => {
       await result.current.submit();
     });
 
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledWith({
+    expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledWith({
       proactive: { enabled: true, max_suggestions_per_day: 1 },
     });
   });
@@ -138,7 +138,7 @@ describe('usePubchiPreferences', () => {
   });
 
   it('keeps the edits after a failed save', async () => {
-    vi.mocked(PubchiController.savePubchiConfig).mockRejectedValue(new Error('offline'));
+    vi.mocked(PubchiController.commitUpdatePubchiConfig).mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => usePubchiPreferences());
     edit(result, 'language', 'es');
 
@@ -155,7 +155,7 @@ describe('usePubchiPreferences', () => {
     'discards an obsolete save after %s changes',
     async (change) => {
       let resolveSave!: (value: PubchiConfigV1) => void;
-      vi.mocked(PubchiController.savePubchiConfig).mockImplementation(
+      vi.mocked(PubchiController.commitUpdatePubchiConfig).mockImplementation(
         () =>
           new Promise((resolve) => {
             resolveSave = resolve;
@@ -167,7 +167,7 @@ describe('usePubchiPreferences', () => {
       act(() => {
         saving = result.current.submit();
       });
-      await waitFor(() => expect(PubchiController.savePubchiConfig).toHaveBeenCalledOnce());
+      await waitFor(() => expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledOnce());
       if (change === 'unmount') unmount();
       else if (change === 'owner')
         act(() => useAuthStore.setState({ currentUserPubky: 'c'.repeat(52), generation: 'second' }));

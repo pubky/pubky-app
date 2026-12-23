@@ -27,12 +27,12 @@ vi.mock('@/hooks/useUserDetailsFromIds/useUserDetailsFromIds', () => ({
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
-    getDraftPostStatus: vi.fn(async () => 'proposed'),
+    getOrFetchDraftPostStatus: vi.fn(async () => 'proposed'),
     applyDraftPost: vi.fn(),
     rejectDraftPost: vi.fn(),
     revertDraftPost: vi.fn(),
     reconcileDraftPost: vi.fn(),
-    getTagSuggestionStatuses: vi.fn(async () => ({})),
+    getOrFetchTagSuggestionStatuses: vi.fn(async () => ({})),
   },
 }));
 
@@ -48,7 +48,7 @@ const binding: PubchiRequestBinding = {
 
 describe('Pubchi C6 draft post — visual regression', () => {
   it('renders the production draft card on desktop', async () => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('proposed');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('proposed');
     const screen = await renderForVRT(
       <PubchiAnswerCard
         answer={typedAnswer}
@@ -65,7 +65,7 @@ describe('Pubchi C6 draft post — visual regression', () => {
   });
 
   it('renders the production draft card on mobile', async () => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('proposed');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('proposed');
     await renderForVRT(
       <PubchiAnswerCard
         answer={typedAnswer}
@@ -79,7 +79,7 @@ describe('Pubchi C6 draft post — visual regression', () => {
   });
 
   it('renders the applied draft card on desktop', async () => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('applied');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('applied');
     const screen = await renderForVRT(
       <PubchiAnswerCard
         answer={typedAnswer}
@@ -94,7 +94,7 @@ describe('Pubchi C6 draft post — visual regression', () => {
   });
 
   it('renders the rejected draft card on desktop', async () => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('rejected');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('rejected');
     const screen = await renderForVRT(
       <PubchiAnswerCard
         answer={typedAnswer}

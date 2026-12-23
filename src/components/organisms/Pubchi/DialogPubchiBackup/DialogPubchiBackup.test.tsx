@@ -6,14 +6,14 @@ import {
   type BackupConfirmationData,
   backupConfirmationDefaults,
 } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
-import { PubchiBackupDialog } from './PubchiBackupDialog';
+import { DialogPubchiBackup } from './DialogPubchiBackup';
 
 const words = Array.from({ length: 12 }, (_, index) => `word-${index + 1}`);
 
 function Host({ loading = false, onConfirm = vi.fn(), onLater = vi.fn() }) {
   const form = useForm<BackupConfirmationData>({ defaultValues: backupConfirmationDefaults });
   return (
-    <PubchiBackupDialog
+    <DialogPubchiBackup
       open
       words={words}
       positions={[1, 5, 9]}
@@ -25,7 +25,7 @@ function Host({ loading = false, onConfirm = vi.fn(), onLater = vi.fn() }) {
   );
 }
 
-describe('PubchiBackupDialog', () => {
+describe('DialogPubchiBackup', () => {
   it('keeps the words out of Session Replay', () => {
     render(<Host />);
     expect(screen.getByRole('dialog')).toHaveClass('sentry-block');

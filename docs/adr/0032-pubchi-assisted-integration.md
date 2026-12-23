@@ -36,6 +36,11 @@ before each of these writes and refuses them on Read-only, whatever the UI shows
 publishing. App-open proactive queries remain optional and do not imply a server
 scheduler or permission to publish.
 
+Receipts of approved tags and drafts are not local-first: each is first written to the
+homeserver, before the local record changes and the tag or post is published. If that
+write fails, nothing is published and the proposal can be approved again; if the browser
+stops later, the receipt still shows that an approval was started.
+
 Request missing Pubchi namespace capabilities through
 `AuthController.requestCapabilities(...)`. Preserve the current grant while approval
 is pending, require the same identity, and retain the auth generation fence. Do not

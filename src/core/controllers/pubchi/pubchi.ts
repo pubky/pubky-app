@@ -64,11 +64,11 @@ export class PubchiController {
     return usePubchiStore.getState().consumePrefill(ownerPubky);
   }
 
-  static async createPubchi(params: TCreatePubchiParams): Promise<CreatedPubchi> {
+  static async commitCreatePubchi(params: TCreatePubchiParams): Promise<CreatedPubchi> {
     if (!isPubchiEnabled()) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
         service: ErrorService.Pubchi,
-        operation: 'createPubchi',
+        operation: 'commitCreatePubchi',
       });
     }
     const auth = useAuthStore.getState();
@@ -87,7 +87,7 @@ export class PubchiController {
     return created;
   }
 
-  static async loadPubchi(): Promise<LoadedPubchi | undefined> {
+  static async fetchPubchi(): Promise<LoadedPubchi | undefined> {
     if (!isPubchiEnabled()) return undefined;
     const { currentUserPubky: owner, generation, isLoggingOut } = useAuthStore.getState();
     if (!owner || isLoggingOut) return undefined;
@@ -241,7 +241,7 @@ export class PubchiController {
     while (!isLoaded() && isCurrent()) {
       const key = currentKey();
       if (this.preferencesLoading?.key !== key) {
-        const done = Promise.all([this.loadPubchiContext(), this.loadPubchiConfig()])
+        const done = Promise.all([this.fetchPubchiContext(), this.fetchPubchiConfig()])
           .then(() => {
             if (usePubchiStore.getState().ownerPubky === owner) usePubchiStore.getState().setRequestPreferencesFor(key);
           })
@@ -425,7 +425,7 @@ export class PubchiController {
     );
   }
 
-  static async getTagSuggestionStatuses(recordId: string): Promise<Record<number, string>> {
+  static async getOrFetchTagSuggestionStatuses(recordId: string): Promise<Record<number, string>> {
     const record = await PubchiApplication.getTagApplication(recordId);
     const owner = useAuthStore.getState().selectCurrentUserPubky();
     if (!record || record.owner !== owner) return {};
@@ -586,7 +586,7 @@ export class PubchiController {
     return PubchiApplication.reconcileDraftPostApplication(recordId, useAuthStore.getState().selectCurrentUserPubky());
   }
 
-  static async getDraftPostStatus(recordId: string): Promise<string | undefined> {
+  static async getOrFetchDraftPostStatus(recordId: string): Promise<string | undefined> {
     const record = await PubchiApplication.getDraftPost(recordId);
     const owner = useAuthStore.getState().selectCurrentUserPubky();
     if (!record || record.owner !== owner) return undefined;
@@ -646,11 +646,11 @@ export class PubchiController {
     return TagController.commitDeleteIfUnchanged(tagParams, tagDocumentSha256);
   }
 
-  static async loadPubchiCursor(): Promise<string | null> {
+  static async fetchPubchiCursor(): Promise<string | null> {
     return PubchiApplication.loadPubchiCursor(useAuthStore.getState().selectCurrentUserPubky());
   }
 
-  static async savePubchiCursor(owner: string, cursor: string): Promise<void> {
+  static async commitUpdatePubchiCursor(owner: string, cursor: string): Promise<void> {
     return PubchiApplication.savePubchiCursor(owner, cursor);
   }
 
@@ -702,7 +702,7 @@ export class PubchiController {
     return owner ? PubchiApplication.getPendingRevocations(owner) : [];
   }
 
-  static async listDeviceKeys() {
+  static async fetchDeviceKeys() {
     if (!isPubchiEnabled()) return [];
     return PubchiApplication.listDeviceDelegations(useAuthStore.getState().selectCurrentUserPubky());
   }
@@ -711,7 +711,7 @@ export class PubchiController {
     return PubchiApplication.hadDeviceListingFailures();
   }
 
-  static async loadPubchiConfig(): Promise<PubchiConfigV1 | null> {
+  static async fetchPubchiConfig(): Promise<PubchiConfigV1 | null> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
     const isLatest = this.captureSaveRevision(ownerAtStart);
     const config = await PubchiApplication.loadPubchiConfig(ownerAtStart);
@@ -720,7 +720,7 @@ export class PubchiController {
   }
 
   /** `undefined` when the session may not read the private folder. That says nothing about what is saved there. */
-  static async loadPubchiContext(): Promise<PubchiOwnerContextV1 | null | undefined> {
+  static async fetchPubchiContext(): Promise<PubchiOwnerContextV1 | null | undefined> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
     const isLatest = this.captureSaveRevision(ownerAtStart);
     const context = await PubchiApplication.loadPubchiContext(ownerAtStart);
@@ -751,12 +751,14 @@ export class PubchiController {
     try {
       return await write();
     } catch (error) {
-      if (isAppError(error) && error.message === 'BOT_MISMATCH') publishPubchiSync(owner, 'devices-changed');
+      if (isAppError(error) && error.context?.pubchiCode === 'BOT_MISMATCH') {
+        publishPubchiSync(owner, 'devices-changed');
+      }
       throw error;
     }
   }
 
-  static async savePubchiContext(
+  static async commitUpdatePubchiContext(
     partial: Pick<PubchiOwnerContextV1, 'about' | 'instructions'>,
   ): Promise<PubchiOwnerContextV1> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
@@ -768,7 +770,7 @@ export class PubchiController {
     return context;
   }
 
-  static async savePubchiConfig(partial: PubchiConfigChange): Promise<PubchiConfigV1> {
+  static async commitUpdatePubchiConfig(partial: PubchiConfigChange): Promise<PubchiConfigV1> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
     const { ownerPubky, pubchi } = usePubchiStore.getState();
     const shownBot = ownerPubky === ownerAtStart ? pubchi?.bot : undefined;

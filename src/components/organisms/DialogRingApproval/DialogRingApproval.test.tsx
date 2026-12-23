@@ -11,7 +11,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
-import { RingApprovalDialog } from './RingApprovalDialog';
+import { DialogRingApproval } from './DialogRingApproval';
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
@@ -29,14 +29,14 @@ function openRequest(awaitApproval: Promise<Session> = new Promise(() => {})) {
     awaitApproval,
     cancelAuthFlow: vi.fn(),
   });
-  return render(<RingApprovalDialog open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
+  return render(<DialogRingApproval open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
 }
 
 function stubUserAgent(userAgent: string) {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
 }
 
-describe('RingApprovalDialog', () => {
+describe('DialogRingApproval', () => {
   beforeEach(() => {
     vi.mocked(PubchiController.getCapabilityApprovalUrl).mockReset();
     vi.mocked(toast).mockClear();
@@ -59,7 +59,7 @@ describe('RingApprovalDialog', () => {
     });
     const onApproved = vi.fn();
 
-    render(<RingApprovalDialog open onOpenChange={vi.fn()} onApproved={onApproved} />);
+    render(<DialogRingApproval open onOpenChange={vi.fn()} onApproved={onApproved} />);
 
     await waitFor(() => {
       expect(screen.getAllByRole('img')[0]).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('RingApprovalDialog', () => {
     const onApproved = vi.fn();
     const onOpenChange = vi.fn();
 
-    render(<RingApprovalDialog open onOpenChange={onOpenChange} onApproved={onApproved} />);
+    render(<DialogRingApproval open onOpenChange={onOpenChange} onApproved={onApproved} />);
 
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith(session));
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -96,7 +96,7 @@ describe('RingApprovalDialog', () => {
       cancelAuthFlow: vi.fn(),
     });
 
-    render(<RingApprovalDialog open onOpenChange={vi.fn()} onApproved={vi.fn()} capabilities={capabilities} />);
+    render(<DialogRingApproval open onOpenChange={vi.fn()} onApproved={vi.fn()} capabilities={capabilities} />);
 
     await waitFor(() => expect(screen.getByText(capabilities)).toBeInTheDocument());
     expect(PubchiController.getCapabilityApprovalUrl).toHaveBeenCalledWith(capabilities);
@@ -114,10 +114,10 @@ describe('RingApprovalDialog', () => {
     });
     const onApproved = vi.fn().mockRejectedValue(new Error('adoption failed'));
     const onOpenChange = vi.fn();
-    const { rerender } = render(<RingApprovalDialog open onOpenChange={onOpenChange} onApproved={onApproved} />);
+    const { rerender } = render(<DialogRingApproval open onOpenChange={onOpenChange} onApproved={onApproved} />);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Authorize with Pubky Ring' })).toBeInTheDocument());
-    rerender(<RingApprovalDialog open={false} onOpenChange={onOpenChange} onApproved={onApproved} />);
+    rerender(<DialogRingApproval open={false} onOpenChange={onOpenChange} onApproved={onApproved} />);
     resolveApproval(asOpaque<Session>({ pubky: 'owner' }));
 
     await waitFor(() => expect(onApproved).not.toHaveBeenCalled());
@@ -139,10 +139,10 @@ describe('RingApprovalDialog', () => {
     const firstOnApproved = vi.fn();
     const latestOnApproved = vi.fn();
     const onOpenChange = vi.fn();
-    const { rerender } = render(<RingApprovalDialog open onOpenChange={onOpenChange} onApproved={firstOnApproved} />);
+    const { rerender } = render(<DialogRingApproval open onOpenChange={onOpenChange} onApproved={firstOnApproved} />);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Authorize with Pubky Ring' })).toBeInTheDocument());
-    rerender(<RingApprovalDialog open onOpenChange={onOpenChange} onApproved={latestOnApproved} />);
+    rerender(<DialogRingApproval open onOpenChange={onOpenChange} onApproved={latestOnApproved} />);
 
     expect(PubchiController.getCapabilityApprovalUrl).toHaveBeenCalledTimes(1);
     expect(cancelAuthFlow).not.toHaveBeenCalled();
@@ -170,7 +170,7 @@ describe('RingApprovalDialog', () => {
     });
     const onApproved = vi.fn();
     const onOpenChange = vi.fn();
-    render(<RingApprovalDialog open onOpenChange={onOpenChange} onApproved={onApproved} />);
+    render(<DialogRingApproval open onOpenChange={onOpenChange} onApproved={onApproved} />);
 
     await waitFor(() => expect(screen.getByTestId('pubchi-reapprove-cancel')).toBeInTheDocument());
     screen.getByTestId('pubchi-reapprove-cancel').click();
@@ -189,7 +189,7 @@ describe('RingApprovalDialog', () => {
     });
     const onOpenChange = vi.fn();
     render(
-      <RingApprovalDialog
+      <DialogRingApproval
         open
         onOpenChange={onOpenChange}
         onApproved={vi.fn().mockRejectedValue(new Error('adoption failed'))}
@@ -215,7 +215,7 @@ describe('RingApprovalDialog', () => {
     const onApproved = vi.fn().mockResolvedValue(false);
     function Host() {
       const [open, setOpen] = useState(true);
-      return <RingApprovalDialog open={open} onOpenChange={setOpen} onApproved={onApproved} />;
+      return <DialogRingApproval open={open} onOpenChange={setOpen} onApproved={onApproved} />;
     }
     render(<Host />);
 
@@ -232,7 +232,7 @@ describe('RingApprovalDialog', () => {
 
   it('says what the approval allows without a guess about the sign-in', async () => {
     vi.mocked(PubchiController.getCapabilityApprovalUrl).mockReturnValue(new Promise(() => {}));
-    render(<RingApprovalDialog open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
+    render(<DialogRingApproval open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
 
     const description = await screen.findByText(/Pubchi needs one more approval/);
     expect(description).toHaveTextContent('read and write these folders on your homeserver');
@@ -252,7 +252,7 @@ describe('RingApprovalDialog', () => {
     });
 
     const onOpenChange = vi.fn();
-    render(<RingApprovalDialog open onOpenChange={onOpenChange} onApproved={vi.fn()} />);
+    render(<DialogRingApproval open onOpenChange={onOpenChange} onApproved={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Ring request timed out/i)).toBeInTheDocument();
@@ -311,7 +311,7 @@ describe('RingApprovalDialog', () => {
 
   it('says that a request could not be created', async () => {
     vi.mocked(PubchiController.getCapabilityApprovalUrl).mockRejectedValue(new Error('offline'));
-    render(<RingApprovalDialog open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
+    render(<DialogRingApproval open onOpenChange={vi.fn()} onApproved={vi.fn()} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The Ring request could not be created.');
   });

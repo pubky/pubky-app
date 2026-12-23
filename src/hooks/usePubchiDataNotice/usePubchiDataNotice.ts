@@ -40,7 +40,7 @@ export function usePubchiDataNotice(open: boolean): 'stays' | 'may-stay' | null 
     };
     setCheck('running');
     const timer = setTimeout(() => setCheck('slow'), SLOW_CHECK_MS);
-    PubchiController.loadPubchi().then(
+    PubchiController.fetchPubchi().then(
       () => finish('done'),
       () => finish('failed'),
     );

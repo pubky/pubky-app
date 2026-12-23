@@ -8,7 +8,7 @@ import { useDraftPostApplication } from './useDraftPostApplication';
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     applyDraftPost: vi.fn(),
-    getDraftPostStatus: vi.fn(),
+    getOrFetchDraftPostStatus: vi.fn(),
     reconcileDraftPost: vi.fn(),
     rejectDraftPost: vi.fn(),
     revertDraftPost: vi.fn(),
@@ -21,11 +21,11 @@ describe('useDraftPostApplication', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(isPubchiEnabled).mockReturnValue(true);
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('proposed');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('proposed');
   });
 
   it('checks an unfinished draft when the card opens', async () => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('applying');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('applying');
     vi.mocked(PubchiController.reconcileDraftPost).mockResolvedValue('applied');
     const { result } = renderHook(() => useDraftPostApplication('draft'));
 
@@ -34,7 +34,7 @@ describe('useDraftPostApplication', () => {
   });
 
   it('offers Check again when the state cannot be loaded or checked', async () => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockRejectedValue(new Error('database closed'));
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockRejectedValue(new Error('database closed'));
     vi.mocked(PubchiController.reconcileDraftPost).mockRejectedValue(new Error('database closed'));
     const { result } = renderHook(() => useDraftPostApplication('draft'));
 
@@ -45,7 +45,9 @@ describe('useDraftPostApplication', () => {
 
   it('does not overwrite a started approval with a late load', async () => {
     let load!: (status: string) => void;
-    vi.mocked(PubchiController.getDraftPostStatus).mockImplementation(() => new Promise((resolve) => (load = resolve)));
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockImplementation(
+      () => new Promise((resolve) => (load = resolve)),
+    );
     let publish!: (status: 'applied') => void;
     vi.mocked(PubchiController.applyDraftPost).mockImplementation(() => new Promise((resolve) => (publish = resolve)));
     const { result } = renderHook(() => useDraftPostApplication('draft'));
@@ -85,7 +87,9 @@ describe('useDraftPostApplication', () => {
 
   it('never leaves a finished approval on "applying"', async () => {
     vi.mocked(PubchiController.applyDraftPost).mockRejectedValue(new Error('gone'));
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValueOnce('proposed').mockResolvedValue('applying');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus)
+      .mockResolvedValueOnce('proposed')
+      .mockResolvedValue('applying');
     const { result } = renderHook(() => useDraftPostApplication('draft'));
     await act(async () => undefined);
 
@@ -95,7 +99,7 @@ describe('useDraftPostApplication', () => {
   });
 
   it.each(['reverted', 'reconciliation-pending'] as const)('shows the real result of an undo: %s', async (status) => {
-    vi.mocked(PubchiController.getDraftPostStatus).mockResolvedValue('applied');
+    vi.mocked(PubchiController.getOrFetchDraftPostStatus).mockResolvedValue('applied');
     vi.mocked(PubchiController.revertDraftPost).mockResolvedValue(status);
     const { result } = renderHook(() => useDraftPostApplication('draft'));
     await waitFor(() => expect(result.current.status).toBe('applied'));

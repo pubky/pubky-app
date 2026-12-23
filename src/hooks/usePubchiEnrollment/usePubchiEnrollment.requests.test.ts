@@ -56,9 +56,9 @@ describe('the requests of one panel opening', () => {
       return [...documents.keys()].filter((url) => url.startsWith(baseDirectory));
     });
 
-    ({ bot } = await PubchiController.createPubchi({ displayName: 'Pubchi' }));
-    await PubchiController.savePubchiConfig({ language: 'es' });
-    await PubchiController.savePubchiContext({ about: 'I run a node' });
+    ({ bot } = await PubchiController.commitCreatePubchi({ displayName: 'Pubchi' }));
+    await PubchiController.commitUpdatePubchiConfig({ language: 'es' });
+    await PubchiController.commitUpdatePubchiContext({ about: 'I run a node' });
     // A save renews this browser's permission without waiting for it.
     await new Promise((resolve) => setTimeout(resolve, 50));
   });

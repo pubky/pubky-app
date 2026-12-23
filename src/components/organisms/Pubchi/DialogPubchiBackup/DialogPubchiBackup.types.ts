@@ -1,7 +1,7 @@
 import type { UseFormReturn } from 'react-hook-form';
 import type { BackupConfirmationData } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 
-export interface PubchiBackupDialogProps {
+export interface DialogPubchiBackupProps {
   open: boolean;
   words: string[];
   /** Zero-based positions of the three words the user has to type back. */

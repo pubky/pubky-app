@@ -40,7 +40,7 @@ describe('PubchiController tag suggestion application', () => {
     vi.spyOn(PubchiApplication, 'finalizeTagSuggestionApplication').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'recordTagSuggestionApplyOutcome').mockResolvedValue();
     vi.spyOn(PubchiApplication, 'recordTagSuggestionRevertOperation').mockResolvedValue();
-    vi.spyOn(PubchiController, 'getTagSuggestionStatuses').mockResolvedValue({ 0: 'failed' });
+    vi.spyOn(PubchiController, 'getOrFetchTagSuggestionStatuses').mockResolvedValue({ 0: 'failed' });
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -151,7 +151,7 @@ describe('PubchiController tag suggestion application', () => {
   it('does not hydrate tag suggestions or open Dexie while Pubchi is disabled', () => {
     vi.spyOn(flags, 'isPubchiEnabled').mockReturnValue(false);
     const getDatabase = vi.spyOn(pubchiDatabase, 'getPubchiDatabase');
-    const getStatuses = vi.spyOn(PubchiController, 'getTagSuggestionStatuses');
+    const getStatuses = vi.spyOn(PubchiController, 'getOrFetchTagSuggestionStatuses');
 
     renderHook(() => useTagSuggestionApplication('record'));
 
@@ -161,7 +161,7 @@ describe('PubchiController tag suggestion application', () => {
 
   it('reconciles pending applications again when the card becomes visible', async () => {
     vi.spyOn(flags, 'isPubchiEnabled').mockReturnValue(true);
-    vi.spyOn(PubchiController, 'getTagSuggestionStatuses').mockResolvedValue({ 0: 'reconciliation-pending' });
+    vi.spyOn(PubchiController, 'getOrFetchTagSuggestionStatuses').mockResolvedValue({ 0: 'reconciliation-pending' });
     const reconcile = vi.spyOn(PubchiController, 'reconcileTagSuggestion').mockResolvedValue('applied');
     const { rerender } = renderHook(({ visible }) => useTagSuggestionApplication('record', visible), {
       initialProps: { visible: true },

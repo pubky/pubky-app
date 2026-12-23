@@ -12,8 +12,8 @@ const dialogState = vi.hoisted(() => ({
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-vi.mock('@/organisms/RingApprovalDialog/RingApprovalDialog', () => ({
-  RingApprovalDialog: ({ open, onApproved }: { open: boolean; onApproved: (session: never) => Promise<boolean> }) =>
+vi.mock('@/organisms/DialogRingApproval/DialogRingApproval', () => ({
+  DialogRingApproval: ({ open, onApproved }: { open: boolean; onApproved: (session: never) => Promise<boolean> }) =>
     open ? (
       <button
         type="button"

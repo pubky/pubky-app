@@ -472,7 +472,7 @@ describe('Header Components', () => {
   describe('HeaderNavigationButtons', () => {
     it('does not mount PubchiPanel or load enrollment while the Pubchi flyout is closed', () => {
       usePubchiStore.getState().clear();
-      const loadPubchi = vi.spyOn(PubchiController, 'loadPubchi');
+      const fetchPubchi = vi.spyOn(PubchiController, 'fetchPubchi');
       const ensureDeviceReady = vi.spyOn(PubchiController, 'ensureDeviceReady');
       const openPubchi = vi.spyOn(PubchiController, 'openPubchi');
 
@@ -480,11 +480,11 @@ describe('Header Components', () => {
       render(<HeaderNavigationButtons includePubchi avatarName="TU" />);
 
       expect(screen.queryByTestId('pubchi-panel')).not.toBeInTheDocument();
-      expect(loadPubchi).not.toHaveBeenCalled();
+      expect(fetchPubchi).not.toHaveBeenCalled();
       expect(ensureDeviceReady).not.toHaveBeenCalled();
       expect(openPubchi).not.toHaveBeenCalled();
 
-      loadPubchi.mockRestore();
+      fetchPubchi.mockRestore();
       ensureDeviceReady.mockRestore();
       openPubchi.mockRestore();
     });

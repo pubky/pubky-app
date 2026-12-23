@@ -8,7 +8,7 @@ import { useTagSuggestionApplication } from './useTagSuggestionApplication';
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     applyTagSuggestion: vi.fn(),
-    getTagSuggestionStatuses: vi.fn(),
+    getOrFetchTagSuggestionStatuses: vi.fn(),
     reconcileTagSuggestion: vi.fn(),
     revertTagSuggestion: vi.fn(),
   },
@@ -22,12 +22,12 @@ describe('useTagSuggestionApplication', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(isPubchiEnabled).mockReturnValue(true);
-    vi.mocked(PubchiController.getTagSuggestionStatuses).mockResolvedValue({ 0: 'proposed', 1: 'proposed' });
+    vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockResolvedValue({ 0: 'proposed', 1: 'proposed' });
     vi.mocked(PubchiController.reconcileTagSuggestion).mockResolvedValue('applied');
   });
 
   it('reconciles an applying record once when visibility changes from hidden to visible', async () => {
-    vi.mocked(PubchiController.getTagSuggestionStatuses).mockResolvedValue({ 0: 'applying' });
+    vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockResolvedValue({ 0: 'applying' });
     const { rerender } = renderHook(({ visible }) => useTagSuggestionApplication('record-1', visible), {
       initialProps: { visible: false },
     });
@@ -43,7 +43,7 @@ describe('useTagSuggestionApplication', () => {
   });
 
   it('offers Check again when the state cannot be checked', async () => {
-    vi.mocked(PubchiController.getTagSuggestionStatuses).mockResolvedValue({ 0: 'applying' });
+    vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockResolvedValue({ 0: 'applying' });
     vi.mocked(PubchiController.reconcileTagSuggestion).mockRejectedValue(new Error('database closed'));
     const { result } = renderHook(() => useTagSuggestionApplication('record-1'));
 
@@ -53,7 +53,7 @@ describe('useTagSuggestionApplication', () => {
   });
 
   it('keeps the suggestions usable when their state cannot be loaded', async () => {
-    vi.mocked(PubchiController.getTagSuggestionStatuses).mockRejectedValueOnce(new Error('database closed'));
+    vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockRejectedValueOnce(new Error('database closed'));
     vi.mocked(PubchiController.applyTagSuggestion).mockResolvedValue('applied');
     const { result } = renderHook(() => useTagSuggestionApplication('record-1'));
     await act(async () => undefined);
@@ -98,7 +98,7 @@ describe('useTagSuggestionApplication', () => {
   });
 
   it('shows an undo that removed nothing as unconfirmed', async () => {
-    vi.mocked(PubchiController.getTagSuggestionStatuses).mockResolvedValue({ 0: 'applied' });
+    vi.mocked(PubchiController.getOrFetchTagSuggestionStatuses).mockResolvedValue({ 0: 'applied' });
     vi.mocked(PubchiController.revertTagSuggestion).mockResolvedValue('reconciliation-pending');
     const { result } = renderHook(() => useTagSuggestionApplication('record-1'));
     await waitFor(() => expect(result.current.statuses[0]).toBe('applied'));

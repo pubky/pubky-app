@@ -12,6 +12,7 @@ import { getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { useDiscoveredTagSuggestions } from '@/hooks/useDiscoveredTagSuggestions/useDiscoveredTagSuggestions';
 import { useDraftPostApplication } from '@/hooks/useDraftPostApplication/useDraftPostApplication';
 import { useTagSuggestionApplication } from '@/hooks/useTagSuggestionApplication/useTagSuggestionApplication';
+import type { AppError } from '@/libs/error/error';
 import {
   AuthErrorCode,
   ClientErrorCode,
@@ -24,6 +25,7 @@ import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
+import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
 import type { PubchiDraftPost } from '@/libs/pubchi/schemas/answer';
 import { canonicalJson, sha256Hex } from '@/libs/pubchi/schemas/canonical';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
@@ -275,6 +277,29 @@ describe('approved Pubchi writes', () => {
       expect(await listFiles('/priv/')).toEqual([]);
       expect((await tagRecord()).statuses).toEqual({ 0: 'proposed' });
       expect((await draftRecord()).status).toBe('proposed');
+    });
+
+    it('keeps its refusals out of Sentry, because the user sees them explained', async () => {
+      const refusal = (approval: Promise<unknown>) =>
+        approval.then(
+          () => undefined,
+          (error: AppError) => [error.context?.pubchiCode, shouldDropAppErrorFromSentry(error)],
+        );
+      await storeTags('one');
+      const edited = buildUser(owner, { name: 'Alice, renamed' });
+      await HomeserverService.putBlob({ url: edited.url, blob: edited.body });
+      expect(await refusal(PubchiController.applyTagSuggestion(TAGS, 0))).toEqual(['TARGET_CHANGED', true]);
+
+      await storeDraft();
+      await saveConfig(config('read-only'));
+      expect(await refusal(PubchiController.applyTagSuggestion(TAGS, 0))).toEqual(['PUBCHI_READ_ONLY', true]);
+      expect(await refusal(PubchiController.applyDraftPost(DRAFT))).toEqual(['PUBCHI_READ_ONLY', true]);
+
+      const submitted_at = Date.now() - 601_000;
+      await getPubchiDatabase().tagApplications.update(TAGS, { submitted_at });
+      await getPubchiDatabase().draftPosts.update(DRAFT, { submitted_at });
+      expect(await refusal(PubchiController.applyTagSuggestion(TAGS, 0))).toEqual(['PROPOSAL_EXPIRED', true]);
+      expect(await refusal(PubchiController.applyDraftPost(DRAFT))).toEqual(['PROPOSAL_EXPIRED', true]);
     });
 
     it('refuses when the settings cannot be loaded, and says why', async () => {
@@ -548,8 +573,8 @@ describe('approved Pubchi writes', () => {
       await storeDraft();
       const logged = vi.spyOn(Logger, 'error');
 
-      await PubchiController.getTagSuggestionStatuses(TAGS);
-      await PubchiController.getDraftPostStatus(DRAFT);
+      await PubchiController.getOrFetchTagSuggestionStatuses(TAGS);
+      await PubchiController.getOrFetchDraftPostStatus(DRAFT);
       await PubchiController.applyTagSuggestion(TAGS, 0);
 
       expect(logged).not.toHaveBeenCalled();

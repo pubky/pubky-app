@@ -5,7 +5,7 @@ import { VRT_VIEWPORT_DESKTOP } from '@/test-utils/vrt.viewports';
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
-    savePubchiConfig: vi.fn().mockResolvedValue(undefined),
+    commitUpdatePubchiConfig: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

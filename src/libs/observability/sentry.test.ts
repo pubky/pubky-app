@@ -675,12 +675,15 @@ describe('Pubchi expected refusals', () => {
     }
   });
 
-  it.each(['PUBCHI_READ_ONLY', 'PROPOSAL_EXPIRED', 'TARGET_CHANGED'] as const)(
-    'does not report %s, an approval the App itself refuses',
-    (code) => {
-      expect(shouldDropAppErrorFromSentry(pubchiValidationError(code, 'applyTagSuggestion'))).toBe(true);
-    },
-  );
+  // `pubchi.approvals.test.ts` checks the refusals of an approval on the errors that the App really builds.
+  it.each([
+    ['BUDGET_EXCEEDED', 'savePubchiConfig'],
+    ['PUBCHI_READ_ONLY', 'query'],
+    ['PROPOSAL_EXPIRED', 'assertAssisted'],
+    ['TARGET_CHANGED', 'applyDraftPost'],
+  ] as const)('still reports %s from %s, which does not refuse with it', (code, operation) => {
+    expect(shouldDropAppErrorFromSentry(pubchiValidationError(code, operation))).toBe(false);
+  });
 
   it('does not drop the same code from another service', () => {
     const error = new AppError({

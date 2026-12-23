@@ -27,7 +27,7 @@ export function useDraftPostApplication(recordId?: string, visible = true) {
     }
     void (async () => {
       try {
-        const stored = (await PubchiController.getDraftPostStatus(recordId)) ?? 'proposed';
+        const stored = (await PubchiController.getOrFetchDraftPostStatus(recordId)) ?? 'proposed';
         if (stored !== 'applying' && stored !== 'reconciliation-pending') {
           show(stored);
           return;
@@ -60,7 +60,7 @@ export function useDraftPostApplication(recordId?: string, visible = true) {
   /** The stored state decides which buttons remain. `applying` means unfinished here: the action already ended. */
   const showRefusal = async (id: string, cause: unknown) => {
     setError(pubchiQueryErrorCode(cause));
-    const stored = await PubchiController.getDraftPostStatus(id).catch(() => undefined);
+    const stored = await PubchiController.getOrFetchDraftPostStatus(id).catch(() => undefined);
     setStatus(!stored || stored === 'applying' ? 'reconciliation-pending' : stored);
   };
 

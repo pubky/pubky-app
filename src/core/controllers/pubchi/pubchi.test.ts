@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { PubchiApplication } from '@/application/pubchi/pubchi';
 import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import { AuthController } from '@/controllers/auth/auth';
-import { AuthErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, TimeoutErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
 import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
@@ -107,9 +108,9 @@ describe('PubchiController', () => {
     const signerSpy = vi.spyOn(PubchiApplication, 'getCurrentDeviceSigner');
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
-    await expect(PubchiController.loadPubchi()).resolves.toBeUndefined();
+    await expect(PubchiController.fetchPubchi()).resolves.toBeUndefined();
     await expect(PubchiController.getCurrentDeviceSigner()).resolves.toBeUndefined();
-    await expect(PubchiController.createPubchi({ displayName: 'Bot' })).rejects.toThrow('PUBCHI_DISABLED');
+    await expect(PubchiController.commitCreatePubchi({ displayName: 'Bot' })).rejects.toThrow('PUBCHI_DISABLED');
     await expect(PubchiController.commitDeleteBinding({ bot: BOT })).rejects.toThrow('PUBCHI_DISABLED');
     await expect(
       PubchiController.fetchPubchiQuery({
@@ -125,7 +126,7 @@ describe('PubchiController', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('never stores the recovery phrase returned by createPubchi', async () => {
+  it('never stores the recovery phrase returned by commitCreatePubchi', async () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     vi.spyOn(PubchiApplication, 'createPubchi').mockResolvedValue({
       bot: BOT,
@@ -139,7 +140,7 @@ describe('PubchiController', () => {
     const snapshots: unknown[] = [];
     const unsubscribe = usePubchiStore.subscribe((state) => snapshots.push(state.pubchi));
 
-    await PubchiController.createPubchi({ displayName: 'Bot' });
+    await PubchiController.commitCreatePubchi({ displayName: 'Bot' });
 
     unsubscribe();
     expect(snapshots).toContainEqual(expect.objectContaining({ bot: BOT }));
@@ -150,7 +151,7 @@ describe('PubchiController', () => {
   it.each([
     {
       name: 'a creation',
-      write: () => PubchiController.createPubchi({ displayName: 'Bot' }),
+      write: () => PubchiController.commitCreatePubchi({ displayName: 'Bot' }),
       arrange: (pubchi: object) =>
         vi.spyOn(PubchiApplication, 'createPubchi').mockResolvedValue({ ...pubchi, phrase: 'words' } as never),
     },
@@ -182,7 +183,7 @@ describe('PubchiController', () => {
       phrase: 'secret phrase',
     });
 
-    await PubchiController.createPubchi({ displayName: 'Bot' });
+    await PubchiController.commitCreatePubchi({ displayName: 'Bot' });
 
     // A tab ignores its own messages except `devices-changed`.
     expect(RecordingBroadcastChannel.messages).toEqual(
@@ -203,7 +204,7 @@ describe('PubchiController', () => {
       updated_at: 1,
     });
 
-    await PubchiController.savePubchiContext({ about: 'Runs a node' });
+    await PubchiController.commitUpdatePubchiContext({ about: 'Runs a node' });
 
     expect(RecordingBroadcastChannel.messages).toEqual([
       { owner: OWNER, kind: 'config-saved', at: expect.any(Number), source: expect.any(String) },
@@ -224,7 +225,7 @@ describe('PubchiController', () => {
         resolveLoad = resolve;
       }),
     );
-    const loading = PubchiController.loadPubchi();
+    const loading = PubchiController.fetchPubchi();
     if (changed === 'owner') currentOwner = null;
     else vi.spyOn(useAuthStore, 'getState').mockReturnValue({ ...useAuthStore.getState(), generation: 'next-session' });
     resolveLoad({ bot: BOT, displayName: 'Old', createdAt: 1, backupConfirmedAt: null, verified: true });
@@ -243,8 +244,8 @@ describe('PubchiController', () => {
     vi.spyOn(PubchiApplication, 'loadPubchi').mockReturnValue(read.promise);
     vi.spyOn(PubchiApplication, 'savePubchiConfig').mockResolvedValue({ display_name: 'New' } as never);
 
-    const loading = PubchiController.loadPubchi();
-    await PubchiController.savePubchiConfig({ display_name: 'New' });
+    const loading = PubchiController.fetchPubchi();
+    await PubchiController.commitUpdatePubchiConfig({ display_name: 'New' });
     read.resolve({ ...old, verified: false });
     await loading;
 
@@ -255,7 +256,21 @@ describe('PubchiController', () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     vi.spyOn(PubchiApplication, 'savePubchiConfig').mockRejectedValue(pubchiValidationError('BOT_MISMATCH', 'test'));
 
-    await expect(PubchiController.savePubchiConfig({ tier: 'assisted' })).rejects.toThrow('BOT_MISMATCH');
+    await expect(PubchiController.commitUpdatePubchiConfig({ tier: 'assisted' })).rejects.toThrow('BOT_MISMATCH');
+
+    expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'devices-changed' }]);
+  });
+
+  it('knows a replaced Pubchi by the code of the error, not by its wording', async () => {
+    setPubchiEnv('true', 'https://pubchi.example.com');
+    const replaced = Err.validation(ValidationErrorCode.INVALID_INPUT, 'Other words', {
+      service: ErrorService.Pubchi,
+      operation: 'test',
+      context: { pubchiCode: 'BOT_MISMATCH' },
+    });
+    vi.spyOn(PubchiApplication, 'savePubchiConfig').mockRejectedValue(replaced);
+
+    await expect(PubchiController.commitUpdatePubchiConfig({ tier: 'assisted' })).rejects.toBe(replaced);
 
     expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'devices-changed' }]);
   });
@@ -266,7 +281,7 @@ describe('PubchiController', () => {
     const shown = { bot: BOT, displayName: 'Old', createdAt: 1, backupConfirmedAt: null, verified: true };
     usePubchiStore.getState().setPubchi(shown, OWNER);
 
-    await PubchiController.savePubchiConfig({ tier: 'assisted' });
+    await PubchiController.commitUpdatePubchiConfig({ tier: 'assisted' });
 
     expect(save).toHaveBeenCalledExactlyOnceWith(OWNER, { tier: 'assisted' }, BOT);
   });
@@ -279,7 +294,7 @@ describe('PubchiController', () => {
     vi.spyOn(PubchiApplication, 'savePubchiConfig').mockResolvedValue(saved);
 
     const opening = PubchiController.openPubchi();
-    await PubchiController.savePubchiConfig({ tier: 'read-only' });
+    await PubchiController.commitUpdatePubchiConfig({ tier: 'read-only' });
     pass.resolve({ pubchi: undefined, ready: true, config: { updated_at: 1 } as never });
     await opening;
 
@@ -402,16 +417,16 @@ describe('PubchiController', () => {
   it.each([
     {
       name: 'settings',
-      load: () => PubchiController.loadPubchiConfig(),
-      save: () => PubchiController.savePubchiConfig({ tier: 'read-only' }),
+      load: () => PubchiController.fetchPubchiConfig(),
+      save: () => PubchiController.commitUpdatePubchiConfig({ tier: 'read-only' }),
       stored: () => usePubchiStore.getState().config,
       loadSpy: 'loadPubchiConfig' as const,
       saveSpy: 'savePubchiConfig' as const,
     },
     {
       name: 'private text',
-      load: () => PubchiController.loadPubchiContext(),
-      save: () => PubchiController.savePubchiContext({ about: 'New' }),
+      load: () => PubchiController.fetchPubchiContext(),
+      save: () => PubchiController.commitUpdatePubchiContext({ about: 'New' }),
       stored: () => usePubchiStore.getState().context,
       loadSpy: 'loadPubchiContext' as const,
       saveSpy: 'savePubchiContext' as const,
@@ -604,7 +619,7 @@ describe('PubchiController', () => {
       const saved = { ...CONTEXT, about: 'I run two nodes' };
       vi.spyOn(PubchiApplication, 'savePubchiContext').mockResolvedValue(saved);
       readContext.mockResolvedValue(saved);
-      await PubchiController.savePubchiContext({ about: saved.about });
+      await PubchiController.commitUpdatePubchiContext({ about: saved.about });
       old.resolve(CONTEXT);
       await answer;
 

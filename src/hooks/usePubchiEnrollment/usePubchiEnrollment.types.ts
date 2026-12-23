@@ -22,7 +22,7 @@ export type PubchiSyncStatus = 'idle' | 'syncing' | 'rate-limited' | 'error';
 /** What only this browser session knows. The bot, its config and the private text live in the Pubchi store. */
 export type PubchiBrowserState = {
   binding: OwnerBindingV1 | undefined;
-  devices: Awaited<ReturnType<typeof PubchiController.listDeviceKeys>>;
+  devices: Awaited<ReturnType<typeof PubchiController.fetchDeviceKeys>>;
   deviceListingHadFailures: boolean;
   pendingRevocations: string[];
   currentSigner: string | undefined;

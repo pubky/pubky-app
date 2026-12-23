@@ -41,11 +41,18 @@ function isLoopbackEndpoint(endpoint: string): boolean {
   );
 }
 
+export const BRAIN_FORM_FIELDS = {
+  EXECUTION: 'execution',
+  PROVIDER_ID: 'provider_id',
+  MODEL_ID: 'model_id',
+  ENDPOINT: 'endpoint',
+} as const;
+
 export const pubchiBrainFormSchema = z.object({
-  execution: z.enum(['synonym-hosted', 'self-hosted']),
-  provider_id: z.enum(['openai-compatible', 'ollama']),
-  model_id: z.string().trim().min(1, 'Enter a model ID.').max(64, 'Use 64 characters or fewer.'),
-  endpoint: z
+  [BRAIN_FORM_FIELDS.EXECUTION]: z.enum(['synonym-hosted', 'self-hosted']),
+  [BRAIN_FORM_FIELDS.PROVIDER_ID]: z.enum(['openai-compatible', 'ollama']),
+  [BRAIN_FORM_FIELDS.MODEL_ID]: z.string().trim().min(1, 'Enter a model ID.').max(64, 'Use 64 characters or fewer.'),
+  [BRAIN_FORM_FIELDS.ENDPOINT]: z
     .string()
     .refine(
       isLoopbackEndpoint,
@@ -54,3 +61,11 @@ export const pubchiBrainFormSchema = z.object({
 });
 
 export type PubchiBrainFormData = z.infer<typeof pubchiBrainFormSchema>;
+
+/** The hosted model, with the fields of a self-hosted one still empty. */
+export const pubchiBrainFormDefaults: PubchiBrainFormData = {
+  [BRAIN_FORM_FIELDS.EXECUTION]: 'synonym-hosted',
+  [BRAIN_FORM_FIELDS.PROVIDER_ID]: 'openai-compatible',
+  [BRAIN_FORM_FIELDS.MODEL_ID]: '',
+  [BRAIN_FORM_FIELDS.ENDPOINT]: '',
+};

@@ -31,7 +31,7 @@ export function useTagSuggestionApplication(recordId?: string, visible = true) {
       show(index, await PubchiController.reconcileTagSuggestion(recordId, index).catch(() => 'reconciliation-pending'));
     };
     void (async () => {
-      const stored = await PubchiController.getTagSuggestionStatuses(recordId).catch(() => ({}));
+      const stored = await PubchiController.getOrFetchTagSuggestionStatuses(recordId).catch(() => ({}));
       if (!active) return;
       setStatuses((current) => ({ ...stored, ...current }));
       for (const [key, status] of Object.entries(stored)) {
@@ -66,7 +66,7 @@ export function useTagSuggestionApplication(recordId?: string, visible = true) {
         setStatus(index, await PubchiController.applyTagSuggestion(id, index));
       } catch (cause) {
         setErrors((current) => ({ ...current, [index]: pubchiQueryErrorCode(cause) }));
-        const { [index]: stored } = await PubchiController.getTagSuggestionStatuses(id).catch(
+        const { [index]: stored } = await PubchiController.getOrFetchTagSuggestionStatuses(id).catch(
           (): Record<number, string> => ({}),
         );
         // `applying` means unfinished here: the action already ended.

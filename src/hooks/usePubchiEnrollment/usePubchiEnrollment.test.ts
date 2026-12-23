@@ -8,8 +8,9 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { OwnerBindingV1 } from '@/libs/pubchi/schemas/tenant';
-import { RingApprovalDialog } from '@/organisms/RingApprovalDialog/RingApprovalDialog';
+import { DialogRingApproval } from '@/organisms/DialogRingApproval/DialogRingApproval';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { usePubchiEnrollment } from './usePubchiEnrollment';
 import { ENROLL_FORM_FIELDS } from './usePubchiEnrollment.types';
 import { dropWaitingWords, getWaitingBot } from './usePubchiEnrollment.words';
@@ -52,6 +53,7 @@ const CONFIG: PubchiConfigV1 = {
 
 const PUBCHI = { bot: OWNER, displayName: 'Scout', createdAt: 1, backupConfirmedAt: null, verified: true };
 const CONTEXT = { schema: 'pubchi-owner-context' as const, version: 1 as const, updated_at: 1, about: 'Developer' };
+const APPROVED = asOpaque<Session>({ info: { publicKey: { z32: () => OWNER } } });
 const GRANT = ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
 
 const mocks = vi.hoisted(() => ({
@@ -128,13 +130,13 @@ vi.mock('@/libs/pubchi/flags', () => ({
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     reconcileActiveBinding: (...args: unknown[]) => mocks.reconcile(...args),
-    loadPubchi: (...args: unknown[]) => mocks.load(...args),
-    loadPubchiConfig: (...args: unknown[]) => mocks.loadConfig(...args),
-    loadPubchiContext: (...args: unknown[]) => mocks.loadContext(...args),
-    createPubchi: (...args: unknown[]) => mocks.create(...args),
+    fetchPubchi: (...args: unknown[]) => mocks.load(...args),
+    fetchPubchiConfig: (...args: unknown[]) => mocks.loadConfig(...args),
+    fetchPubchiContext: (...args: unknown[]) => mocks.loadContext(...args),
+    commitCreatePubchi: (...args: unknown[]) => mocks.create(...args),
     confirmBackup: (...args: unknown[]) => mocks.confirm(...args),
     commitDeleteBinding: (...args: unknown[]) => mocks.remove(...args),
-    listDeviceKeys: (...args: unknown[]) => mocks.devices(...args),
+    fetchDeviceKeys: (...args: unknown[]) => mocks.devices(...args),
     ensureDeviceReady: (...args: unknown[]) => mocks.ensureDeviceReady(...args),
     // One pass that brings the bot, this browser's permission and often the config.
     openPubchi: async () => {
@@ -152,8 +154,8 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
     hadDeviceListingFailures: (...args: unknown[]) => mocks.hadDeviceListingFailures(...args),
     getCurrentDeviceSigner: (...args: unknown[]) => mocks.currentSigner(...args),
     getPendingRevocations: (...args: unknown[]) => mocks.pendingRevocations(...args),
-    savePubchiConfig: (...args: unknown[]) => mocks.saveConfig(...args),
-    savePubchiContext: (...args: unknown[]) => mocks.saveContext(...args),
+    commitUpdatePubchiConfig: (...args: unknown[]) => mocks.saveConfig(...args),
+    commitUpdatePubchiContext: (...args: unknown[]) => mocks.saveContext(...args),
     getCapabilityApprovalUrl: (...args: unknown[]) => mocks.getUrl(...args),
     adoptCapabilityApproval: (...args: unknown[]) => mocks.adopt(...args),
     runAppOpenProactive: (...args: unknown[]) => mocks.runProactive(...args),
@@ -274,7 +276,7 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.loadState).toBe('loading');
     await waitFor(() => expect(result.current.loadState).toBe('error'));
 
-    expect(result.current.enrollmentLoaded).toBe(true);
+    expect(result.current.loadState).not.toBe('loading');
     expect(result.current.pubchi).toEqual(stored);
     expect(usePubchiStore.getState().flyout.open).toBe(true);
     expect(usePubchiStore.getState().conversation.turns).toEqual(turns);
@@ -437,7 +439,7 @@ describe('usePubchiEnrollment', () => {
 
   it('shows a pause after five spaced reloads and resumes automatically without bypassing the limit', async () => {
     const { result, unmount } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     vi.useFakeTimers();
     try {
       for (let index = 0; index < 6; index += 1) {
@@ -476,7 +478,7 @@ describe('usePubchiEnrollment', () => {
       verified: true,
     });
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     mocks.load.mockRejectedValueOnce(new Error('sync unavailable'));
 
     act(() => postSyncMessage(OWNER, 'config-saved'));
@@ -498,7 +500,7 @@ describe('usePubchiEnrollment', () => {
 
   it.each(['owner', 'generation'])('ignores an old sync failure after the %s changes', async (changed) => {
     const { result, rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     let rejectReload!: (error: Error) => void;
     mocks.load.mockImplementationOnce(
       () =>
@@ -512,14 +514,14 @@ describe('usePubchiEnrollment', () => {
     if (changed === 'owner') mocks.owner = 'a'.repeat(52);
     else mocks.generation = 'second';
     rerender();
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     await act(async () => rejectReload(new Error('old owner sync failed')));
     expect(result.current.syncStatus).toBe('idle');
   });
 
   it('keeps sync reloads serialized across local cache timestamp changes', async () => {
     const { result, unmount } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     let finishReload!: (value: undefined) => void;
     mocks.load.mockImplementationOnce(
       () =>
@@ -935,6 +937,7 @@ describe('usePubchiEnrollment', () => {
       Err.validation(ValidationErrorCode.INVALID_INPUT, 'BOT_MISMATCH', {
         service: ErrorService.Pubchi,
         operation: 'commitDeleteBinding',
+        context: { pubchiCode: 'BOT_MISMATCH' },
       }),
     );
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
@@ -1015,6 +1018,7 @@ describe('usePubchiEnrollment', () => {
       Err.client(ClientErrorCode.CONFLICT, 'PUBCHI_ALREADY_EXISTS', {
         service: ErrorService.Pubchi,
         operation: 'test',
+        context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' },
       }),
     );
     mocks.load.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
@@ -1044,6 +1048,7 @@ describe('usePubchiEnrollment', () => {
       Err.client(ClientErrorCode.CONFLICT, 'PUBCHI_ALREADY_EXISTS', {
         service: ErrorService.Pubchi,
         operation: 'test',
+        context: { pubchiCode: 'PUBCHI_ALREADY_EXISTS' },
       }),
     );
     const unhandled = vi.fn();
@@ -1076,7 +1081,7 @@ describe('usePubchiEnrollment', () => {
       phrase,
     });
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     expect(result.current.backupAvailable).toBe(false);
 
     await act(async () => {
@@ -1170,7 +1175,7 @@ describe('usePubchiEnrollment', () => {
     mocks.reconcile.mockResolvedValue(ACTIVE);
     mocks.ensureDeviceReady.mockResolvedValue(false);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.enrollmentLoaded).toBe(true));
+    await waitFor(() => expect(result.current.loadState).not.toBe('loading'));
     expect(mocks.setUpDevice).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -1193,6 +1198,7 @@ describe('usePubchiEnrollment', () => {
       Err.validation(ValidationErrorCode.INVALID_INPUT, 'SIGNATURE_INVALID', {
         service: ErrorService.Pubchi,
         operation: 'test',
+        context: { pubchiCode: 'SIGNATURE_INVALID' },
       }),
     );
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
@@ -1310,42 +1316,29 @@ describe('usePubchiEnrollment', () => {
 
   it('checks this browser after an approval without registering a revoked one again', async () => {
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue(null);
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(true);
+      await expect(result.current.reapprove(APPROVED)).resolves.toBe(true);
     });
 
-    expect(openSpy).not.toHaveBeenCalled();
-    expect(mocks.adopt).not.toHaveBeenCalled();
     expect(mocks.ensureDeviceReady).toHaveBeenCalledTimes(2);
     expect(mocks.setUpDevice).not.toHaveBeenCalled();
   });
 
   it('adopts a successful Ring approval via adoptCapabilityApproval', async () => {
-    const session = { info: { publicKey: { z32: () => OWNER } } };
-    const cancel = vi.fn();
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: Promise.resolve(session),
-      cancelAuthFlow: cancel,
-    });
-    mocks.adopt.mockResolvedValue(undefined);
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(true);
+      await expect(result.current.reapprove(APPROVED)).resolves.toBe(true);
     });
 
-    expect(openSpy).toHaveBeenCalledWith('pubkyauth://cap', '_blank', 'noopener,noreferrer');
-    expect(mocks.adopt).toHaveBeenCalledWith(session);
-    expect(cancel).toHaveBeenCalled();
+    expect(mocks.adopt).toHaveBeenCalledWith(APPROVED);
+    // The dialog has asked for the approval already.
+    expect(mocks.getUrl).not.toHaveBeenCalled();
   });
 
   it('adopts a resolved dialog approval through the real enrollment hook', async () => {
@@ -1363,7 +1356,7 @@ describe('usePubchiEnrollment', () => {
 
     function ApprovalDialogWithEnrollment() {
       const { reapprove } = usePubchiEnrollment({ browsers: true });
-      return createElement(RingApprovalDialog, {
+      return createElement(DialogRingApproval, {
         open: true,
         onOpenChange: vi.fn(),
         onApproved: (session) => {
@@ -1400,7 +1393,7 @@ describe('usePubchiEnrollment', () => {
 
     function ApprovalDialogWithEnrollment() {
       const { reapprove } = usePubchiEnrollment({ browsers: true });
-      return createElement(RingApprovalDialog, { open: true, onOpenChange: vi.fn(), onApproved: reapprove });
+      return createElement(DialogRingApproval, { open: true, onOpenChange: vi.fn(), onApproved: reapprove });
     }
 
     render(createElement(ApprovalDialogWithEnrollment));
@@ -1412,30 +1405,20 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('shares one in-flight approval when reapprove is called twice', async () => {
-    const session = { info: { publicKey: { z32: () => OWNER } } };
-    const cancel = vi.fn();
-    let resolveApproval!: (value: typeof session) => void;
+    const adoption = Promise.withResolvers<void>();
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: new Promise((resolve) => {
-        resolveApproval = resolve;
-      }),
-      cancelAuthFlow: cancel,
-    });
-    mocks.adopt.mockResolvedValue(undefined);
-    vi.spyOn(window, 'open').mockReturnValue(null);
+    mocks.adopt.mockReturnValue(adoption.promise);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     let first!: Promise<boolean>;
     let second!: Promise<boolean>;
     act(() => {
-      first = result.current.reapprove();
-      second = result.current.reapprove();
+      first = result.current.reapprove(APPROVED);
+      second = result.current.reapprove(APPROVED);
     });
-    await waitFor(() => expect(mocks.getUrl).toHaveBeenCalledOnce());
-    resolveApproval(session);
+    await waitFor(() => expect(mocks.adopt).toHaveBeenCalledOnce());
+    adoption.resolve();
 
     await expect(first).resolves.toBe(true);
     await expect(second).resolves.toBe(true);
@@ -1443,187 +1426,129 @@ describe('usePubchiEnrollment', () => {
   });
 
   it('adopts a narrower same-identity approval because it already replaced the browser cookie', async () => {
-    const session = { info: { publicKey: { z32: () => OWNER } } };
-    const cancel = vi.fn();
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: Promise.resolve(session),
-      cancelAuthFlow: cancel,
-    });
-    mocks.adopt.mockResolvedValue(undefined);
-    vi.spyOn(window, 'open').mockReturnValue(null);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(true);
+      await expect(result.current.reapprove(APPROVED)).resolves.toBe(true);
     });
 
-    expect(mocks.adopt).toHaveBeenCalledWith(session);
+    expect(mocks.adopt).toHaveBeenCalledWith(APPROVED);
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it('leaves failed Ring adoption feedback to the approval dialog', async () => {
-    const session = { info: { publicKey: { z32: () => OWNER } } };
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: Promise.resolve(session),
-      cancelAuthFlow: vi.fn(),
-    });
     mocks.adopt.mockRejectedValue(new Error('adoption failed'));
-    vi.spyOn(window, 'open').mockReturnValue(null);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(false);
+      await expect(result.current.reapprove(APPROVED)).resolves.toBe(false);
     });
 
-    expect(mocks.adopt).toHaveBeenCalledWith(session);
+    expect(mocks.adopt).toHaveBeenCalledWith(APPROVED);
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it('clears degraded state after re-approving with Pubchi coverage', async () => {
-    const session = { info: { publicKey: { z32: () => OWNER } } };
-    const cancel = vi.fn();
     mocks.capabilities = ['/pub/pubky.app/:rw'];
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: Promise.resolve(session),
-      cancelAuthFlow: cancel,
-    });
     mocks.adopt.mockImplementation(async () => {
       mocks.capabilities = ['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
     });
-    vi.spyOn(window, 'open').mockReturnValue(null);
     const { result, rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(result.current.needsReapproval).toBe(true));
 
     await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(true);
+      await expect(result.current.reapprove(APPROVED)).resolves.toBe(true);
       rerender();
     });
 
     expect(result.current.needsReapproval).toBe(false);
-    expect(cancel).toHaveBeenCalled();
-  });
-
-  it('calls cancel when the approval times out', async () => {
-    const cancel = vi.fn();
-    mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockImplementation(async () => ({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: new Promise((_, reject) => {
-        queueMicrotask(() => reject(new Error('Auth flow timed out after maximum attempts')));
-      }),
-      cancelAuthFlow: cancel,
-    }));
-    vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
-
-    await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(false);
-    });
-
-    expect(cancel).toHaveBeenCalled();
-    expect(mocks.adopt).not.toHaveBeenCalled();
-  });
-
-  it('ignores a late approval after cancellation', async () => {
-    const cancel = vi.fn();
-    let resolveApproval!: (value: unknown) => void;
-    mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: new Promise((resolve) => {
-        resolveApproval = resolve;
-      }),
-      cancelAuthFlow: cancel,
-    });
-    vi.spyOn(window, 'open').mockReturnValue(null);
-    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
-
-    act(() => {
-      void result.current.reapprove();
-    });
-    await waitFor(() => expect(mocks.getUrl).toHaveBeenCalled());
-
-    act(() => {
-      result.current.cancelReapproval();
-    });
-    expect(cancel).toHaveBeenCalled();
-
-    resolveApproval({ info: { publicKey: { z32: () => OWNER } } });
-    await act(async () => {
-      await expect(result.current.reapprove()).resolves.toBe(false);
-    });
-    expect(mocks.adopt).not.toHaveBeenCalled();
   });
 
   it('discards an approval when the signed-in owner changes mid-flight', async () => {
-    const cancel = vi.fn();
-    let resolveApproval!: (value: unknown) => void;
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: new Promise((resolve) => {
-        resolveApproval = resolve;
-      }),
-      cancelAuthFlow: cancel,
-    });
-    vi.spyOn(window, 'open').mockReturnValue(null);
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
 
     let approval!: Promise<boolean>;
     act(() => {
-      approval = result.current.reapprove();
+      approval = result.current.reapprove(APPROVED);
+      mocks.owner = 'o15w7hmw9dku6r671xuuon6n9drrih4m18gh3d6ayft5z3gq8i3o';
     });
-    await waitFor(() => expect(mocks.getUrl).toHaveBeenCalled());
-
-    mocks.owner = 'o15w7hmw9dku6r671xuuon6n9drrih4m18gh3d6ayft5z3gq8i3o';
-    resolveApproval({ info: { publicKey: { z32: () => OWNER } } });
 
     await expect(approval).resolves.toBe(false);
     expect(mocks.adopt).not.toHaveBeenCalled();
-    expect(cancel).toHaveBeenCalled();
   });
 
-  it('does not toast when the approval flow is canceled on unmount', async () => {
-    let rejectApproval!: (error: Error) => void;
-    const cancel = vi.fn(() => {
-      const error = new Error('Auth flow canceled');
-      error.name = 'AuthFlowCanceled';
-      rejectApproval(error);
-    });
+  it('neither toasts nor reads again when the page goes away during an approval', async () => {
+    const adoption = Promise.withResolvers<void>();
     mocks.reconcile.mockResolvedValue(undefined);
-    mocks.getUrl.mockResolvedValue({
-      authorizationUrl: 'pubkyauth://cap',
-      awaitApproval: new Promise((_, reject) => {
-        rejectApproval = reject;
-      }),
-      cancelAuthFlow: cancel,
-    });
-    vi.spyOn(window, 'open').mockReturnValue(null);
+    mocks.adopt.mockReturnValue(adoption.promise);
     const { result, unmount } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.reconcile).toHaveBeenCalledOnce());
 
     let approval!: Promise<boolean>;
     act(() => {
-      approval = result.current.reapprove();
+      approval = result.current.reapprove(APPROVED);
     });
-    await waitFor(() => expect(mocks.getUrl).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.adopt).toHaveBeenCalledOnce());
     unmount();
+    adoption.resolve();
+
+    await expect(approval).resolves.toBe(false);
+    expect(mocks.reconcile).toHaveBeenCalledOnce();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('knows a failure by its code, not by its wording', async () => {
+    mocks.load.mockResolvedValue(PUBCHI);
+    const reworded = (pubchiCode: string) =>
+      Err.validation(ValidationErrorCode.INVALID_INPUT, 'Other words', {
+        service: ErrorService.Pubchi,
+        operation: 'test',
+        context: { pubchiCode },
+      });
+    mocks.create.mockRejectedValue(reworded('PUBCHI_ALREADY_EXISTS'));
+    mocks.remove.mockRejectedValue(reworded('BOT_MISMATCH'));
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+    await waitFor(() => expect(result.current.pubchi).toEqual(PUBCHI));
 
     await act(async () => {
-      await expect(approval).resolves.toBe(false);
+      await result.current.submit();
+      await result.current.remove(PUBCHI.bot);
     });
-    expect(mocks.toast).not.toHaveBeenCalled();
+
+    expect(mocks.toast.mock.calls.map(([notice]) => notice.variant)).toEqual(['info', 'warning']);
+  });
+
+  it.each(['SIGNATURE_INVALID', 'BOT_MISMATCH'])('knows wrong recovery words by the code %s', async (pubchiCode) => {
+    mocks.reconcile.mockResolvedValue(undefined);
+    mocks.create.mockResolvedValue({ ...PUBCHI, phrase: `${'abandon '.repeat(11)}about` });
+    mocks.confirm.mockRejectedValue(
+      Err.validation(ValidationErrorCode.INVALID_INPUT, 'Other words', {
+        service: ErrorService.Pubchi,
+        operation: 'test',
+        context: { pubchiCode },
+      }),
+    );
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+    await waitFor(() => expect(mocks.reconcile).toHaveBeenCalled());
+    await act(async () => {
+      await result.current.submit();
+      result.current.openBackup();
+    });
+    await act(async () => {
+      result.current.backupForm.setValue('wordOne', 'wrong');
+      result.current.backupForm.setValue('wordTwo', 'wrong');
+      result.current.backupForm.setValue('wordThree', 'wrong');
+      await result.current.confirmBackup();
+    });
+
+    expect(mocks.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Those words did not match' }));
   });
 
   describe('what a page asks for', () => {
@@ -1643,13 +1568,12 @@ describe('usePubchiEnrollment', () => {
     });
 
     it('reads neither the binding nor the browsers for a page that shows none, also after an approval', async () => {
-      mocks.getUrl.mockResolvedValue(null);
       const { result } = renderHook(() => usePubchiEnrollment());
       await waitFor(() => expect(result.current.loadState).toBe('ready'));
       act(() => postSyncMessage(OWNER, 'devices-changed'));
       await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
       await act(async () => {
-        await result.current.reapprove();
+        await result.current.reapprove(APPROVED);
       });
 
       expect(mocks.load).toHaveBeenCalledTimes(3);
@@ -1863,7 +1787,6 @@ describe('usePubchiEnrollment', () => {
       mocks.loadConfig.mockResolvedValue(CONFIG);
       // Like the application: without the grant it asks for nothing and says so.
       mocks.loadContext.mockImplementation(async () => (mocks.capabilities.length ? CONTEXT : undefined));
-      mocks.getUrl.mockResolvedValue(null);
     });
 
     it('is no failure while the approval is missing', async () => {
@@ -1889,7 +1812,7 @@ describe('usePubchiEnrollment', () => {
       rerender();
       states.push(result.current.contextState);
       await act(async () => {
-        await expect(result.current.reapprove()).resolves.toBe(true);
+        await expect(result.current.reapprove(APPROVED)).resolves.toBe(true);
       });
       states.push(result.current.contextState);
 

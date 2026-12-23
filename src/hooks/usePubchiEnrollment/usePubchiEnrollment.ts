@@ -129,7 +129,6 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
   const phraseBotRef = useRef('');
   const wordsOpenedAtRef = useRef(0);
   const mountedRef = useRef(false);
-  const approvalCancelRef = useRef<(() => void) | null>(null);
   const approvalFlowRef = useRef<Promise<boolean> | null>(null);
   const approvalGenerationRef = useRef(0);
   const [syncState, setSyncState] = useState<{ owner: Pubky | null; generation: string; status: PubchiSyncStatus }>({
@@ -155,17 +154,11 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
           ? 'loading'
           : 'ready';
 
-  const cancelReapproval = () => {
-    approvalGenerationRef.current += 1;
-    approvalCancelRef.current?.();
-    approvalCancelRef.current = null;
-  };
-
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      cancelReapproval();
+      approvalGenerationRef.current += 1;
     };
   }, []);
 
@@ -506,7 +499,7 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
   const saveConfig = async (partial: Partial<PubchiConfigV1>): Promise<boolean> => {
     setLoading(true);
     try {
-      await PubchiController.savePubchiConfig(partial);
+      await PubchiController.commitUpdatePubchiConfig(partial);
       toast({ variant: 'default', title: t('settingsSaved'), dismissButton: true });
       return true;
     } catch {
@@ -520,7 +513,7 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
   const saveContext = async (partial: Pick<PubchiOwnerContextV1, 'about' | 'instructions'>): Promise<boolean> => {
     setLoading(true);
     try {
-      await PubchiController.savePubchiContext(partial);
+      await PubchiController.commitUpdatePubchiContext(partial);
       toast({ variant: 'default', title: t('contextSaved'), dismissButton: true });
       return true;
     } catch {
@@ -532,12 +525,12 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
   };
 
   const createPubchi = async (ownerAtStart: Pubky, displayName: string): Promise<boolean> => {
-    let created: Awaited<ReturnType<typeof PubchiController.createPubchi>>;
+    let created: Awaited<ReturnType<typeof PubchiController.commitCreatePubchi>>;
     try {
-      created = await PubchiController.createPubchi({ displayName });
+      created = await PubchiController.commitCreatePubchi({ displayName });
     } catch (error) {
       if (!isCurrentOwner(ownerAtStart)) return false;
-      if (error instanceof AppError && error.message === 'PUBCHI_ALREADY_EXISTS') {
+      if (error instanceof AppError && error.context?.pubchiCode === 'PUBCHI_ALREADY_EXISTS') {
         if (await refresh(ownerAtStart)) toast({ variant: 'info', title: t('alreadyExists'), dismissButton: true });
         else toast({ variant: 'error', title: t('couldNotLoad'), dismissButton: true });
       } else {
@@ -599,7 +592,7 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
       toast({ variant: 'default', title: t('removed'), dismissButton: true });
       return true;
     } catch (error) {
-      if (error instanceof AppError && error.message === 'BOT_MISMATCH') {
+      if (error instanceof AppError && error.context?.pubchiCode === 'BOT_MISMATCH') {
         // The controller has asked every open page to load the new one.
         if (isCurrentOwner(owner)) toast({ variant: 'warning', title: t('replacedElsewhere'), dismissButton: true });
         return true;
@@ -638,8 +631,8 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
         ok = true;
       } catch (error) {
         backupForm.reset(backupConfirmationDefaults);
-        const isMismatch =
-          error instanceof AppError && (error.message === 'SIGNATURE_INVALID' || error.message === 'BOT_MISMATCH');
+        const code = error instanceof AppError ? error.context?.pubchiCode : undefined;
+        const isMismatch = code === 'SIGNATURE_INVALID' || code === 'BOT_MISMATCH';
         const locked = isMismatch && backupController.recordMismatch();
         if (locked) {
           forgetPhrase();
@@ -735,45 +728,24 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
     return ready;
   };
 
-  const reapprove = async (approvedSession?: Session): Promise<boolean> => {
+  /** Adopts the session that Ring approved in the dialog. */
+  const reapprove = async (approvedSession: Session): Promise<boolean> => {
     if (approvalFlowRef.current) return approvalFlowRef.current;
     const approvalGeneration = approvalGenerationRef.current;
     const ownerAtStart = useAuthStore.getState().currentUserPubky;
     let flow!: Promise<boolean>;
     flow = Promise.resolve().then(async (): Promise<boolean> => {
       try {
-        const approval = approvedSession
-          ? { authorizationUrl: '', awaitApproval: Promise.resolve(approvedSession), cancelAuthFlow: () => {} }
-          : await PubchiController.getCapabilityApprovalUrl();
-        const { authorizationUrl, awaitApproval, cancelAuthFlow } = approval ?? {
-          authorizationUrl: '',
-          awaitApproval: Promise.resolve(undefined),
-          cancelAuthFlow: () => {},
-        };
         const isCurrentApproval = () =>
           approvalGenerationRef.current === approvalGeneration &&
           approvalFlowRef.current === flow &&
           isCurrentOwner(ownerAtStart);
-        if (!ownerAtStart || !isCurrentApproval()) {
-          cancelAuthFlow();
-          return false;
-        }
-        approvalCancelRef.current = cancelAuthFlow;
-        if (authorizationUrl) window.open(authorizationUrl, '_blank', 'noopener,noreferrer');
-        try {
-          const approved = await awaitApproval;
-          if (!isCurrentApproval()) return false;
-          if (approved) await PubchiController.adoptCapabilityApproval(approved);
-          if (!isCurrentApproval()) return false;
-          // Checks this browser without registering it again: it may be the one the user has just revoked.
-          await refresh(ownerAtStart);
-          return isCurrentApproval();
-        } finally {
-          cancelAuthFlow();
-          if (approvalCancelRef.current === cancelAuthFlow) {
-            approvalCancelRef.current = null;
-          }
-        }
+        if (!ownerAtStart || !isCurrentApproval()) return false;
+        await PubchiController.adoptCapabilityApproval(approvedSession);
+        if (!isCurrentApproval()) return false;
+        // Checks this browser without registering it again: it may be the one the user has just revoked.
+        await refresh(ownerAtStart);
+        return isCurrentApproval();
       } catch {
         return false;
       } finally {
@@ -813,10 +785,8 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
     backupController,
     needsReapproval: !capabilitiesCoverPubchi(capabilities),
     reapprove,
-    cancelReapproval,
     loading,
     loadState,
-    enrollmentLoaded: loadState !== 'loading',
     retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
     syncStatus: syncState.owner === owner && syncState.generation === generation ? syncState.status : 'idle',
     retrySync: () => retrySyncRef.current?.(),

@@ -33,7 +33,7 @@ const config: PubchiConfigV1 = {
   },
 };
 
-vi.mock('@/controllers/pubchi/pubchi', () => ({ PubchiController: { savePubchiConfig: vi.fn() } }));
+vi.mock('@/controllers/pubchi/pubchi', () => ({ PubchiController: { commitUpdatePubchiConfig: vi.fn() } }));
 vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 
 describe('PubchiPreferencesForm', () => {
@@ -42,7 +42,7 @@ describe('PubchiPreferencesForm', () => {
     useAuthStore.setState({ ...authInitialState, currentUserPubky: OWNER, generation: 'first' });
     usePubchiStore.getState().clear();
     usePubchiStore.getState().setConfig(config, OWNER);
-    vi.mocked(PubchiController.savePubchiConfig).mockResolvedValue(config);
+    vi.mocked(PubchiController.commitUpdatePubchiConfig).mockResolvedValue(config);
   });
 
   it('saves the display name and nothing else', async () => {
@@ -55,7 +55,7 @@ describe('PubchiPreferencesForm', () => {
     await user.type(screen.getByLabelText('Name'), 'Scout II');
     await user.click(save);
 
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({ display_name: 'Scout II' });
+    expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledExactlyOnceWith({ display_name: 'Scout II' });
     expect(save).toBeDisabled();
   });
 
@@ -66,7 +66,7 @@ describe('PubchiPreferencesForm', () => {
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a name.');
-    expect(PubchiController.savePubchiConfig).not.toHaveBeenCalled();
+    expect(PubchiController.commitUpdatePubchiConfig).not.toHaveBeenCalled();
   });
 
   it('locks every control and says why while the session may not save', async () => {
@@ -86,7 +86,7 @@ describe('PubchiPreferencesForm', () => {
     // The saved values stay readable.
     expect(screen.getByLabelText('Name')).toHaveValue('Scout');
     await user.type(screen.getByLabelText('Name'), ' II{Enter}');
-    expect(PubchiController.savePubchiConfig).not.toHaveBeenCalled();
+    expect(PubchiController.commitUpdatePubchiConfig).not.toHaveBeenCalled();
   });
 
   it('keeps an unfinished edit through the lock and saves it afterwards', async () => {
@@ -98,7 +98,7 @@ describe('PubchiPreferencesForm', () => {
 
     rerender(<PubchiPreferencesForm />);
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({ display_name: 'Scout II' });
+    expect(PubchiController.commitUpdatePubchiConfig).toHaveBeenCalledExactlyOnceWith({ display_name: 'Scout II' });
   });
 
   it('leaves out what has no effect: interests, excluded topics, follower history and the daily limit', () => {

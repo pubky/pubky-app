@@ -16,17 +16,17 @@ vi.mock('@/libs/pubchi/flags', () => ({ isPubchiEnabled: () => true }));
 vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
-    loadPubchi: vi.fn().mockResolvedValue(undefined),
+    fetchPubchi: vi.fn().mockResolvedValue(undefined),
     ensureDeviceReady: vi.fn().mockResolvedValue(true),
     openPubchi: vi.fn().mockResolvedValue({ pubchi: undefined, ready: true }),
     reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),
-    listDeviceKeys: vi.fn().mockResolvedValue([]),
+    fetchDeviceKeys: vi.fn().mockResolvedValue([]),
     getCurrentDeviceSigner: vi.fn().mockResolvedValue(undefined),
     hadDeviceListingFailures: vi.fn().mockReturnValue(false),
     getPendingRevocations: vi.fn().mockReturnValue([]),
-    loadPubchiConfig: vi.fn().mockResolvedValue(null),
-    loadPubchiContext: () => mocks.loadContext(),
-    savePubchiContext: (changes: unknown) => mocks.saveContext(changes),
+    fetchPubchiConfig: vi.fn().mockResolvedValue(null),
+    fetchPubchiContext: () => mocks.loadContext(),
+    commitUpdatePubchiContext: (changes: unknown) => mocks.saveContext(changes),
   },
 }));
 vi.mock('@/stores/auth/auth.store', () => {

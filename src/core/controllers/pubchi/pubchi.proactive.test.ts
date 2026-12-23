@@ -72,4 +72,16 @@ describe('PubchiController proactive suggestions', () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(usePubchiStore.getState().proactiveSuggestions).toEqual([suggestion]);
   });
+
+  it.each(['getItem', 'setItem'] as const)('removes a dismissed suggestion also when %s throws', (method) => {
+    usePubchiStore.getState().setPubchi(pubchi, owner);
+    usePubchiStore.getState().setProactiveSuggestions([suggestion], owner);
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new DOMException('Refused', 'QuotaExceededError');
+    });
+
+    PubchiController.dismissProactiveSuggestion(suggestion.suggestion_id);
+
+    expect(usePubchiStore.getState().proactiveSuggestions).toEqual([]);
+  });
 });

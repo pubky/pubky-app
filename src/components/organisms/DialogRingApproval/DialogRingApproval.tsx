@@ -28,19 +28,19 @@ export const PUBCHI_RING_CAPABILITIES = PUBCHI_CAPABILITIES.join(',');
 type ApprovalFailure =
   'timeout' | 'permissions' | 'wrong-key' | 'clock' | 'homeserver' | 'not-started' | 'not-applied' | 'other';
 
-type RingApprovalDialogProps = {
+type DialogRingApprovalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApproved: (session: Session) => void | Promise<unknown>;
   capabilities?: string;
 };
 
-export function RingApprovalDialog({
+export function DialogRingApproval({
   open,
   onOpenChange,
   onApproved,
   capabilities = PUBCHI_RING_CAPABILITIES,
-}: RingApprovalDialogProps) {
+}: DialogRingApprovalProps) {
   const ui = useTranslations('RingApprovalDialog');
   const authText = useTranslations('useAuthUrl');
   // The approval can arrive minutes later. A ref keeps a language change from restarting the request.

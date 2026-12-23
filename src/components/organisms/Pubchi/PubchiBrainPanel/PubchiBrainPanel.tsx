@@ -12,14 +12,15 @@ import { Label } from '@/atoms/Label/Label';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/atoms/Select/Select';
 import { Typography } from '@/atoms/Typography/Typography';
-import { PubchiBrainEditor } from '@/components/organisms/Pubchi/PubchiBrainEditor/PubchiBrainEditor';
 import { FIELD_MESSAGE_CLASSES } from '@/config/forms';
 import { usePubchiBrainForm } from '@/hooks/usePubchiBrainForm/usePubchiBrainForm';
 import {
+  BRAIN_FORM_FIELDS,
   hostedModelName,
   type PubchiBrainChoice,
   type PubchiBrainFormData,
 } from '@/hooks/usePubchiBrainForm/usePubchiBrainForm.types';
+import { PubchiBrainEditor } from '../PubchiBrainEditor/PubchiBrainEditor';
 
 export const PUBCHI_BRAIN_PANEL_SURFACE = 'pubchi-brain-panel';
 
@@ -93,7 +94,7 @@ export function PubchiBrainPanel({
           >
             <Controller
               control={form.control}
-              name="provider_id"
+              name={BRAIN_FORM_FIELDS.PROVIDER_ID}
               render={({ field }) => (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="pubchi-brain-provider">{ui('provider')}</Label>
@@ -111,7 +112,7 @@ export function PubchiBrainPanel({
             />
             <Controller
               control={form.control}
-              name="endpoint"
+              name={BRAIN_FORM_FIELDS.ENDPOINT}
               render={({ field, fieldState: { error } }) => (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="pubchi-brain-endpoint">{ui('endpoint')}</Label>
@@ -133,7 +134,7 @@ export function PubchiBrainPanel({
             />
             <Controller
               control={form.control}
-              name="model_id"
+              name={BRAIN_FORM_FIELDS.MODEL_ID}
               render={({ field, fieldState: { error } }) => (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="pubchi-brain-model">{ui('modelId')}</Label>

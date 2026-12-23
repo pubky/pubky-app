@@ -13,11 +13,14 @@ import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
 import { FIELD_MESSAGE_CLASSES } from '@/config/forms';
 import { usePubchiContextForm } from '@/hooks/usePubchiContextForm/usePubchiContextForm';
-import type { PubchiContextFormData } from '@/hooks/usePubchiContextForm/usePubchiContextForm.types';
+import {
+  CONTEXT_FORM_FIELDS,
+  type PubchiContextFormData,
+} from '@/hooks/usePubchiContextForm/usePubchiContextForm.types';
 import type { PubchiLoadState } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 import { PRIVATE_CONTEXT_MAX_LENGTH } from '@/libs/pubchi/owner-context';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
-import { RingApprovalDialog } from '@/organisms/RingApprovalDialog/RingApprovalDialog';
+import { DialogRingApproval } from '@/organisms/DialogRingApproval/DialogRingApproval';
 
 export const PUBCHI_BRAIN_EDITOR_SURFACE = 'pubchi-brain-editor';
 
@@ -34,7 +37,7 @@ type PubchiBrainEditorProps = {
   saving?: boolean;
   /** Resolves to `false` when nothing was saved. */
   onSaveContext?: (changes: Partial<PubchiContextFormData>) => void | Promise<unknown>;
-  onReapprove?: (session?: Session) => void | Promise<unknown>;
+  onReapprove?: (session: Session) => void | Promise<unknown>;
   onRequestReapprove?: () => void;
 };
 
@@ -121,7 +124,7 @@ export function PubchiBrainEditor({
         >
           <ContextField
             control={form.control}
-            name="about"
+            name={CONTEXT_FORM_FIELDS.ABOUT}
             label={ui('about')}
             hint={ui('aboutHint')}
             placeholder={ui('aboutPlaceholder')}
@@ -130,7 +133,7 @@ export function PubchiBrainEditor({
           />
           <ContextField
             control={form.control}
-            name="instructions"
+            name={CONTEXT_FORM_FIELDS.INSTRUCTIONS}
             label={ui('instructions')}
             hint={ui('instructionsHint')}
             placeholder={ui('instructionsPlaceholder')}
@@ -153,7 +156,7 @@ export function PubchiBrainEditor({
         </form>
       ) : null}
       {onReapprove && !onRequestReapprove ? (
-        <RingApprovalDialog
+        <DialogRingApproval
           open={approvalOpen}
           onOpenChange={setApprovalOpen}
           onApproved={(session) => onReapprove(session)}

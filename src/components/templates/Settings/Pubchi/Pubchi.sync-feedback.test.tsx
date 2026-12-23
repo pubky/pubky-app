@@ -16,16 +16,16 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/libs/pubchi/flags', () => ({ isPubchiEnabled: () => true }));
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
-    loadPubchi: (...args: unknown[]) => mocks.load(...args),
+    fetchPubchi: (...args: unknown[]) => mocks.load(...args),
     reconcileActiveBinding: vi.fn().mockResolvedValue(undefined),
     ensureDeviceReady: vi.fn().mockResolvedValue(true),
     openPubchi: async () => ({ pubchi: await mocks.load(), ready: true }),
-    listDeviceKeys: vi.fn().mockResolvedValue([]),
+    fetchDeviceKeys: vi.fn().mockResolvedValue([]),
     hadDeviceListingFailures: vi.fn().mockReturnValue(false),
     getCurrentDeviceSigner: vi.fn().mockResolvedValue(undefined),
     getPendingRevocations: vi.fn().mockReturnValue([]),
-    loadPubchiConfig: (...args: unknown[]) => mocks.loadConfig(...args),
-    loadPubchiContext: (...args: unknown[]) => mocks.loadContext(...args),
+    fetchPubchiConfig: (...args: unknown[]) => mocks.loadConfig(...args),
+    fetchPubchiContext: (...args: unknown[]) => mocks.loadContext(...args),
   },
 }));
 vi.mock('@/controllers/pubchi/pubchi-sync', async (importOriginal) => ({

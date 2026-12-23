@@ -191,11 +191,13 @@ export function isSuggestionDismissed(owner: string, suggestionId: string): bool
 }
 
 export function persistDismissedId(owner: string, suggestionId: string): void {
-  const store = storage();
-  if (!store) return;
-  const next = new Set(readDismissedIds(owner));
-  next.add(suggestionId);
-  store.setItem(`${PROACTIVE_DISMISS_PREFIX}${owner}`, JSON.stringify([...next]));
+  try {
+    const next = new Set(readDismissedIds(owner));
+    next.add(suggestionId);
+    storage()?.setItem(`${PROACTIVE_DISMISS_PREFIX}${owner}`, JSON.stringify([...next]));
+  } catch {
+    // Storage is full or blocked: the suggestion can come back after a reload.
+  }
 }
 
 /** Sign-out cleanup. Other accounts keep their own state. */

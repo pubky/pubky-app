@@ -30,7 +30,7 @@ import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import { pubkyUriToAppHref } from '@/libs/pubchi/uri';
 import { cn } from '@/libs/utils/utils';
 import { ControlledTextareaField } from '@/molecules/ControlledTextareaField/ControlledTextareaField';
-import { RingApprovalDialog } from '@/organisms/RingApprovalDialog/RingApprovalDialog';
+import { DialogRingApproval } from '@/organisms/DialogRingApproval/DialogRingApproval';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { PubchiAnswerCard } from '../PubchiAnswerCard/PubchiAnswerCard';
@@ -546,7 +546,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
           </div>
         </SheetContent>
       </Sheet>
-      <RingApprovalDialog
+      <DialogRingApproval
         open={approvalOpen}
         onOpenChange={setApprovalOpen}
         onApproved={(session) => reapprove(session)}

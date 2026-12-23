@@ -3,7 +3,11 @@
 import { usePubchiStoredForm } from '@/hooks/usePubchiStoredForm/usePubchiStoredForm';
 import { privateContextProblem } from '@/libs/pubchi/owner-context';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
-import { type PubchiContextFormData, pubchiContextFormSchema } from './usePubchiContextForm.types';
+import {
+  type PubchiContextFormData,
+  pubchiContextFormDefaults,
+  pubchiContextFormSchema,
+} from './usePubchiContextForm.types';
 
 type UsePubchiContextFormParams = {
   context: PubchiOwnerContextV1 | null | undefined;
@@ -14,7 +18,10 @@ type UsePubchiContextFormParams = {
 export function usePubchiContextForm({ context, onSave }: UsePubchiContextFormParams) {
   const { form, values, isDirty, dirtyFields, isValid, settle } = usePubchiStoredForm<PubchiContextFormData>(
     pubchiContextFormSchema,
-    { about: context?.about ?? '', instructions: context?.instructions ?? '' },
+    {
+      about: context?.about ?? pubchiContextFormDefaults.about,
+      instructions: context?.instructions ?? pubchiContextFormDefaults.instructions,
+    },
   );
   // The service drops both fields when either breaks one of these rules, so they are judged together.
   const problem = privateContextProblem(values);

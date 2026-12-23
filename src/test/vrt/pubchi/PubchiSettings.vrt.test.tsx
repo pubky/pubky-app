@@ -105,7 +105,7 @@ vi.mock('@/libs/pubchi/flags', () => ({
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
-    savePubchiConfig: vi.fn().mockResolvedValue(null),
+    commitUpdatePubchiConfig: vi.fn().mockResolvedValue(null),
   },
 }));
 

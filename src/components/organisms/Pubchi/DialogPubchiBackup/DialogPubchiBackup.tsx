@@ -12,12 +12,12 @@ import {
 } from '@/atoms/Dialog/Dialog';
 import { BACKUP_FORM_FIELDS, RECOVERY_PHRASE_TTL_MINUTES } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 import { ControlledInputField } from '@/molecules/ControlledInputField/ControlledInputField';
-import type { PubchiBackupDialogProps } from './PubchiBackupDialog.types';
+import type { DialogPubchiBackupProps } from './DialogPubchiBackup.types';
 
 const WORD_FIELDS = [BACKUP_FORM_FIELDS.WORD_ONE, BACKUP_FORM_FIELDS.WORD_TWO, BACKUP_FORM_FIELDS.WORD_THREE] as const;
 
 /** Opens right after creation: the recovery words exist only in this tab's memory. */
-export function PubchiBackupDialog({
+export function DialogPubchiBackup({
   open,
   words,
   positions,
@@ -26,7 +26,7 @@ export function PubchiBackupDialog({
   loading,
   onConfirm,
   onLater,
-}: PubchiBackupDialogProps) {
+}: DialogPubchiBackupProps) {
   const ui = useTranslations('PubchiBackupDialog');
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !loading && onLater()}>

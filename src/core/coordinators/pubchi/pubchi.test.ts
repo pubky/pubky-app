@@ -15,7 +15,7 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     subscribeDatabaseBlocked: () => () => undefined,
     subscribeSavedRulesChanged: () => () => undefined,
-    loadPubchi: vi.fn(),
+    fetchPubchi: vi.fn(),
     runAppOpenProactive: vi.fn().mockResolvedValue([]),
   },
 }));
@@ -28,10 +28,10 @@ describe('PubchiCoordinator', () => {
     PubchiCoordinator.resetInstance();
     useAuthStore.getState().reset();
     usePubchiStore.getState().clear();
-    vi.mocked(PubchiController.loadPubchi).mockReset();
+    vi.mocked(PubchiController.fetchPubchi).mockReset();
     vi.mocked(PubchiController.runAppOpenProactive).mockReset();
     vi.mocked(PubchiController.runAppOpenProactive).mockResolvedValue([]);
-    vi.mocked(PubchiController.loadPubchi).mockImplementation(async () => {
+    vi.mocked(PubchiController.fetchPubchi).mockImplementation(async () => {
       const owner = useAuthStore.getState().currentUserPubky;
       usePubchiStore.getState().setPubchi(
         {
@@ -60,30 +60,30 @@ describe('PubchiCoordinator', () => {
       currentUserPubky: firstOwner,
       hasProfile: true,
     });
-    await vi.waitFor(() => expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(1));
 
     useAuthStore.getState().setCurrentUserPubky(firstOwner);
     await Promise.resolve();
-    expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1);
+    expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(1);
 
     useAuthStore.getState().init({
       session: mockSession(),
       currentUserPubky: secondOwner,
       hasProfile: true,
     });
-    await vi.waitFor(() => expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(2));
 
     useAuthStore.getState().reset();
     expect(usePubchiStore.getState().ownerPubky).toBeNull();
     await Promise.resolve();
-    expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2);
+    expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(2);
 
     useAuthStore.getState().init({
       session: mockSession(),
       currentUserPubky: firstOwner,
       hasProfile: true,
     });
-    await vi.waitFor(() => expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(3));
   });
 
   it('ticks app-open proactive after hydrate and on becoming visible', async () => {
@@ -103,16 +103,16 @@ describe('PubchiCoordinator', () => {
   });
 
   it('loads the Pubchi again when the App becomes visible after a failed load', async () => {
-    vi.mocked(PubchiController.loadPubchi).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(PubchiController.fetchPubchi).mockRejectedValueOnce(new Error('offline'));
     PubchiCoordinator.getInstance().start();
     useAuthStore.getState().init({ session: mockSession(), currentUserPubky: firstOwner, hasProfile: true });
-    await vi.waitFor(() => expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(PubchiController.runAppOpenProactive).not.toHaveBeenCalled();
 
     await vi.waitFor(() => {
       document.dispatchEvent(new Event('visibilitychange'));
-      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2);
+      expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(2);
     });
     await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalled());
   });
@@ -130,7 +130,7 @@ describe('PubchiCoordinator', () => {
       useAuthStore.getState().setSession(mockSession());
 
       await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(2));
-      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1);
+      expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(1);
     });
 
     it('loads the Pubchi again when the session was lost in between', async () => {
@@ -149,10 +149,10 @@ describe('PubchiCoordinator', () => {
       await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(1));
       PubchiCoordinator.resetInstance();
       usePubchiStore.getState().clear();
-      vi.mocked(PubchiController.loadPubchi).mockClear();
+      vi.mocked(PubchiController.fetchPubchi).mockClear();
       vi.mocked(PubchiController.runAppOpenProactive).mockClear();
       let failFirstLoad!: (error: Error) => void;
-      vi.mocked(PubchiController.loadPubchi).mockReturnValueOnce(
+      vi.mocked(PubchiController.fetchPubchi).mockReturnValueOnce(
         new Promise((_resolve, reject) => {
           failFirstLoad = reject;
         }),
@@ -160,12 +160,12 @@ describe('PubchiCoordinator', () => {
       PubchiCoordinator.getInstance().start();
 
       useAuthStore.getState().setSession(mockSession());
-      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(1);
+      expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(1);
       failFirstLoad(new Error('SESSION_EXPIRED'));
 
       await vi.waitFor(() => expect(usePubchiStore.getState().pubchi).toBeDefined());
       await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(1));
-      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2);
+      expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(2);
     });
 
     it('starts the daily question when the panel loaded the Pubchi before that load failed', async () => {
@@ -174,7 +174,7 @@ describe('PubchiCoordinator', () => {
       usePubchiStore.getState().clear();
       vi.mocked(PubchiController.runAppOpenProactive).mockClear();
       let failFirstLoad!: (error: Error) => void;
-      vi.mocked(PubchiController.loadPubchi).mockReturnValueOnce(
+      vi.mocked(PubchiController.fetchPubchi).mockReturnValueOnce(
         new Promise((_resolve, reject) => {
           failFirstLoad = reject;
         }),
@@ -192,14 +192,14 @@ describe('PubchiCoordinator', () => {
       await vi.waitFor(() => expect(PubchiController.runAppOpenProactive).toHaveBeenCalledTimes(1));
       PubchiCoordinator.resetInstance();
       usePubchiStore.getState().clear();
-      vi.mocked(PubchiController.loadPubchi).mockReset().mockRejectedValue(new Error('offline'));
+      vi.mocked(PubchiController.fetchPubchi).mockReset().mockRejectedValue(new Error('offline'));
       PubchiCoordinator.getInstance().start();
 
       useAuthStore.getState().setSession(mockSession());
 
-      await vi.waitFor(() => expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(2));
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(PubchiController.loadPubchi).toHaveBeenCalledTimes(2);
+      expect(PubchiController.fetchPubchi).toHaveBeenCalledTimes(2);
     });
 
     it('loads the Pubchi again after the same account signs in', async () => {
