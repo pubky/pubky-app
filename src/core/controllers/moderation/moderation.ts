@@ -31,9 +31,15 @@ export class ModerationController {
    * @param uri - The resource URI its tags were read on, the record's id
    * @param isModerated - `detectModerationFromTags` of those tags
    * @param scope - What the read covered (`toModerationResourceScope`)
+   * @param labelled - The links of the read that carry the moderator's tag, where known
    */
-  static async syncResource(uri: string, isModerated: boolean, scope: ModerationResourceScope): Promise<void> {
-    return ModerationApplication.syncResource(uri, isModerated, scope);
+  static async syncResource(
+    uri: string,
+    isModerated: boolean,
+    scope: ModerationResourceScope,
+    labelled?: string[],
+  ): Promise<void> {
+    return ModerationApplication.syncResource(uri, isModerated, scope, labelled);
   }
 
   /**
@@ -42,7 +48,9 @@ export class ModerationController {
    *
    * @param uri - The resource URI its tags are read on, the record's id
    */
-  static async getResourceRecord(uri: string): Promise<Pick<ModerationModelSchema, 'is_blurred' | 'scope'> | null> {
+  static async getResourceRecord(
+    uri: string,
+  ): Promise<Pick<ModerationModelSchema, 'is_blurred' | 'scope' | 'labelled'> | null> {
     return ModerationApplication.getResourceRecord(uri);
   }
 
@@ -56,9 +64,25 @@ export class ModerationController {
    * @param isModerated - `detectModerationFromTags` of the revealing card's own tags (default `true`);
    *   `false` where the card is blurred by the stored record alone: nothing is written once that record
    *   is removed
+   * @param labelled - The links of that card's read that carry the moderator's tag, where known: what the reveal is of
    */
-  static async revealResource(uri: string, own?: string | null, isModerated?: boolean): Promise<void> {
-    return ModerationApplication.revealResource(uri, own, isModerated);
+  static async revealResource(
+    uri: string,
+    own?: string | null,
+    isModerated?: boolean,
+    labelled?: string[],
+  ): Promise<void> {
+    return ModerationApplication.revealResource(uri, own, isModerated, labelled);
+  }
+
+  /**
+   * End the viewer's reveals of the moderator's tag on `links`, read without it: under any link, so a tag set
+   * again later blurs the resource again. Nothing is written where no reveal was made for these links.
+   *
+   * @param links - The links that answered in full without the moderator's tag
+   */
+  static async endResourceReveals(links: string[]): Promise<void> {
+    return ModerationApplication.endResourceReveals(links);
   }
 
   /**

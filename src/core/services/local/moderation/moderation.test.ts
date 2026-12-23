@@ -453,6 +453,73 @@ describe('LocalModerationService', () => {
     });
   });
 
+  describe('a reveal and the links the tag is on', () => {
+    const own = 'https://example.com/a';
+    const share = 'https://share.example/a';
+    const get = (link: string) => ModerationModel.table.get(link);
+    /** Revealed on the share link's card, with the tag on `labelled`. */
+    const reveal = async (labelled: string[]) => {
+      await LocalModerationService.syncResource(share, true, toModerationResourceScope(share, [own]), labelled);
+      await LocalModerationService.revealResource(share, own, true, labelled);
+    };
+
+    it('should end under every link once a read of the tagged link alone is without the tag', async () => {
+      await reveal([own]);
+      expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [own] });
+      expect(await get(own)).toMatchObject({ is_blurred: false, labelled: [own] });
+
+      await LocalModerationService.endResourceReveals([own]);
+
+      expect(await ModerationModel.table.count()).toBe(0);
+    });
+
+    it('should stay while the tag is still on one of its links, for that link alone', async () => {
+      await reveal([own, share]);
+
+      await LocalModerationService.endResourceReveals([own, 'https://other.example/']);
+
+      expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [share] });
+      expect(await get(own)).toMatchObject({ is_blurred: false, labelled: [share] });
+    });
+
+    it('should leave blurred records, other resources and records of another type', async () => {
+      const post = { id: 'author:post1', type: ModerationType.POST, is_blurred: false, created_at: 1 };
+      await ModerationModel.upsert(post);
+      await LocalModerationService.syncResource(own, true, toModerationResourceScope(own), [own]);
+      await LocalModerationService.revealResource(share, null, true, [share]);
+
+      await LocalModerationService.endResourceReveals([own]);
+
+      expect(await get(post.id)).toEqual(post);
+      expect(await get(own)).toMatchObject({ is_blurred: true, labelled: [own] });
+      expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [share] });
+    });
+
+    it('should give way to a blur once the tag is on another link alone', async () => {
+      await reveal([share]);
+
+      await LocalModerationService.syncResource(own, true, toModerationResourceScope(own), [own, share]);
+      expect(await get(own)).toMatchObject({ is_blurred: false });
+      await LocalModerationService.syncResource(own, true, toModerationResourceScope(own), [own]);
+      expect(await get(own)).toMatchObject({ is_blurred: true, labelled: [own] });
+
+      // And the old reveal is not copied over that blur
+      await LocalModerationService.copyResourceReveal(share, own);
+      expect(await get(own)).toMatchObject({ is_blurred: true });
+    });
+
+    it('should be of the links its record names where the card did not read the tag', async () => {
+      await LocalModerationService.syncResource(own, true, toModerationResourceScope(own), [own]);
+
+      await LocalModerationService.revealResource(share, own, false, []);
+      expect(await get(own)).toMatchObject({ is_blurred: false, labelled: [own] });
+      expect(await get(share)).toBeUndefined();
+
+      await LocalModerationService.copyResourceReveal(own, share);
+      expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [own] });
+    });
+  });
+
   describe('copyResourceReveal', () => {
     const uri = 'https://example.com/a.jpg';
     const own = 'https://example.com/a';
@@ -534,6 +601,14 @@ describe('LocalModerationService', () => {
         'a reveal',
         () => vi.spyOn(ModerationModel.table, 'update').mockRejectedValue(failure),
         () => LocalModerationService.revealResource(uri, own),
+      ],
+      [
+        'the end of a reveal',
+        () =>
+          vi.spyOn(ModerationModel.table, 'where').mockImplementation(() => {
+            throw failure;
+          }),
+        () => LocalModerationService.endResourceReveals([uri, own]),
       ],
       [
         'an un-blur',

@@ -16,6 +16,7 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
   is_blurred: boolean;
   created_at: number;
   scope?: ModerationResourceScope;
+  labelled?: string[];
 
   constructor(data: ModerationModelSchema) {
     super(data);
@@ -23,6 +24,21 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
     this.is_blurred = data.is_blurred;
     this.created_at = data.created_at;
     this.scope = data.scope;
+    this.labelled = data.labelled;
+  }
+
+  /** The records of one type, by its index. */
+  static async findByType(type: ModerationType): Promise<ModerationModelSchema[]> {
+    try {
+      return await this.table.where('type').equals(type).toArray();
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to find records by type in ${this.table.name}`, {
+        service: ErrorService.Local,
+        operation: 'findByType',
+        context: { table: this.table.name, type },
+        cause: error,
+      });
+    }
   }
 
   /**

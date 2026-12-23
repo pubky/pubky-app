@@ -48,6 +48,13 @@ export interface ModerationModelSchema {
    * before any read found the tag.
    */
   scope?: ModerationResourceScope;
+
+  /**
+   * Resources only, not indexed: the links the moderator's tag was on. A reveal answers the tag on these links
+   * alone (`answersModerationLabel`): one read without it is taken off (`LocalModerationService.endResourceReveals`),
+   * so a tag set again, or on another link, is not met by it. Absent where it was not known.
+   */
+  labelled?: string[];
 }
 
 /**

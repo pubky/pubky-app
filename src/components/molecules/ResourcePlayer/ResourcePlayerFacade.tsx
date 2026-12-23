@@ -205,6 +205,8 @@ export function ResourcePlayerFacade({ card, target, title, preview = false, onP
 export const FACADE_BUTTON_CLASS = cn(
   'group relative flex w-full min-w-0 cursor-pointer overflow-hidden rounded-lg text-start outline-none',
   'focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+  // Its press waits for the tags of a link that came later
+  'aria-disabled:cursor-default aria-disabled:opacity-50',
 );
 
 /** An audio player's drawing: a row on a light fill, darker on hover. */

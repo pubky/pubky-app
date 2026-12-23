@@ -1,4 +1,4 @@
-import type { ModerationResourceScope } from './moderation.schema';
+import type { ModerationModelSchema, ModerationResourceScope } from './moderation.schema';
 
 /**
  * The scope of a resource's tag read: `uri` with the spellings read along, each once and sorted, and
@@ -31,4 +31,16 @@ export function isNarrowerModerationResourceScope(
   other: ModerationResourceScope,
 ): boolean {
   return coversModerationResourceScope(other, scope) && !coversModerationResourceScope(scope, other);
+}
+
+/**
+ * Whether a record is of the moderator's tag as it is on `labelled` now: at least one of these links is among those
+ * the record was written for. With the links unknown on either side, it is.
+ */
+export function answersModerationLabel(
+  record: Pick<ModerationModelSchema, 'labelled'>,
+  labelled: readonly string[] = [],
+): boolean {
+  if (!record.labelled?.length || labelled.length === 0) return true;
+  return labelled.some((link) => record.labelled?.includes(link));
 }

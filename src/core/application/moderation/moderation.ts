@@ -22,8 +22,13 @@ export class ModerationApplication {
   /**
    * Keeps a resource's moderation record in step with its tags as last read (`LocalModerationService.syncResource`).
    */
-  static async syncResource(uri: string, isModerated: boolean, scope: ModerationResourceScope): Promise<void> {
-    return LocalModerationService.syncResource(uri, isModerated, scope);
+  static async syncResource(
+    uri: string,
+    isModerated: boolean,
+    scope: ModerationResourceScope,
+    labelled?: string[],
+  ): Promise<void> {
+    return LocalModerationService.syncResource(uri, isModerated, scope, labelled);
   }
 
   /** A resource's moderation record as stored (its blur and the read that found the tag), or `null`. */
@@ -36,8 +41,18 @@ export class ModerationApplication {
    * resource's own link (`LocalModerationService.revealResource`); with `isModerated` false, only while
    * its record is still stored.
    */
-  static async revealResource(uri: string, own?: string | null, isModerated?: boolean): Promise<void> {
-    return LocalModerationService.revealResource(uri, own, isModerated);
+  static async revealResource(
+    uri: string,
+    own?: string | null,
+    isModerated?: boolean,
+    labelled?: string[],
+  ): Promise<void> {
+    return LocalModerationService.revealResource(uri, own, isModerated, labelled);
+  }
+
+  /** Ends the reveals of a tag that is gone from `links` (`LocalModerationService.endResourceReveals`). */
+  static async endResourceReveals(links: string[]): Promise<void> {
+    return LocalModerationService.endResourceReveals(links);
   }
 
   /** The reveal under `from` kept under `to` while `from` is revealed (`LocalModerationService.copyResourceReveal`). */

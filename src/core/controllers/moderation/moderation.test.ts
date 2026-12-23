@@ -15,6 +15,7 @@ vi.mock('@/application/moderation/moderation', () => ({
     syncResource: vi.fn(),
     revealResource: vi.fn(),
     copyResourceReveal: vi.fn(),
+    endResourceReveals: vi.fn(),
     getResourceRecord: vi.fn(),
     enrichPostsWithModeration: vi.fn(),
     enrichUsersWithModeration: vi.fn(),
@@ -53,9 +54,9 @@ describe('ModerationController', () => {
       const spy = vi.spyOn(ModerationApplication, 'syncResource').mockResolvedValue(undefined);
 
       const scope = { links: ['https://example.com/a.jpg'], by_uri: false };
-      await ModerationController.syncResource('https://example.com/a.jpg', false, scope);
+      await ModerationController.syncResource('https://example.com/a.jpg', false, scope, ['https://example.com/a.jpg']);
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', false, scope);
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', false, scope, ['https://example.com/a.jpg']);
     });
   });
 
@@ -73,9 +74,23 @@ describe('ModerationController', () => {
     it('should call ModerationApplication.revealResource with the resource URI and its own link', async () => {
       const spy = vi.spyOn(ModerationApplication, 'revealResource').mockResolvedValue(undefined);
 
-      await ModerationController.revealResource('https://example.com/a.jpg', 'https://example.com/a', false);
+      await ModerationController.revealResource('https://example.com/a.jpg', 'https://example.com/a', false, [
+        'https://example.com/a',
+      ]);
 
-      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false);
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', 'https://example.com/a', false, [
+        'https://example.com/a',
+      ]);
+    });
+  });
+
+  describe('endResourceReveals', () => {
+    it('should pass on the links the label is gone from', async () => {
+      const spy = vi.spyOn(ModerationApplication, 'endResourceReveals').mockResolvedValue(undefined);
+
+      await ModerationController.endResourceReveals(['https://example.com/a.jpg']);
+
+      expect(spy).toHaveBeenCalledWith(['https://example.com/a.jpg']);
     });
   });
 

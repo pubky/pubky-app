@@ -633,7 +633,13 @@ their own, and no record is left under a link no card reads its tags on. A blur 
 on a share link's card too until every link it was found on answers without the label (a Nexus without `by_ids` is not
 asked for the own link there); where that is the only record, a tap reveals that one. The read that removes a record removes any linked reveals in its `scope` (and the own link) that it covers
 together in the same transaction (a reveal under the own link alone too), so a reveal on a share link goes with its label when the resource page removes it
-and a label set again later blurs both (a record a wider read wrote stays that read's).
+and a label set again later blurs both (a record a wider read wrote stays that read's). A reveal also names the links
+the label was on (`labelled`), and answers the label there alone. Once a read is over, each of them that answered in
+full without the label, also where another link did not answer, is taken off every reveal made for it (`ModerationController.endResourceReveals`: the few resource records are looked
+through by their type, written only where one is found), under whichever link it is stored and whether or not the cards
+name each other, and a reveal with none left is removed. A reveal that does not name a link the label is on now counts
+as none: the resource is blurred, and it is not copied over that blur (`answersModerationLabel`). One that names only
+links the card does not read is not shown before the card's tags are read.
 The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
 as gone (on a read that covers the record, or with the record already removed), or once a record it showed is removed
 (another card's covering read) while its own read, cut at the limit or failed, is without the label, so a label set

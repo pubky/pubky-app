@@ -376,7 +376,11 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
           // An X video with no file of Pinakes' is read by the app's server: reaching for it starts that read.
           onPointerDown={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
           onFocus={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
-          className={cn(tileClass, !hasWatchOnX && !more && span)}
+          className={cn(
+            tileClass,
+            'aria-disabled:cursor-default aria-disabled:opacity-50',
+            !hasWatchOnX && !more && span,
+          )}
         >
           {image}
           <span className="absolute inset-0 flex items-center justify-center">
