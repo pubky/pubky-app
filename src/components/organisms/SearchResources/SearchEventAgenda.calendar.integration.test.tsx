@@ -20,6 +20,7 @@ import { pinakesQueryClient } from '@/services/pinakes/pinakes.query-client';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { LAYOUT } from '@/stores/home/home.types';
+import { ResourcePage } from '@/templates/Resource/ResourcePage';
 import { SearchEventAgenda } from './SearchEventAgenda';
 
 /**
@@ -104,6 +105,17 @@ vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
 }));
 
 vi.mock('@/organisms/ResourceDetails/ResourceReplies', () => ({ ResourceReplies: () => null }));
+// The page around the card has its own tests
+vi.mock('@/organisms/PostPageShell/PostPageLayout', () => ({
+  PostPageLayout: ({ children }: { children: ReactNode }) => <main>{children}</main>,
+}));
+vi.mock('@/organisms/ResourceDetails/ResourceSidebar', () => ({ ResourceSidebar: () => null }));
+vi.mock('@/hooks/useResourceReplies/useResourceReplies', () => ({ useResourceReplies: () => REPLIES }));
+// A pending card is read again at once
+vi.mock('@/pipes/pinakes/pinakes.recheck', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/pipes/pinakes/pinakes.recheck')>()),
+  getRecheckDelay: () => 20,
+}));
 
 const REPLIES = {
   replyIds: [],
@@ -686,6 +698,99 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
         expect(saved).toEqual(expect.arrayContaining(SECOND));
       },
     );
+
+    /** How the date's other links come only after the viewer signed in, and what shows it meanwhile. */
+    const LATE_READS: [string, (link: string) => ReactNode, 'pending' | 'unknown' | 'cut off' | 'read'][] = [
+      ['a page whose card is pending', (link) => <ResourcePage uri={link} />, 'pending'],
+      ['a page Pinakes reads on request', (link) => <ResourcePage uri={link} />, 'unknown'],
+      ['a page whose read was cut off, tried again', (link) => <ResourcePage uri={link} />, 'cut off'],
+      [
+        'a card whose link is pending',
+        (link) => <CollectionResourceItems uris={[link]} layout={COLLECTION_LAYOUT.CARDS} />,
+        'pending',
+      ],
+      // Its details are read, and not shown before the ones of the event listed above it
+      ['the agenda of another search', () => <Agenda />, 'read'],
+    ];
+    const ABOVE: TPinakesCard = {
+      ...PAGE,
+      id: 'c'.repeat(32),
+      uri: 'https://another.example/party',
+      refs: [],
+      group: null,
+    };
+    let visits = 0;
+
+    describe.each(LATE_READS)('on %s when another tab signs in', (_name, show, first) => {
+      it.each([
+        ['alone', []],
+        ['with the date', [NUMBER_LINK]],
+      ])('leaves out the calendar an earlier search named, saved %s', async (_saved, own) => {
+        // What was read on request is kept for the page load: a link of its own each time
+        const link = first === 'read' ? PAGE_LINK : `${PAGE_LINK}?visit=${(visits += 1)}`;
+        saved = [];
+        vi.mocked(BookmarkController.commitCreateResource).mockImplementation(async ({ uri }) => {
+          saved = [...saved, uri];
+          return true;
+        });
+        useAuthStore.setState({ currentUserPubky: null });
+        let answerLate = () => {};
+        const late = new Promise<void>((resolve) => (answerLate = resolve));
+        let isSignedIn = false;
+        const card = { ...meetupDateFixture, group: WARM, aliases: [NUMBER_LINK, CALENDAR, REF, ...SECOND] };
+        let rows: TPinakesCard[] = [{ ...DATE_ELSEWHERE, group: WARM }];
+        mocks.fetch.mockImplementation(async (request: string) => {
+          const url = new URL(String(request));
+          if (url.pathname.startsWith('/v1/groups/')) {
+            return json({ id: WARM.id, curated: false, keys: [], members: [DATE, PAGE] });
+          }
+          if (url.pathname === '/v1/search') {
+            return json({ items: rows, cursor: null, reach_truncated: false, facets: { type: [], tags: [] } });
+          }
+          if (url.pathname === '/v1/resolve') {
+            await late;
+            return json(card);
+          }
+          if (first === 'unknown') return new Response('', { status: 404 });
+          if (first === 'cut off' && !isSignedIn) return new Promise(() => {});
+          if (url.searchParams.get('uri') === ABOVE.uri) return new Promise(() => {});
+          if (first === 'pending' && !isSignedIn) return json({ ...card, status: 'pending', aliases: [], group: null });
+          return json(card);
+        });
+        // A search names the calendar; its view is gone before the date is opened
+        const before = render(<Agenda />);
+        await settle();
+        before.unmount();
+        rows = [ABOVE, { ...PAGE, group: WARM }];
+        if (first === 'read') pinakesQueryClient.removeQueries({ queryKey: ['pinakes', 'search'] });
+        render(show(link));
+        await settle();
+        if (first === 'unknown') await act(async () => new Promise((resolve) => setTimeout(resolve, 900)));
+
+        saved = [...SECOND, ...own];
+        await act(async () => {
+          clearAllQueryClients();
+          useAuthStore.setState({ currentUserPubky: 'returning' });
+          invalidateResourceBookmarks();
+        });
+        isSignedIn = true;
+        await act(async () => answerLate());
+        if (first === 'cut off') {
+          const retry = await screen.findByTestId('resource-retry');
+          await act(async () => retry.click());
+        }
+        const picker = () => pickers().find((button) => button.dataset.uri === link)!;
+        await waitFor(() => expect(picker().dataset.spellings).toContain(NUMBER_LINK));
+        await settle();
+        for (const calendar of SECOND) expect(picker().dataset.spellings).not.toContain(calendar);
+        expect(picker()).toHaveAttribute('data-bookmarked', String(own.length > 0));
+
+        // Pressed until the date is saved and removed again
+        for (let press = 0; press < 2; press += 1) await act(async () => picker().click());
+        expect(BookmarkController.commitDeleteResource).toHaveBeenCalled();
+        expect(saved).toEqual(expect.arrayContaining(SECOND));
+      });
+    });
 
     it.each([
       ['first', false],

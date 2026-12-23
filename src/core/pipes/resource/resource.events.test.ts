@@ -11,7 +11,9 @@ import nearbyFixture from '@/services/pinakes/fixtures/search.places-nearby.json
 import type { TPinakesCard, TPinakesCardView, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { englishTranslations } from '@/test-utils/english-messages';
 import { asOpaque } from '@/test-utils/type-assertions';
+import { asInvalid } from '@/test-utils/type-assertions';
 import {
+  getCardLinks,
   getEventDateLinks,
   getEventDayKey,
   getEventFeed,
@@ -29,10 +31,12 @@ import {
   hasSameSummary,
   isResourceSearchCard,
   isSameEventDate,
+  joinNamedCalendars,
   joinSearchCards,
   mergeResourceInstances,
   splitFeedDates,
   toEventInstance,
+  withEarlierCalendars,
   withKnownCalendars,
   withListedCalendars,
   withoutCalendarLinks,
@@ -669,6 +673,34 @@ describe('the calendars a date is in', () => {
 
     expect(withoutCalendarLinks(page, [OTHER, OTHER_REF])).toEqual({ ...page, refs: [NUMBER], aliases: [] });
     expect(withoutCalendarLinks(ELSEWHERE, [OTHER, OTHER_REF])).toBe(ELSEWHERE);
+  });
+});
+
+describe('the calendars named before a card was read', () => {
+  it('joins two lists, the later one itself where it has all the earlier has', () => {
+    const earlier = { a: ['1'], b: ['1', '2'] };
+    const later = { a: ['1', '3'], b: ['2', '1'], c: ['4'] };
+    expect(joinNamedCalendars(earlier, later)).toBe(later);
+    expect(joinNamedCalendars({}, later)).toBe(later);
+    expect(joinNamedCalendars({ ...earlier, d: ['5'], c: ['6'] }, later)).toEqual({
+      ...later,
+      c: ['4', '6'],
+      d: ['5'],
+    });
+    expect(joinNamedCalendars({ constructor: ['1'] }, {})).toEqual({ constructor: ['1'] });
+  });
+
+  it('keeps them with the card, each once, and gives the same card where they add none', () => {
+    const card = { known_calendar_links: ['a'] };
+    expect(withEarlierCalendars(card, ['a'])).toBe(card);
+    expect(withEarlierCalendars({}, [])).toEqual({});
+    expect(withEarlierCalendars(card, ['b', 'a', 'b'])).toEqual({ known_calendar_links: ['a', 'b'] });
+  });
+
+  it('looks up a card’s every link, also where one of its lists is none', () => {
+    expect(getCardLinks({ uri: 'a', refs: ['b'], aliases: ['c'] })).toEqual(['a', 'b', 'c']);
+    expect(getCardLinks({ uri: 'a', refs: ['b'] })).toEqual(['a', 'b']);
+    expect(getCardLinks(asInvalid({ uri: 'a', refs: null, aliases: { b: 1 } }))).toEqual(['a']);
   });
 });
 

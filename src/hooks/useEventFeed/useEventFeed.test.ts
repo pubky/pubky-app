@@ -10,7 +10,7 @@ import { useEventFeed } from './useEventFeed';
 const mocks = vi.hoisted(() => ({
   configured: true,
   fetchGroup: vi.fn(),
-  /** The links the answers so far named as a calendar's (`PinakesController.getNamedCalendarLinks`). */
+  /** The links the answers so far named as a calendar's (`PinakesController.holdCalendarLinks`). */
   named: new Set<string>(),
   listeners: new Set<() => void>(),
 }));
@@ -31,10 +31,23 @@ vi.mock('@/controllers/pinakes/pinakes', () => ({
       nameCalendar(...(group?.members ?? []).flatMap(({ occurrence }) => occurrence?.feed_uri ?? []));
       return group;
     },
-    getNamedCalendarLinks: ({ links }: { links: readonly string[] }) => links.filter((link) => mocks.named.has(link)),
-    subscribeCalendarLinks: (listener: () => void) => {
-      mocks.listeners.add(listener);
-      return () => mocks.listeners.delete(listener);
+    holdCalendarLinks: () => {
+      const held = new Set<string>();
+      const read = () => mocks.named.forEach((link) => held.add(link));
+      return {
+        pick: (_id: string | undefined, links: readonly string[]) => {
+          read();
+          return links.filter((link) => held.has(link));
+        },
+        subscribe: (listener: () => void) => {
+          const follow = () => {
+            read();
+            listener();
+          };
+          mocks.listeners.add(follow);
+          return () => mocks.listeners.delete(follow);
+        },
+      };
     },
   },
 }));

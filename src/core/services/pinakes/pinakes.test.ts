@@ -874,7 +874,9 @@ describe('PinakesService.fetchGroup for a card that says more than the cached gr
   });
 });
 
-describe('PinakesService.getNamedCalendarLinks', () => {
+describe('PinakesService.holdCalendarLinks', () => {
+  /** What a card shown now knows. */
+  const getNamed = (id: string, of: readonly string[]) => PinakesService.holdCalendarLinks().pick(id, of);
   const CALENDAR = 'https://cal.example/zurich@group';
   const REF = 'https://cal.example/zurich';
   const EVENT = 'https://meet.example/1';
@@ -901,19 +903,19 @@ describe('PinakesService.getNamedCalendarLinks', () => {
     'tells the links %s named as a calendar’s, in any spelling, until the reads are dropped',
     async (_name, key, read) => {
       const listener = vi.fn();
-      const unsubscribe = PinakesService.subscribeCalendarLinks(listener);
-      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual([]);
+      const unsubscribe = PinakesService.holdCalendarLinks().subscribe(listener);
+      expect(getNamed('event', links)).toEqual([]);
 
       answer({ [key]: [{ id: 'event' }, null, { occurrence: { feed_id: 1 } }, date], cursor: null });
       await read();
-      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual(links.slice(1));
+      expect(getNamed('event', links)).toEqual(links.slice(1));
       expect(listener).toHaveBeenCalled();
       // The calendar's own page keeps them
-      expect(PinakesService.getNamedCalendarLinks('calendar', links)).toEqual([]);
+      expect(getNamed('calendar', links)).toEqual([]);
 
       listener.mockClear();
       pinakesQueryClient.clear();
-      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual([]);
+      expect(getNamed('event', links)).toEqual([]);
       // And the listener goes on after that
       answer({ [key]: [date], cursor: null });
       listener.mockClear();
@@ -961,22 +963,46 @@ describe('PinakesService.getNamedCalendarLinks', () => {
       release(JSON.stringify({ [key]: [date], cursor: null }));
       await new Promise((resolve) => setTimeout(resolve, 5));
 
-      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual([]);
+      expect(getNamed('event', links)).toEqual([]);
       expect(pinakesQueryClient.getQueryCache().getAll()).toEqual([]);
     },
   );
+
+  it('keeps for a card shown before the reads were dropped what it knew then, with what is named since', async () => {
+    const OTHER = 'https://cal.example/other';
+    const before = PinakesService.holdCalendarLinks();
+    const unsubscribe = before.subscribe(() => {});
+    answer({ id: 'any', members: [date] });
+    await PinakesService.fetchGroup('any');
+
+    clearAllQueryClients();
+    const after = PinakesService.holdCalendarLinks();
+    expect(before.pick('event', [...links, OTHER])).toEqual(links.slice(1));
+    expect(after.pick('event', [...links, OTHER])).toEqual([]);
+
+    // The same link, named by the calendar's own dates too, and another one
+    answer({
+      id: 'any',
+      members: [{ ...date, refs: [OTHER], occurrence: { feed_id: 'event', feed_uri: CALENDAR, uid: '1' } }],
+    });
+    await PinakesService.fetchGroup('any');
+    expect(before.pick('event', [...links, OTHER])).toEqual(links.slice(1));
+    expect(before.pick('another event', [...links, OTHER])).toEqual([...links.slice(1), OTHER]);
+    expect(after.pick('event', [...links, OTHER])).toEqual([]);
+    unsubscribe();
+  });
 
   it('keeps a calendar’s links that a later answer names no more, and says nothing where it names no new one', async () => {
     answer({ id: 'any', members: [date] });
     await PinakesService.fetchGroup('any');
     const listener = vi.fn();
-    const unsubscribe = PinakesService.subscribeCalendarLinks(listener);
+    const unsubscribe = PinakesService.holdCalendarLinks().subscribe(listener);
     answer({ id: 'other', members: [date, { ...date, refs: null }] });
     await PinakesService.fetchGroup('other');
     answer({ id: 'third', members: [] });
     await PinakesService.fetchGroup('third');
     expect(listener).not.toHaveBeenCalled();
-    expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual(links.slice(1));
+    expect(getNamed('event', links)).toEqual(links.slice(1));
     unsubscribe();
   });
 });

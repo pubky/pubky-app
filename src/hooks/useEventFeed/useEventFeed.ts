@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
+import { useNamedCalendarLinks } from '@/hooks/useNamedCalendarLinks/useNamedCalendarLinks';
 import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
 import {
   getCalendarLinks,
@@ -57,7 +58,10 @@ interface TGroupRead {
  */
 export function useEventFeed(
   card:
-    | (Pick<TPinakesCardView, 'id' | 'group' | 'other_groups' | 'occurrence' | 'calendar_links'> &
+    | (Pick<
+        TPinakesCardView,
+        'id' | 'group' | 'other_groups' | 'occurrence' | 'calendar_links' | 'known_calendar_links'
+      > &
         Partial<Pick<TPinakesCard, 'refs'>> & { aliases?: readonly string[] | null })
     | null
     | undefined,
@@ -90,32 +94,18 @@ export function useEventFeed(
 
   // A calendar once named stays one: a later answer without it does not make its link the date's. By any answer so far,
   // also one read for another card, view or list, and as soon as it is read, also while this card is shown.
-  const named = useSyncExternalStore(
-    PinakesController.subscribeCalendarLinks,
-    () => {
-      if (!card || links.length === 0) return '[]';
-      return JSON.stringify(
-        PinakesController.getNamedCalendarLinks({ id: card.occurrence ? undefined : card.id, links }),
-      );
-    },
-    () => '[]',
-  );
-  const members = data?.flatMap(({ group }) => group?.members ?? []) ?? [];
-  // The card outlives the answers that named them (`clearAllQueryClients`, another account), its other links with it: what
-  // is known here is kept with it, or those links would be taken for the date's own.
   // Every date of a calendar has the calendar's id, so the date tells the event shown.
   const event = JSON.stringify([member, card?.occurrence?.uid, card?.occurrence?.recurrence_id]);
-  const [kept, setKept] = useState<{ event: string; links: readonly string[] }>({ event, links: [] });
-  const before = kept.event === event ? kept.links : [];
+  const named = useNamedCalendarLinks(event, card?.occurrence ? undefined : card?.id, card ? links : []);
+  const members = data?.flatMap(({ group }) => group?.members ?? []) ?? [];
   const calendarLinks = [
     ...new Set([
-      ...before,
       ...(card?.calendar_links ?? []),
       ...getCalendarLinks(members),
-      ...(JSON.parse(named) as string[]),
+      ...(card?.known_calendar_links ?? []),
+      ...named,
     ]),
   ];
-  if (kept.event !== event || calendarLinks.length > before.length) setKept({ event, links: calendarLinks });
 
   const listing = reads?.filter(({ group }) => group?.members.some(({ id }) => id === member));
   return {

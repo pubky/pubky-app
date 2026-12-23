@@ -19,7 +19,7 @@ import {
   type TResourceQuery,
   type TResourceSearchFacets,
 } from '@/pipes/resource/resource.search';
-import { isPinakesBusy, PinakesService, type TPinakesBusy } from '@/services/pinakes/pinakes';
+import { isPinakesBusy, PinakesService, type TCalendarLinksHold, type TPinakesBusy } from '@/services/pinakes/pinakes';
 import type {
   TPinakesCard,
   TPinakesEpisodePage,
@@ -289,14 +289,9 @@ export class PinakesApplication {
     return group ? { ...group, members: group.members.map(withNormalizedCredits) } : group;
   }
 
-  /** The ones among an event's links any answer named as a calendar's (`PinakesService.getNamedCalendarLinks`). */
-  static getNamedCalendarLinks(id: string | undefined, links: readonly string[]): string[] {
-    return PinakesService.getNamedCalendarLinks(id, links);
-  }
-
-  /** Follows them (`PinakesService.subscribeCalendarLinks`); returns the unsubscribe. */
-  static subscribeCalendarLinks(listener: () => void): () => void {
-    return PinakesService.subscribeCalendarLinks(listener);
+  /** The links any answer names as a calendar's, held for one card (`PinakesService.holdCalendarLinks`). */
+  static holdCalendarLinks(): TCalendarLinksHold {
+    return PinakesService.holdCalendarLinks();
   }
 
   /** One page of a show's episodes; an empty last page when Pinakes does not know the show (or is not configured). */

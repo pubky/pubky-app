@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
+import { useNamedCalendarLinks } from '@/hooks/useNamedCalendarLinks/useNamedCalendarLinks';
 import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
 import { getAppLinkReference } from '@/libs/pubkyApp/appLink';
@@ -10,7 +11,12 @@ import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
 import { ResourceFamily } from '@/molecules/ResourceCard/ResourceCard.types';
 import { getResourceFamily, getResourceStatus } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
-import { withDateStatus, withKnownCalendars } from '@/pipes/resource/resource.events';
+import {
+  getCardLinks,
+  withDateStatus,
+  withEarlierCalendars,
+  withKnownCalendars,
+} from '@/pipes/resource/resource.events';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
 import { PinakesStatus, type TPinakesCardView, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
@@ -48,6 +54,8 @@ export interface UsePinakesCardOptions {
    * only when `recent`, or while Pinakes reads it on request.
    */
   resolveOnView?: boolean;
+  /** Another number reads the link again after a failed read, what is known of it kept (a page's "Try again"). */
+  attempt?: number;
   /**
    * Whether the card is currently on screen: used when a settled search `Event` card omits `tz` and
    * `all_day` so `by-uri` only runs once the row is visible. Defaults to `true`.
@@ -235,6 +243,7 @@ export function usePinakesCard(
     recent = false,
     resolve = false,
     resolveOnView = false,
+    attempt = 0,
     isOnScreen = true,
     card: givenCard,
   }: UsePinakesCardOptions = {},
@@ -260,7 +269,8 @@ export function usePinakesCard(
   const [answer, setAnswer] = useState<TResolveAnswer | null>(null);
   const answered = answer !== null && answer.uri === uri ? answer.card : null;
   const read = usePinakesQuery({
-    key: uri ?? '',
+    // A failed read is not cached: another attempt asks again
+    key: attempt > 0 ? `${uri}\n${attempt}` : (uri ?? ''),
     fetchFn: () => PinakesController.fetchCardByUri({ uri: uri! }),
     enabled,
     recheck: {
@@ -289,15 +299,29 @@ export function usePinakesCard(
     resolveOnView && unknown !== null && !resolve && isViewResolvable(unknown),
     setAnswer,
   );
+  let result: UsePinakesQueryResult<TPinakesCardView> & { isResolving?: boolean } = read;
   if (hasSettledCard) {
     // The page of a calendar's date does not take back that the calendar cancelled it, nor what its row knows of
     // the calendars the date is in
     const data = read.data ? withKnownCalendars(withDateStatus(read.data, givenCard), [givenCard]) : givenCard;
-    return { data, isLoading: false, isError: false };
+    result = { data, isLoading: false, isError: false };
+  } else if (resolved.card && read.data === null) {
+    result = { data: resolved.card, isLoading: false, isError: false };
+  } else if (resolved.pending) {
+    // `isResolving`: Pinakes did not know the link and is being asked to read it (`resolve`, or a
+    // resolve already in flight elsewhere in the page load), so a card may still come; a preview that
+    // must not load anything before it knows waits for it.
+    result = { ...read, isResolving: true };
   }
-  if (resolved.card && read.data === null) return { data: resolved.card, isLoading: false, isError: false };
-  // `isResolving`: Pinakes did not know the link and is being asked to read it (`resolve`, or a
-  // resolve already in flight elsewhere in the page load), so a card may still come; a preview that
-  // must not load anything before it knows waits for it.
-  return resolved.pending ? { ...read, isResolving: true } : read;
+  // Known from before the link was read, however late its card or the card's other links come: a calendar any answer
+  // named in the meantime is none of them, also where the answers were dropped since (another account)
+  const card = result.data;
+  const named = useNamedCalendarLinks(
+    uri ?? '',
+    card?.occurrence ? undefined : card?.id,
+    card ? [uri ?? '', ...getCardLinks(card)] : [],
+  );
+  if (!card) return result;
+  const data = withEarlierCalendars(card, [...(givenCard?.known_calendar_links ?? []), ...named]);
+  return data === card ? result : { ...result, data };
 }

@@ -421,6 +421,11 @@ export type TPinakesCardView = TPinakesCard &
      */
     calendar_links?: readonly string[];
     /**
+     * Set by the app, never by Pinakes: the ones of its links that any answer named as a calendar's while the card
+     * was read (`withEarlierCalendars`), for a card shown after those answers were dropped.
+     */
+    known_calendar_links?: readonly string[];
+    /**
      * Set by the app, never by Pinakes: the groups besides `group` that other answers about this event name
      * (`getKnownGroups`). Read at different times they may differ, and either may tell which links are a calendar's.
      */

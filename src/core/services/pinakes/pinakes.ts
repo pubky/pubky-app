@@ -13,6 +13,7 @@ import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
 import {
   isWholeGroup,
+  joinNamedCalendars,
   pickCalendarLinks,
   type TNamedCalendarLinks,
   withNamedCalendars,
@@ -474,22 +475,44 @@ export class PinakesService {
   }
 
   /**
-   * The ones among an event's `links` that any answer so far named as a calendar's (`pickCalendarLinks`), whichever
-   * event, list or card it was read for, also where a later answer names them no more. Known as long as the answers
-   * that may list them among the event's own links are kept: until the cached reads are dropped with them.
+   * The links any answer names as a calendar's, whichever event, list or card it was read for, also where a later
+   * answer names them no more: what is known now, and what is named while the caller follows them. The shared list
+   * goes with the cached reads (another account), and a holder made after that knows nothing of it. One made before
+   * keeps what it knew: the card it is for stays shown, or is still read, and its other links may come only then.
    */
-  static getNamedCalendarLinks(id: string | undefined, links: readonly string[]): string[] {
-    const named = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY);
-    return named ? pickCalendarLinks(links, named, id) : [];
+  static holdCalendarLinks(): TCalendarLinksHold {
+    let held: TNamedCalendarLinks = {};
+    let last: TNamedCalendarLinks | undefined;
+    const read = () => {
+      const named = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY);
+      if (named && named !== last) held = joinNamedCalendars(held, named);
+      last = named;
+      return held;
+    };
+    read();
+    return {
+      pick: (id, links) => pickCalendarLinks(links, read(), id),
+      // The cache itself, not an observer of the query: that one is gone once the cache is cleared
+      subscribe: (listener) =>
+        pinakesQueryClient.getQueryCache().subscribe(({ query }) => {
+          if (query.queryHash !== CALENDAR_LINKS_HASH) return;
+          read();
+          listener();
+        }),
+    };
   }
+}
 
-  /** Calls `listener` each time an answer names a calendar not known before; returns the unsubscribe. */
-  static subscribeCalendarLinks(listener: () => void): () => void {
-    // The cache itself, not an observer of the query: that one is gone once the cache is cleared
-    return pinakesQueryClient.getQueryCache().subscribe(({ query }) => {
-      if (query.queryHash === CALENDAR_LINKS_HASH) listener();
-    });
-  }
+/** The calendars' links known to one card (`PinakesService.holdCalendarLinks`). */
+export interface TCalendarLinksHold {
+  /**
+   * The ones among an event's `links` that are a calendar's (`pickCalendarLinks`).
+   *
+   * @param id - The event's Pinakes resource ID, whose own dates do not count; none for a feed's date
+   */
+  pick: (id: string | undefined, links: readonly string[]) => string[];
+  /** Follows the answers, and calls `listener` each time one names a calendar not known before. */
+  subscribe: (listener: () => void) => () => void;
 }
 
 /** The links named as a calendar's by any answer (`TNamedCalendarLinks`). */

@@ -18,7 +18,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => true }));
 vi.mock('@/controllers/pinakes/pinakes', () => ({
-  PinakesController: { fetchCardByUri: mocks.fetchCardByUri, resolveCard: mocks.resolveCard },
+  PinakesController: {
+    fetchCardByUri: mocks.fetchCardByUri,
+    resolveCard: mocks.resolveCard,
+    holdCalendarLinks: () => ({ pick: () => [], subscribe: () => () => {} }),
+  },
 }));
 vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({ usePinakesCard: vi.fn() }));
 vi.mock('@/organisms/PostPageShell/PostPageLayout', () => ({
@@ -121,7 +125,7 @@ describe('ResourcePage', () => {
     render(<ResourcePage uri={VIDEO.uri} />);
 
     // A link Pinakes does not know is sent to be read; a pending card is read again (`usePinakesCard`).
-    expect(mockCard).toHaveBeenCalledWith(VIDEO.uri, { resolve: true, recheck: true });
+    expect(mockCard).toHaveBeenCalledWith(VIDEO.uri, { resolve: true, recheck: true, attempt: 0 });
     const details = within(screen.getByTestId('post-page-layout')).getByTestId('resource-details-stub');
     expect(details).toHaveAttribute('data-uri', VIDEO.uri);
     expect(details).toHaveAttribute('data-card', VIDEO.id);
@@ -170,7 +174,7 @@ describe('ResourcePage', () => {
     mockCard.mockReturnValue({ data: null, isLoading: false, isError: false });
     render(<ResourcePage uri={file} />);
 
-    expect(mockCard).toHaveBeenCalledWith(null, { resolve: true, recheck: true });
+    expect(mockCard).toHaveBeenCalledWith(null, { resolve: true, recheck: true, attempt: 0 });
     expect(mockCard).not.toHaveBeenCalledWith(file, expect.anything());
     expect(screen.getByTestId('resource-details-stub')).toHaveAttribute('data-uri', file);
     expect(mocks.repliesUri).toBe(file);

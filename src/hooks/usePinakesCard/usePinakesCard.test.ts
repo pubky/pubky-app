@@ -19,6 +19,7 @@ vi.mock('@/controllers/pinakes/pinakes', () => ({
     fetchCardByUri: mocks.fetchCardByUri,
     resolveCard: mocks.resolveCard,
     subscribeResolveOnView: mocks.subscribeResolveOnView,
+    holdCalendarLinks: () => ({ pick: () => [], subscribe: () => () => {} }),
   },
 }));
 
@@ -700,6 +701,17 @@ describe('usePinakesCard isResolving', () => {
       expect(mocks.fetchCardByUri).toHaveBeenCalledWith({ uri: eventFixture.uri });
       expect(mocks.resolveCard).not.toHaveBeenCalled();
       expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+    });
+
+    it('keeps what its row knows of the calendars named before it was read', async () => {
+      const givenCard = { ...eventSearchCard(), known_calendar_links: ['https://cal.example/'] };
+      mocks.fetchCardByUri.mockResolvedValue(eventFixture);
+
+      const { result } = renderHook(() => usePinakesCard(eventFixture.uri, { card: givenCard, isOnScreen: true }));
+
+      await waitFor(() =>
+        expect(result.current.data).toEqual({ ...eventFixture, known_calendar_links: ['https://cal.example/'] }),
+      );
     });
 
     it('keeps the event search card and never resolves when by-uri answers null', async () => {
