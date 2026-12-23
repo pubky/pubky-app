@@ -47,6 +47,7 @@ export const RequestObjectV2Schema = UnsignedRequestObjectV2Schema.extend({
 export type UnsignedRequestObjectV2 = z.infer<typeof UnsignedRequestObjectV2Schema>;
 export type RequestObjectV2 = z.infer<typeof RequestObjectV2Schema>;
 
+// exported for tests: the App builds requests, the service checks them
 export function parseRequestObjectV2(input: unknown): ParseResult<RequestObjectV2> {
   return fromZod(RequestObjectV2Schema, input);
 }

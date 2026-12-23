@@ -2,16 +2,11 @@
  * Copied from `@pubky/pubchi-schemas` in pubky/pubky-ai-bot, last compared with its `cbca398`.
  * Do not redefine these contracts.
  *
- * Browser-safe adaptation: Ed25519 sign/verify uses Web Crypto instead of
- * `node:crypto`. PKCS8/SPKI prefixes match the original package so signatures
- * verify against the same asker pubky.
- *
- * Allowed adaptation: `signEd25519` zeroizes the PKCS8 DER buffer, the
- * `asCryptoBytes` PKCS8 copy, and the seed copy in `finally`. Semantics of
- * the signature are unchanged.
+ * Browser-safe adaptation: verification uses Web Crypto instead of `node:crypto`. The SPKI prefix is that of
+ * the original package. Signing is in `../device-key.ts`.
  */
 
-import { asCryptoBytes, bytesToHex, hexToBytes } from './canonical';
+import { asCryptoBytes } from './canonical';
 import { pubkyPublicBytes } from './pubky';
 
 const SPKI_PREFIX = Uint8Array.from([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]);
@@ -43,6 +38,7 @@ export async function verifyEd25519(
   }
 }
 
+// exported for tests: the service verifies, the App only signs
 export async function verifyPubkySignature(
   asker: string,
   message: Uint8Array,
@@ -54,5 +50,3 @@ export async function verifyPubkySignature(
     return false;
   }
 }
-
-export { bytesToHex, hexToBytes };

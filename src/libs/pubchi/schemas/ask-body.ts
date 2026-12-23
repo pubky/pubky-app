@@ -5,7 +5,7 @@ import {
   MAX_CONVERSATION_TURNS,
 } from '@/libs/pubchi/conversation-limits';
 import { parsePubchiTarget } from '@/libs/pubchi/uri';
-import { type PubchiAnswerBasis, PubchiAnswerBasisSchema, PubchiCitationSchema } from './answer';
+import { PubchiAnswerBasisSchema, PubchiCitationSchema } from './answer';
 import type { ParseResult } from './codes';
 import { fromZod } from './zod';
 
@@ -54,6 +54,7 @@ export const ConversationSchema = z
     }
   });
 
+// exported for tests: the App builds this body, the service checks it
 export const PubchiAskBodySchema = z
   .object({
     question: z.string().min(1).max(500),
@@ -67,13 +68,13 @@ export const PubchiAskBodySchema = z
 
 export type PubchiAskBody = z.infer<typeof PubchiAskBodySchema>;
 
+// exported for tests: the App builds this body, the service checks it
 export function parsePubchiAskBody(input: unknown): ParseResult<PubchiAskBody> {
   return fromZod(PubchiAskBodySchema, input);
 }
 
 export type ConversationTurn = z.infer<typeof ConversationTurnSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
-export type ConversationBasis = PubchiAnswerBasis;
 
 export function parseConversation(input: unknown): ParseResult<Conversation> {
   return fromZod(ConversationSchema, input);

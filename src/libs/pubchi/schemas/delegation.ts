@@ -61,6 +61,7 @@ export async function signDeviceDelegationV1(
   return { ...unsigned, signature: await signWithDeviceKey(key, unsignedDelegationBytes(unsigned)) };
 }
 
+// exported for tests: the service verifies, the App only signs
 export async function verifyDeviceDelegationV1(
   delegation: DeviceDelegationV1,
   owner: string,

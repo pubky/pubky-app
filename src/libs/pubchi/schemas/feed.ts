@@ -149,8 +149,6 @@ export const FeedProposalV2Schema = z
 
 export type FeedDraftV2 = z.infer<typeof FeedDraftV2Schema>;
 export type FeedProposalV2 = z.infer<typeof FeedProposalV2Schema>;
-export type FeedMappingV2 = z.infer<typeof FeedMappingSchema>;
-
 export function parseFeedProposalV2(input: unknown): ParseResult<FeedProposalV2> {
   const shaped = fromZod(FeedProposalV2Schema, input);
   if (!shaped.ok) return shaped;

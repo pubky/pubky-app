@@ -17,12 +17,12 @@ import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
-import { PubchiPanel } from '@/organisms/Pubchi/PubchiPanel/PubchiPanel';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
 import { GuestLanguageMenu } from './GuestLanguageMenu';
+import { HeaderPubchiPanel } from './HeaderPubchiPanel';
 
 export const HeaderTitle = ({ currentTitle }: { currentTitle: string }) => {
   return (
@@ -144,7 +144,6 @@ export function HeaderNavigationButtons({
   const navigation = useTranslations('Navigation');
   const pathname = usePathname();
   const pubchiOpen = usePubchiStore((state) => state.flyout.open);
-  const feedBuilderOpen = usePubchiStore((state) => state.feedBuilder.open);
   const shownPathnameRef = React.useRef(pathname);
   // This header stays mounted between pages, and a link inside the Pubchi panel must not open a page behind it.
   React.useEffect(() => {
@@ -176,12 +175,7 @@ export function HeaderNavigationButtons({
             dataCy="header-pubchi-btn"
             onClick={() => PubchiController.openFlyout()}
           />
-          {pubchiOpen || feedBuilderOpen ? (
-            <PubchiPanel
-              open={pubchiOpen}
-              onOpenChange={(open) => (open ? PubchiController.openFlyout() : PubchiController.closeFlyout())}
-            />
-          ) : null}
+          <HeaderPubchiPanel />
         </>
       ) : null}
 

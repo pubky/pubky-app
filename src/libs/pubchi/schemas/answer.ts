@@ -1,7 +1,8 @@
 /**
- * Vendored from @pubky/pubchi-schemas (pubky-ai-bot-pubchi).
- * Source commit: c5cf3c7 (uncommitted C5 diff)
+ * Copied from `@pubky/pubchi-schemas` in pubky/pubky-ai-bot, last compared with its `cbca398`.
  * App adaptation for social v1. The deployed service must use the same contract.
+ * Unlike the service, the App accepts a `basis` it does not know yet, checks citation addresses with `z.url()`, and
+ * checks the key of an evidence address by its pattern before `parsePubchiAnswerV1` checks it in full.
  */
 
 import { limits } from 'pubky-social-specs';
@@ -127,8 +128,6 @@ const EvidenceSchema = z
   })
   .strict();
 
-export const PubchiEvidenceV1Schema = EvidenceSchema;
-
 const ToolTraceSummarySchema = z
   .object({
     tools: z.array(z.string().max(16)).max(16),
@@ -222,7 +221,6 @@ export type PubchiEvidenceV1 = z.infer<typeof EvidenceSchema>;
 export type PubchiAnswerV1 = z.infer<typeof PubchiAnswerV1Schema>;
 export type ExecutionScope = z.infer<typeof ExecutionScopeSchema>;
 export type PubchiCitation = z.infer<typeof PubchiCitationSchema>;
-export type PubchiAnswerBasis = NonNullable<PubchiAnswerV1['basis']>;
 export type PubchiTagSuggestion = z.infer<typeof C5SuggestionSchema>;
 export type PubchiDraftPost = z.infer<typeof C6DraftPostSchema>;
 

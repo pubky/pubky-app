@@ -14,6 +14,7 @@ Single source of truth for all project standards, conventions, and architectural
 | Observability (Sentry, Pulse)                                                                                                         | `sentry.md`                                                                       |
 | PWA: `src/sw.ts`, `public/manifest.json`, `src/libs/pwa/`, `src/hooks/use{ServiceWorkerUpdate,NetworkStatus,AppBadge,InstallPrompt}*` | `pwa.md`                                                                          |
 | Lock posts                                                                                                                            | `locks.md`                                                                        |
+| Pubchi: every `pubchi/` and `Pubchi/` folder under `src/`                                                                             | `pubchi.md`, `adr/0032`                                                           |
 | The social data model (`pubky-social-specs`), the migration gate, the rollout                                                         | `migrations/social-v1.md`, `adr/0026`, `adr/0027`, `adr/0028`                     |
 | Writing tests                                                                                                                         | `component-testing.md`, `contract-testing.md`, `visual-regression-testing.md`     |
 | Making commits, branches, PRs                                                                                                         | `commit-message.md`                                                               |
@@ -47,6 +48,7 @@ Single source of truth for all project standards, conventions, and architectural
 | `locks/locks-local-stack/README.md` | Running pubky-app against a local Locks + Paykit stack: images, Bitkit approvals, payments, databases              |
 | `locks/creator-flow.md`             | Locks creator flow screen by screen: setup dialog states, publishing, own-post reading, test scenarios A/B/E-3/F/G |
 | `locks/reader-flow.md`              | Locks reader flow screen by screen: Pay to Unlock modal states, lock card states, Unlocked tab, scenarios C/D/E    |
+| `pubchi.md`                         | Pubchi assistant: enablement, service contract, user flows and approvals, keys, durable local state                |
 | `adr-guidelines.md`                 | When and how to write ADRs                                                                                         |
 
 ### Migrations
