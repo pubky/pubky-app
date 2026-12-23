@@ -357,6 +357,7 @@ ADRs capture the _why_ behind key architectural decisions. Stored in `docs/adr/`
 | 0030 | Bounded IndexedDB connection recovery                                     |
 | 0031 | Composer drafts                                                           |
 | 0032 | External resource reads are optional enrichment, with scheduled re-reads  |
+| 0033 | One app-level player host                                                 |
 
 ## Quick Checklist
 

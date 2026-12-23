@@ -12,11 +12,16 @@ export const RESOURCE_IMAGE_ROUTE = '/api/image';
 /**
  * The app's own address for one image of a card (`/api/image?uri=<card link>&src=<image>`), or `null`
  * without an image. `uri` is the link of the card that carries the image (its own, a latest
- * episode's, or a group member's it borrows), `src` the image as the card carries it.
+ * episode's, or a group member's it borrows), `src` the image as the card carries it. `episode`, an
+ * episode's title, lets the route find the art of an episode older than those the show's card lists.
  */
-export function getResourceImageUrl(uri: string, src: string | null | undefined): string | null {
+export function getResourceImageUrl(
+  uri: string,
+  src: string | null | undefined,
+  { episode }: { episode?: string | null } = {},
+): string | null {
   if (!src) return null;
-  return `${RESOURCE_IMAGE_ROUTE}?${new URLSearchParams({ uri, src })}`;
+  return `${RESOURCE_IMAGE_ROUTE}?${new URLSearchParams({ uri, src, ...(episode?.trim() ? { episode: episode.trim() } : {}) })}`;
 }
 
 /**
@@ -72,6 +77,11 @@ export function getYouTubeThumbnailVideoId(src: string | null | undefined): stri
 /** The app's own address for a YouTube video's thumbnail (`/api/image?youtube=<id>&variant=<size>`). */
 export function getYouTubeThumbnailUrl(videoId: string, variant: 'hq720' | 'mqdefault'): string {
   return `${RESOURCE_IMAGE_ROUTE}?${new URLSearchParams({ youtube: videoId, variant })}`;
+}
+
+/** Whether `value` is an address of the app's image route, the only image a card shows. */
+export function isResourceImageUrl(value: string | null | undefined): value is string {
+  return Boolean(value?.startsWith(`${RESOURCE_IMAGE_ROUTE}?`));
 }
 
 /**

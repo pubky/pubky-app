@@ -12,7 +12,8 @@ import { ResourceSourceIcon } from './ResourceSourceIcon';
 /**
  * The player pill in the action row's own buttons: ▶ and the service's logo, while open the logo and
  * ✕; the label (the service's name) is its accessible name and tooltip: a file link's Show or Play in
- * its card's header (`GenericPreview`). `text` is a short word after
+ * its card's header (`GenericPreview`), an X post's "Show on" on its card (`usePostPress`), a text link's or
+ * a link card's (`NativeEmbedLinkCard`). `text` is a short word after
  * the logo while closed, from `sm` on (a phone shows the icons only).
  */
 export function PlayOnPill({

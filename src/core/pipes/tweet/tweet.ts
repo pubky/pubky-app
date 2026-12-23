@@ -4,7 +4,7 @@
  */
 
 /** The app's own route that reads one X post from X's syndication API. */
-const TWEET_ROUTE = '/api/tweet';
+export const TWEET_ROUTE = '/api/tweet';
 const MAX_TWEET_ID = '9223372036854775807';
 
 /** An X post ID is a positive signed 64-bit integer written without leading zeros. */

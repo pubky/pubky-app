@@ -112,6 +112,13 @@ connection). Their `context.url` names the endpoint only, as in its HTTP errors:
 `safeFetch` as `reportUrl`, so its query (the post's link and the viewer) is in no error context. Its HTTP errors and
 every other Nexus operation remain reportable.
 
+An X post's video is read through the `/api/tweet/<id>` route, as X's own embed is, so X failing is reported by the
+route, once per read (`NextJsTweetService`, `nextjs-server` / `fetchTweet`); after a failed read for the video, X's own
+embed in its place asks the route again. The browser's read of that route for the app's player
+(`XPostVideoService`, `nextjs-server` / `fetchXPostVideo`) takes its 404 as no post and its 502 and 503 as a read that may
+pass later, and builds no error for them. No answer, any other status and a body that is no post are reported; `safeFetch`'s
+context carries the route's address with the post's ID, which is public.
+
 The `/api/og-metadata` fallback paths use `Logger.warn`, which is currently platform/server logging. Sentry Logs are disabled in this app, so
 these warnings are not Sentry aggregate events unless logging infrastructure is enabled separately.
 

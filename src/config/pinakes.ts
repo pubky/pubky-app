@@ -32,3 +32,12 @@ export const PINAKES_REQUEST_TIMEOUT_MS = 8000;
  * card's skeleton: Pinakes is optional enrichment, a post never waits on it.
  */
 export const PINAKES_SLOW_READ_MS = 5_000;
+
+/** How often one link is asked to be read on view at most: a second time only after Pinakes was busy. */
+export const PINAKES_VIEW_RESOLVE_ATTEMPTS = 2;
+/** Links asked to be read on view at once at most; the others wait their turn, in order. */
+export const PINAKES_VIEW_RESOLVES_AT_ONCE = 2;
+/** How long no link is asked on view after Pinakes was busy without a `Retry-After`. */
+export const PINAKES_VIEW_RESOLVE_PAUSE_MS = 60_000;
+/** The longest `Retry-After` honoured: past it, Pinakes is asked again once a box comes near the screen. */
+export const PINAKES_VIEW_RESOLVE_MAX_PAUSE_MS = 10 * 60_000;

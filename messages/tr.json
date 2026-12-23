@@ -3015,7 +3015,8 @@
     "source": "Kaynak"
   },
   "ResourceCardFrame": {
-    "openInName": "{name} üzerinde aç"
+    "openInName": "{name} üzerinde aç",
+    "typeOpenTheResourcePage": "{type}: kaynak sayfasını aç"
   },
   "ResourceCardMedia": {
     "viewImageName": "Görseli görüntüle: {name}"
@@ -3426,7 +3427,7 @@
   "Media": {
     "linksAndMedia": "Bağlantılar ve medya",
     "linkCardsAreNotAvailableHereSoThere": "Bağlantı kartları burada kullanılamıyor, bu yüzden ayarlanacak bir şey yok.",
-    "chooseHowTheLinksPeopleShareShowOnPubky": "İnsanların paylaştığı bağlantıların Pubky’de nasıl gösterileceğini seçin."
+    "chooseHowTheMusicVideosAndPostsThat": "İnsanların bağlantısını paylaştığı müzik, video ve gönderilerin Pubky’de nasıl gösterileceğini ve oynatılacağını seçin."
   },
   "MediaLanguageList": {
     "wikipediaLanguages": "Wikipedia dilleri",
@@ -3437,5 +3438,106 @@
     "add": "Ekle",
     "moveName": "Taşı: {name}",
     "removeName": "Kaldır: {name}"
+  },
+  "ResourceEmbedFrame": {
+    "link": "Bağlantı"
+  },
+  "ResourcePost": {
+    "video": "Video"
+  },
+  "PostContentWarning": {
+    "showMore": "Daha fazla göster",
+    "showLess": "Daha az göster"
+  },
+  "XPostVideo": {
+    "videoOfThePost": "Gönderinin videosu"
+  },
+  "ResourceEpisodes": {
+    "episode": "Bölüm",
+    "latestEpisodes": "Son bölümler",
+    "allEpisodes": "Tüm bölümler"
+  },
+  "NativeEmbed": {
+    "closeTheServiceVideo": "{service} videosunu kapat",
+    "playOnService": "{service} üzerinde oynat",
+    "closeTheServicePost": "{service} gönderisini kapat",
+    "showOnService": "{service} üzerinde göster"
+  },
+  "NativeEmbedLinkCard": {
+    "video": "Video",
+    "post": "Gönderi",
+    "play": "Oynat",
+    "show": "Göster"
+  },
+  "PlayerCategories": {
+    "music": "Müzik",
+    "podcasts": "Podcast’ler",
+    "video": "Video"
+  },
+  "PlayerHost": {
+    "closeTheServicePlayer": "{service} oynatıcısını kapat",
+    "backToTitle": "Geri dön: {title}",
+    "playerDockTitle": "Sabitlenmiş oynatıcı: {title}",
+    "goToThePlayerTitle": "Oynatıcıya git: {title}"
+  },
+  "ResourcePlayerControls": {
+    "showTheLinkCardInsteadOfAPlayer": "Oynatıcı yerine bağlantı kartını göster",
+    "card": "Kart",
+    "chooseService": "Hizmet seç",
+    "labelChooseAnotherService": "{label}: başka bir hizmet seç"
+  },
+  "ResourcePlayerFrame": {
+    "serviceEmbedTitle": "{service} gömülü içeriği: {title}",
+    "servicePlayerTitle": "{service} oynatıcısı: {title}",
+    "loadingTheServiceEmbed": "{service} gömülü içeriği yükleniyor",
+    "loadingTheServicePlayer": "{service} oynatıcısı yükleniyor",
+    "pressPlayInTheServicePlayerToStart": "Başlatmak için {service} oynatıcısında oynat düğmesine basın.",
+    "serviceHasNotAnsweredOpenInService": "{service} yanıt vermedi. <link>{service} üzerinde aç</link>"
+  },
+  "ResourcePlayerFacade": {
+    "showTheServicePlayer": "{service} oynatıcısını göster",
+    "playTitleOnService": "{service} üzerinde oynat: {title}"
+  },
+  "ResourceAudioControls": {
+    "seekInTitle": "Oynatma konumu: {title}",
+    "timeOfLength": "{time} / {length}",
+    "timeOfUnknownLength": "{time}, toplam süre bilinmiyor",
+    "backSeconds": "{seconds, number} saniye geri",
+    "pauseTitle": "Duraklat: {title}",
+    "playTitle": "Oynat: {title}",
+    "forwardSeconds": "{seconds, number} saniye ileri",
+    "speed": "Hız: {speed}",
+    "playbackSpeed": "Oynatma hızı"
+  },
+  "ResourceAudioPlayer": {
+    "playTitle": "Oynat: {title}"
+  },
+  "ResourcePostPress": {
+    "showPostFromSiteName": "{siteName} gönderisini göster",
+    "showPost": "Gönderiyi göster"
+  },
+  "ResourceEpisodesSection": {
+    "episodes": "Bölümler",
+    "filterEpisodes": "Bölümleri filtrele",
+    "episodesCouldNotBeLoaded": "Bölümler yüklenemedi.",
+    "tryAgain": "Tekrar dene",
+    "noEpisodeTitlesMatchQuery": "“{query}” ile eşleşen bölüm başlığı yok.",
+    "noEpisodesYet": "Henüz bölüm yok.",
+    "episodesMatchingQuery": "{query} ile eşleşen bölümler",
+    "allEpisodes": "Tüm bölümler",
+    "moreEpisodesCouldNotBeLoaded": "Daha fazla bölüm yüklenemedi.",
+    "loadMore": "Daha fazla yükle",
+    "episode": "Bölüm",
+    "olderEpisodesOnService": "{service} üzerindeki daha eski bölümler",
+    "tagsOnTitle": "Etiketler: {title}"
+  },
+  "MediaSettings": {
+    "players": "Oynatıcılar",
+    "cardsPlayOnTheFirstOfTheseServices": "Kartlar, bu hizmetlerden bulundukları ilkinde oynatılır; kaldırılan hizmetler hiç kullanılmaz. Siz sıralarını değiştirene kadar bir bağlantı önce kendi hizmetinde, bir podcast ise yerleşik oynatıcıda oynatılır."
+  },
+  "MediaPlayerList": {
+    "builtInPlayer": "Yerleşik oynatıcı",
+    "cardNoPlayer": "Kart (oynatıcı yok)",
+    "addAPlayerToCategory": "{category} listesine oynatıcı ekle"
   }
 }

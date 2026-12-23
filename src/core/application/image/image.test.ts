@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IMAGE_BUSY, IMAGE_UNAVAILABLE } from '@/application/image/image.types';
-import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type {
+  TPinakesCard,
+  TPinakesEpisodePage,
+  TPinakesGroupDetail,
+  TPinakesResourceDetail,
+} from '@/services/pinakes/pinakes.types';
 import {
   IMAGE_CACHE_ENTRIES,
   IMAGE_MAX_IN_FLIGHT,
@@ -15,10 +20,11 @@ import {
   ImageApplication,
 } from './image';
 
-const { mockImageFetch, mockCard, mockGroup, mockOg, transientPreviews } = vi.hoisted(() => ({
+const { mockImageFetch, mockCard, mockGroup, mockEpisodes, mockOg, transientPreviews } = vi.hoisted(() => ({
   mockImageFetch: vi.fn(),
   mockCard: vi.fn(),
   mockGroup: vi.fn(),
+  mockEpisodes: vi.fn(),
   mockOg: vi.fn(),
   transientPreviews: new Set<unknown>(),
 }));
@@ -31,7 +37,7 @@ vi.mock('@/services/nextjs/og-metadata/og-metadata', () => ({
 }));
 vi.mock('@/services/pinakes/pinakes', () => ({
   isPinakesBusy: (value: unknown) => typeof value === 'object' && value !== null && 'busy' in value,
-  PinakesService: { readCardForImage: mockCard, readGroupForImage: mockGroup },
+  PinakesService: { readCardForImage: mockCard, readGroupForImage: mockGroup, readEpisodesForImage: mockEpisodes },
 }));
 
 const URI = 'https://open.spotify.com/album/1';
@@ -60,11 +66,14 @@ const member = (image: string, status = 'ok'): TPinakesCard => ({
   uri: 'https://www.wikidata.org/wiki/Q1',
 });
 const group = (members: TPinakesCard[]): TPinakesGroupDetail => ({ id: 'g', curated: false, keys: [], members });
+const episodesPage = (images: string[]): TPinakesEpisodePage => ({
+  items: images.map((image, index) => ({ uri: `https://feeds.example/?guid=${index}`, guid: `${index}`, image })),
+});
 const readImages = () => mockImageFetch.mock.calls.map(([url]) => String(url));
 
 beforeEach(() => {
   ImageApplication.clearCache();
-  for (const mock of [mockImageFetch, mockCard, mockGroup, mockOg]) mock.mockReset();
+  for (const mock of [mockImageFetch, mockCard, mockGroup, mockEpisodes, mockOg]) mock.mockReset();
   transientPreviews.clear();
   mockImageFetch.mockResolvedValue(IMAGE);
 });
@@ -86,6 +95,21 @@ describe('ImageApplication.fetchCardImage', () => {
     const art = 'https://feeds.example/1.jpg';
     mockCard.mockResolvedValue(card({ episodes: [{ uri: 'https://feeds.example/?guid=1', guid: '1', image: art }] }));
     await expect(ImageApplication.fetchCardImage(URI, art)).resolves.toBe(IMAGE);
+  });
+
+  it('serves an older episode’s art found by its title among the show’s episodes', async () => {
+    const art = 'https://feeds.example/old.jpg';
+    mockCard.mockResolvedValue(card({ id: 'show' }));
+    mockEpisodes.mockResolvedValue(episodesPage([art]));
+
+    await expect(ImageApplication.fetchCardImage(URI, art, { episode: '12: Old episode' })).resolves.toBe(IMAGE);
+    await expect(
+      ImageApplication.fetchCardImage(URI, 'https://evil.example/x.jpg', { episode: '12: Old episode' }),
+    ).resolves.toBeNull();
+
+    expect(mockEpisodes).toHaveBeenCalledTimes(1);
+    expect(mockEpisodes).toHaveBeenCalledWith('show', '12: Old episode');
+    expect(readImages()).toEqual([art]);
   });
 
   it('reads no image the card does not carry', async () => {
