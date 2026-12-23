@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as moderationConfig from '@/config/moderation';
 import { db } from '@/database/franky/franky';
 import { ModerationModel } from '@/models/moderation/moderation';
+import { toResourceRecordId } from '@/models/moderation/moderation.helpers';
 import type { NexusFileDetails, NexusTag } from '@/services/nexus/nexus.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { ResourceFileCard } from './ResourceFileCard';
@@ -73,7 +74,7 @@ describe('ResourceFileCard, moderation', () => {
     expect(document.querySelector('img')).toBeNull();
     // The title and type stay, as on a moderated post's card.
     expect(screen.getByTestId('resource-file-card-title')).toHaveTextContent(NAME);
-    await waitFor(async () => expect(await ModerationModel.table.get(URI)).toBeTruthy());
+    await waitFor(async () => expect(await ModerationModel.table.get(toResourceRecordId(URI, URI))).toBeTruthy());
 
     blurred.focus();
     fireEvent.click(blurred);
@@ -82,7 +83,9 @@ describe('ResourceFileCard, moderation', () => {
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.getByAltText(NAME)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByAltText(NAME).closest('[tabindex="-1"]')).toHaveFocus());
-    await waitFor(async () => expect((await ModerationModel.table.get(URI))!.is_blurred).toBe(false));
+    await waitFor(async () =>
+      expect((await ModerationModel.table.get(toResourceRecordId(URI, URI)))!.is_blurred).toBe(false),
+    );
   });
 
   it('holds no place while the tags are read when the file does not tell its size, reading them only once on screen', () => {

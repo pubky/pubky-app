@@ -6,6 +6,7 @@ import { db } from '@/database/franky/franky';
 import { useResourceModeration } from '@/hooks/useResourceModeration/useResourceModeration';
 import type { TResourceModerationStatus } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { ModerationModel } from '@/models/moderation/moderation';
+import { toResourceRecordId } from '@/models/moderation/moderation.helpers';
 import { ModerationType } from '@/models/moderation/moderation.schema';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { getPlayableEpisodes } from '@/molecules/ResourceCard/ResourceCard.utils';
@@ -1337,7 +1338,13 @@ describe('PlayerHost, a card whose moderation is read from its tags and its reco
     );
   }
   const record = (isBlurred: boolean) =>
-    ModerationModel.upsert({ id: SONG.uri, type: ModerationType.RESOURCE, is_blurred: isBlurred, created_at: 1 });
+    ModerationModel.upsert({
+      id: toResourceRecordId(SONG.uri, SONG.uri),
+      type: ModerationType.RESOURCE,
+      link: SONG.uri,
+      is_blurred: isBlurred,
+      created_at: 1,
+    });
   /** Lets the record's read, and what follows it, settle. */
   const settle = async () => {
     for (let round = 0; round < 10; round += 1) await act(async () => {});

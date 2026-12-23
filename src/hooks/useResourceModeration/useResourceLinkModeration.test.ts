@@ -4,7 +4,7 @@ import * as moderationConfig from '@/config/moderation';
 import { db } from '@/database/franky/franky';
 import type { UseResourceTagsResult } from '@/hooks/useResourceTags/useResourceTags.types';
 import { ModerationModel } from '@/models/moderation/moderation';
-import { toModerationResourceScope } from '@/models/moderation/moderation.helpers';
+import { toResourceRecordId } from '@/models/moderation/moderation.helpers';
 import type { NexusTag } from '@/services/nexus/nexus.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { useResourceLinkModeration } from './useResourceLinkModeration';
@@ -124,16 +124,18 @@ describe('useResourceLinkModeration', () => {
     await waitFor(() => expect(result.current.status).toBe('clear'));
   });
 
-  it('keeps what its read covers with the record: the spellings, and by link when asked', async () => {
+  it('stores the label under its own link and the resource’s', async () => {
     mocks.useResourceTags.mockReturnValue(tagsRead({ tags: [tag('nudity', [MODERATOR])] }));
 
-    renderHook(() => useResourceLinkModeration(URI, { spellings: [ALIAS], spellingsByUri: true }));
+    renderHook(() => useResourceLinkModeration(URI, { spellings: [ALIAS], spellingsByUri: true, own: ALIAS }));
 
     await waitFor(async () =>
-      expect(await ModerationModel.table.get(URI)).toMatchObject({
-        is_blurred: true,
-        scope: toModerationResourceScope(URI, [ALIAS], true),
-      }),
+      expect(
+        await ModerationModel.table.bulkGet([toResourceRecordId(URI, URI), toResourceRecordId(ALIAS, URI)]),
+      ).toMatchObject([
+        { is_blurred: true, link: URI },
+        { is_blurred: true, link: URI },
+      ]),
     );
   });
 

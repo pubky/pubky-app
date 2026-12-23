@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as moderationConfig from '@/config/moderation';
 import { db } from '@/database/franky/franky';
 import { ModerationModel } from '@/models/moderation/moderation';
+import { toResourceRecordId } from '@/models/moderation/moderation.helpers';
 import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { TPinakesEpisode, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -384,7 +385,11 @@ describe('ResourceEpisodesSection', () => {
         fireEvent.click(reveal);
       });
       expect(document.querySelector('audio')).toBeNull();
-      expect(await ModerationModel.findById('https://lexfridman.com/episode-503/')).toMatchObject({
+      expect(
+        await ModerationModel.findById(
+          toResourceRecordId('https://lexfridman.com/episode-503/', 'https://lexfridman.com/episode-503/'),
+        ),
+      ).toMatchObject({
         is_blurred: false,
       });
 

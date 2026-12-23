@@ -2,7 +2,7 @@ import type { UseResourceTagsResult } from '@/hooks/useResourceTags/useResourceT
 
 /**
  * Whether a resource's media may load:
- * - `pending`: its tags or its stored record are not read yet (moderation on), so nothing of its media
+ * - `pending`: its tags or its stored records are not read yet (moderation on), so nothing of its media
  *   is asked for
  * - `clear`: not moderated, revealed by the viewer, blur switched off, or no moderation configured
  * - `blurred`: the moderator tagged it and the viewer has not revealed it (both read); its media waits
@@ -29,7 +29,7 @@ export interface TResourceModerationRead {
   spellingsByUri?: boolean;
   /**
    * The resource's own link, the one its page reads its tags on (`getResourceOwnLink`), where the card
-   * reads another (the link as a post wrote it): a reveal is kept and read there too.
+   * reads another (the link as a post wrote it): what is stored is kept and read there too.
    */
   own?: string | null;
 }
@@ -42,6 +42,6 @@ export interface UseResourceModerationResult {
    * (`useResourceMediaReveal`).
    */
   keepsLoaded?: boolean;
-  /** Show the media: the record, and the one of the resource's own link, keep `is_blurred: false` (`ModerationController.revealResource`). */
+  /** Show the media: what it is blurred by is stored revealed, under the resource's own link too (`ModerationController.revealResource`). */
   reveal: () => void;
 }

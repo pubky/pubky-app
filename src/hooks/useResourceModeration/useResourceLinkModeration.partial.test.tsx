@@ -6,7 +6,7 @@ import { ModerationController } from '@/controllers/moderation/moderation';
 import { db } from '@/database/franky/franky';
 import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { ModerationModel } from '@/models/moderation/moderation';
-import { toModerationResourceScope } from '@/models/moderation/moderation.helpers';
+import { toResourceRecordId, toResourceRecordPrefix } from '@/models/moderation/moderation.helpers';
 import { ModerationType } from '@/models/moderation/moderation.schema';
 import { getResourceOwnLink, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceMediaGate, ResourceModerationScope } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
@@ -92,16 +92,23 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     );
   const media = () => screen.queryByTestId('media');
   const overlay = () => screen.queryByRole('button', { name: 'Show moderated content' });
-  const stored = () => ModerationModel.table.get(URI);
-  /** The record an earlier page load kept: a read of both links found the label. */
-  const store = (byUri = true) =>
+  /** What is kept for the cards on a link: the links with the label there, and whether one of them is blurred. */
+  const storedFor = async (resource: string) => {
+    const records = await ModerationModel.table.where('id').startsWith(toResourceRecordPrefix(resource)).toArray();
+    if (records.length === 0) return undefined;
+    return { is_blurred: records.some((record) => record.is_blurred), labelled: records.map(({ link }) => link) };
+  };
+  const stored = () => storedFor(URI);
+  const put = (resource: string, link: string, isBlurred = true) =>
     ModerationModel.table.put({
-      id: URI,
+      id: toResourceRecordId(resource, link),
       type: ModerationType.RESOURCE,
-      is_blurred: true,
+      link,
+      is_blurred: isBlurred,
       created_at: 1,
-      scope: toModerationResourceScope(URI, [ALIAS], byUri),
     });
+  /** The record an earlier page load kept: the label was found on `link`, one of the card's. */
+  const store = (link = ALIAS) => put(URI, link);
   /** Lets the reads, the record and what follows them settle. */
   const settle = async () => {
     for (let round = 0; round < 20; round += 1) {
@@ -261,7 +268,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       expect(screen.getAllByRole('button', { name: 'Show moderated content' })).toHaveLength(2);
     });
 
-    it('keeps a blurred card’s record while the link that had the label is without it and the other is read', async () => {
+    it('keeps a blurred card so while the link that had the label is without it and the other is read', async () => {
       card();
       await answer[URI](['nudity']);
       await answer[ALIAS]([]);
@@ -271,7 +278,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       card();
       await answer[URI](['music']);
       expect(media()).toBeNull();
-      expect(await stored()).toMatchObject({ is_blurred: true });
+      expect(overlay()).toBeInTheDocument();
 
       await answer[ALIAS]([]);
       await waitFor(() => expect(screen.getAllByTestId('media')).toHaveLength(2));
@@ -384,7 +391,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
   });
 
   it('keeps it also where the taggers listed on both links are as many as one link counts', async () => {
-    await store();
+    await store(URI);
     card();
     await answer[URI]([{ label: 'nudity', taggers: ['a', 'b', 'c', 'd', 'e'], taggers_count: 6 }]);
     await answer[ALIAS]([{ label: 'nudity', taggers: ['f'], taggers_count: 1 }]);
@@ -395,7 +402,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
   });
 
   it('keeps a stored blur when the label has more taggers than Nexus lists, the moderator not among them', async () => {
-    await store();
+    await store(URI);
     card();
     await answer[URI]([{ label: 'nudity', taggers: ['a', 'b', 'c', 'd', 'e'], taggers_count: 6 }]);
     await answer[ALIAS]([]);
@@ -483,15 +490,8 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
 
   describe('a share link whose resource was found moderated on its own link, before a reload', () => {
     /** The record the resource's page, or a card on its own link, kept. */
-    const storeOwn = () =>
-      ModerationModel.table.put({
-        id: ALIAS,
-        type: ModerationType.RESOURCE,
-        is_blurred: true,
-        created_at: 1,
-        scope: toModerationResourceScope(ALIAS),
-      });
-    const storedOwn = () => ModerationModel.table.get(ALIAS);
+    const storeOwn = () => put(ALIAS, ALIAS);
+    const storedOwn = () => storedFor(ALIAS);
 
     it('stays blurred where its own link is not asked for (no batch), until a tap, which lasts', async () => {
       await storeOwn();
@@ -510,9 +510,12 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       first.unmount();
       nexusQueryClient.clear();
       expectReads();
+      onMedia.mockClear();
       card(false, ALIAS);
       await settle();
-      expect(media()).toBeInTheDocument();
+      // The label revealed is the own link's: this one's may still be found
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(overlay()).toBeNull();
       await answer[URI]([]);
       expect(media()).toBeInTheDocument();
       expect(overlay()).toBeNull();
@@ -527,7 +530,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       expect(media()).toBeInTheDocument();
 
       // The resource's page reads its own link without the label, then with it.
-      await act(async () => ModerationModel.table.delete(ALIAS));
+      await act(async () => ModerationModel.table.clear());
       await settle();
       expect(media()).toBeInTheDocument();
       await act(async () => void (await storeOwn()));
@@ -596,8 +599,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     });
 
     it('ends a reveal of its own link once both links answer without the label: set again, it blurs', async () => {
-      await storeOwn();
-      await ModerationModel.table.update(ALIAS, { is_blurred: false });
+      await put(ALIAS, ALIAS, false);
       const first = card(true, ALIAS);
       await answer[URI]([]);
       await answer[ALIAS]([]);
@@ -815,18 +817,24 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       expect(onMedia).not.toHaveBeenCalled();
     });
 
-    it('says nothing of another resource, also one that shares the link', async () => {
+    it.each([
+      ['says nothing of another resource', [], true],
+      // As a read of its tags does: the label is known to be on one of this one's links
+      ['blurs another resource that has the link too', [ALIAS], false],
+    ])('%s', async (_name, spellings, isShown) => {
       await findOnShareLink();
       const other = 'https://other.example/track/2';
       answers.set(other, Promise.resolve(new Response(JSON.stringify(body(other, [])))));
       render(
-        <ResourceModerationScope uri={other} spellings={[ALIAS]} own={other}>
+        <ResourceModerationScope uri={other} spellings={spellings} own={other}>
           <ResourceMediaGate>
             <Media />
           </ResourceMediaGate>
         </ResourceModerationScope>,
       );
-      await waitFor(() => expect(media()).toBeInTheDocument());
+      await settle();
+      expect(Boolean(media())).toBe(isShown);
+      expect(Boolean(overlay())).toBe(!isShown);
       expect(await stored()).toMatchObject({ is_blurred: true });
     });
   });
@@ -1024,16 +1032,13 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       expect(overlay()).toBeInTheDocument();
       await tap();
       card.unmount();
-      for (const reveal of await reveals()) expect(reveal.labelled).toEqual([URI]);
+      for (const reveal of await reveals()) expect(reveal.link).toBe(URI);
       await visit(URI, [], URI, async () => expect(media()).toBeInTheDocument());
     });
 
     it('stays blurred where its read fails and the own link’s reveal is of another label', async () => {
-      const record = { type: ModerationType.RESOURCE, created_at: 1 };
-      await ModerationModel.table.bulkPut([
-        { ...record, id: URI, is_blurred: false, scope: toModerationResourceScope(URI), labelled: [URI] },
-        { ...record, id: ALIAS, is_blurred: true, scope: toModerationResourceScope(ALIAS), labelled: [ALIAS] },
-      ]);
+      await put(URI, URI, false);
+      await put(ALIAS, ALIAS);
       reload();
       const card = feedCard();
       await answer[ALIAS]('fails');
@@ -1174,6 +1179,24 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         card.unmount();
       });
 
+      it.each([[[]], [['nudity']], ['fails']] as const)(
+        'shows what the card brings with a tap on the share link’s preview, nothing stored of the own link, which answers %j',
+        async (own) => {
+          reload();
+          const card = render(place(false, <Media />));
+          await answer[ALIAS](['nudity']);
+          await act(async () => overlay()!.click());
+          await settle();
+          card.rerender(place(true, <Media />));
+          await settle();
+          expect(media()).toBeInTheDocument();
+          await answer[URI](own === 'fails' ? own : [...own]);
+          expect(media()).toBeInTheDocument();
+          expect(onMedia).toHaveBeenCalledTimes(1);
+          card.unmount();
+        },
+      );
+
       it.each([[[]], [['nudity']]])(
         'goes on with what plays, tapped before that, the own link answering %j',
         async (own) => {
@@ -1277,7 +1300,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         await answer[left](['nudity']);
         await settle();
         await tap();
-        expect((await reveals()).flatMap(({ labelled }) => labelled)).not.toContain(gone);
+        expect((await reveals()).map(({ link }) => link)).not.toContain(gone);
 
         await both({ [gone]: ['nudity'], [left]: [] }, [left, gone]);
         await settle();
@@ -1338,6 +1361,55 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
             expect(onMedia).not.toHaveBeenCalled();
             card.unmount();
           }
+          await visit(URI, [], URI, async () => expect(overlay()).toBeInTheDocument());
+        },
+      );
+
+      /** A Nexus with `by_ids`: every link of a card in one answer, or none of them. */
+      const answerTogether = (labels: Record<string, string[]>) => {
+        NexusResourceService.clearBatch();
+        answerBatch = async (uris) => {
+          const views = uris.map((uri) => {
+            const { resource, ...rest } = body(uri, labels[uri]);
+            return { details: resource, ...rest };
+          });
+          return new Response(JSON.stringify(views), { headers: { 'Content-Type': 'application/json' } });
+        };
+      };
+      const answerApart = () => {
+        answerBatch = null;
+        NexusResourceService.clearBatch({ byIdsMissing: true });
+      };
+
+      it.each([
+        ['the share link', 'has the label', [ALIAS, URI]],
+        ['the own link', 'has the label', LINKS],
+        ['the share link', 'fails', [ALIAS, URI]],
+        ['the own link', 'fails', LINKS],
+      ] as const)(
+        'nor does a reveal of the share link’s alone, both labels brought to the own link’s card by one answer (read again, %s first, the own link %s)',
+        async (_first, own, order) => {
+          await visit(ALIAS, [], ALIAS, tap);
+          answerTogether({ [URI]: ['nudity'], [ALIAS]: ['nudity'] });
+          reload();
+          const page = open(URI, [ALIAS]);
+          await waitFor(() => expect(overlay()).toBeInTheDocument());
+          await settle();
+          page.unmount();
+          answerApart();
+
+          reload();
+          const card = open(ALIAS, [URI]);
+          await settle();
+          expect(media()).toBeNull();
+          for (const link of order) {
+            await answer[link](link === ALIAS ? [] : own === 'fails' ? 'fails' : ['nudity']);
+            expect(media()).toBeNull();
+          }
+          await settle();
+          expect(overlay()).toBeInTheDocument();
+          expect(onMedia).not.toHaveBeenCalled();
+          card.unmount();
           await visit(URI, [], URI, async () => expect(overlay()).toBeInTheDocument());
         },
       );
@@ -1443,7 +1515,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         // Here too: this tab's reveal is of the share link's label
         expect(media()).toBeNull();
         expect(within(second.container).getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
-        expect(await stored()).toMatchObject({ is_blurred: true, labelled: [URI] });
+        expect(await ModerationModel.table.get(toResourceRecordId(URI, URI))).toMatchObject({ is_blurred: true });
 
         // Closed, and its read fails when it is opened again
         second.unmount();
@@ -1516,15 +1588,14 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         await settle();
         await pressReveal(first.container);
         // Only the other tab knows of that label. Replaced by this one's reveal, it would store the blur again and again
-        const scope = toModerationResourceScope(ALIAS);
         await act(() =>
-          ModerationController.syncResource(ALIAS, true, scope, [ALIAS], { [ALIAS]: Date.now() }).then(() =>
-            ModerationController.syncResource(ALIAS, true, scope, [ALIAS], { [ALIAS]: Date.now() }),
+          ModerationController.syncResource([ALIAS], [ALIAS], [{ link: ALIAS, foundAt: Date.now() }]).then(() =>
+            ModerationController.syncResource([ALIAS], [ALIAS], [{ link: ALIAS, foundAt: Date.now() }]),
           ),
         );
         for (let round = 0; round < 3; round += 1) {
           await settle();
-          expect(await ModerationModel.table.get(ALIAS)).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+          expect(await ModerationModel.table.get(toResourceRecordId(ALIAS, ALIAS))).toMatchObject({ is_blurred: true });
         }
         first.unmount();
       });
@@ -1537,7 +1608,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         const second = openElsewhere(URI);
         await answer[URI](['nudity']);
         await settle();
-        expect(await stored()).toMatchObject({ is_blurred: true, labelled: [URI] });
+        expect(await ModerationModel.table.get(toResourceRecordId(URI, URI))).toMatchObject({ is_blurred: true });
 
         let writes = 0;
         const count = () => void (writes += 1);
@@ -1553,9 +1624,9 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         await settle();
         await settle();
         expect(writes).toBe(settled);
-        // The removal, once, and what this tab writes in its place
-        expect(writes).toBeLessThanOrEqual(2);
-        expect(await stored()).toMatchObject({ is_blurred: true, labelled: [URI] });
+        // The other tab's label kept here too, its removal under both links, once, and what that tab stores again
+        expect(writes).toBeLessThanOrEqual(4);
+        expect(await ModerationModel.table.get(toResourceRecordId(URI, URI))).toMatchObject({ is_blurred: true });
         ModerationModel.table.hook('creating').unsubscribe(count);
         ModerationModel.table.hook('deleting').unsubscribe(count);
         // This tab knows the label gone there, the other one not before it reads again
@@ -1565,6 +1636,54 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         first.unmount();
       });
     });
+
+    it.each([
+      ['named by the card', true],
+      ['known only later', false],
+    ])(
+      'keeps the share link’s label beside a blur the own link has already, that link %s, until a tap or an answer without both',
+      async (_name, isNamed) => {
+        await visit(URI, [], URI, async () => expect(overlay()).toBeInTheDocument());
+        reload();
+        const share = isNamed ? feedCard() : open(ALIAS);
+        await answer[ALIAS](['nudity']);
+        expect(overlay()).toBeInTheDocument();
+        share.unmount();
+        // The own link answers without its label, which says nothing of the share link's
+        await visit(URI, [], null);
+
+        /** The own link's page with the share link among its links, which is not asked for (no `by_ids`). */
+        const openPage = async () => {
+          reload();
+          const page = render(
+            <ResourceModerationScope uri={URI} spellings={[ALIAS]} own={URI}>
+              <ResourceMediaGate>
+                <Media />
+              </ResourceMediaGate>
+            </ResourceModerationScope>,
+          );
+          await settle();
+          expect(onMedia).not.toHaveBeenCalled();
+          await answer[URI]([]);
+          return page;
+        };
+        for (let round = 0; round < 2; round += 1) {
+          const page = await openPage();
+          expect(overlay()).toBeInTheDocument();
+          expect(onMedia).not.toHaveBeenCalled();
+          if (round === 1) {
+            await tap();
+            expect(onMedia).toHaveBeenCalledTimes(1);
+          }
+          page.unmount();
+        }
+
+        await visit(ALIAS, [URI], null);
+        expect(await ModerationModel.table.count()).toBe(0);
+        (await openPage()).unmount();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+      },
+    );
 
     it('is of the label stored for the own link too, tapped on a card that does not ask for that link', async () => {
       await visit(URI, [], URI, async () => expect(overlay()).toBeInTheDocument());
@@ -1626,24 +1745,20 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       });
 
       it.each([
-        ['the own link', 'its own', LINKS],
-        ['the share link', 'its own', [ALIAS, URI]],
-        ['the own link', 'a wider', LINKS],
-        ['the share link', 'a wider', [ALIAS, URI]],
+        ['the own link', LINKS],
+        ['the share link', [ALIAS, URI]],
       ])(
-        'is loaded once while both are read again, %s first, the old blur of %s read gone',
-        async (_first, read, order) => {
+        'is loaded once while both are read again, %s first, the old blur of the own link’s label gone',
+        async (_first, order) => {
           await visit(ALIAS, [URI], ALIAS, tap);
           await visit(URI, [], URI);
-          if (read === 'a wider')
-            await ModerationModel.table.update(URI, { scope: toModerationResourceScope(URI, [ALIAS]) });
           reload();
           open(ALIAS, [URI]);
           await answer[ALIAS](['nudity']);
           expect(media()).toBeNull();
           await answer[URI]([]);
           expect(media()).toBeInTheDocument();
-          expect(await ModerationModel.table.get(URI)).not.toMatchObject({ is_blurred: true });
+          expect(await stored()).toMatchObject({ is_blurred: false, labelled: [ALIAS] });
 
           for (let round = 0; round < 2; round += 1) {
             expectReads();
@@ -1658,9 +1773,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
 
       /** Another tab opens the own link alone, finds its label and leaves it blurred. */
       const blurElsewhere = async () => {
-        await act(() =>
-          ModerationController.syncResource(URI, true, toModerationResourceScope(URI), [URI], { [URI]: Date.now() }),
-        );
+        await act(() => ModerationController.syncResource([URI], [URI], [{ link: URI, foundAt: Date.now() }]));
         await settle();
       };
 
@@ -1693,9 +1806,198 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
           expect(overlay()).toBeInTheDocument();
           expect(onMedia).not.toHaveBeenCalled();
           await tap();
-          expect((await reveals()).map(({ labelled }) => labelled)).toContainEqual([URI]);
+          expect((await reveals()).map(({ link }) => link)).toContain(URI);
         },
       );
+
+      it('blurs a label it showed beside the tapped one once that is gone, for a card opened later too', async () => {
+        await tapOn({ [URI]: [], [ALIAS]: ['nudity'] });
+        await readAgain({ [URI]: ['nudity'], [ALIAS]: ['nudity'] });
+        expect(media()).toBeInTheDocument();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+        expect(await stored()).toMatchObject({ is_blurred: false });
+
+        await readAgain({ [URI]: ['nudity'], [ALIAS]: [] });
+        expect(media()).toBeNull();
+        expect(overlay()).toBeInTheDocument();
+        expect(await stored()).toMatchObject({ is_blurred: true, labelled: [URI] });
+        expect(await reveals()).toEqual([]);
+      });
+
+      it.each([
+        ['the own link', LINKS],
+        ['the share link', [ALIAS, URI]],
+      ])(
+        'mounts nothing for a label shown beside a tapped one that is gone by now, %s first',
+        async (_first, order) => {
+          await visit(ALIAS, [URI], ALIAS, tap);
+          reload();
+          const both = open(ALIAS, [URI]);
+          for (const link of LINKS) await answer[link](['nudity']);
+          await settle();
+          expect(media()).toBeInTheDocument();
+          both.unmount();
+
+          reload();
+          open(URI, [ALIAS]);
+          await settle();
+          for (const link of order) await answer[link](link === URI ? ['nudity'] : []);
+          expect(overlay()).toBeInTheDocument();
+          expect(onMedia).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([
+        ['with the revealed label still there', ['nudity']],
+        ['with it gone', []],
+      ])('blurs a label shown beside a revealed one on a card that does not read that one, %s', async (_name, own) => {
+        await visit(URI, [], URI, tap);
+        reload();
+        const both = open(ALIAS, [URI]);
+        for (const link of LINKS) await answer[link](['nudity']);
+        await settle();
+        expect(media()).toBeInTheDocument();
+        both.unmount();
+
+        // The share link alone, then its feed card, which names the own link and does not ask for it
+        await visit(ALIAS, [], ALIAS, async () => {
+          expect(overlay()).toBeInTheDocument();
+          expect(onMedia).not.toHaveBeenCalled();
+        });
+        reload();
+        const feed = feedCard();
+        await answer[ALIAS](['nudity']);
+        expect(overlay()).toBeInTheDocument();
+        expect(onMedia).not.toHaveBeenCalled();
+        feed.unmount();
+
+        // The card of both follows the own link's answer, and a tap on the share link alone is of its label
+        reload();
+        const again = open(ALIAS, [URI]);
+        await answer[ALIAS](['nudity']);
+        await answer[URI](own);
+        expect(Boolean(media())).toBe(own.length > 0);
+        again.unmount();
+        await visit(ALIAS, [], ALIAS, tap);
+        await visit(ALIAS, [], ALIAS, async () => expect(media()).toBeInTheDocument());
+      });
+
+      const CUT = Array.from({ length: 20 }, (_, index) => `label-${index}`);
+      /** The own link's label is revealed on its page, the share link's is shown along on a card of both. */
+      const showAlong = async () => {
+        await visit(URI, [], URI, tap);
+        reload();
+        const both = open(ALIAS, [URI]);
+        for (const link of LINKS) await answer[link](['nudity']);
+        await settle();
+        expect(media()).toBeInTheDocument();
+        return both;
+      };
+
+      it.each([
+        ['both reads fail for another viewer', 'viewer', 'fails', 'fails'],
+        ['the revealed label’s read fails for another viewer', 'viewer', 'fails', ['nudity']],
+        ['the revealed label’s read is cut for another viewer', 'viewer', CUT, ['nudity']],
+        ['the revealed label’s read is cut', 'again', CUT, ['nudity']],
+        ['both reads are cut', 'again', CUT, CUT],
+      ] as const)('keeps what plays with a label shown along while %s', async (_name, how, own, share) => {
+        await showAlong();
+        expectReads();
+        if (how === 'viewer') await act(async () => useAuthStore.setState({ currentUserPubky: MODERATOR as never }));
+        else for (const uri of LINKS) void NexusResourceService.fetchTagsByUri({ uri, fresh: true }).catch(() => {});
+        await settle();
+        await answer[URI](own === 'fails' ? own : [...own]);
+        await answer[ALIAS](share === 'fails' ? share : [...share]);
+        await settle();
+        expect(media()).toBeInTheDocument();
+        expect(overlay()).toBeNull();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps what plays with a label shown along when the card names the revealed one’s link no more', async () => {
+        const both = await showAlong();
+        const alone = (
+          <ResourceModerationScope uri={ALIAS} spellings={[]} spellingsByUri own={null}>
+            <ResourceMediaGate>
+              <Media />
+            </ResourceMediaGate>
+          </ResourceModerationScope>
+        );
+        both.rerender(alone);
+        await settle();
+        expectReads();
+        await act(async () => useAuthStore.setState({ currentUserPubky: MODERATOR as never }));
+        await settle();
+        await answer[ALIAS](['nudity']);
+        expect(media()).toBeInTheDocument();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+      });
+
+      it('blurs a label shown along once the revealed one is gone, also where that cannot be stored', async () => {
+        await showAlong();
+        vi.spyOn(ModerationController, 'endResourceLabels').mockRejectedValue(new Error('full'));
+        await readAgain({ [URI]: [], [ALIAS]: ['nudity'] });
+        expect(media()).toBeNull();
+        expect(overlay()).toBeInTheDocument();
+      });
+
+      it('mounts nothing on the own link alone while a label shown along waits for its answer, which is without it', async () => {
+        (await showAlong()).unmount();
+        reload();
+        open(URI);
+        await settle();
+        expect(onMedia).not.toHaveBeenCalled();
+        await answer[URI]([]);
+        expect(overlay()).toBeInTheDocument();
+        expect(onMedia).not.toHaveBeenCalled();
+      });
+
+      it('keeps what plays while one of two labels tapped is left beside one shown along', async () => {
+        const third = 'https://third.example/1';
+        await put(URI, URI, false);
+        await put(URI, third, false);
+        await ModerationModel.table.put({
+          id: toResourceRecordId(URI, ALIAS),
+          type: ModerationType.RESOURCE,
+          link: ALIAS,
+          is_blurred: false,
+          is_shown_along: true,
+          created_at: 1,
+        });
+        reload();
+        const all = [...LINKS, third];
+        expectReads(all);
+        open(URI, [ALIAS, third]);
+        for (const link of all) await answer[link](['nudity']);
+        await settle();
+        expect(media()).toBeInTheDocument();
+
+        expectReads(all);
+        for (const uri of all) void NexusResourceService.fetchTagsByUri({ uri, fresh: true }).catch(() => {});
+        await settle();
+        for (const link of all) await answer[link](link === third ? [] : ['nudity']);
+        await settle();
+        expect(media()).toBeInTheDocument();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+        expect(await stored()).toMatchObject({ is_blurred: false });
+      });
+
+      it('mounts nothing on the own link alone, its revealed label gone, while a blur of the share link’s is stored', async () => {
+        await visit(URI, [], URI, tap);
+        reload();
+        const feed = feedCard();
+        await answer[ALIAS](['nudity']);
+        expect(overlay()).toBeInTheDocument();
+        feed.unmount();
+
+        reload();
+        open(URI);
+        await settle();
+        expect(onMedia).not.toHaveBeenCalled();
+        await answer[URI]([]);
+        expect(overlay()).toBeInTheDocument();
+        expect(onMedia).not.toHaveBeenCalled();
+      });
 
       it('forgets the first of two labels once it is gone', async () => {
         await tapOn({ [URI]: ['nudity'], [ALIAS]: ['nudity'] });
@@ -1739,21 +2041,15 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       },
     );
 
-    it('leaves no reveal of a label this read has found gone, tapped while a wider read’s blur is left', async () => {
+    it('leaves no reveal of a label this read has found gone, tapped while the blur of a third link’s is left', async () => {
       const third = 'https://third.example/1';
-      await ModerationModel.table.put({
-        id: URI,
-        type: ModerationType.RESOURCE,
-        is_blurred: true,
-        created_at: 1,
-        scope: toModerationResourceScope(URI, [third], true),
-        labelled: [URI],
-      });
+      await put(URI, URI);
+      await put(URI, third);
       await visit(ALIAS, [URI], null, async () => {
         expect(overlay()).toBeInTheDocument();
         await tap();
       });
-      expect(await reveals()).toEqual([]);
+      expect(new Set((await reveals()).map(({ link }) => link))).toEqual(new Set([third]));
       await visit(URI, [], URI, async () => expect(overlay()).toBeInTheDocument());
     });
 
@@ -1765,18 +2061,24 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     });
   });
 
-  it('keeps a blur stored under the link where the own link’s record cannot be read', async () => {
-    await store();
-    const get = ModerationModel.table.get.bind(ModerationModel.table);
-    vi.spyOn(ModerationModel.table, 'get').mockImplementation(((id: string) =>
-      id === ALIAS ? Promise.reject(new Error('unreadable')) : get(id)) as never);
-    card(true, ALIAS);
-    await answer[URI]([]);
-    await answer[ALIAS]('fails');
+  it.each([
+    ['fails', 'fails'],
+    ['is cut', Array.from({ length: 20 }, (_, index) => `label-${index}`)],
+  ] as [string, string[] | 'fails'][])(
+    'waits for a tap where the records cannot be read and the read of a link %s',
+    async (_name, labels) => {
+      await store();
+      vi.spyOn(ModerationModel, 'findOfResource').mockRejectedValue(new Error('unreadable'));
+      card(true, ALIAS);
+      await answer[URI]([]);
+      await answer[ALIAS](labels);
 
-    expect(overlay()).toBeInTheDocument();
-    expect(onMedia).not.toHaveBeenCalled();
-  });
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      await act(async () => overlay()!.click());
+      expect(media()).toBeInTheDocument();
+    },
+  );
 
   // The share link is cleaned of its tracking before it is acted on, and Pinakes names only the raw one: the own
   // link's page never reads the link the share card read its tags on.
@@ -1809,7 +2111,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     expect(onMedia).not.toHaveBeenCalled();
     for (const link of [page.uri, ...page.spellings]) await answer[link]([]);
     await waitFor(() => expect(media()).toBeInTheDocument());
-    expect(await ModerationModel.table.get(page.uri)).toBeUndefined();
+    expect(await ModerationModel.table.count()).toBe(0);
   });
 
   it('ends a reveal made on a tracked share link once the page of its own link reads its label gone', async () => {
@@ -1837,7 +2139,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       await act(async () => overlay()!.click());
       await settle();
     });
-    expect(await ModerationModel.table.get(share.uri)).toMatchObject({ is_blurred: false });
+    expect(await storedFor(share.uri)).toMatchObject({ is_blurred: false });
 
     await visit(page, false);
     for (const target of [page, share, page]) {
@@ -1851,7 +2153,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
   it('keeps a stored blur when the batch failed and a feed card read its own link alone', async () => {
     // The page load's first `by_ids` request fails: the link is read by itself, its other link is not asked for.
     NexusResourceService.clearBatch();
-    await store(false);
+    await store();
     card(false);
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
     await answer[URI]([]);

@@ -4,6 +4,7 @@ import * as moderationConfig from '@/config/moderation';
 import { db } from '@/database/franky/franky';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import { ModerationModel } from '@/models/moderation/moderation';
+import { toResourceRecordId } from '@/models/moderation/moderation.helpers';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { IMAGE_EPISODE_MAX_LENGTH } from '@/pipes/image/image.validators';
@@ -221,7 +222,7 @@ describe('ResourceEpisodes, a moderator-tagged episode of a clear show', () => {
       fireEvent.click(reveal);
     });
     expect(document.querySelector('audio')).toBeNull();
-    expect(await ModerationModel.findById(TAGGED)).toMatchObject({ is_blurred: false });
+    expect(await ModerationModel.findById(toResourceRecordId(TAGGED, TAGGED))).toMatchObject({ is_blurred: false });
     expect(within(lead).getByTestId('resource-audio-art')).toBeInTheDocument();
 
     // The untagged episodes play on their first Play.

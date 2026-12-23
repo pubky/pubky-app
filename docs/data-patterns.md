@@ -580,35 +580,54 @@ frame under its network's class, so Instagram's is as narrow as its look with th
 
 **Moderated resources.** A resource is moderated as a post is: its Nexus resource tags (the rows its footer shows, the
 same shared read on the same link and spellings) carry a label of `getModeratedTags()` set by `getModerationId()`
-(`detectModerationFromTags`). `useResourceModeration` keeps the answer as a moderation record
-(`ModerationType.RESOURCE`, keyed by the URI the tags are read on; no new table, no `DB_VERSION` change): written
-blurred once the tags carry the label and no record exists (an earlier reveal, `is_blurred: false`, stays, as a
-post's or a profile's does on a refresh, `ModerationModel.bulkInsertMissing`), removed
-once they are read without it (`ModerationController.syncResource`), and only where the stored record and the tags
-disagree, so a card whose record already agrees opens no write. Cards of one resource read its tags on different links
-(a card with the card's other links, a link in a post's text on the written link alone, the resource page by link on
-any Nexus), so the record keeps the narrowest read that found the label (`scope`: its links, and whether they were
-read by link; a member that is not indexed) and only a read that covers it removes the record
-(`coversModerationResourceScope`). A narrower read without the label proves nothing: it removes nothing and shows what
-the record says, so a text link stays blurred beside its card and two cards never write and remove the record in turn;
-a read asks for the removal once while it stays without the label. The label is cleared by the surface that found it,
-or a wider one, the next time it reads the tags; on a Nexus without `by_ids` a card with other links never clears it,
-the resource page does. Detection sees what Nexus returns: the first `RESOURCE_TAGS_LIMIT`
-labels and their listed taggers, as for posts; an answer at that limit (`isAtReadLimit`) without the label removes no
-record, nor does one where a moderated label on one of the links has more taggers than Nexus lists
-(`isModerationUnlisted`), so the blur stays while that many others keep the label. Nor does the answer of only some of
-the read's links (`partial`: a spelling still being read, one whose read failed, or the spellings a Nexus without
-`by_ids` is not asked for, also where an older answer of that link is kept and merged): a label in it blurs at once,
-as does one in an answer kept from before while the links are read (`kept`); one missing from it proves nothing, so a
-stored blur stays, and a resource with no record stays `pending` while a link is still being read (once the read is
-over without that link it is `clear`, as after a failed read). Its media is `pending` while the tags and the record
-are read (with a moderation id and moderated labels configured), then `clear` or `blurred`; with no moderation id, or
-the viewer's "blur censored" off (`shouldBlur`), it is `clear` at once, and a failed tag read is `clear` unless a
-record says otherwise.
+(`detectModerationFromTags`). `useResourceModeration` reads them, and keeps what it finds in moderation records
+(`ModerationType.RESOURCE`; no new table, no `DB_VERSION` change).
+
+A resource has several links, and its cards read its tags on different ones: a card with the card's other links, a link in
+a post's text on the written link alone, the resource page by link on any Nexus. The label is on one or more of these
+links, and **each link's label is a matter of its own**: it is found on that link, revealed by a tap that was of it, and
+gone once that link answers without it. So there is one record for each link with the label
+(`toResourceRecordId`: the link the card reads its tags on, then the link the label is on), and the media is blurred while
+one that is known is not revealed. What one link answers never lifts the blur of another, and never keeps it.
+
+- **Stored** under the link the card reads its tags on and under the resource's own link (`getResourceOwnLink`: the link
+  its page reads its tags on, where its card's title leads), so a post's card on the link as written and the resource
+  page know the same, also where a Nexus without `by_ids` is not asked for the other link, and after a reload. What was
+  stored before the card, and so its own link, was read is stored there too once it is. A card also takes a label that
+  one of its other links stored for itself, but not its reveal: two resources that only share a link keep their own.
+  A record is written blurred; a refresh with the label writes nothing, as for a post or a profile
+  (`getMissingResourceRecords`, `ModerationController.syncResource`).
+- **Revealed** by a tap (`ModerationController.revealResource`): every label the card is blurred by, under both links. A
+  label the card has not read itself is revealed only while it is stored, checked in the write's own transaction, so no
+  reveal is left to meet a label set again. The card that was tapped shows at once, before the write is read back, and
+  its tap ends link by link as the stored reveal does (`getTapLeft`). A label a read finds beside a revealed one, with
+  nothing stored of it, is shown along (`is_shown_along`): the viewer has seen the media it is on, and what plays
+  goes on. That holds on a card that has read both, also while a later read fails or is cut, and until the last
+  label the viewer revealed on the resource ends. A label stored blurred is not shown by the reveal of another,
+  whichever came first; only where the card does not know the link it is on does it wait for the card's own reveal to end.
+- **Ended** by a full answer of its link without it, whichever card reads it and whatever the other links answer
+  (`ModerationController.endResourceLabels`): its records go for every resource, blurs and reveals, so a label set again
+  blurs again. An answer at the limit of `RESOURCE_TAGS_LIMIT` labels, a failed one, an older one that is kept, a link that
+  is not asked for (another spelling on a Nexus without `by_ids`), or a moderated label with more taggers than Nexus lists
+  (`isModerationUnlisted`) says nothing.
+
+Two tabs read the tags each on its own and share the records: a record carries when its label was found (`found_at`, the
+time of that answer, `TagController.getResourceTagsReadAt`), and an answer from before that says nothing of it
+(`isFoundSince`, checked in the transaction). So a tab left open never takes away what another has found since. A write
+only adds to what is stored and each answer ends a label once, so two cards or tabs never write in turn.
+
+Its media is `pending` while the tags or the records under both links are read (with a moderation id and moderated labels
+configured), then `clear` or `blurred`; with no moderation id, or the viewer's "blur censored" off (`shouldBlur`), it is
+`clear` at once. A label in any answer blurs at once, as does one in an answer kept from before while the links are read
+(`kept`); once the read is over, a link without an answer is taken for clear unless a record says otherwise. Where the
+records cannot be read either, the media waits for a tap. A blurred card stays so while a link of it is read again, as the
+label may have moved there. A link found `clear` is `pending` again when its card brings a link it was not read on, its
+own link or another spelling: the card's media waits for the tags of all of them and the records of both, while what the
+link had loaded before stays (`keepsLoaded`: a place keeps the image it shows, `useResourceMediaReveal`, its press
+loading nothing until then, and `pending` never unloads a loaded player).
 Pending or blurred, nothing of the media is asked for (no image, no `/api/image`, no player, no map): `ResourceMediaBlurred` holds its place (a
 neutral fill; blurred, the shared `ModerationBlurOverlay` with "Content moderated.", named "Show moderated content"),
-and a tap reveals it on every card of the resource (`ModerationController.revealResource`, which writes the revealed
-record when none is stored yet) and moves the focus to the media (`useResourceMediaReveal`). Pending, the place keeps
+and a tap reveals it on every card of the resource and moves the focus to the media (`useResourceMediaReveal`). Pending, the place keeps
 the media's own size where it is known and is left out where it is not (an image file link keeps its preview's
 skeleton), so nothing jumps; blurred, an unknown size takes a fixed one. A control whose press only reveals (a
 moderated resource's Play pill, an episode's Play) shows the overlay's eye in Play's place. The title, type, source
@@ -617,54 +636,6 @@ image, video or audio is held this way, and media that fails to load (a blob thi
 file tile, never as a broken image or a dead player. The press of a post's platform embed and of an image file link
 (`usePostPress`, `ImageFileLinkCard`) is held like a player: its pill's place while the tags are read; blurred, a
 post's pill only reveals, and an image file's blurred place is the tap that shows it.
-A reveal is the resource's, not one link's: it is written under the link the tags are read on and under the
-resource's own link (`getResourceOwnLink`: the link its page reads its tags on, where its card's title leads) and read
-from both, so a post's card on the link as written and the resource page show the same; a card that finds it on the
-own link keeps it on its link too, for the cards that read that link alone (a link in a post's text), and one made
-before the card, and so its own link, was read is kept on the own link once it is. So a link found `clear` is `pending`
-again when its card brings a link it was not read on, its own link or another spelling: the card's media waits for the
-tags of all of them and the record of the own link, while what the link had loaded before stays (`keepsLoaded`: a
-place keeps the image it shows, `useResourceMediaReveal`, its press loading nothing until then, and `pending` never
-unloads a loaded player). A blur found on a share link is kept under the own link too, where nothing is stored there,
-so the resource's own card is blurred after a reload also on a Nexus that is not asked for the share link. Its `scope`
-is the links the label is on, so the own link's page ends it without knowing the share link as cleaned here. No other link
-read along (the card's `refs` and `aliases`) carries a reveal, so two written links that only share a spelling keep
-their own, and no record is left under a link no card reads its tags on. A blur stored on the own link counts
-on a share link's card too until every link it was found on answers without the label (a Nexus without `by_ids` is not
-asked for the own link there); where that is the only record, a tap reveals that one. The read that removes a record removes any linked reveals in its `scope` (and the own link) that it covers
-together in the same transaction (a reveal under the own link alone too), so a reveal on a share link goes with its label when the resource page removes it
-and a label set again later blurs both (a record a wider read wrote stays that read's). A reveal also names the links
-the label was on (`labelled`), and answers the label there alone. Once a read is over, each of them that answered in
-full without the label, also where another link did not answer, is taken off every reveal made for it (`ModerationController.endResourceLabel`: the few resource records are looked
-through by their type, written only where one is found), under whichever link it is stored and whether or not the cards
-name each other, and a reveal with none left is removed. A reveal that does not name a link the label is on now counts
-as none: the resource is blurred, and it is not copied over that blur (`answersModerationLabel`). One that names only
-links the card does not read is not shown before the card's tags are read. Where a blur is stored under one of the two
-links for a label the reveal under the other does not answer, the media is held until each link that blur was found on
-has answered without the label, also where a read is cut or fails; a tap then is of both labels. That blur is
-removed once they have, so a later read does not hold the media again. The tap itself, on a card still on the page, ends
-as a stored reveal does, once the label is on other links than it was made for: also a tap on a stored blur before the
-tags answered, when they bring a label it was not of, and once its labels are gone while a stored blur it was not of is
-left, also under a link the card does not ask for.
-Until the records of both links are read nothing new is loaded, also where a reveal under the one was read before the
-card named the other; a tap made before that does not hold for what the card then brings. Two tabs read the tags each on
-its own and share the records: a record carries when its label was found on each of its links (`found_at`: the time of
-that answer, `TagController.getResourceTagsReadAt`), and an answer of a link from before that neither removes the record
-nor takes the label for gone there (`getLinksFoundSince`, checked in the write's own transaction). A blur takes on every
-link the label is found on (`withModerationFinding`), but one a reveal is of, made before or since: a reveal
-answers a blur by any link both name, and would lift it with labels the viewer has not revealed. A link found without it since is taken off a blur while others
-are left (`withoutModerationLinks`). So a tab left open never takes away what another has found since, and the two do not
-write in turn.
-The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
-as gone (on a read that covers the record, or with the record already removed), or once a record it showed is removed
-(another card's covering read) while its own read, cut at the limit or failed, is without the label, so a label set
-again later blurs that card too, still mounted, as it does every other; a read that still carries the label or is
-still loading, or a narrower one while the record stands, keeps the reveal.
-A tap on a card blurred by the stored record alone (its own read without the label, cut or failed) writes its reveal
-only while that record is stored: one a covering read removed between the tap and the write leaves nothing to reveal,
-so no revealed record is left to meet a label set again. The same holds for a reveal kept on the other link
-(`copyResourceReveal`): it is not copied by a read that removes the record with its label, and is written only while
-the reveal it copies is still stored, read in the copy's own transaction.
 
 Every other resource surface reads the same answer from the footer's tags (`useResourceLinkModeration` on
 `getResourceTarget`'s link and spellings, `spellingsByUri` on the resource page, as its footer), once on screen and
@@ -675,8 +646,8 @@ alone, not for Pinakes (the spellings join when the card arrives), and a series 
 date's own links. The answer reaches the media below through `ResourceModerationProvider` (`ResourcePreview`, the card
 `GenericResourcePreview` loads; `NativeEmbedResource`; a text link's card in `EmbedOnPress` and `GenericLinkPreview`;
 `ResourceInstanceCard`; a saved file link's whole card in `ResourceItem`; the resource page's large card and link card, and under them a show's Episodes section, in a
-`ResourceModerationScope` on the card's link, spellings and own link: a second reader of the one tags read and the one
-record, so its rows are held, and revealed, with the card's); a `GenericPreview` with none above reads its
+`ResourceModerationScope` on the card's link, spellings and own link: a second reader of the one tags read and the same
+records, so its rows are held, and revealed, with the card's); a `GenericPreview` with none above reads its
 own link once its preview is read and on screen, and nothing for a website preview with no image (it has nothing to
 hold), so nothing while the preview is still read either. Without Pinakes a link in a post has no resource
 around it, and its plain preview and a platform link's card read no tags for it: they show at once, as before, and are
@@ -730,8 +701,8 @@ A show's row that the episode's own label blurs closes the episode as the episod
 row blurred by its show alone leaves playing is an episode started from the episode's own card, whose moderation is the
 episode's: the row takes no frame of it and shows its reveal alone. A frame in the dock
 with no card of its resource on the page plays on until Close: nothing there reads its tags. Only `blurred` unloads,
-and `blurred` is a settled answer (`pending` until the record and the reveal under the own link are read; a stored
-record answers before the tags), so tags or a record that are only read (a card just mounted, the card's other links
+and `blurred` is a settled answer (`pending` until the records under both links are read; a stored
+record answers before the tags), so tags or records that are only read (a card just mounted, the card's other links
 arrived) unload nothing and
 a revealed resource plays on through every navigation. `pending` is a link's first answer: a link found `clear` stays
 `clear` while its tags or its stored answers are read again (the viewer signed in or out), so the places that hold
@@ -739,7 +710,7 @@ their media while `pending` (`ResourceMediaGate`, a card's image, a file card's 
 record of it, moves it to `blurred`. The kept answer is that of the links it was read on: with a link more (a card
 that arrives after the link's own card showed, on a Pinakes read slower than `PINAKES_SLOW_READ_MS`) the media that
 comes with it (its cover, drawn player or X post's photos) waits until that link is read. Another link starts
-`pending` again, and so does a `blurred` link whose own link arrives, until the reveal there is read.
+`pending` again, and so does a `blurred` link whose own link arrives, until the records there are read.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,
@@ -1204,9 +1175,7 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   when a later read names it no more: every answer that lists a calendar's dates (a search, related links, a group, the
   calendar's own dates) adds the links it names to one list, kept as long as those reads are
   (`PinakesController.getNamedCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
-  whichever card or list the answer was read for. That list goes with the cached reads (another account), and a read
-  cancelled then adds nothing to it any more; a card that stays on the page through that keeps what it knew
-  (`useEventFeed`), as its other links stay with it. An event's own dates do not count for it, as a repeating event's page
+  whichever card or list the answer was read for. An event's own dates do not count for it, as a repeating event's page
   is what they name. Such a link is only left out, never one to write a tag on. A
   link held back that the viewer saved is listed in the save picker, to be opened (`getEventUnsureLinks`): it may be the
   date's or a calendar's, so it is neither shown as the date's nor written, and the date is not saved twice unseen; while the groups are read,

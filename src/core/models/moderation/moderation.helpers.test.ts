@@ -1,137 +1,132 @@
 import { describe, expect, it } from 'vitest';
 import {
-  coversModerationResourceScope,
-  getLinksFoundSince,
-  isNarrowerModerationResourceScope,
-  toModerationFoundAt,
-  toModerationResourceScope,
-  withModerationFinding,
-  withoutModerationLinks,
+  getMissingResourceRecords,
+  getResourceLabels,
+  getShownAlongNoMore,
+  isFoundSince,
+  mergeResourceLabels,
+  toResourceRecordId,
 } from './moderation.helpers';
+import { type ModerationModelSchema, ModerationType } from './moderation.schema';
 
-const URI = 'https://example.com/a';
-const ALIAS = 'https://www.example.com/a';
+const OWN = 'https://example.com/a';
+const SHARE = 'https://share.example/a';
+const THIRD = 'https://third.example/a';
 
-describe('toModerationResourceScope', () => {
-  it('lists the link and its spellings once each, sorted, whatever their order', () => {
-    expect(toModerationResourceScope(URI, [ALIAS, URI, 'isbn:1'])).toEqual({
-      links: [URI, ALIAS, 'isbn:1'].sort(),
-      by_uri: false,
+const record = (resource: string, link: string, is_blurred: boolean, found_at?: number): ModerationModelSchema => ({
+  id: toResourceRecordId(resource, link),
+  type: ModerationType.RESOURCE,
+  link,
+  is_blurred,
+  created_at: 1,
+  ...(found_at && { found_at }),
+});
+
+describe('isFoundSince', () => {
+  it.each([
+    ['found after that answer', 20, 10, true],
+    ['found by that answer', 10, 10, false],
+    ['found before it', 5, 10, false],
+    ['found at no known time', undefined, 10, false],
+    ['the answer’s time not known', 20, undefined, false],
+    ['found at a time still to come', Date.now() + 60_000, 10, false],
+  ])('%s', (_name, foundAt, answeredAt, expected) => {
+    expect(isFoundSince(foundAt, answeredAt)).toBe(expected);
+  });
+});
+
+describe('mergeResourceLabels', () => {
+  const blurred = { isRevealed: false, foundAt: 1 };
+  const shown = { isRevealed: true, isShownAlong: true, foundAt: 2 };
+  const revealed = { isRevealed: true, foundAt: 3 };
+
+  it.each([
+    ['a label not known before', undefined, { foundAt: 4 }, { isRevealed: false, foundAt: 4 }],
+    ['one shown along over a blur', blurred, shown, shown],
+    ['a tap over one shown along', shown, revealed, revealed],
+    ['a tap over a blur, of the later finding', { ...blurred, foundAt: 9 }, revealed, { ...revealed, foundAt: 9 }],
+  ])('%s, whichever comes first', (_name, a, b, expected) => {
+    expect(mergeResourceLabels(a, b)).toEqual(expected);
+    if (a) expect(mergeResourceLabels(b as typeof a, a)).toEqual(expected);
+  });
+});
+
+describe('getResourceLabels', () => {
+  it('is revealed by a record under either link of the resource, and of the latest finding', () => {
+    const records = [record(SHARE, OWN, true, 9), record(OWN, OWN, false, 3), record(OWN, SHARE, true)];
+    expect([...getResourceLabels([SHARE, OWN], records)]).toEqual([
+      [OWN, { isRevealed: true, foundAt: 9 }],
+      [SHARE, { isRevealed: false, foundAt: 0 }],
+    ]);
+  });
+
+  it('is not revealed by the record of another resource', () => {
+    expect(getResourceLabels([OWN], [record(THIRD, THIRD, false, 3)]).get(THIRD)).toEqual({
+      isRevealed: false,
+      foundAt: 3,
     });
-    expect(toModerationResourceScope(URI, ['isbn:1', ALIAS])).toEqual(
-      toModerationResourceScope(URI, [ALIAS, 'isbn:1']),
-    );
-    expect(toModerationResourceScope(URI, [], true)).toEqual({ links: [URI], by_uri: true });
+  });
+
+  it('leaves out a record that names no link', () => {
+    const { link: _link, ...unnamed } = record(OWN, OWN, true);
+    expect(getResourceLabels([OWN], [unnamed]).size).toBe(0);
   });
 });
 
-describe('coversModerationResourceScope', () => {
-  const link = toModerationResourceScope(URI);
-  const card = toModerationResourceScope(URI, [ALIAS]);
-  const page = toModerationResourceScope(URI, [ALIAS], true);
+describe('getMissingResourceRecords', () => {
+  const missing = (isRevealed: boolean, foundAt: number, records: ModerationModelSchema[]) =>
+    getMissingResourceRecords([OWN], new Map([[SHARE, { isRevealed, foundAt }]]), records);
 
-  it('is covered by a read of the same links or more', () => {
-    expect(coversModerationResourceScope(link, link)).toBe(true);
-    expect(coversModerationResourceScope(card, link)).toBe(true);
-    expect(coversModerationResourceScope(page, card)).toBe(true);
+  it.each([
+    ['a blur that is stored', false, 3, record(OWN, SHARE, true, 3)],
+    ['a blur found earlier than the stored one', false, 2, record(OWN, SHARE, true, 3)],
+    ['a reveal that is stored, also found again', true, 9, record(OWN, SHARE, false, 3)],
+    ['a blur where a reveal is stored', false, 9, record(OWN, SHARE, false, 3)],
+  ])('is nothing for %s', (_name, isRevealed, foundAt, stored) => {
+    expect(missing(isRevealed, foundAt, [stored])).toEqual([]);
   });
 
-  it('is not covered by a read of fewer links, or one that does not read by link where the finder did', () => {
-    expect(coversModerationResourceScope(link, card)).toBe(false);
-    expect(coversModerationResourceScope(card, page)).toBe(false);
-    expect(coversModerationResourceScope(toModerationResourceScope(URI, ['isbn:1']), card)).toBe(false);
+  it('is the reveal of a stored blur, and a blur found again since, with the date it was first stored', () => {
+    const stored = record(OWN, SHARE, true, 3);
+    expect(missing(true, 3, [stored])).toEqual([{ ...stored, is_blurred: false }]);
+    expect(missing(false, 4, [stored])).toEqual([{ ...stored, found_at: 4 }]);
   });
 
-  it('covers a record no read backed', () => {
-    expect(coversModerationResourceScope(link, undefined)).toBe(true);
-  });
-});
-
-describe('getLinksFoundSince', () => {
-  it('is each link of the record that answered before its own tag was found', () => {
-    const record = { labelled: [URI, ALIAS], found_at: { [URI]: 5, [ALIAS]: 100 } };
-    expect(getLinksFoundSince(record, { [URI]: 50, [ALIAS]: 4 })).toEqual([ALIAS]);
-    expect(getLinksFoundSince(record, { [URI]: 50, [ALIAS]: 120 })).toEqual([]);
-    // That very answer, without the tag now by the viewer's own write
-    expect(getLinksFoundSince(record, { [URI]: 5, [ALIAS]: 100 })).toEqual([]);
+  it('is a label shown along, until it is revealed itself', () => {
+    const shown = { ...record(OWN, SHARE, false, 3), is_shown_along: true };
+    const labels = (label: object) => new Map([[SHARE, { isRevealed: true, foundAt: 3, ...label }]]);
+    expect(getMissingResourceRecords([OWN], labels({ isShownAlong: true }), [record(OWN, SHARE, true, 3)])).toEqual([
+      shown,
+    ]);
+    expect(getMissingResourceRecords([OWN], labels({ isShownAlong: true }), [shown])).toEqual([]);
+    expect(getMissingResourceRecords([OWN], labels({}), [shown])).toEqual([record(OWN, SHARE, false, 3)]);
   });
 
-  it('is none with the links or the times unknown, or for a time still to come (a clock set back since)', () => {
-    expect(getLinksFoundSince({}, { [URI]: 1 })).toEqual([]);
-    expect(getLinksFoundSince({ labelled: [URI] }, { [URI]: 1 })).toEqual([]);
-    expect(getLinksFoundSince({ labelled: [URI], found_at: { [URI]: 5 } })).toEqual([]);
-    const ahead = { labelled: [URI], found_at: { [URI]: Date.now() + 86_400_000 } };
-    expect(getLinksFoundSince(ahead, { [URI]: Date.now() })).toEqual([]);
-  });
-
-  it('counts from the last of the answers known, for the links asked for', () => {
-    expect(toModerationFoundAt([URI], { [URI]: 1, [ALIAS]: 9 }, undefined, { [URI]: 3 })).toEqual({
-      found_at: { [URI]: 3 },
-    });
-    expect(toModerationFoundAt([URI], { [ALIAS]: 9 })).toEqual({});
+  it('is one record per label and link of the resource where none is stored', () => {
+    const labels = new Map([
+      [OWN, { isRevealed: true, foundAt: 0 }],
+      [SHARE, { isRevealed: false, foundAt: 7 }],
+    ]);
+    const records = getMissingResourceRecords([OWN, SHARE], labels, []);
+    expect(records.map(({ id, is_blurred, found_at }) => [id, is_blurred, found_at])).toEqual([
+      [toResourceRecordId(OWN, OWN), false, undefined],
+      [toResourceRecordId(SHARE, OWN), false, undefined],
+      [toResourceRecordId(OWN, SHARE), true, 7],
+      [toResourceRecordId(SHARE, SHARE), true, 7],
+    ]);
   });
 });
 
-describe('withModerationFinding', () => {
-  const ON_URI = toModerationResourceScope(URI);
-  const ON_ALIAS = toModerationResourceScope(ALIAS);
-  const BOTH = toModerationResourceScope(URI, [ALIAS]);
-  const blur = { is_blurred: true, scope: ON_URI, labelled: [URI], found_at: { [URI]: 5 } };
+describe('getShownAlongNoMore', () => {
+  const along = { ...record(OWN, SHARE, false, 3), is_shown_along: true };
 
-  it('is null where the blur says it all, also for an older answer or a wider read', () => {
-    expect(withModerationFinding(blur, ON_URI, [URI], { [URI]: 5 })).toBeNull();
-    expect(withModerationFinding(blur, BOTH, [URI], { [URI]: 4, [ALIAS]: 9 })).toBeNull();
-    expect(withModerationFinding(blur, ON_URI)).toBeNull();
-  });
-
-  it('adds to a blur another link the tag is on, which only a read of both then covers', () => {
-    const finding = withModerationFinding(blur, ON_ALIAS, [ALIAS], { [ALIAS]: 9 });
-    expect(finding).toEqual({ scope: BOTH, labelled: [URI, ALIAS], found_at: { [URI]: 5, [ALIAS]: 9 } });
-    expect(withModerationFinding({ ...blur, ...finding }, ON_ALIAS, [ALIAS], { [ALIAS]: 9 })).toBeNull();
-  });
-
-  it('moves the link of a blur to its later answer, and back from a time still to come', () => {
-    const later = { scope: ON_URI, labelled: [URI], found_at: { [URI]: 9 } };
-    expect(withModerationFinding(blur, ON_URI, [URI], { [URI]: 9 })).toEqual(later);
-    const ahead = { ...blur, found_at: { [URI]: Date.now() + 86_400_000 } };
-    expect(withModerationFinding(ahead, ON_URI, [URI], { [URI]: 9 })).toEqual(later);
-  });
-
-  it('leaves a reveal of the tag it was made for, and keeps the narrowest read of it', () => {
-    const { is_blurred: _, ...said } = blur;
-    const reveal = { ...said, is_blurred: false, scope: BOTH };
-    expect(withModerationFinding(reveal, BOTH, [URI, ALIAS], { [URI]: 9, [ALIAS]: 9 })).toBeNull();
-    expect(withModerationFinding(reveal, ON_URI, [URI], { [URI]: 9 })).toEqual(said);
-  });
-});
-
-describe('withoutModerationLinks', () => {
-  const BOTH = toModerationResourceScope(URI, [ALIAS]);
-  const blur = { is_blurred: true, scope: BOTH, labelled: [URI, ALIAS], found_at: { [URI]: 5, [ALIAS]: 9 } };
-
-  it('takes a link off, and leaves the blur to a read of the others', () => {
-    const left = { scope: toModerationResourceScope(ALIAS), labelled: [ALIAS], found_at: { [ALIAS]: 9 } };
-    expect(withoutModerationLinks(blur, [URI, 'isbn:1'], { [URI]: 6 })).toEqual(left);
-    expect(withoutModerationLinks(blur, [URI, ALIAS], { [URI]: 6, [ALIAS]: 8 })).toEqual(left);
-    expect(withoutModerationLinks({ ...blur, is_blurred: false }, [URI], { [URI]: 6 })).not.toHaveProperty('scope');
-  });
-
-  it('is null where nothing is taken off, and gone with nothing left', () => {
-    expect(withoutModerationLinks(blur, ['isbn:1'])).toBeNull();
-    expect(withoutModerationLinks(blur, [URI], { [URI]: 4 })).toBeNull();
-    expect(withoutModerationLinks({ is_blurred: true }, [URI])).toBeNull();
-    expect(withoutModerationLinks(blur, [URI, ALIAS], { [URI]: 6, [ALIAS]: 10 })).toBe('gone');
-  });
-});
-
-describe('isNarrowerModerationResourceScope', () => {
-  it('is true only for a read of strictly less', () => {
-    const link = toModerationResourceScope(URI);
-    const card = toModerationResourceScope(URI, [ALIAS]);
-    expect(isNarrowerModerationResourceScope(link, card)).toBe(true);
-    expect(isNarrowerModerationResourceScope(card, toModerationResourceScope(URI, [ALIAS], true))).toBe(true);
-    expect(isNarrowerModerationResourceScope(card, card)).toBe(false);
-    expect(isNarrowerModerationResourceScope(card, link)).toBe(false);
-    expect(isNarrowerModerationResourceScope(card, toModerationResourceScope(URI, ['isbn:1']))).toBe(false);
+  it.each([
+    ['a label the viewer revealed is left', record(OWN, THIRD, false)],
+    ['the one left is blurred', record(OWN, THIRD, true), true],
+    ['the one left is shown along itself', { ...record(OWN, THIRD, false), is_shown_along: true }, true],
+    ['the one left is another resource’s', record(THIRD, THIRD, false), true],
+  ])('%s', (_name, other, isBlurred = false) => {
+    const blurred = getShownAlongNoMore([along, other]).filter(({ id }) => id === along.id);
+    expect(blurred).toEqual(isBlurred ? [record(OWN, SHARE, true, 3)] : []);
   });
 });

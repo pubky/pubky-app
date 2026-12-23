@@ -1,10 +1,6 @@
 import type { EnrichedPostDetails, EnrichedUserDetails } from '@/application/moderation/moderation.types';
-import type { TModerationAnswerTimes } from '@/models/moderation/moderation.helpers';
-import {
-  type ModerationModelSchema,
-  type ModerationResourceScope,
-  ModerationType,
-} from '@/models/moderation/moderation.schema';
+import type { TResourceLabelFound } from '@/models/moderation/moderation.helpers';
+import { type ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
 import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { UserDetailsModelSchema } from '@/models/user/details/userDetails.schema';
 import { LocalModerationService } from '@/services/local/moderation/moderation';
@@ -20,52 +16,27 @@ export class ModerationApplication {
     return LocalModerationService.setUnBlur(id);
   }
 
-  /**
-   * Keeps a resource's moderation record in step with its tags as last read (`LocalModerationService.syncResource`).
-   */
-  static async syncResource(
-    uri: string,
-    isModerated: boolean,
-    scope: ModerationResourceScope,
-    labelled?: string[],
-    answeredAt?: TModerationAnswerTimes,
-  ): Promise<void> {
-    return LocalModerationService.syncResource(uri, isModerated, scope, labelled, answeredAt);
+  /** What is stored of the moderator's tag for a resource (`LocalModerationService.getResourceRecords`). */
+  static async getResourceRecords(resources: string[], links: string[]): Promise<ModerationModelSchema[]> {
+    return LocalModerationService.getResourceRecords(resources, links);
   }
 
-  /** A resource's moderation record as stored (its blur and the read that found the tag), or `null`. */
-  static async getResourceRecord(uri: string): Promise<ModerationModelSchema | null> {
-    return LocalModerationService.getModerationRecord(uri, ModerationType.RESOURCE);
+  /** Stores the tag where a card found it, under each link of the resource (`LocalModerationService.syncResource`). */
+  static async syncResource(resources: string[], links: string[], found?: TResourceLabelFound[]): Promise<void> {
+    return LocalModerationService.syncResource(resources, links, found);
   }
 
-  /**
-   * The viewer's reveal of a resource, kept also before its record was first written, and under the
-   * resource's own link (`LocalModerationService.revealResource`); with `isModerated` false, only while
-   * its record is still stored.
-   */
+  /** The viewer's reveal of the tag on each of `labels` (`LocalModerationService.revealResource`). */
   static async revealResource(
-    uri: string,
-    own?: string | null,
-    isModerated?: boolean,
-    labelled?: string[],
-    foundAt?: TModerationAnswerTimes,
+    resources: string[],
+    labels: (TResourceLabelFound & { isStoredOnly?: boolean })[],
   ): Promise<void> {
-    return LocalModerationService.revealResource(uri, own, isModerated, labelled, foundAt);
+    return LocalModerationService.revealResource(resources, labels);
   }
 
-  /** Ends a tag that is gone from `links`, and the reveals of it (`LocalModerationService.endResourceLabel`). */
-  static async endResourceLabel(links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
-    return LocalModerationService.endResourceLabel(links, answeredAt);
-  }
-
-  /** Removes the blur under `link` whose tag is gone from `links` (`LocalModerationService.endResourceBlur`). */
-  static async endResourceBlur(link: string, links: string[], answeredAt?: TModerationAnswerTimes): Promise<void> {
-    return LocalModerationService.endResourceBlur(link, links, answeredAt);
-  }
-
-  /** The reveal under `from` kept under `to` while `from` is revealed (`LocalModerationService.copyResourceReveal`). */
-  static async copyResourceReveal(from: string, to: string): Promise<void> {
-    return LocalModerationService.copyResourceReveal(from, to);
+  /** Ends the tag, and its reveals, on links that answered without it (`LocalModerationService.endResourceLabels`). */
+  static async endResourceLabels(answers: { link: string; answeredAt?: number }[]): Promise<void> {
+    return LocalModerationService.endResourceLabels(answers);
   }
 
   /**

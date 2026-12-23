@@ -1,133 +1,105 @@
-import type { ModerationModelSchema, ModerationResourceScope } from './moderation.schema';
+import { type ModerationModelSchema, ModerationType } from './moderation.schema';
 
 /**
- * The scope of a resource's tag read: `uri` with the spellings read along, each once and sorted, and
- * whether the spellings are read by link on a Nexus without `by_ids` too (the resource page).
+ * What is stored of the label on one link for a resource: when it was found, and whether it is revealed.
+ * `isShownAlong`: not by a tap of its own, but found beside a label the viewer had revealed.
  */
-export function toModerationResourceScope(
-  uri: string,
-  spellings: readonly string[] = [],
-  byUri = false,
-): ModerationResourceScope {
-  return { links: [...new Set([uri, ...spellings])].sort(), by_uri: byUri };
+export interface TResourceLabel {
+  isRevealed: boolean;
+  isShownAlong?: boolean;
+  foundAt: number;
 }
 
-/**
- * Whether a tag read (`reader`) reads at least what the read that found a moderator's tag (`found`) read:
- * every link of it, and by link where that one did. Only such a read can say the tag is gone. A record
- * with no scope (a reveal before any read found the tag) is covered by every read.
- */
-export function coversModerationResourceScope(
-  reader: ModerationResourceScope,
-  found: ModerationResourceScope | undefined,
-): boolean {
-  if (!found) return true;
-  return (reader.by_uri || !found.by_uri) && found.links.every((link) => reader.links.includes(link));
-}
+/** The label as a card found it on one of its links; `foundAt`: when that link answered. */
+export type TResourceLabelFound = Partial<TResourceLabel> & { link: string };
 
-/** When each link of a tag read last answered (epoch milliseconds), for the links whose answer is known. */
-export type TModerationAnswerTimes = Readonly<Record<string, number>>;
-
-/** The latest of these times for each link; one still to come is of a clock set back since, and tells nothing. */
-function getLatestTimes(...times: (TModerationAnswerTimes | undefined)[]): TModerationAnswerTimes {
-  const now = Date.now();
-  const latest: Record<string, number> = {};
-  for (const [link, time] of times.flatMap((each) => Object.entries(each ?? {}))) {
-    if (time <= now && time > (latest[link] ?? 0)) latest[link] = time;
-  }
-  return latest;
-}
-
-/**
- * When the tag was found on each of `labelled` (`found_at`), the last of what these say of it; nothing where none does.
- */
-export function toModerationFoundAt(
-  labelled: readonly string[],
-  ...times: (TModerationAnswerTimes | undefined)[]
-): Pick<ModerationModelSchema, 'found_at'> {
-  const latest = Object.entries(getLatestTimes(...times)).filter(([link]) => labelled.includes(link));
-  return latest.length > 0 ? { found_at: Object.fromEntries(latest) } : {};
-}
-
-/**
- * The links a record names (`labelled`) on which its tag was found (`found_at`) after they answered a read. That answer
- * says nothing of the record: another tab, with answers of its own, has found the tag meanwhile.
- */
-export function getLinksFoundSince(
-  { labelled = [], found_at }: Pick<ModerationModelSchema, 'labelled' | 'found_at'>,
-  answeredAt: TModerationAnswerTimes = {},
-): string[] {
-  const found = getLatestTimes(found_at);
-  return labelled.filter((link) => (answeredAt[link] ?? Infinity) < (found[link] ?? 0));
-}
-
-/**
- * What a record says once a read (`scope`) has found the tag on `labelled`, by the answers of `answeredAt`; `null` where
- * it says that already. It keeps the narrowest read that found the tag. A blur is of every link the tag was found on,
- * and only a read of all of them says it is gone. A reveal is of the tag it was made for, not of what is found later.
- */
-export function withModerationFinding(
-  record: Pick<ModerationModelSchema, 'is_blurred' | 'scope' | 'labelled' | 'found_at'>,
-  scope: ModerationResourceScope,
-  labelled: readonly string[] = [],
-  answeredAt: TModerationAnswerTimes = {},
-): Pick<ModerationModelSchema, 'scope' | 'labelled' | 'found_at'> | null {
-  const { is_blurred, labelled: known = [], found_at } = record;
-  const added = is_blurred || known.length === 0 ? labelled.filter((link) => !known.includes(link)) : [];
-  const on = [...known, ...added];
-  const found = is_blurred ? labelled : added;
-  const next = toModerationFoundAt(on, found_at, toModerationFoundAt(found, answeredAt).found_at);
-  const isLater = found.some((link) => next.found_at?.[link] !== found_at?.[link]);
-  const isNarrower = !record.scope || isNarrowerModerationResourceScope(scope, record.scope);
-  const read = record.scope && !isNarrower ? record.scope : scope;
-  const links = is_blurred ? [...new Set([...read.links, ...on])].sort() : read.links;
-  const isSameRead =
-    record.scope?.by_uri === read.by_uri &&
-    record.scope.links.length === links.length &&
-    links.every((link) => record.scope?.links.includes(link));
-  if (isSameRead && added.length === 0 && !isLater) return null;
-  return { scope: { links, by_uri: read.by_uri }, ...(on.length > 0 && { labelled: on }), ...next };
-}
-
-/**
- * What is left of a record once a read has found `links` without the tag, by the answers of `answeredAt`: each of them
- * is taken off, not one the tag was found on since. `null` where none is, `'gone'` with none left.
- */
-export function withoutModerationLinks(
-  record: Pick<ModerationModelSchema, 'is_blurred' | 'scope' | 'labelled' | 'found_at'>,
-  links: readonly string[],
-  answeredAt?: TModerationAnswerTimes,
-): Pick<ModerationModelSchema, 'scope' | 'labelled' | 'found_at'> | 'gone' | null {
-  const { is_blurred, scope, labelled = [], found_at } = record;
-  const since = getLinksFoundSince(record, answeredAt);
-  const isOff = (link: string) => labelled.includes(link) && links.includes(link) && !since.includes(link);
-  const left = labelled.filter((link) => !isOff(link));
-  if (left.length === labelled.length) return null;
-  if (left.length === 0) return 'gone';
+/** The two brought together: a reveal of its own over one shown along, that over a blur; the later finding. */
+export function mergeResourceLabels(a: TResourceLabel | undefined, b: Partial<TResourceLabel>): TResourceLabel {
+  const reveals = [a, b].filter((label) => label?.isRevealed);
   return {
-    labelled: left,
-    found_at: toModerationFoundAt(left, found_at).found_at,
-    // A blur then goes by a read of the links that are left
-    ...(is_blurred && scope && { scope: { ...scope, links: scope.links.filter((link) => !isOff(link)) } }),
+    isRevealed: reveals.length > 0,
+    ...(reveals.length > 0 && reveals.every((label) => label?.isShownAlong) && { isShownAlong: true }),
+    foundAt: Math.max(a?.foundAt ?? 0, b.foundAt ?? 0),
   };
 }
 
-/** Whether `scope` reads strictly less than `other`: `other` covers it, and it does not cover `other`. */
-export function isNarrowerModerationResourceScope(
-  scope: ModerationResourceScope,
-  other: ModerationResourceScope,
-): boolean {
-  return coversModerationResourceScope(other, scope) && !coversModerationResourceScope(scope, other);
+/** Between the two links of a record's id: no link has a line break. */
+const SEPARATOR = '\n';
+
+/** The start of the ids of a resource's records, `resource` being a link its cards read their tags on. */
+export const toResourceRecordPrefix = (resource: string): string => `${resource}${SEPARATOR}`;
+
+/** The id of what is kept for `resource` of the label on `link`. */
+export const toResourceRecordId = (resource: string, link: string): string =>
+  `${toResourceRecordPrefix(resource)}${link}`;
+
+/**
+ * Whether the label was found on a link after that link gave the answer at hand: another tab, with answers of its own,
+ * has found it meanwhile, so an answer without the label says nothing of it. A time still to come is of a clock set back
+ * since, and tells nothing.
+ */
+export function isFoundSince(foundAt = 0, answeredAt = Infinity): boolean {
+  return foundAt > answeredAt && foundAt <= Date.now();
 }
 
 /**
- * Whether a record is of the moderator's tag as it is on `labelled` now: at least one of these links is among those
- * the record was written for. With the links unknown on either side, it is.
+ * The labels stored for a resource, by the link each is on. `resources` are the links its records are kept under: a
+ * reveal under either is the resource's. A record of another resource among `records` (a link's own, that this card
+ * reads along) says that the label is there, not that it is revealed here.
  */
-export function answersModerationLabel(
-  record: Pick<ModerationModelSchema, 'labelled'>,
-  labelled: readonly string[] = [],
-): boolean {
-  if (!record.labelled?.length || labelled.length === 0) return true;
-  return labelled.some((link) => record.labelled?.includes(link));
+export function getResourceLabels(
+  resources: readonly string[],
+  records: readonly ModerationModelSchema[],
+): Map<string, TResourceLabel> {
+  const labels = new Map<string, TResourceLabel>();
+  for (const { id, link, is_blurred, is_shown_along: isShownAlong, found_at: foundAt } of records) {
+    if (!link) continue;
+    const isRevealed = !is_blurred && resources.some((resource) => id === toResourceRecordId(resource, link));
+    labels.set(link, mergeResourceLabels(labels.get(link), { isRevealed, isShownAlong, foundAt }));
+  }
+  return labels;
+}
+
+/**
+ * The records to write so that each of `resources` has each of `labels`: the ones missing, the ones to reveal, and the
+ * blurs whose label was found again since. A record is never blurred again here: a reveal ends with its label, one
+ * shown along with the last of the viewer's own (`getShownAlongNoMore`).
+ */
+export function getMissingResourceRecords(
+  resources: readonly string[],
+  labels: ReadonlyMap<string, TResourceLabel>,
+  records: readonly ModerationModelSchema[],
+): ModerationModelSchema[] {
+  return [...labels].flatMap(([link, { isRevealed, isShownAlong, foundAt }]) =>
+    resources.flatMap((resource) => {
+      const id = toResourceRecordId(resource, link);
+      const stored = records.find((record) => record.id === id);
+      const isLater = foundAt > (stored?.found_at ?? 0);
+      // One shown along becomes a reveal of its own where the viewer has tapped it since
+      const says = stored?.is_blurred ? isRevealed || isLater : stored?.is_shown_along && isRevealed && !isShownAlong;
+      if (stored && !says) return [];
+      return [
+        {
+          id,
+          type: ModerationType.RESOURCE,
+          link,
+          is_blurred: !isRevealed,
+          ...(isRevealed && isShownAlong && { is_shown_along: true }),
+          created_at: stored?.created_at ?? Date.now(),
+          ...(foundAt > 0 && { found_at: foundAt }),
+        },
+      ];
+    }),
+  );
+}
+
+/** Of what is stored, the labels shown along that no reveal of the viewer's own is left beside, blurred. */
+export function getShownAlongNoMore(records: readonly ModerationModelSchema[]): ModerationModelSchema[] {
+  const getResource = ({ id }: ModerationModelSchema) => id.split(SEPARATOR)[0];
+  const revealed = new Set(
+    records.filter(({ is_blurred, is_shown_along }) => !is_blurred && !is_shown_along).map(getResource),
+  );
+  return records.flatMap(({ is_shown_along, ...record }) =>
+    is_shown_along && !revealed.has(getResource(record)) ? [{ ...record, is_blurred: true }] : [],
+  );
 }

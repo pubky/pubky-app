@@ -8,21 +8,13 @@ export enum ModerationType {
   RESOURCE = 'resource',
 }
 
-/**
- * The tag read a resource's moderator tag was found on: the link the tags are read on with the other
- * spellings read along (sorted), and whether they were read by link on a Nexus without `by_ids` too.
- */
-export interface ModerationResourceScope {
-  links: string[];
-  by_uri: boolean;
-}
-
 export interface ModerationModelSchema {
   /**
    * The unique ID of the moderated item.
    * For posts: composite ID (authorId:postId)
    * For profiles: user pubky
-   * For resources: the resource URI its tags are read on (`getResourceTarget`; a file's URI as tagged)
+   * For resources: the link its cards read their tags on (`getResourceTarget`; a file's URI as tagged), then the link
+   * the moderator's tag is on (`toResourceRecordId`), so each tag, with its reveal, is a record of its own
    */
   id: string;
 
@@ -42,26 +34,20 @@ export interface ModerationModelSchema {
    */
   created_at: number;
 
-  /**
-   * Resources only, not indexed: the narrowest tag read that found the moderator's tag. Only a read that
-   * covers it (`coversModerationResourceScope`) removes the record. Absent on a record a reveal wrote
-   * before any read found the tag.
-   */
-  scope?: ModerationResourceScope;
+  /** Resources only, not indexed: the link the moderator's tag is on. */
+  link?: string;
 
   /**
-   * Resources only, not indexed: the links the moderator's tag was on. A reveal answers the tag on these links
-   * alone (`answersModerationLabel`): one read without it is taken off (`LocalModerationService.endResourceLabel`),
-   * so a tag set again, or on another link, is not met by it. Absent where it was not known.
+   * Resources only, not indexed, on a revealed tag the viewer did not tap: it was found beside one they had. It is shown
+   * while the resource has a tag they revealed themselves, and blurred once the last of those ends.
    */
-  labelled?: string[];
+  is_shown_along?: boolean;
 
   /**
-   * Resources only, not indexed: when each of `labelled` gave the answer the tag was last found by (epoch
-   * milliseconds). An answer of that link from before says nothing of the record (`getLinksFoundSince`). Absent where
-   * it was not known.
+   * Resources only, not indexed: when that link gave the answer the tag was found by (epoch milliseconds). An answer
+   * of it from before says nothing of the record (`isFoundSince`). Absent where it was not known.
    */
-  found_at?: Readonly<Record<string, number>>;
+  found_at?: number;
 }
 
 /**

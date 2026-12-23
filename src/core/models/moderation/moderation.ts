@@ -5,27 +5,28 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { ModerationModelSchema } from '@/models/moderation/moderation.schema';
 import { RecordModelBase } from '@/models/shared/base/record/baseRecord';
-import { type ModerationResourceScope, ModerationType } from './moderation.schema';
+import { toResourceRecordId, toResourceRecordPrefix } from './moderation.helpers';
+import { ModerationType } from './moderation.schema';
 
 export class ModerationModel extends RecordModelBase<string, ModerationModelSchema> implements ModerationModelSchema {
   static table: Table<ModerationModelSchema> = db.table('moderation');
-  /** A resource's record is keyed by its link, looked up while the post with it is still a draft. */
+  /** A resource's record is keyed by its links, looked up while the post with them is still a draft. */
   static hasPrivateIds = true;
 
   type: ModerationType;
   is_blurred: boolean;
   created_at: number;
-  scope?: ModerationResourceScope;
-  labelled?: string[];
-  found_at?: ModerationModelSchema['found_at'];
+  link?: string;
+  is_shown_along?: boolean;
+  found_at?: number;
 
   constructor(data: ModerationModelSchema) {
     super(data);
     this.type = data.type;
     this.is_blurred = data.is_blurred;
     this.created_at = data.created_at;
-    this.scope = data.scope;
-    this.labelled = data.labelled;
+    this.link = data.link;
+    this.is_shown_along = data.is_shown_along;
     this.found_at = data.found_at;
   }
 
@@ -38,6 +39,28 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
         service: ErrorService.Local,
         operation: 'findByType',
         context: { table: this.table.name, type },
+        cause: error,
+      });
+    }
+  }
+
+  /**
+   * What is stored for a resource: every record under `resources`, the links its cards read their tags on, and each of
+   * `links`' own, which it reads along. Both reads are issued at once, so a live query observes the two.
+   */
+  static async findOfResource(resources: string[], links: string[]): Promise<ModerationModelSchema[]> {
+    try {
+      const along = links.filter((link) => !resources.includes(link)).map((link) => toResourceRecordId(link, link));
+      const found = await Promise.all([
+        this.table.where('id').startsWithAnyOf(resources.map(toResourceRecordPrefix)).toArray(),
+        this.table.where('id').anyOf(along).toArray(),
+      ]);
+      return found.flat().filter(({ type }) => type === ModerationType.RESOURCE);
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to find resource records in ${this.table.name}`, {
+        service: ErrorService.Local,
+        operation: 'findOfResource',
+        context: { table: this.table.name, count: resources.length + links.length },
         cause: error,
       });
     }
