@@ -205,6 +205,27 @@ export class LocalModerationService {
   }
 
   /**
+   * Removes the blur stored under `link`, and that record alone, once each link its tag was on (`labelled`) is among
+   * `links`, read without it: whatever its scope, as the reveals beside it may be of a tag that is still there.
+   */
+  static async endResourceBlur(link: string, links: string[]): Promise<void> {
+    try {
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        const record = await ModerationModel.findById(link);
+        if (record?.type !== ModerationType.RESOURCE || !record.is_blurred || !record.labelled?.length) return;
+        if (record.labelled.every((on) => links.includes(on))) await ModerationModel.deleteById(link);
+      });
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to end resource blur', {
+        service: ErrorService.Local,
+        operation: 'endResourceBlur',
+        context: { table: ModerationModel.table.name, count: links.length },
+        cause: error,
+      });
+    }
+  }
+
+  /**
    * One link's reveal of the tag on `labelled`, inside the caller's transaction: its record un-blurred, or written
    * revealed. A reveal made there before stands for its links too, as each ends by itself.
    */

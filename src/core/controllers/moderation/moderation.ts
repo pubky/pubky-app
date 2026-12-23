@@ -86,6 +86,17 @@ export class ModerationController {
   }
 
   /**
+   * Remove the blur stored under one link of a resource, once every link its tag was on is read without it. No
+   * other record is touched.
+   *
+   * @param link - The link the blur is stored under
+   * @param links - The links that answered in full without the moderator's tag
+   */
+  static async endResourceBlur(link: string, links: string[]): Promise<void> {
+    return ModerationApplication.endResourceBlur(link, links);
+  }
+
+  /**
    * Keep a reveal made under one link of a resource under another of its links too: nothing is written
    * once the record under `from` is removed or blurred again.
    *

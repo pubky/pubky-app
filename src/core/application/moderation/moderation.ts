@@ -55,6 +55,11 @@ export class ModerationApplication {
     return LocalModerationService.endResourceReveals(links);
   }
 
+  /** Removes the blur under `link` whose tag is gone from `links` (`LocalModerationService.endResourceBlur`). */
+  static async endResourceBlur(link: string, links: string[]): Promise<void> {
+    return LocalModerationService.endResourceBlur(link, links);
+  }
+
   /** The reveal under `from` kept under `to` while `from` is revealed (`LocalModerationService.copyResourceReveal`). */
   static async copyResourceReveal(from: string, to: string): Promise<void> {
     return LocalModerationService.copyResourceReveal(from, to);

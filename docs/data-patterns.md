@@ -639,7 +639,12 @@ full without the label, also where another link did not answer, is taken off eve
 through by their type, written only where one is found), under whichever link it is stored and whether or not the cards
 name each other, and a reveal with none left is removed. A reveal that does not name a link the label is on now counts
 as none: the resource is blurred, and it is not copied over that blur (`answersModerationLabel`). One that names only
-links the card does not read is not shown before the card's tags are read.
+links the card does not read is not shown before the card's tags are read. Where a blur is stored under one of the two
+links for a label the reveal under the other does not answer, the media is held until each link that blur was found on
+has answered without the label, also where a read is cut or fails; a tap then is of both labels. That blur is
+removed once they have, so a later read does not hold the media again. The tap itself, on a card still on the page, ends
+as a stored reveal does, once the label is on other links than it was made for: also a tap on a stored blur before the
+tags answered, when they bring a label it was not of.
 The card that was tapped shows at once, before the record is read back, and forgets its tap once it reads the label
 as gone (on a read that covers the record, or with the record already removed), or once a record it showed is removed
 (another card's covering read) while its own read, cut at the limit or failed, is without the label, so a label set

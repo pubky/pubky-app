@@ -495,6 +495,31 @@ describe('LocalModerationService', () => {
       expect(await get(share)).toMatchObject({ is_blurred: false, labelled: [share] });
     });
 
+    it('should outlive the end of a blur beside it, which is removed once all its links are without the tag', async () => {
+      const scope = toModerationResourceScope(own, [share], true);
+      const blur = { type: ModerationType.RESOURCE, is_blurred: true, created_at: 1, scope, labelled: [own, share] };
+      await ModerationModel.table.bulkPut([
+        { ...blur, id: own },
+        // A reveal with no scope: any read covers it
+        {
+          id: share,
+          type: ModerationType.RESOURCE,
+          is_blurred: false,
+          created_at: 1,
+          labelled: ['https://third.example/'],
+        },
+      ]);
+
+      await LocalModerationService.endResourceBlur(own, [own]);
+      expect(await ModerationModel.table.count()).toBe(2);
+      await LocalModerationService.endResourceBlur(share, [own, share, 'https://third.example/']);
+      expect(await ModerationModel.table.count()).toBe(2);
+
+      await LocalModerationService.endResourceBlur(own, [own, share]);
+      expect(await get(own)).toBeUndefined();
+      expect(await get(share)).toMatchObject({ is_blurred: false });
+    });
+
     it('should give way to a blur once the tag is on another link alone', async () => {
       await reveal([share]);
 
@@ -609,6 +634,11 @@ describe('LocalModerationService', () => {
             throw failure;
           }),
         () => LocalModerationService.endResourceReveals([uri, own]),
+      ],
+      [
+        'the end of a blur',
+        () => vi.spyOn(ModerationModel, 'findById').mockRejectedValue(failure),
+        () => LocalModerationService.endResourceBlur(uri, [uri, own]),
       ],
       [
         'an un-blur',

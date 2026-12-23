@@ -16,6 +16,7 @@ vi.mock('@/application/moderation/moderation', () => ({
     revealResource: vi.fn(),
     copyResourceReveal: vi.fn(),
     endResourceReveals: vi.fn(),
+    endResourceBlur: vi.fn(),
     getResourceRecord: vi.fn(),
     enrichPostsWithModeration: vi.fn(),
     enrichUsersWithModeration: vi.fn(),
@@ -91,6 +92,16 @@ describe('ModerationController', () => {
       await ModerationController.endResourceReveals(['https://example.com/a.jpg']);
 
       expect(spy).toHaveBeenCalledWith(['https://example.com/a.jpg']);
+    });
+  });
+
+  describe('endResourceBlur', () => {
+    it('should pass on the link of the blur and the links the label is gone from', async () => {
+      const spy = vi.spyOn(ModerationApplication, 'endResourceBlur').mockResolvedValue(undefined);
+
+      await ModerationController.endResourceBlur('https://example.com/a', ['https://example.com/a.jpg']);
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a', ['https://example.com/a.jpg']);
     });
   });
 
