@@ -1,6 +1,6 @@
 'use client';
 
-import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Check,
   CircleHelp,
@@ -40,6 +40,7 @@ import {
   CUSTOM_FEED_CONTENT_ALL,
   CUSTOM_FEED_FORM_FIELDS,
   type CustomFeedFormContent,
+  type CustomFeedFormData,
   type CustomFeedFormReach,
 } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
@@ -58,6 +59,19 @@ interface CustomFeedDialogSharedProps {
   children?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Starting values that replace the defaults or the stored feed. */
+  initialValues?: CustomFeedFormData;
+  /** Save through the caller instead of the feed controller. */
+  onSubmitOverride?: (data: CustomFeedFormData) => Promise<boolean>;
+  /** Shown between the filters and the footer. */
+  extraContent?: ReactNode;
+  saveLabel?: string;
+  onValuesChange?: (data: CustomFeedFormData) => void;
+  canSave?: boolean;
+  /** The caller is about to replace the values, so nothing can be edited meanwhile. */
+  locked?: boolean;
+  hideSave?: boolean;
+  surfaceId?: string;
 }
 
 type CustomFeedDialogProps =
@@ -89,6 +103,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const contentText = useTranslations('FilterContent');
   const tagInputText = useTranslations('TagInput');
   const { mode, children } = props;
+  const { onValuesChange } = props;
   const { value: open, setValue: setOpen } = useControlledState<boolean>({
     value: props.open,
     defaultValue: false,
@@ -97,11 +112,37 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const [isLayoutTooltipOpen, setIsLayoutTooltipOpen] = useState(false);
   // Read `feed` off `props` rather than destructuring it: the props union ties
   // `feed` to `mode`, and destructuring erases that link for TS.
-  const { form, loading, submit, deleteFeed } = useCustomFeedForm(
-    props.mode === 'edit' ? { mode: 'edit', feed: props.feed, open } : { mode: 'create', open },
+  const {
+    form,
+    loading: submitting,
+    submit,
+    deleteFeed,
+  } = useCustomFeedForm(
+    props.mode === 'edit'
+      ? {
+          mode: 'edit',
+          feed: props.feed,
+          open,
+          initialValues: props.initialValues,
+          onSubmitOverride: props.onSubmitOverride,
+        }
+      : { mode: 'create', open, initialValues: props.initialValues, onSubmitOverride: props.onSubmitOverride },
   );
 
+  const loading = submitting || props.locked === true;
+  // Read before anything can skip it: the form checks itself on mount only when somebody reads this.
+  const { isValid } = form.formState;
   const { control } = form;
+  // Only for a caller that asks. Otherwise every key typed into the name would render the whole dialog.
+  const values = useWatch({ control, disabled: !onValuesChange });
+  const lastValuesRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!onValuesChange) return;
+    const serialized = JSON.stringify(values);
+    if (serialized === lastValuesRef.current) return;
+    lastValuesRef.current = serialized;
+    onValuesChange(values as CustomFeedFormData);
+  }, [onValuesChange, values]);
   const layout = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.LAYOUT });
   const content = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.CONTENT });
   const reach = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.REACH });
@@ -300,7 +341,8 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
         }}
         onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-xl"
-        data-testid="custom-feed-dialog-content"
+        data-testid={props.surfaceId ?? 'custom-feed-dialog-content'}
+        {...(props.surfaceId ? { 'data-surface': props.surfaceId } : {})}
         data-cy="custom-feed-dialog"
       >
         <DialogHeader>
@@ -616,6 +658,8 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
           </Container>
         )}
 
+        {props.extraContent}
+
         <DialogFooter>
           {mode === 'edit' && (
             <Button
@@ -632,18 +676,20 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
             </Button>
           )}
 
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={handleSaveFeed}
-            disabled={loading || !form.formState.isValid}
-            className="h-15 w-full"
-            data-testid="save-feed-button"
-            data-cy="custom-feed-save-btn"
-          >
-            <Check className="size-4" />
-            {ui('saveFeed')}
-          </Button>
+          {props.hideSave ? null : (
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={handleSaveFeed}
+              disabled={loading || !isValid || props.canSave === false}
+              className="h-15 w-full"
+              data-testid="save-feed-button"
+              data-cy="custom-feed-save-btn"
+            >
+              <Check className="size-4" />
+              {props.saveLabel ?? ui('saveFeed')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

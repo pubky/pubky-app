@@ -98,6 +98,10 @@ type UseCustomFeedFormBaseParams = {
    * shows current values without discarding in-progress edits.
    */
   open: boolean;
+  /** Starting values that replace the defaults or the stored feed. */
+  initialValues?: CustomFeedFormData;
+  /** Save through the caller, which also reports the result. */
+  onSubmitOverride?: (data: CustomFeedFormData) => Promise<boolean>;
 };
 
 export type UseCustomFeedFormParams = UseCustomFeedFormBaseParams &

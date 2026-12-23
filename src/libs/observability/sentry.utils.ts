@@ -4,6 +4,8 @@ import { AppError, hasAppErrorInCauseChain } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
+import type { PubchiErrorCode } from '@/libs/pubchi/errors';
+import { isEnglishMnemonic, isEnglishMnemonicWord } from './english-mnemonic';
 import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
@@ -34,13 +36,55 @@ function isSensitiveContextKey(key: string): boolean {
 }
 
 function scrubSensitiveString(value: string): string {
-  return value
+  return scrubMnemonicPhrases(value)
     .replace(PUBKY_URI_PATTERN, PUBKY_REDACTED)
     .replace(PUBKY_HTTP_HOST_PATTERN, PUBKY_REDACTED)
     .replace(PUBKY_COMPACT_URI_PATTERN, PUBKY_REDACTED)
     .replace(RAW_PUBKY_PATTERN, PUBKY_REDACTED)
     .replace(EMAIL_PATTERN, EMAIL_REDACTED)
     .replace(PHONE_PATTERN, PHONE_REDACTED);
+}
+
+function scrubMnemonicPhrases(value: string): string {
+  const words = [...value.matchAll(/[a-z]+/gi)];
+  if (words.length < 12) return value;
+  // How many recovery words stand in a row up to each word, with only spaces between them. Ordinary text rarely gets
+  // to 12, so long texts need no further check.
+  let inARow = 0;
+  const wordsInARow = words.map((word, index) => {
+    const previous = words[index - 1];
+    const joined = previous && /^\s+$/.test(value.slice(previous.index! + previous[0].length, word.index!));
+    if (!isEnglishMnemonicWord(word[0].toLowerCase())) inARow = 0;
+    else inARow = joined ? inARow + 1 : 1;
+    return inARow;
+  });
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const wordCount of [24, 12]) {
+    for (let index = 0; index + wordCount <= words.length; index++) {
+      if (wordsInARow[index + wordCount - 1]! < wordCount) continue;
+      const window = words.slice(index, index + wordCount);
+      const candidate = window.map((word) => word[0].toLowerCase()).join(' ');
+      if (isEnglishMnemonic(candidate)) {
+        ranges.push({ start: window[0]!.index!, end: window.at(-1)!.index! + window.at(-1)![0].length });
+        index += wordCount - 1;
+      }
+    }
+  }
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const range of ranges.sort((a, b) => a.start - b.start)) {
+    const previous = merged.at(-1);
+    if (previous && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+  return merged
+    .reverse()
+    .reduce(
+      (scrubbed, range) => `${scrubbed.slice(0, range.start)}${SENSITIVE_VALUE_REDACTED}${scrubbed.slice(range.end)}`,
+      value,
+    );
 }
 
 function getEndpointPath(endpoint: unknown): string | null {
@@ -63,6 +107,17 @@ function matchesEndpointPath(error: AppError, pattern: RegExp): boolean {
   const endpointPath = getEndpointPath(error.context?.endpoint);
   return endpointPath ? pattern.test(endpointPath) : false;
 }
+
+/** Each expected refusal with the operations that give it. */
+const PUBCHI_EXPECTED_REFUSALS: ReadonlyMap<unknown, readonly unknown[]> = new Map<PubchiErrorCode, string[]>([
+  ['BUDGET_EXCEEDED', ['query']],
+  ['RATE_LIMITED', ['query']],
+  ['FEED_UNSUPPORTED_LIKES', ['query']],
+  ['FEED_UNSUPPORTED_REACH', ['query']],
+  ['PUBCHI_READ_ONLY', ['assertAssisted']],
+  ['PROPOSAL_EXPIRED', ['prepareTagSuggestionApplication', 'prepareDraftPostApplication']],
+  ['TARGET_CHANGED', ['assertTagSuggestionTargetUnchanged']],
+]);
 
 const LOCKS_UNLOCK_POLL_CALL_SITE_SET: ReadonlySet<unknown> = new Set(Object.values(LOCKS_UNLOCK_POLL_CALL_SITES));
 
@@ -149,6 +204,16 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
       error.service === ErrorService.Shop &&
       error.operation === 'fetchListingMetadata' &&
       (error.category === ErrorCategory.Network || error.category === ErrorCategory.Timeout),
+  },
+  {
+    name: 'pubchi-expected-refusals',
+    reason:
+      'A spent budget, a rate limit, a feed Pubchi cannot build, and an approval the App refuses (Read-only, an expired ' +
+      'proposal, a changed post) are answers the user sees with an explanation. Every other Pubchi code points at a ' +
+      'broken contract, signature or service and stays reportable, and so does one of these codes from another operation.',
+    matches: (error) =>
+      error.service === ErrorService.Pubchi &&
+      PUBCHI_EXPECTED_REFUSALS.get(error.context?.pubchiCode)?.includes(error.operation) === true,
   },
   {
     name: 'homeserver-event-stream-connect',

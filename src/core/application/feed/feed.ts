@@ -21,8 +21,11 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
+import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
+import { deletePubchiFeedProvenance, movePubchiFeedProvenance } from '@/libs/pubchi/feed-provenance';
+import { isPubchiEnabled } from '@/libs/pubchi/flags';
 import { FeedModel } from '@/models/feed/feed';
-import { buildFeedStreamId } from '@/models/feed/feed.helpers';
+import { buildFeedStreamId, feedSyncLock } from '@/models/feed/feed.helpers';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import type { Pubky } from '@/models/models.types';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
@@ -32,6 +35,7 @@ import { toSpecsValidationError } from '@/pipes/specs.errors';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { retryHomeserverWriteAfterReread } from '@/services/homeserver/write-retry';
 import { LocalFeedService } from '@/services/local/feed/feed';
+import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
 import { LocalStreamPostsService } from '@/services/local/stream/posts/posts';
 import { awaitBounded } from '@/utils/bounded-read';
 import { withSyncLock } from '@/utils/sync-lock';
@@ -46,19 +50,10 @@ import type {
   StoredFeedWriteParams,
 } from './feed.types';
 
-/**
- * The user's feed sync lock (`withSyncLock`), one per user across every tab, always held `exclusive`:
- * writes (`persist`, `commitDelete`) run one after another, retries and their back-off included, so an
- * older write's retry never lands on top of a newer write to the same feed (a per-feed lock would not
- * order an edit that changes the id; feed writes are rare, see ADR-0028); the reconciling fetch never
- * lists while a row's PUT or DELETE is in flight, and no write lands between its listing and its local
- * write.
- */
-const feedSyncLock = (pubky: Pubky) => `pubky-feeds-sync:${pubky}`;
-
 export class FeedApplication {
   private constructor() {}
   private static readonly FETCH_FEEDS_BATCH_SIZE = 10;
+  private static readonly PUBCHI_RECORD_WAIT_MS = 5_000;
 
   static async getList(): Promise<FeedModelSchema[]> {
     return LocalFeedService.readAll();
@@ -124,7 +119,7 @@ export class FeedApplication {
 
       // Best-effort cleanup of old homeserver feed. Keep local new feed as source of truth if cleanup fails.
       if (isCurrent && !isCurrent()) return null;
-      await this.deleteStoredFeed(userId, existingId).catch((cleanupError) => {
+      await this.deleteStoredFeed(userId, this.feedDeletionPaths(existingId)).catch((cleanupError) => {
         Logger.warn('Failed to cleanup old homeserver feed after successful migration to new feed ID', {
           oldFeedId: existingId,
           newFeedId: newId,
@@ -132,6 +127,7 @@ export class FeedApplication {
         });
       });
 
+      if (!isCurrent || isCurrent()) await this.movePubchiRecord(userId, existingId, newId);
       return persistedNewFeed;
     }
 
@@ -168,9 +164,11 @@ export class FeedApplication {
     // Every started delete settles before this returns and the lock is released: a homeserver DELETE
     // still retrying after a local failure would otherwise run outside the lock, and a queued write of
     // the same feed could PUT between its attempts. The first failure is rethrown as it is.
+    const paths = this.feedDeletionPaths(feedId);
     const results = await Promise.allSettled([
       LocalFeedService.delete({ feedId }),
-      this.deleteStoredFeed(userId, feedId),
+      this.deleteStoredFeed(userId, paths),
+      this.deletePubchiRecord(userId, feedId),
       ...(streamId
         ? [LocalStreamPostsService.deleteById({ streamId }), LocalStreamPostsService.clearUnreadStream({ streamId })]
         : []),
@@ -230,6 +228,39 @@ export class FeedApplication {
    */
   static async fetchFeeds(userId: Pubky, { isCurrent }: FeedFetchOptions = {}): Promise<FeedModelSchema[]> {
     return withSyncLock(feedSyncLock(userId), 'exclusive', () => this.fetchFeedsUnderLock(userId, isCurrent));
+  }
+
+  /**
+   * A feed that Pubchi built stays one when the user edits it. The feed itself is already saved, so this never
+   * rejects, and it holds the feed lock only for a moment. An account that has no Pubchi in this browser has no such
+   * record to look for.
+   */
+  private static async movePubchiRecord(userId: Pubky, previousFeedId: string, feedId: string): Promise<void> {
+    const capabilities = HomeserverService.getCurrentSessionInfo()?.capabilities ?? [];
+    if (!isPubchiEnabled() || !sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY)) return;
+    let givenUp = false;
+    const move = async () => {
+      if (!(await LocalPubchiBindingService.readActive(userId)) || givenUp) return;
+      await movePubchiFeedProvenance(userId, previousFeedId, feedId, () => givenUp);
+    };
+    try {
+      await awaitBounded(move(), {
+        ms: this.PUBCHI_RECORD_WAIT_MS,
+        operation: 'movePubchiRecord',
+        context: { previousFeedId, feedId },
+      });
+    } catch (error) {
+      Logger.warn('Failed to move the Pubchi record of an edited feed', { previousFeedId, feedId, error });
+    } finally {
+      givenUp = true;
+    }
+  }
+
+  /** Only a session with the Pubchi grant can have such a record. Without it the homeserver refuses, three times. */
+  private static async deletePubchiRecord(userId: Pubky, feedId: string): Promise<void> {
+    const capabilities = HomeserverService.getCurrentSessionInfo()?.capabilities ?? [];
+    if (!sessionCovers(capabilities, PUBCHI_PRIVATE_DIRECTORY)) return;
+    await deletePubchiFeedProvenance(userId, feedId).catch(() => undefined);
   }
 
   private static async fetchFeedsUnderLock(userId: Pubky, isCurrent?: () => boolean): Promise<FeedModelSchema[]> {
@@ -409,17 +440,16 @@ export class FeedApplication {
     };
   }
 
-  /**
-   * Deletes both addresses of the feed `id`: the published copy first (this client never writes
-   * one, so a 404 is the usual answer and `deleteIdempotent` absorbs it), then the private object.
-   */
-  private static async deleteStoredFeed(userId: Pubky, id: string): Promise<void> {
-    let paths: string[];
+  private static feedDeletionPaths(id: string): string[] {
     try {
-      paths = deletionPaths({ kind: 'feed', id });
+      return deletionPaths({ kind: 'feed', id });
     } catch (error) {
       throw toSpecsValidationError(error, 'deletionPaths', { feedId: id });
     }
+  }
+
+  /** Deletes the published copy first (usually already absent), then the private object. */
+  private static async deleteStoredFeed(userId: Pubky, paths: readonly string[]): Promise<void> {
     for (const path of paths) {
       await HomeserverService.deleteIdempotent(toUrl(userId, path));
     }

@@ -250,6 +250,25 @@ describe('Post Application', () => {
         expect(onPostSynced.mock.invocationCallOrder[0]).toBeLessThan(tagCreateSpy.mock.invocationCallOrder[0]);
       });
 
+      it('names the live post and its tags to onPostSynced and waits for it before writing them', async () => {
+        let release!: () => void;
+        const onPostSynced = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+        const mockData = { ...createMockPostData(), tags: [createMockTag('post123')], onPostSynced };
+        const { tagCreateSpy } = setupCreateSpies();
+
+        const created = PostApplication.commitCreate(mockData);
+        await vi.waitFor(() => expect(onPostSynced).toHaveBeenCalledOnce());
+        expect(onPostSynced).toHaveBeenCalledWith({
+          compositePostId: mockData.compositePostId,
+          tags: mockData.tags,
+        });
+        expect(tagCreateSpy).not.toHaveBeenCalled();
+
+        release();
+        await created;
+        expect(tagCreateSpy).toHaveBeenCalledOnce();
+      });
+
       it('should skip tag creation with an empty list', async () => {
         const mockData = { ...createMockPostData(), tags: [], fileAttachments: [] };
         const { commitCreateSpy, tagCreateSpy } = setupCreateSpies();

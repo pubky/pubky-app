@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCanceledError } from '@/libs/error/auth-flow-canceled';
 import { toast } from '@/molecules/Toaster/toast';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useSignOut } from './useSignOut';
 
 const mockPush = vi.fn();
@@ -95,6 +97,30 @@ describe('useSignOut', () => {
   });
 });
 
+it('says in the interface language that Pubchi access was kept, also after the page is gone', async () => {
+  switchTestTranslationsToSpanish();
+  let finish!: () => void;
+  mockLogout.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+  const { result, unmount } = renderHook(() => useSignOut());
+  let signOut!: Promise<void>;
+  act(() => {
+    signOut = result.current.handleSignOut();
+  });
+  expect(toast).not.toHaveBeenCalled();
+
+  // The guard replaces the page while the sign-out runs.
+  unmount();
+  const [onPubchiAccessKept] = mockLogout.mock.calls[0];
+  onPubchiAccessKept();
+  finish();
+  await signOut;
+
+  expect(toast).toHaveBeenCalledExactlyOnceWith({
+    variant: 'warning',
+    description: spanish.useSignOut.pubchiAccessKept,
+  });
+  expect(mockPush).toHaveBeenCalledWith('/logout');
+});
 it('routes an unbacked browser key through backup confirmation before logout', async () => {
   useOnboardingStore.setState({ secretKey: 'unbacked' });
   const { result } = renderHook(() => useSignOut());

@@ -1,14 +1,22 @@
-import { TagKind, type TCreateTagListInput, type TDeleteTagInput } from '@/application/tag/tag.types';
+import { decodeObject } from 'pubky-social-specs';
+import {
+  TagKind,
+  type TCreateTagListInput,
+  type TCreateTagResult,
+  type TDeleteTagInput,
+} from '@/application/tag/tag.types';
 import { createTagMutationId } from '@/application/tag/tag.utils';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
-import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
+import { sha256Hex } from '@/libs/pubchi/schemas/canonical';
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { retryHomeserverWriteAfterReread } from '@/services/homeserver/write-retry';
 import { LocalPostTagService } from '@/services/local/tag/post/tag.post';
 import type { TLocalTagParams, TViewerTagMutationsParams } from '@/services/local/tag/tag.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
@@ -25,7 +33,14 @@ export class TagApplication {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
   }
 
-  static async commitCreate({ tagList, isCurrent }: TCreateTagListInput) {
+  /** One result per tag, or `undefined` when the session changed before all of them were written. */
+  static async commitCreate({
+    tagList,
+    isCurrent,
+    preserveExisting = false,
+    onBeforeWrite,
+  }: TCreateTagListInput): Promise<TCreateTagResult[] | undefined> {
+    const results: TCreateTagResult[] = [];
     // Sequential: a failed entry leaves no hidden in-flight writes for later tags.
     for (const { taggerId, taggedId, label, tagUrl, tagBody, taggedKind } of tagList) {
       if (isCurrent && !isCurrent()) return;
@@ -38,7 +53,39 @@ export class TagApplication {
         return;
       }
       try {
-        await HomeserverService.putBlob({ url: tagUrl, blob: tagBody });
+        const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
+        const result = await this.enqueueWrite(tagUrl, async () => {
+          fence.assertCurrent();
+          if (isCurrent && !isCurrent()) return undefined;
+          if (!preserveExisting) {
+            await this.writeFixedTag(tagUrl, tagBody);
+            return { tagUrl, alreadyExisted: false };
+          }
+          // The hash of a PUT this call already sent. It may have landed although its answer was lost.
+          let sentSha256: string | undefined;
+          return retryHomeserverWriteAfterReread(fence, async () => {
+            if (isCurrent && !isCurrent()) return undefined;
+            const stored = await HomeserverService.getFreshBytes(tagUrl, { notFoundAsNull: true });
+            if (stored) this.verifyStoredTag(tagUrl, stored);
+            const tagDocumentSha256 = await sha256Hex(stored ?? tagBody);
+            if (isCurrent && !isCurrent()) return undefined;
+            fence.assertCurrent();
+            if (stored) return { tagUrl, alreadyExisted: tagDocumentSha256 !== sentSha256, tagDocumentSha256 };
+            if (sentSha256 === undefined) {
+              await onBeforeWrite?.(tagDocumentSha256);
+              if (isCurrent && !isCurrent()) return undefined;
+              fence.assertCurrent();
+            }
+            sentSha256 = tagDocumentSha256;
+            await HomeserverService.putBlob({ url: tagUrl, blob: tagBody, fence });
+            return { tagUrl, alreadyExisted: false, tagDocumentSha256 };
+          });
+        });
+        if (result === undefined) {
+          if (changed) await this.undo(local, 'create', write);
+          return undefined;
+        }
+        results.push(result);
       } catch (error) {
         if (changed) await this.undo(local, 'create', write);
         throw error;
@@ -49,23 +96,67 @@ export class TagApplication {
           { mutationId: write.mutationId, isCurrent },
         );
     }
+    return results;
   }
 
-  static async commitDelete({ taggerId, taggedId, label, taggedKind, isCurrent, canWrite }: TDeleteTagInput) {
+  static async materializeForDelete({
+    taggerId,
+    taggedId,
+    label,
+    taggedKind,
+    isCurrent,
+  }: Omit<TDeleteTagInput, 'canWrite'>): Promise<void> {
     if (isCurrent && !isCurrent()) return;
+    const local = taggedKind === TagKind.POST ? LocalPostTagService : LocalUserTagService;
+    await local.create({ taggerId, taggedId, label, mutationId: createTagMutationId(), synced: true, isCurrent });
+  }
+
+  static async commitDelete(params: TDeleteTagInput): Promise<void> {
+    await this.deleteTag(params);
+  }
+
+  /**
+   * Assisted undo checks the exact file written by the suggestion, never a replacement app's file.
+   * Resolves `false` when the undo was skipped (the session changed, or there was nothing to remove locally),
+   * so the caller does not report a removal that did not happen.
+   */
+  static async commitDeleteIfUnchanged(
+    params: TDeleteTagInput & { tagUrl: string },
+    expectedHash: string,
+  ): Promise<boolean> {
+    if (!/^[a-f0-9]{64}$/.test(expectedHash)) {
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag application has no verifiable document proof', {
+        service: ErrorService.Pubchi,
+        operation: 'revertTagSuggestion',
+      });
+    }
+    return this.deleteTag(params, { tagUrl: params.tagUrl, expectedHash });
+  }
+
+  private static async deleteTag(
+    { taggerId, taggedId, label, taggedKind, isCurrent, canWrite }: TDeleteTagInput,
+    proof?: { tagUrl: string; expectedHash: string },
+  ): Promise<boolean> {
+    if (isCurrent && !isCurrent()) return false;
     const local = taggedKind === TagKind.POST ? LocalPostTagService : LocalUserTagService;
     const entity = { kind: taggedKind, id: taggedId };
     // Read the address before the optimistic delete clears the viewer's local tag.
     let tagUri = TagNormalizer.toOwnTagUri(
-      await LocalTagCacheService.getViewerTagUri(entity, label, taggerId),
+      proof?.tagUrl ?? (await LocalTagCacheService.getViewerTagUri(entity, label, taggerId)),
       taggerId,
     );
+    if (proof && !tagUri) {
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag undo address does not belong to the owner', {
+        service: ErrorService.Pubchi,
+        operation: 'revertTagSuggestion',
+      });
+    }
     const write = { taggerId, taggedId, label, mutationId: createTagMutationId() };
     const changed = await local.delete({ ...write, isCurrent });
-    if (!changed) return;
+    if (!changed) return false;
     if (isCurrent && !isCurrent()) {
       await this.undo(local, 'delete', { ...write, tagUri });
-      return;
+      return false;
     }
     try {
       if (!tagUri) {
@@ -74,14 +165,14 @@ export class TagApplication {
         // Checked after both reads: a replacement session must not send this DELETE.
         if (isCurrent && !isCurrent()) {
           await this.undo(local, 'delete', { ...write, tagUri });
-          return;
+          return false;
         }
         // A re-add of this same file that landed while Nexus was asked has its PUT queued ahead of this request,
         // so a DELETE sent after it would remove the tag the viewer just put back. Any other newer write, a re-add
         // into another app folder or the undo of a failed re-add, still needs this file gone.
         const readdedSameFile =
           latest !== undefined && latest.id !== write.mutationId && latest.relationship && latest.uri === tagUri;
-        if (tagUri && readdedSameFile) return;
+        if (tagUri && readdedSameFile) return false;
       }
       // Nexus reporting no tag, like an already absent homeserver record, agrees with the optimistic deletion.
       if (tagUri) {
@@ -92,7 +183,37 @@ export class TagApplication {
             context: { taggedKind, taggedId, taggerId },
           });
         }
-        await HomeserverService.request({ method: HttpMethod.DELETE, url: tagUri, notFoundOk: true });
+        const resolvedUri = tagUri;
+        const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
+        const completed = await this.enqueueWrite(resolvedUri, async () => {
+          fence.assertCurrent();
+          if (isCurrent && !isCurrent()) return false;
+          if (!proof) {
+            await this.writeFixedTag(resolvedUri, null);
+            return true;
+          }
+          return retryHomeserverWriteAfterReread(fence, async () => {
+            if (isCurrent && !isCurrent()) return false;
+            const stored = await HomeserverService.getFreshBytes(resolvedUri, { notFoundAsNull: true });
+            if (isCurrent && !isCurrent()) return false;
+            fence.assertCurrent();
+            if (!stored) return true;
+            this.verifyStoredTag(resolvedUri, stored);
+            if ((await sha256Hex(stored)) !== proof.expectedHash) {
+              throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag changed since this suggestion was applied', {
+                service: ErrorService.Pubchi,
+                operation: 'revertTagSuggestion',
+              });
+            }
+            if (isCurrent && !isCurrent()) return false;
+            await HomeserverService.request({ method: HttpMethod.DELETE, url: resolvedUri, fence, notFoundOk: true });
+            return true;
+          });
+        });
+        if (!completed) {
+          await this.undo(local, 'delete', { ...write, tagUri });
+          return false;
+        }
       }
     } catch (error) {
       // The restored tag keeps the address that failed, so the next attempt needs no Nexus round trip.
@@ -100,6 +221,40 @@ export class TagApplication {
       throw error;
     }
     await LocalTagCacheService.completeMutation(entity, { mutationId: write.mutationId, isCurrent });
+    return true;
+  }
+
+  private static readonly pendingWrites = new Map<string, Promise<unknown>>();
+
+  /** Hold ordering across the whole read/check/retry, while optimistic UI updates stay immediate. */
+  private static async enqueueWrite<T>(tagUrl: string, write: () => Promise<T>): Promise<T> {
+    const previous = this.pendingWrites.get(tagUrl);
+    const pending = previous ? previous.catch(() => {}).then(write) : write();
+    this.pendingWrites.set(tagUrl, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.pendingWrites.get(tagUrl) === pending) this.pendingWrites.delete(tagUrl);
+    }
+  }
+
+  /** The codec verifies that the stored target and label hash to the id in the URL. */
+  private static verifyStoredTag(url: string, bytes: Uint8Array): void {
+    try {
+      decodeObject(url, bytes, 'tag');
+    } catch (cause) {
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Stored tag does not match its address', {
+        service: ErrorService.Pubchi,
+        operation: 'verifyStoredTag',
+        cause,
+      });
+    }
+  }
+
+  /** Ordinary actions have a fixed body; HomeserverService owns their retries. */
+  private static async writeFixedTag(url: string, blob: Uint8Array | null): Promise<void> {
+    if (blob !== null) await HomeserverService.putBlob({ url, blob });
+    else await HomeserverService.request({ method: HttpMethod.DELETE, url, notFoundOk: true });
   }
 
   /**

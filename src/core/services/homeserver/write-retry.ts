@@ -1,3 +1,6 @@
+import { ClientErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseRetryAfterHeader } from '@/libs/http/response.utils';
 import { extractStatusCode, isUnansweredHomeserverRequest } from './error.utils';
@@ -257,4 +260,28 @@ export async function retryHomeserverWriteAfterReread<T>(
       await sleep(delayMs(metadata, pass, random));
     }
   }
+}
+
+/**
+ * The same fence, which also ends once nobody waits for the step any more. A time limit only stops the waiting: a
+ * step that is given up on would otherwise go on and write after the user has already changed or removed the same data.
+ */
+export function endFenceWhen(fence: THomeserverWriteFence, isGivenUp: () => boolean): THomeserverWriteFence {
+  const assertWaitedFor = () => {
+    if (!isGivenUp()) return;
+    throw Err.client(ClientErrorCode.CONFLICT, 'The step took too long and was given up on', {
+      service: ErrorService.Homeserver,
+      operation: 'endFenceWhen',
+    });
+  };
+  return {
+    enter: (pass) => {
+      assertWaitedFor();
+      fence.enter(pass);
+    },
+    assertCurrent: () => {
+      assertWaitedFor();
+      fence.assertCurrent();
+    },
+  };
 }

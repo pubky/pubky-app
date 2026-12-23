@@ -4,6 +4,7 @@ import { BootstrapApplication } from '@/application/bootstrap/bootstrap';
 import { DraftApplication } from '@/application/draft/draft';
 import { HomeserverEventApplication } from '@/application/homeserver-event/homeserver-event';
 import { NotificationApplication } from '@/application/notification/notification';
+import { PubchiApplication } from '@/application/pubchi/pubchi';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
 import {
@@ -35,6 +36,13 @@ import { signInInitialState } from '@/stores/signIn/signIn.types';
 import { mockGrantReference, mockPubky, mockSession } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { AuthController } from './auth';
+
+vi.mock('@/application/pubchi/pubchi', () => ({
+  PubchiApplication: {
+    unpublishKnownDelegations: vi.fn().mockResolvedValue({ failed: [] }),
+    clearOwnerData: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 const pubkyA = mockPubky('5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y');
 const pubkyB = mockPubky('o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo');
@@ -361,6 +369,51 @@ describe('AuthController restored session lifecycle', () => {
     expect(request).not.toHaveBeenCalled();
     expect(useAuthStore.getState().session).toBeNull();
     expect(databaseHelpers.clearDatabase).toHaveBeenCalledOnce();
+  });
+
+  it('revokes Pubchi device access before dropping its session, then clears only the outgoing owner', async () => {
+    useAuthStore.setState({ session: sessionA, restoreStatus: 'ready', hasProfile: true });
+    persistState();
+    const revocation = deferred<Awaited<ReturnType<typeof PubchiApplication.unpublishKnownDelegations>>>();
+    vi.mocked(PubchiApplication.unpublishKnownDelegations).mockReturnValueOnce(revocation.promise);
+    vi.mocked(PubchiApplication.clearOwnerData).mockImplementationOnce(async (owner, isCurrent) => {
+      expect(owner).toBe(pubkyA);
+      expect(isCurrent?.()).toBe(true);
+      expect(useAuthStore.getState().session).toBeNull();
+    });
+    localStorage.setItem(`pubchi-cursor:${pubkyA}`, 'old-account');
+    localStorage.setItem(`pubchi-cursor:${pubkyB}`, 'other-account');
+
+    const logout = AuthController.logout();
+    try {
+      // The signed-out record is stored first, so the revocation starts a moment after the call.
+      await vi.waitFor(() =>
+        expect(PubchiApplication.unpublishKnownDelegations).toHaveBeenCalledWith(pubkyA, { attemptRemote: true }),
+      );
+      expect(AuthApplication.readPersistedAuth()?.currentUserPubky).toBeNull();
+      expect(useAuthStore.getState().isLoggingOut).toBe(true);
+      expect(useAuthStore.getState().session).toBe(sessionA);
+      expect(HomeserverService.logout).not.toHaveBeenCalled();
+    } finally {
+      revocation.resolve({ failed: [] });
+      await logout;
+    }
+
+    expect(useAuthStore.getState().isLoggingOut).toBe(false);
+    expect(PubchiApplication.clearOwnerData).toHaveBeenCalledWith(pubkyA, expect.any(Function));
+    expect(localStorage.getItem(`pubchi-cursor:${pubkyA}`)).toBeNull();
+    expect(localStorage.getItem(`pubchi-cursor:${pubkyB}`)).toBe('other-account');
+  });
+
+  it('finishes local logout when Pubchi revocation fails', async () => {
+    useAuthStore.setState({ session: sessionA, restoreStatus: 'ready', hasProfile: true });
+    persistState();
+    vi.mocked(PubchiApplication.unpublishKnownDelegations).mockRejectedValueOnce(new Error('offline'));
+
+    await expect(AuthController.logout()).resolves.toBeUndefined();
+
+    expect(useAuthStore.getState()).toMatchObject({ session: null, isLoggingOut: false });
+    expect(PubchiApplication.clearOwnerData).toHaveBeenCalledWith(pubkyA, expect.any(Function));
   });
 
   it('loads saved preferences and finishes bootstrap before granting authenticated access', async () => {

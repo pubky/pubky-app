@@ -4,12 +4,18 @@ import type { TFileAttachmentResult } from '@/pipes/file/file.types';
 import type { TPostEdit } from '@/pipes/pipes.types';
 import type { TLocalSavePostParams } from '@/services/local/post/post.types';
 
+/** A post whose first version is on the homeserver, with the tags about to be written to it. */
+export type TSyncedPost = {
+  compositePostId: string;
+  tags: readonly TCreateTagInput[];
+};
+
 export interface TCreatePostInput extends TLocalSavePostParams {
   /** Every upload the post references (an article's cover included), uploaded before the post. */
   fileAttachments?: TFileAttachmentResult[];
   tags?: TCreateTagInput[];
   isCurrent?: () => boolean;
-  onPostSynced?: () => void;
+  onPostSynced?: (post: TSyncedPost) => void | Promise<void>;
 }
 
 export interface TEditPostInput {

@@ -1475,6 +1475,110 @@ describe('HomeserverService', () => {
   // ===========================================================================
 
   describe('Data Operations', () => {
+    describe('strict document reads', () => {
+      it('preserves duplicate keys for the caller to validate in owned private storage', async () => {
+        mockState.currentSession = createMockSession();
+        const document = '{"version":1,"version":2}';
+        mockState.sessionStorageGet.mockResolvedValue(new Response(document));
+
+        await expect(HomeserverService.requestRawText('pubky://user/priv/app.pubchi/v1/context.json')).resolves.toBe(
+          document,
+        );
+        expect(mockState.sessionStorageGet).toHaveBeenCalledWith('/priv/app.pubchi/v1/context.json');
+        expect(mockState.publicStorageGet).not.toHaveBeenCalled();
+      });
+
+      it('rejects an HTTP failure before parsing its text as a document', async () => {
+        mockState.clientFetch.mockResolvedValue(new Response('unavailable', { status: 503 }));
+        await expect(HomeserverService.requestRawText('https://example.com/document')).rejects.toMatchObject({
+          name: 'AppError',
+        });
+      });
+
+      describe('of a document that may be missing or cached', () => {
+        const PUBLIC_URL = 'pubky://user/pub/app.pubchi/v1/bot.json';
+        const PRIVATE_URL = 'pubky://user/priv/app.pubchi/v1/context.json';
+        const options = { notFoundAsNull: true, fresh: true } as const;
+        // Every Err.* factory captures to Sentry at construction, so no factory call means no report.
+        const spyOnErrFactories = async () => {
+          const { Err } = await import('@/libs/error/error.factories');
+          return (Object.keys(Err) as (keyof typeof Err)[]).map((factory) => vi.spyOn(Err, factory));
+        };
+
+        beforeEach(() => {
+          mockState.currentSession = createMockSession();
+        });
+
+        it('reads an owned public document past the browser cache', async () => {
+          mockState.clientFetch.mockResolvedValue(new Response('{"version":1,"version":2}', { status: 200 }));
+
+          await expect(HomeserverService.requestRawText(PUBLIC_URL, options)).resolves.toBe(
+            '{"version":1,"version":2}',
+          );
+
+          expect(mockState.clientFetch).toHaveBeenCalledWith(
+            'https://user/pub/app.pubchi/v1/bot.json',
+            expect.objectContaining({ method: HttpMethod.GET, cache: 'no-store', credentials: 'omit' }),
+          );
+          expect(mockState.sessionStorageGet).not.toHaveBeenCalled();
+          expect(mockState.publicStorageGet).not.toHaveBeenCalled();
+        });
+
+        it('reads a private document through the session, because a raw request carries none', async () => {
+          mockState.sessionStorageGet.mockResolvedValue(new Response('{"about":"x"}', { status: 200 }));
+
+          await expect(HomeserverService.requestRawText(PRIVATE_URL, options)).resolves.toBe('{"about":"x"}');
+
+          expect(mockState.sessionStorageGet).toHaveBeenCalledWith('/priv/app.pubchi/v1/context.json');
+          expect(mockState.clientFetch).not.toHaveBeenCalled();
+        });
+
+        it('resolves null for a missing document without creating an error', async () => {
+          mockState.clientFetch.mockResolvedValue(new Response('Not Found', { status: 404 }));
+          mockState.sessionStorageGet.mockResolvedValue(new Response('Not Found', { status: 404 }));
+          mockState.publicStorageGet.mockResolvedValue(new Response('Not Found', { status: 404 }));
+          const created = await spyOnErrFactories();
+
+          await expect(HomeserverService.requestRawText(PUBLIC_URL, options)).resolves.toBeNull();
+          await expect(HomeserverService.requestRawText(PRIVATE_URL, options)).resolves.toBeNull();
+          await expect(HomeserverService.requestRawText(PUBLIC_URL, { notFoundAsNull: true })).resolves.toBeNull();
+          await expect(
+            HomeserverService.requestRawText('pubky://other/pub/app.pubchi/v1/bot.json', { notFoundAsNull: true }),
+          ).resolves.toBeNull();
+
+          for (const factory of created) expect(factory).not.toHaveBeenCalled();
+        });
+
+        it('still rejects a missing document when the caller did not expect it', async () => {
+          mockState.sessionStorageGet.mockResolvedValue(new Response('Not Found', { status: 404 }));
+
+          await expect(HomeserverService.requestRawText(PUBLIC_URL)).rejects.toMatchObject({
+            code: ClientErrorCode.NOT_FOUND,
+          });
+        });
+
+        it.each([403, 500, 503])('still rejects HTTP %i, which says nothing about absence', async (status) => {
+          mockState.clientFetch.mockResolvedValue(new Response('Error', { status }));
+          mockState.sessionStorageGet.mockResolvedValue(new Response('Error', { status }));
+
+          for (const url of [PUBLIC_URL, PRIVATE_URL]) {
+            await expect(HomeserverService.requestRawText(url, options)).rejects.toMatchObject({
+              name: 'AppError',
+              context: expect.objectContaining({ statusCode: status }),
+            });
+          }
+        });
+      });
+
+      it('exposes public session metadata and clears it when signed out', () => {
+        const session = createMockSession();
+        mockState.currentSession = session;
+        expect(HomeserverService.getCurrentSessionInfo()).toBe(session.info);
+        mockState.currentSession = null;
+        expect(HomeserverService.getCurrentSessionInfo()).toBeNull();
+      });
+    });
+
     describe('private storage', () => {
       beforeEach(() => {
         mockState.currentSession = createMockSession();
@@ -2400,6 +2504,20 @@ describe('HomeserverService', () => {
 
         await expect(HomeserverService.getFreshBytes(testUrl)).rejects.toMatchObject({
           context: expect.objectContaining({ statusCode: 404 }),
+        });
+      });
+
+      it('treats only a fresh 404 as absence when checking a public tag before a write', async () => {
+        mockState.clientFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+        await expect(HomeserverService.getFreshBytes(testUrl, { notFoundAsNull: true })).resolves.toBeNull();
+        expect(mockState.clientFetch).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ cache: 'no-store', credentials: 'omit' }),
+        );
+
+        mockState.clientFetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+        await expect(HomeserverService.getFreshBytes(testUrl, { notFoundAsNull: true })).rejects.toMatchObject({
+          context: expect.objectContaining({ statusCode: 503 }),
         });
       });
 

@@ -11,6 +11,8 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
 import type { SocialMigrationState } from '@/stores/socialMigration/socialMigration.types';
 import { mockGrantReference } from '@/test-utils/pubky';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../../../messages/es.json';
 import { SocialMigration } from './SocialMigration';
 
 const mocks = vi.hoisted(() => {
@@ -48,7 +50,10 @@ vi.mock('@/hooks/useHasBackupAccount/useHasBackupAccount', () => ({
 }));
 vi.mock('@/libs/identity/identity', () => ({ Identity: { tryZ32FromSecret: () => 'account' } }));
 vi.mock('@/controllers/auth/auth', () => ({
-  AuthController: { logout: () => mocks.logout(), restorePersistedSession: () => mocks.restore() },
+  AuthController: {
+    logout: (...args: unknown[]) => mocks.logout(...args),
+    restorePersistedSession: () => mocks.restore(),
+  },
 }));
 vi.mock('@/controllers/social-migration/social-migration', () => ({
   SocialMigrationController: {
@@ -394,6 +399,19 @@ describe('SocialMigration', () => {
     expect(screen.getByRole('heading', { name: "We couldn't reach your homeserver" })).toBeInTheDocument();
     expect(mocks.restore).toHaveBeenCalledOnce();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('says in the interface language that the forced sign-out kept Pubchi access', () => {
+    switchTestTranslationsToSpanish();
+    setStore({ stage: 'reauth-required', reason: 'pre-migration-grant' });
+    render(<SocialMigration />);
+    expect(mocks.logout).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
+    mocks.logout.mock.calls[0][0]();
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      variant: 'warning',
+      description: spanish.useSignOut.pubchiAccessKept,
+    });
   });
 
   it('explains a key linked to another homeserver after the retry, with the toast the coordinator shows', async () => {

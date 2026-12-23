@@ -21,6 +21,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import { hasHttpStatus, toAppError } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
+import { PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { sleep } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { ProfileChanges } from '@/pipes/pipes.types';
@@ -375,6 +376,11 @@ export class ProfileApplication {
       `pubky://${pubky}${PRIVATE_SOCIAL_ROOT}`,
       `pubky://${pubky}${APP_PRIVATE_PATH}`,
     ];
+    // An ordinary sign-in has no Pubchi scope, and one refused LIST would stop the whole deletion.
+    const capabilities = HomeserverService.getCurrentSessionInfo()?.capabilities ?? [];
+    for (const directory of [PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY]) {
+      if (sessionCovers(capabilities, directory)) prefixes.push(`pubky://${pubky}${directory}`);
+    }
     const lists = await Promise.all(prefixes.map((baseDirectory) => HomeserverService.listAll({ baseDirectory })));
     return lists.flat();
   }

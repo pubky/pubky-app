@@ -4,6 +4,7 @@ import type { PersistStorage } from 'zustand/middleware';
 import { AuthApplication } from '@/application/auth/auth';
 import { BootstrapApplication, type BootstrapProgressCallback } from '@/application/bootstrap/bootstrap';
 import { NotificationApplication } from '@/application/notification/notification';
+import { PubchiApplication } from '@/application/pubchi/pubchi';
 import { SettingsApplication } from '@/application/settings/settings';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { UserApplication } from '@/application/user/user';
@@ -39,6 +40,8 @@ import { isAppError, isWrongEnvironmentHomeserverError, toAppError } from '@/lib
 import { Identity } from '@/libs/identity/identity';
 import { Logger } from '@/libs/logger/logger';
 import { clearNotificationLastReadSyncCursorSessionStorage } from '@/libs/notification-last-read-sync/clear-cursor-session-storage';
+import { clearLocalCursors } from '@/libs/pubchi/capabilities-v1';
+import { clearProactiveLocalState } from '@/libs/pubchi/proactive';
 import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { clearThemePreference } from '@/libs/theme/clear-theme-preference';
 import { sleep } from '@/libs/utils/utils';
@@ -60,6 +63,7 @@ import { useLocksAuthStore } from '@/stores/locksAuth/locksAuth.store';
 import { useMigrationStore } from '@/stores/migration/migration.store';
 import { useNotificationStore } from '@/stores/notification/notification.store';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { useSearchStore } from '@/stores/search/search.store';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import type { SettingsState } from '@/stores/settings/settings.types';
@@ -101,6 +105,18 @@ function resetTabStore<T>(
     store.getState().reset();
   } finally {
     store.persist.setOptions({ storage });
+  }
+}
+
+/** Change this tab's auth state without writing it to the record that all tabs share. */
+function changeAuthWithoutPersisting(change: () => void): void {
+  const { storage } = useAuthStore.persist.getOptions();
+  if (!storage) return change();
+  useAuthStore.persist.setOptions({ storage: { ...storage, setItem: () => {}, removeItem: () => {} } });
+  try {
+    change();
+  } finally {
+    useAuthStore.persist.setOptions({ storage });
   }
 }
 
@@ -224,7 +240,8 @@ export class AuthController {
     await wait;
   }
 
-  private static isCurrentGeneration(generation: string): boolean {
+  /** Checks the durable generation too, before a cross-tab storage event reaches this tab. */
+  static isCurrentGeneration(generation: string): boolean {
     try {
       return (
         useAuthStore.getState().generation === generation &&
@@ -451,6 +468,7 @@ export class AuthController {
         // The bootstrap fetches drafts and a restore skips it: drafts other devices saved come in at each restore
         else if (useAuthStore.getState().hasProfile) void DraftController.fetchDrafts();
         if (isCurrent()) useAuthStore.getState().setRestoreStatus('ready');
+        if (isCurrent()) void this.retryPubchiRevocations(snapshot.currentUserPubky);
         return isCurrent();
       } catch (error) {
         if (isCurrent()) {
@@ -470,7 +488,9 @@ export class AuthController {
     } finally {
       if (this.restorePromise === task) this.restorePromise = null;
       // A storage event may have happened before this tab installed its listener.
-      if (useAuthStore.getState().generation === generation) {
+      // Logout owns the transition while it revokes feature devices and commits the
+      // signed-out record. A canceled restore must not adopt that intermediate record.
+      if (!useAuthStore.getState().isLoggingOut && useAuthStore.getState().generation === generation) {
         try {
           if ((AuthApplication.readPersistedAuth()?.generation ?? '') !== generation) {
             await this.syncSessionFromStorage();
@@ -552,7 +572,10 @@ export class AuthController {
     const incoming = AuthApplication.readPersistedAuth();
     const previous = useAuthStore.getState();
     if (incoming?.generation === previous.generation) {
+      // Logout holds the account and session until Pubchi access is revoked, then adopts its own record.
+      if (previous.isLoggingOut && previous.session) return;
       await useAuthStore.persist.rehydrate();
+      if (!useAuthStore.getState().currentUserPubky) usePubchiStore.getState().clear();
       return;
     }
     this.cancelActiveAuthFlow();
@@ -560,7 +583,16 @@ export class AuthController {
     const epoch = this.epoch;
     const previousRestore = this.restorePromise;
     this.sessionRestore = null;
-    await useAuthStore.persist.rehydrate();
+    // Cleared in the same step as the account changes. React renders before the code after this `await` runs, and that
+    // render would give the new account the Pubchi of the old one.
+    const stopClearing = useAuthStore.subscribe(({ currentUserPubky }) => {
+      if (!currentUserPubky || currentUserPubky !== previous.currentUserPubky) usePubchiStore.getState().clear();
+    });
+    try {
+      await useAuthStore.persist.rehydrate();
+    } finally {
+      stopClearing();
+    }
     if (epoch !== this.epoch) return;
     if (!incoming) {
       useAuthStore.getState().init({
@@ -573,6 +605,8 @@ export class AuthController {
       });
     }
     const current = useAuthStore.getState();
+    if (!current.currentUserPubky || previous.currentUserPubky !== current.currentUserPubky)
+      usePubchiStore.getState().clear();
     if (previous.currentUserPubky !== current.currentUserPubky) {
       clearAllQueryClients();
       postStreamQueue.clear();
@@ -782,6 +816,9 @@ export class AuthController {
         resetTabStore(useSettingsStore, true);
         resetTabStore(useNotificationStore, true);
         LocksController.clearLocalSession();
+        if (previous.currentUserPubky) {
+          await this.clearPubchiOwnerState(previous.currentUserPubky, () => this.isCurrentGeneration(generation));
+        }
       }
       if (gated) {
         // Before account preparation: a failed cleanup then retains the admitted session for its retry.
@@ -800,6 +837,7 @@ export class AuthController {
       }
       await this.prepareAccount(generation);
       if (!this.isCurrentGeneration(generation)) throw createCanceledError();
+      void this.retryPubchiRevocations(pubky);
       void this.retrySessionRetirement(previous.session);
       if (!this.isCurrentGeneration(generation)) throw createCanceledError();
       if (
@@ -1031,7 +1069,7 @@ export class AuthController {
    * and the last_read-sync `sessionStorage` cursors.
    * Used after explicit logout. Failed restoration never clears account data.
    */
-  private static async cleanupLocalState(isCurrent: () => boolean, persist = true) {
+  private static async cleanupLocalState(isCurrent: () => boolean, persist = true, pubchiOwner?: string) {
     if (!isCurrent()) return;
     this.cancelModerationFollow();
     // The last_read SSE cursor lives in sessionStorage; clear before the next account might reuse the same tab.
@@ -1063,6 +1101,8 @@ export class AuthController {
     await LocksController.logout(persist);
 
     if (!persist || !isCurrent()) return;
+    if (pubchiOwner) await this.clearPubchiOwnerState(pubchiOwner, isCurrent);
+    if (!isCurrent()) return;
     // Credential logout is already complete; cache cleanup cannot turn it into a failed sign-out.
     await this.bounded(clearDatabase(isCurrent), 'clearAccount', LOGOUT_TIMEOUT_MS, ErrorService.Local).catch(
       (error) => {
@@ -1072,6 +1112,32 @@ export class AuthController {
     if (!isCurrent()) return;
     // Skip post-migration resync — full cleanup resets all state
     useMigrationStore.getState().reset();
+  }
+
+  /** Keep failed device revocations for this account's next usable session. */
+  private static async retryPubchiRevocations(owner: string | null): Promise<void> {
+    if (!owner) return;
+    try {
+      await PubchiApplication.unpublishKnownDelegations(owner, { attemptRemote: true, includeLocalKeys: false });
+    } catch (error) {
+      if (!isAppError(error)) toAppError(error, ErrorService.Pubchi, 'retryDeviceRevocations');
+    }
+  }
+
+  private static async clearPubchiOwnerState(owner: string, isCurrent: () => boolean): Promise<void> {
+    if (!isCurrent()) return;
+    await this.bounded(
+      PubchiApplication.clearOwnerData(owner, isCurrent),
+      'clearPubchiOwner',
+      LOGOUT_TIMEOUT_MS,
+      ErrorService.Pubchi,
+    ).catch((error) => {
+      if (!isAppError(error)) toAppError(error, ErrorService.Pubchi, 'clearPubchiOwner');
+    });
+    if (isCurrent()) {
+      clearLocalCursors(owner);
+      clearProactiveLocalState(owner);
+    }
   }
 
   /**
@@ -1208,8 +1274,12 @@ export class AuthController {
     }
   }
 
-  /** Logs out the current user from both the homeserver and local application state. */
-  static async logout(): Promise<void> {
+  /**
+   * Logs out the current user from both the homeserver and local application state.
+   * @param onPubchiAccessKept - Called when this browser's access to the Pubchi could not be removed, so that the page
+   * can say it in the user's language. The removal stays queued for the account's next sign-in here.
+   */
+  static async logout(onPubchiAccessKept?: () => void): Promise<void> {
     const owner = Symbol('logout');
     this.restoreVersion++;
     this.sessionRestore = null;
@@ -1284,21 +1354,45 @@ export class AuthController {
         // The locked commit may have recovered revocation obligations hidden by a previous tab-only logout.
         record = committed;
       }
-      // The tab-only fallback must never enqueue metadata over the retained durable credentials.
-      const { storage } = useAuthStore.persist.getOptions();
-      if (!persisted && storage)
-        useAuthStore.persist.setOptions({ storage: { ...storage, setItem: () => {}, removeItem: () => {} } });
-      try {
-        snapshot.init({ ...record, generation: localGeneration, session: null });
-      } finally {
-        if (!persisted) useAuthStore.persist.setOptions({ storage });
-      }
-      // Before the remote wait: a sign-in from another tab meanwhile would skip cleanup and inherit the preference.
-      clearThemePreference();
       const isCurrent = () =>
         this.epoch === epoch &&
         useAuthStore.getState().generation === localGeneration &&
         (!persisted || this.isCurrentGeneration(localGeneration));
+      const signedOut = { ...record, generation: localGeneration, session: null };
+      const signOutTab = () => {
+        // The tab-only fallback must never enqueue metadata over the retained durable credentials.
+        if (persisted) snapshot.init(signedOut);
+        else changeAuthWithoutPersisting(() => snapshot.init(signedOut));
+      };
+      // Before the remote waits: a sign-in from another tab meanwhile would skip cleanup and inherit the preference.
+      clearThemePreference();
+      // Only the outgoing session can revoke this browser's Pubchi access. The sign-out is stored before this wait, so
+      // closing the tab cannot undo it. The tab adopts the stored record now, so that a reaction of another tab does
+      // not look like a newer sign-in, but it holds the account and session until the homeserver answers.
+      if (snapshot.currentUserPubky) {
+        const { session, currentUserPubky, hasProfile, restoreStatus } = snapshot;
+        changeAuthWithoutPersisting(() =>
+          snapshot.init({ ...signedOut, session, currentUserPubky, hasProfile, restoreStatus }),
+        );
+        // The application records pending revocations before touching the network.
+        await this.bounded(
+          PubchiApplication.unpublishKnownDelegations(currentUserPubky, { attemptRemote: true }),
+          'revokePubchiDevices',
+          LOGOUT_TIMEOUT_MS,
+          ErrorService.Pubchi,
+        )
+          .then(({ failed }) => {
+            if (failed.length && isCurrent()) onPubchiAccessKept?.();
+          })
+          .catch(() => {});
+        if (!isCurrent()) {
+          // A canceled sign-out must not leave this tab with a session that the stored record no longer has.
+          if (useAuthStore.getState().generation === localGeneration) signOutTab();
+          await this.syncSessionFromStorage();
+          throw createCanceledError();
+        }
+      }
+      signOutTab();
       const remote = Promise.allSettled([
         ...pendingRetirements(record).map((ref) => this.retireSession(ref, snapshot.session)),
         this.retireLegacyCookieSessions(),
@@ -1314,7 +1408,7 @@ export class AuthController {
               Logger.warn('Local sign-out completed; remote revocation could not be confirmed.');
           })
           .catch(() => {});
-      await this.cleanupLocalState(isCurrent, persisted);
+      await this.cleanupLocalState(isCurrent, persisted, snapshot.currentUserPubky ?? undefined);
       if (!isCurrent()) {
         await this.syncSessionFromStorage();
         throw createCanceledError();

@@ -33,7 +33,8 @@ Hard constraints (review-enforced, not compiler-enforced; `docs/architecture.md`
   localStorage record that must survive logout, through a never-throwing `src/libs/<domain>/` helper (#3140, #3206;
   `docs/architecture.md`).
 - Coordinators NEVER call Application; they go through Controllers.
-- Application NEVER accesses Stores and never calls Controllers; only Controllers manage stores.
+- Application NEVER accesses Stores and never calls Controllers; only Controllers manage stores. One exception: the auth
+  store clears the Pubchi store in the same step as an account change (ADR-0032).
 - Services NEVER access Stores, except session reads in `HomeserverService` / `LocksService` via `getState()`
   (ADR-0004/0024), including auth failure metadata and the Locks creator-owner check against the current app account;
   reads only, never writes.
@@ -106,6 +107,7 @@ Controller naming encodes IO: `fetch*` network only, `get*` local only, `getMany
 - Dexie schema: one `DB_VERSION` (5 since the `drafts` table, ADR-0031); a mismatch recreates the database. Bumping it or
   changing an index map is a reviewed decision, never a side effect, and ships with a CI-task PR for the Docker build
   arg. `docs/data-patterns.md`, ADR-0019
+  The proposed [Pubchi exception](docs/adr/0032-pubchi-assisted-integration.md) keeps device keys and pending writes in a separate durable database.
 - When a feature adds or changes user-facing copy, follow [the translation workflow](docs/localization.md#translating-a-feature) in the same PR. Read the calling screen, update the English source and all five next-intl catalogs, and check the rendered wording. Preserve user-authored content.
 - `src/config/*` limits are product-wide policy: never tune one for a local fix, and never reduce visible behaviour
   (counts, actions, states, routes) to fix a bug.

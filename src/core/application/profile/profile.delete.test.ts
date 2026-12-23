@@ -1,3 +1,4 @@
+import type { SessionInfo } from '@synonymdev/pubky';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfileApplication } from '@/application/profile/profile';
@@ -8,6 +9,7 @@ import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { stubMemoryHomeserver } from '@/test-utils/homeserver';
+import { asOpaque } from '@/test-utils/type-assertions';
 
 // Mock LocalProfileService
 vi.mock('@/services/local/profile/profile', () => ({
@@ -31,6 +33,9 @@ describe('ProfileApplication.commitDelete', () => {
   const deleted = () => homeserver.spies.delete.mock.calls.map(([deletedUrl]) => deletedUrl);
   const remaining = async () =>
     (await Promise.all(TREES.map((tree) => HomeserverService.listAll({ baseDirectory: url(tree) })))).flat();
+
+  const signInWith = (capabilities: string[]) =>
+    vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockReturnValue(asOpaque<SessionInfo>({ capabilities }));
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -86,6 +91,55 @@ describe('ProfileApplication.commitDelete', () => {
       notFoundOk: true,
     });
     expect(await remaining()).toEqual([]);
+  });
+
+  describe('Pubchi data', () => {
+    const PUBLIC_FILE = '/pub/app.pubchi/v1/bot.json';
+    const PRIVATE_FILE = '/priv/app.pubchi/v1/context.json';
+    const stored = (path: string) => homeserver.session.storage.exists(path);
+
+    it.each([
+      ['the Pubchi grant', ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw']],
+      ['a root grant', ['/:rw']],
+    ])('is deleted with the account when the session has %s', async (_name, capabilities) => {
+      signInWith(capabilities);
+      await seed([V1_PROFILE, PUBLIC_FILE, '/pub/app.pubchi/v1/suggestions/one.json', PRIVATE_FILE]);
+
+      await ProfileApplication.commitDelete({ pubky });
+
+      expect(await stored(PUBLIC_FILE)).toBe(false);
+      expect(await stored('/pub/app.pubchi/v1/suggestions/one.json')).toBe(false);
+      expect(await stored(PRIVATE_FILE)).toBe(false);
+      expect(await remaining()).toEqual([]);
+      expect(deleted().at(-1)).toBe(url(V1_PROFILE));
+    });
+
+    it('does not stop the deletion of an account whose session cannot reach it', async () => {
+      signInWith(['/pub/social/v1/:rw', '/priv/social/:rw', '/priv/app.pubky/v1/:rw']);
+      await seed([V1_PROFILE, PUBLIC_FILE, PRIVATE_FILE]);
+      const listAll = homeserver.spies.listAll.getMockImplementation()!;
+      homeserver.spies.listAll.mockImplementation(async (params) => {
+        if (params.baseDirectory.includes('app.pubchi')) throw new Error('403 Forbidden');
+        return listAll(params);
+      });
+
+      await ProfileApplication.commitDelete({ pubky });
+
+      expect(await remaining()).toEqual([]);
+      expect(homeserver.spies.listAll.mock.calls.some(([params]) => params.baseDirectory.includes('app.pubchi'))).toBe(
+        false,
+      );
+    });
+
+    it('deletes only the public files when the session covers only those', async () => {
+      signInWith(['/pub/:rw']);
+      await seed([V1_PROFILE, PUBLIC_FILE, PRIVATE_FILE]);
+
+      await ProfileApplication.commitDelete({ pubky });
+
+      expect(await stored(PUBLIC_FILE)).toBe(false);
+      expect(await stored(PRIVATE_FILE)).toBe(true);
+    });
   });
 
   it('deletes both profiles last, the 0.x one before the v1 one, even when the account has only those', async () => {

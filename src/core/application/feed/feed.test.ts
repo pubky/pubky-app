@@ -1,9 +1,11 @@
+import { Keypair, type SessionInfo } from '@synonymdev/pubky';
 import { buildUri, decodeObject, type Feed, feedId, feedPaths, listPrefix } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { db } from '@/database/franky/franky';
+import { getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { AppError } from '@/libs/error/error';
 import {
   ClientErrorCode,
@@ -15,6 +17,9 @@ import {
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
+import { listPubchiFeedProvenance, provenanceUri, recordPubchiBuiltFeed } from '@/libs/pubchi/feed-provenance';
+import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { FeedModel } from '@/models/feed/feed';
 import { buildFeedStreamId } from '@/models/feed/feed.helpers';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
@@ -25,8 +30,10 @@ import { FeedNormalizer } from '@/pipes/feed/feed.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { installHomeserverWriteRetryDependenciesForTests } from '@/services/homeserver/write-retry';
 import { LocalFeedService } from '@/services/local/feed/feed';
+import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
 import { stubMemoryHomeserver } from '@/test-utils/homeserver';
 import { freezeSpecClock, restoreSpecClock } from '@/test-utils/spec-clock';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { VRT_FROZEN_NOW_MS } from '@/test-utils/vrt.clock';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 import { FeedApplication } from './feed';
@@ -498,6 +505,235 @@ describe('FeedApplication', () => {
     });
   });
 
+  describe('persist (update) of a feed that Pubchi built', () => {
+    const bot = Keypair.random().publicKey.z32();
+    const record = (id: string) => ({
+      schema: 'pubchi-feed-provenance',
+      version: 1,
+      feed_id: id,
+      created_at: 1_700_000_000,
+      proposal_hash: 'a'.repeat(64),
+      bot,
+      ext: { another_writer: true },
+    });
+    const recordPath = (id: string) => provenanceUri(owner, id).slice(`pubky://${owner}`.length);
+    const storedRecord = async (id: string): Promise<unknown> =>
+      JSON.parse(new TextDecoder().decode(await storedBytes(recordPath(id))));
+    const signInWith = (capabilities: string[]) =>
+      vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockReturnValue(asOpaque<SessionInfo>({ capabilities }));
+    const setPubchiEnabled = (enabled: boolean) => {
+      process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = String(enabled);
+      resetRuntimeConfigForTests();
+    };
+    let readText: ReturnType<typeof vi.fn<(url: string) => Promise<string | null>>>;
+    const feed = built();
+    const moved = built({ sort: 'popularity' });
+    const edit = (next = moved) =>
+      FeedApplication.persist({ userId: owner, params: { feed: next, existingId: feed.id } });
+
+    beforeEach(async () => {
+      installWebLocks();
+      setPubchiEnabled(true);
+      signInWith(['/:rw']);
+      await LocalPubchiBindingService.upsert(
+        asOpaque<Parameters<typeof LocalPubchiBindingService.upsert>[0]>({
+          id: `${owner}:${bot}`,
+          owner,
+          bot,
+          status: 'active',
+        }),
+      );
+      readText = vi.fn(async (url: string) => {
+        const path = url.slice(`pubky://${owner}`.length);
+        return (await storedExists(path)) ? new TextDecoder().decode(await storedBytes(path)) : null;
+      });
+      vi.spyOn(HomeserverService, 'requestRawText').mockImplementation(
+        asOpaque<typeof HomeserverService.requestRawText>(readText),
+      );
+      await FeedApplication.persist({ userId: owner, params: { feed } });
+      await homeserver.session.storage.putJson(recordPath(feed.id), record(feed.id));
+    });
+
+    afterEach(() => {
+      delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
+      resetRuntimeConfigForTests();
+    });
+
+    it('moves the record to the new id and keeps what it says', async () => {
+      await expect(edit()).resolves.toMatchObject({ id: moved.id });
+
+      expect(await storedExists(recordPath(feed.id))).toBe(false);
+      expect(await storedRecord(moved.id)).toEqual({
+        ...record(moved.id),
+        updated_at: expect.any(Number),
+      });
+      await expect(listPubchiFeedProvenance(owner)).resolves.toMatchObject([{ feed_id: moved.id }]);
+    });
+
+    it('still records a new proposal for the edited feed', async () => {
+      const row = await edit();
+      const proposal = asOpaque<Parameters<typeof recordPubchiBuiltFeed>[1]>({ bot, feed: 'new' });
+
+      await expect(recordPubchiBuiltFeed(owner, proposal, row!, feed.id)).resolves.toBe(true);
+
+      expect(await storedExists(recordPath(feed.id))).toBe(false);
+      const { proposal_hash: hash, ...rest } = record(moved.id);
+      expect(await storedRecord(moved.id)).toMatchObject(rest);
+      expect(await storedRecord(moved.id)).not.toMatchObject({ proposal_hash: hash });
+    });
+
+    it('keeps the record that the new id already has', async () => {
+      const existing = { ...record(moved.id), proposal_hash: 'b'.repeat(64) };
+      await homeserver.session.storage.putJson(recordPath(moved.id), existing);
+
+      await edit();
+
+      expect(await storedRecord(moved.id)).toEqual(existing);
+      expect(await storedExists(recordPath(feed.id))).toBe(false);
+    });
+
+    it.each([
+      { name: 'Pubchi is off', arrange: () => setPubchiEnabled(false), next: moved },
+      {
+        name: 'the session has no private grant',
+        arrange: () => signInWith(['/pub/:rw', '/priv/social/:rw']),
+        next: moved,
+      },
+      { name: 'the id stays', arrange: () => undefined, next: built({ name: 'Renamed' }) },
+      {
+        name: 'the account has no Pubchi, with a session that may read everything',
+        arrange: () => getPubchiDatabase().bindings.clear(),
+        next: moved,
+      },
+    ])('sends no request about the record when $name', async ({ arrange, next }) => {
+      await arrange();
+
+      await expect(edit(next)).resolves.toMatchObject({ id: next.id });
+
+      expect(readText).not.toHaveBeenCalled();
+      expect(homeserver.spies.request).not.toHaveBeenCalled();
+      expect(await storedRecord(feed.id)).toEqual(record(feed.id));
+    });
+
+    it('saves the edited feed also when the record cannot be moved', async () => {
+      homeserver.spies.request.mockRejectedValue(refusedWrite());
+
+      await expect(edit()).resolves.toMatchObject({ id: moved.id });
+
+      expect(await FeedModel.table.get(moved.id)).toBeDefined();
+      expect(await storedExists(feedPaths(moved.id).private)).toBe(true);
+      expect(await storedRecord(feed.id)).toEqual(record(feed.id));
+    });
+
+    it('moves nothing once the account has changed', async () => {
+      let current = true;
+      homeserver.spies.deleteIdempotent.mockImplementation(async () => {
+        current = false;
+      });
+
+      await FeedApplication.persist({
+        userId: owner,
+        params: { feed: moved, existingId: feed.id },
+        isCurrent: () => current,
+      });
+
+      expect(readText).not.toHaveBeenCalled();
+      expect(await storedRecord(feed.id)).toEqual(record(feed.id));
+    });
+
+    it('releases the feed lock when the record is never answered', async () => {
+      // Only the timers are faked: IndexedDB schedules its work with `setImmediate`.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const asked = Promise.withResolvers<void>();
+        readText.mockImplementationOnce(() => {
+          asked.resolve();
+          return new Promise(() => undefined);
+        });
+        const editing = edit();
+        await asked.promise;
+        const queued = FeedApplication.persist({ userId: owner, params: { feed: built({ tags: ['next'] }) } });
+
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        await expect(editing).resolves.toMatchObject({ id: moved.id });
+        await expect(queued).resolves.toMatchObject({ tags: ['next'] });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('leaves the record alone when it is answered after the edit has ended', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        // The real service checks the fence of a write right before it is sent.
+        const write = homeserver.spies.request.getMockImplementation()!;
+        homeserver.spies.request.mockImplementation(async (params) => {
+          params.fence?.assertCurrent();
+          return write(params);
+        });
+        const asked = Promise.withResolvers<void>();
+        const slow = Promise.withResolvers<void>();
+        const read = readText.getMockImplementation()!;
+        readText.mockImplementationOnce(async (url) => {
+          asked.resolve();
+          await slow.promise;
+          return read(url);
+        });
+        const editing = edit();
+        await asked.promise;
+        await vi.advanceTimersByTimeAsync(5_000);
+        await editing;
+
+        slow.resolve();
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(await storedRecord(feed.id)).toEqual(record(feed.id));
+        expect(await storedExists(recordPath(moved.id))).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('releases the feed lock when the Pubchi database does not answer', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const asked = Promise.withResolvers<void>();
+        vi.spyOn(LocalPubchiBindingService, 'readActive').mockImplementationOnce(() => {
+          asked.resolve();
+          return new Promise(() => undefined);
+        });
+        const editing = edit();
+        await asked.promise;
+
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        await expect(editing).resolves.toMatchObject({ id: moved.id });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('releases the feed lock when the moved record is never stored', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const written = Promise.withResolvers<void>();
+        homeserver.spies.request.mockImplementationOnce(() => {
+          written.resolve();
+          return new Promise(() => undefined);
+        });
+        const editing = edit();
+        await written.promise;
+
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        await expect(editing).resolves.toMatchObject({ id: moved.id });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('prepareUpdateParams', () => {
     it('merges changes over the stored row and sanitizes the icon', async () => {
       const feed = built();
@@ -519,7 +755,26 @@ describe('FeedApplication', () => {
   });
 
   describe('commitDelete', () => {
-    it('deletes the row, both stored paths and the stream caches', async () => {
+    const signInWith = (capabilities: string[]) =>
+      vi.spyOn(HomeserverService, 'getCurrentSessionInfo').mockReturnValue(asOpaque<SessionInfo>({ capabilities }));
+
+    beforeEach(() => void signInWith(['/:rw']));
+
+    it('does not touch the Pubchi folder without its grant, and still deletes the feed', async () => {
+      signInWith(['/pub/social/v1/:rw', '/priv/social/:rw', '/pub/app.pubchi/v1/:rw']);
+      const feed = built();
+      await FeedApplication.persist({ userId: owner, params: { feed } });
+
+      await expect(FeedApplication.commitDelete({ userId: owner, params: { feedId: feed.id } })).resolves.toBe(true);
+
+      expect(await storedExists(feedPaths(feed.id).private)).toBe(false);
+      expect(homeserver.spies.deleteIdempotent.mock.calls.map(([url]) => url)).toEqual([
+        `pubky://${owner}${feedPaths(feed.id).public}`,
+        `pubky://${owner}${feedPaths(feed.id).private}`,
+      ]);
+    });
+
+    it('deletes the row, stored feed and provenance, and stream caches', async () => {
       const feed = built();
       const created = await FeedApplication.persist({ userId: owner, params: { feed } });
       await homeserver.session.storage.putBytes(feedPaths(feed.id).public, feed.body);
@@ -534,6 +789,7 @@ describe('FeedApplication', () => {
       expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
       expect(homeserver.spies.deleteIdempotent.mock.calls).toEqual([
         [`pubky://${owner}${feedPaths(feed.id).public}`],
+        [provenanceUri(owner, feed.id)],
         [`pubky://${owner}${feedPaths(feed.id).private}`],
       ]);
     });
@@ -570,7 +826,7 @@ describe('FeedApplication', () => {
       await expect(FeedApplication.commitDelete({ userId: owner, params: { feedId: feed.id } })).resolves.toBe(true);
 
       expect(await FeedModel.table.get(feed.id)).toBeUndefined();
-      expect(homeserver.spies.deleteIdempotent).toHaveBeenCalledTimes(2);
+      expect(homeserver.spies.deleteIdempotent).toHaveBeenCalledTimes(3);
     });
 
     it('throws when the homeserver delete fails', async () => {
@@ -622,7 +878,10 @@ describe('FeedApplication', () => {
 
       await expect(FeedApplication.commitDelete({ userId: owner, params: { feedId: feed.id } })).rejects.toBe(failure);
 
-      expect(homeserver.spies.deleteIdempotent).toHaveBeenCalledOnce();
+      expect(homeserver.spies.deleteIdempotent.mock.calls).toEqual([
+        [`pubky://${owner}${feedPaths(feed.id).public}`],
+        [provenanceUri(owner, feed.id)],
+      ]);
     });
 
     it('refuses an id the data model cannot spell as a validation error', async () => {

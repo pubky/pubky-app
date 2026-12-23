@@ -24,6 +24,41 @@ export class TagController {
     await TagApplication.commitCreate({ tagList: [tag], isCurrent: captureViewerSession() });
   }
 
+  /** `onBeforeWrite` gets the hash of the tag file right before it is sent, and not at all when the tag exists. */
+  static async commitCreatePreservingExisting(
+    params: TTagEventParams,
+    onBeforeWrite?: (tagDocumentSha256: string) => Promise<void>,
+  ) {
+    const results = await TagApplication.commitCreate({
+      tagList: [TagNormalizer.from(params)],
+      isCurrent: captureViewerSession(),
+      preserveExisting: true,
+      onBeforeWrite,
+    });
+    return results?.[0];
+  }
+
+  static async materializeForDelete(params: TTagEventParams): Promise<void> {
+    await TagApplication.materializeForDelete({ ...params, isCurrent: captureViewerSession() });
+  }
+
+  /** Resolves `false` when nothing was removed, for example because the session changed meanwhile. */
+  static async commitDeleteIfUnchanged(params: TTagEventParams, expectedHash: string): Promise<boolean> {
+    const { tagUrl, label, taggerId, taggedId, taggedKind } = TagNormalizer.from(params);
+    return TagApplication.commitDeleteIfUnchanged(
+      {
+        tagUrl,
+        label,
+        taggerId,
+        taggedId,
+        taggedKind,
+        isCurrent: captureViewerSession(),
+        canWrite: captureSessionWriteAccess(),
+      },
+      expectedHash,
+    );
+  }
+
   /**
    * Delete a tag
    * @param params - Parameters object

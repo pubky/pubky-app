@@ -1,10 +1,13 @@
 'use client';
 import { Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { SETTINGS_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
+import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useDeleteAccount } from '@/hooks/useDeleteAccount/useDeleteAccount';
+import { usePubchiDataNotice } from '@/hooks/usePubchiDataNotice/usePubchiDataNotice';
 
 interface DialogDeleteAccountProps {
   isOpen: boolean;
@@ -12,6 +15,7 @@ interface DialogDeleteAccountProps {
 }
 export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDeleteAccountProps) {
   const ui = useTranslations('DialogDeleteAccount');
+  const pubchiNotice = usePubchiDataNotice(isOpen);
   const { handleDeleteAccount, isDeleting, isWaiting, progress } = useDeleteAccount(isOpen);
 
   // Deletion cannot be interrupted, so block dismissal (cancel, X, overlay, Escape) while it runs
@@ -30,6 +34,17 @@ export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDelete
         <Typography className="text-base leading-6 font-normal tracking-wide text-foreground/80">
           {ui('areYouSureYourAccountInformationCannotBe')}
         </Typography>
+        {pubchiNotice ? (
+          <Typography size="sm" className="text-muted-foreground" data-testid="delete-account-pubchi-notice">
+            {ui.rich(pubchiNotice === 'stays' ? 'pubchiStays' : 'pubchiMayStay', {
+              link: (chunks) => (
+                <Link href={SETTINGS_ROUTES.PUBCHI} onClick={() => handleOpenChange(false)} className="underline">
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </Typography>
+        ) : null}
         <DialogFooter>
           <Button
             id="delete-account-confirm-btn"

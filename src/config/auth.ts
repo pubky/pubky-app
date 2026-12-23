@@ -1,5 +1,6 @@
 import type { Capabilities } from '@synonymdev/pubky';
 import { LOCKS_GUARDED_CONTENT_PATH } from '@/config/locks';
+import { PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY } from '@/libs/pubchi/capabilities';
 
 export { getAuthClientId } from '@/libs/runtime-config/runtime-config';
 
@@ -18,6 +19,21 @@ export const SOCIAL_V1_APP_CAPABILITIES = [
   '/pub/social/v1/:rw',
   '/priv/social/v1/:rw',
   '/priv/app.pubky/v1/:rw',
+] as const satisfies readonly Capabilities[];
+
+/** Pubchi upgrades add these namespaces to the existing App grant. */
+export const PUBCHI_CAPABILITIES = [
+  `${PUBCHI_HOMESERVER_DIRECTORY}:rw`,
+  `${PUBCHI_PRIVATE_DIRECTORY}:rw`,
+] as const satisfies readonly Capabilities[];
+
+export const SOCIAL_V1_POSTS_DIRECTORY = '/pub/social/v1/posts/';
+export const SOCIAL_V1_TAGS_DIRECTORY = '/pub/social/v1/tags/';
+
+/** Social writes described by the Pubchi bot contract. */
+export const PUBCHI_BOT_WRITE_CAPABILITIES = [
+  `${SOCIAL_V1_POSTS_DIRECTORY}:w`,
+  `${SOCIAL_V1_TAGS_DIRECTORY}:w`,
 ] as const satisfies readonly Capabilities[];
 
 /**

@@ -8,7 +8,13 @@ import { DraftApplication } from '@/application/draft/draft';
 import { LocksApplication } from '@/application/locks/locks';
 import { SettingsApplication } from '@/application/settings/settings';
 import { UserApplication } from '@/application/user/user';
-import { APP_CAPABILITIES, getAuthClientId, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from '@/config/auth';
+import {
+  APP_CAPABILITIES,
+  getAuthClientId,
+  LOCKS_CAPABILITIES,
+  PUBCHI_CAPABILITIES,
+  SOCIAL_V1_APP_CAPABILITIES,
+} from '@/config/auth';
 import { getHomeserverCapabilities, HOMESERVER_CAPABILITIES } from '@/config/network';
 import { THEME_STORAGE_KEY } from '@/config/theme';
 import { LocksController } from '@/controllers/locks/locks';
@@ -37,10 +43,18 @@ import {
   PREVIOUS_AUTH_PERSIST_KEY,
   SETTINGS_PERSIST_KEY,
 } from '@/stores/persistedKeys';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { settingsInitialState } from '@/stores/settings/settings.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { AuthController } from './auth';
+
+vi.mock('@/application/pubchi/pubchi', () => ({
+  PubchiApplication: {
+    unpublishKnownDelegations: vi.fn().mockResolvedValue({ failed: [] }),
+    clearOwnerData: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 vi.mock('@/database/franky/franky.helpers', () => ({ clearDatabase: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/coordinators/notifications/notifications', () => ({ NotificationCoordinator: { resetInstance: vi.fn() } }));
@@ -575,6 +589,16 @@ describe('grant-only session lifecycle', () => {
     await expect(result!.awaitApproval).rejects.toMatchObject({ name: 'AuthApprovalMismatch', reason: 'capabilities' });
     expect(useAuthStore.getState().session).toBe(narrowGrant);
   });
+  // An upgrade can skip the migration gate. The feed builder relies on this and does not check the scope itself.
+  it('asks for the social v1 scopes in every upgrade and refuses a grant without them', async () => {
+    const flow = startFlow();
+    const result = await AuthController.requestCapabilities(PUBCHI_CAPABILITIES);
+    const requested = vi.mocked(AuthApplication.startGrantFlow).mock.calls[0][0].capabilities.split(',');
+    expect(requested).toEqual(expect.arrayContaining([...SOCIAL_V1_APP_CAPABILITIES]));
+    flow.approval.resolve(grantSession([APP_CAPABILITIES, ...PUBCHI_CAPABILITIES]));
+    await expect(result!.awaitApproval).rejects.toMatchObject({ name: 'AuthApprovalMismatch', reason: 'capabilities' });
+    expect(useAuthStore.getState().session).toBe(narrowGrant);
+  });
   it('keeps the old session on cancel even if its approval arrives later', async () => {
     const flow = startFlow();
     const result = await AuthController.requestCapabilities();
@@ -772,6 +796,8 @@ describe('grant-only session lifecycle', () => {
     expect(useOnboardingStore.getState()).toMatchObject({ secretKey: null, mnemonic: null, signupAttempt: null });
   });
   it('preserves account-local state when another tab upgrades the same account', async () => {
+    usePubchiStore.getState().setConfig(null, PUBKY);
+    usePubchiStore.getState().addConversationTurn({ role: 'user', text: 'same-account context' }, PUBKY);
     useSettingsStore.getState().setMutedUsers(['same-account-mute']);
     const locksSession = asOpaque<LocksSession>({});
     useLocksAuthStore
@@ -798,7 +824,33 @@ describe('grant-only session lifecycle', () => {
       locksSessionSecret: 'same-account-lock-secret',
     });
     expect(SettingsApplication.initializeSettings).not.toHaveBeenCalled();
+    expect(usePubchiStore.getState().conversation.turns).toEqual([{ role: 'user', text: 'same-account context' }]);
   });
+  it.each([null, OTHER_PUBKY])(
+    'clears private Pubchi UI after storage sync changes the account to %s',
+    async (owner) => {
+      usePubchiStore.getState().setConfig(null, PUBKY);
+      usePubchiStore.getState().addConversationTurn({ role: 'user', text: 'private previous account' }, PUBKY);
+      usePubchiStore.getState().openFlyout();
+      usePubchiStore.getState().openFeedBuilder();
+      await AuthApplication.commitPersistedAuth(
+        {
+          generation: 'pubchi-external-transition',
+          currentUserPubky: owner,
+          sessionReference: null,
+          hasProfile: owner ? true : null,
+          retiringSession: null,
+        },
+        '',
+      );
+
+      await AuthController.syncSessionFromStorage();
+
+      expect(usePubchiStore.getState().conversation.turns).toEqual([]);
+      expect(usePubchiStore.getState().flyout.open).toBe(false);
+      expect(usePubchiStore.getState().feedBuilder.open).toBe(false);
+    },
+  );
   it('fences a pending save when another tab commits logout', async () => {
     const flow = startFlow();
     const result = await AuthController.requestCapabilities();
