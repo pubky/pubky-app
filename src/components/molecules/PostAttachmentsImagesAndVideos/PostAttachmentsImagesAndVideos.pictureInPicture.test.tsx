@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import useEmblaCarousel from 'embla-carousel-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 import { PostAttachmentsImagesAndVideos } from './PostAttachmentsImagesAndVideos';
@@ -162,6 +163,145 @@ describe('PostAttachmentsImagesAndVideos - a playing video when an edit removes 
       expect(pause).not.toHaveBeenCalled();
       expect(exit).not.toHaveBeenCalled();
       expect(session.metadata).toBe(metadata);
+    });
+  });
+});
+
+describe('PostAttachmentsImagesAndVideos - a playing video in the open lightbox when an edit removes an attachment', () => {
+  const exit = vi.fn(() => Promise.resolve());
+  const session = { metadata: null as unknown, playbackState: 'none', setActionHandler: vi.fn() };
+  const setWindow = (value: HTMLVideoElement | null) =>
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, writable: true, value });
+  /** Embla's selected slide, and its word that it changed. */
+  const select = (index: number, event: 'select' | 'reInit') => {
+    mockEmblaApi.selectedScrollSnap.mockReturnValue(index);
+    act(() => {
+      mockEmblaApi.on.mock.calls.filter(([type]) => type === event).forEach(([, listener]) => listener());
+    });
+  };
+  /** The slide the carousel is given to stay on. */
+  const startIndex = () => vi.mocked(useEmblaCarousel).mock.lastCall?.[0]?.startIndex;
+
+  const layouts = {
+    default: (media: AttachmentConstructed[]) => <PostAttachmentsImagesAndVideos imagesAndVideos={media} />,
+    list: (media: AttachmentConstructed[]) => <PostAttachmentsImagesAndVideos imagesAndVideos={media} variant="list" />,
+    cards: (media: AttachmentConstructed[]) => (
+      <PostAttachmentsImagesAndVideos
+        imagesAndVideos={media}
+        renderTrigger={({ openPreview }) => <button onClick={(event) => openPreview(0, event)}>house-1.jpg</button>}
+      />
+    ),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    session.metadata = null;
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(init: object) {
+          Object.assign(this, init);
+        }
+      },
+    );
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: session });
+    Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+    setWindow(null);
+  });
+
+  afterEach(() => {
+    mockEmblaApi.selectedScrollSnap.mockReturnValue(0);
+    vi.unstubAllGlobals();
+    delete (navigator as { mediaSession?: unknown }).mediaSession;
+    delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    delete (document as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+  });
+
+  /** Opens the lightbox on the first image, goes to the slide at `index` and plays its video. */
+  const playInLightbox = async (layout: keyof typeof layouts, media: AttachmentConstructed[], index: number) => {
+    const { rerender } = render(layouts[layout](media));
+    await userEvent.click(screen.getByRole('button', { name: 'house-1.jpg' }));
+    select(index, 'select');
+    const slides = within(screen.getByRole('dialog')).getAllByRole('group');
+    const playing = within(slides[index]).getByTestId('video') as HTMLVideoElement;
+    const pause = vi.spyOn(playing, 'pause').mockImplementation(() => {});
+    Object.defineProperty(playing, 'paused', { configurable: true, value: false });
+    fireEvent.play(playing);
+    expect(session.metadata).not.toBeNull();
+    return {
+      playing,
+      pause,
+      metadata: session.metadata,
+      edit: (after: AttachmentConstructed[]) => rerender(layouts[layout](after)),
+    };
+  };
+  const slideOf = (element: Element) =>
+    within(screen.getByRole('dialog'))
+      .getAllByRole('group')
+      .findIndex((slide) => slide.contains(element));
+
+  describe.each(['default', 'list', 'cards'] as const)('opened from the %s layout', (layout) => {
+    it.each([
+      ['before it', [image(1), video(2), image(3)], 1, [video(2), image(3)], 0],
+      ['after it', [image(1), video(2), image(3)], 1, [image(1), video(2)], 1],
+      ['before and after it', [image(1), video(1), video(2), image(3)], 2, [video(1), video(2)], 1],
+      [
+        'before the same file, attached twice (the first plays)',
+        [image(1), video(2), video(2)],
+        1,
+        [video(2), video(2)],
+        0,
+      ],
+      [
+        'before the same file, attached twice (the second plays)',
+        [image(1), video(2), video(2)],
+        2,
+        [video(2), video(2)],
+        1,
+      ],
+      ['that is the same file again, after it', [image(1), video(2), video(2)], 1, [image(1), video(2)], 1],
+    ])('keeps it playing on the selected slide: one %s', async (_name, before, from, after, to) => {
+      const { playing, pause, metadata, edit } = await playInLightbox(layout, before, from);
+
+      edit(after);
+
+      expect(playing.isConnected).toBe(true);
+      expect(slideOf(playing)).toBe(to);
+      expect(screen.getByText(`${to + 1}/${after.length}`)).toBeInTheDocument();
+      // Embla first says the old place again, then is set to the slide's new one.
+      expect(startIndex()).toBe(to);
+      select(from % after.length, 'reInit');
+      select(to, 'reInit');
+      expect(screen.getByText(`${to + 1}/${after.length}`)).toBeInTheDocument();
+      expect(session.metadata).toBe(metadata);
+      if (from === to) expect(pause).not.toHaveBeenCalled();
+    });
+
+    it('never pauses it, in the page or in its window, when one before it goes', async () => {
+      const { playing, pause, edit } = await playInLightbox(layout, [image(1), image(2), video(3)], 2);
+
+      edit([image(2), video(3)]);
+      setWindow(playing);
+      edit([video(3)]);
+
+      expect(playing.isConnected).toBe(true);
+      expect(pause).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['another video takes its place', [image(1), video(3)]],
+      ['nothing does', [image(1)]],
+    ])('pauses it, closes its window and lets the session go when it is removed itself: %s', async (_name, after) => {
+      const { playing, pause, edit } = await playInLightbox(layout, [image(1), video(2), video(3)], 1);
+      setWindow(playing);
+
+      edit(after);
+
+      expect(playing.isConnected).toBe(false);
+      expect(pause).toHaveBeenCalled();
+      expect(exit).toHaveBeenCalledTimes(1);
+      expect(session.metadata).toBeNull();
     });
   });
 });

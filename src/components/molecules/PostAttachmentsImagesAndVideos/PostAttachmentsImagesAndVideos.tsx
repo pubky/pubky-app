@@ -1,5 +1,5 @@
 'use client';
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import {
@@ -44,12 +44,14 @@ export const REMAINING_OVERLAY_CLASS =
   'absolute right-3 bottom-3 z-10 flex size-10 items-center justify-center rounded-full border border-secondary-foreground/40 bg-black/80 text-base font-bold text-white shadow-md';
 
 /**
- * A video tile's key: its file, not its place, so a playing one stays the same element when an edit removes an
- * attachment before it, and another one taking its place gets a player of its own, without the removed one's media
- * session or picture-in-picture. A file attached more than once is told apart by which of them it is.
+ * The key of a video tile, or of a lightbox slide: its file, not its place, so a playing video stays the same element
+ * when an edit removes an attachment before it, and another one taking its place gets a player (or a zoom) of its own,
+ * without the removed one's media session or picture-in-picture. A file attached more than once is told apart by which
+ * of them it is. `null` where there is none.
  */
-const getVideoKey = (media: readonly AttachmentConstructed[], index: number) => {
-  const { main } = media[index].urls;
+const getMediaKey = (media: readonly AttachmentConstructed[], index: number) => {
+  const main = media[index]?.urls.main;
+  if (main === undefined) return null;
   return `${main}#${media.slice(0, index).filter((each) => each.urls.main === main).length}`;
 };
 
@@ -103,7 +105,12 @@ export const PostAttachmentsImagesAndVideos = ({
   const [open, setOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [api, setApi] = useState<CarouselApi>();
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // The slide shown: its place, and its media, which it follows when an edit removes an attachment before it. Once
+  // that media is removed itself, its place counts, until embla names the slide shown instead.
+  const [current, setCurrent] = useState<{ index: number; key: string | null }>({ index: 0, key: null });
+  const selectSlide = (index: number) => setCurrent({ index, key: getMediaKey(imagesAndVideos, index) });
+  const keptIndex = imagesAndVideos.findIndex((_media, i) => getMediaKey(imagesAndVideos, i) === current.key);
+  const currentIndex = keptIndex === -1 ? current.index : keptIndex;
   // embla reads watchDrag on every pointer down, so swiping is decided per drag. A drag that starts on a zoomed image
   // pans it instead; the zoom frame says so on its own `data-zoomed`, so the carousel keeps no copy of it. A boolean
   // option would make embla re-initialise each time zoom crosses 1x. A second finger landing is a pinch, never a swipe.
@@ -117,17 +124,16 @@ export const PostAttachmentsImagesAndVideos = ({
   const openPreview = (index: number, event?: MouseEvent) => {
     event?.stopPropagation();
     if (event?.currentTarget instanceof HTMLElement) setPreviewTrigger(event.currentTarget);
-    setCurrentIndex(index);
+    selectSlide(index);
     setOpen(true);
   };
 
+  const syncSlide = useEffectEvent((index: number) => selectSlide(index));
   useEffect(() => {
     if (!api) {
       return;
     }
-    const onSelect = () => {
-      setCurrentIndex(api.selectedScrollSnap());
-    };
+    const onSelect = () => syncSlide(api.selectedScrollSnap());
     onSelect();
     api.on('select', onSelect);
     // 'reInit' fires when the slide list changes (e.g. an edit removed
@@ -220,7 +226,7 @@ export const PostAttachmentsImagesAndVideos = ({
                 </DialogTrigger>
               ) : isListVariant ? (
                 <Container
-                  key={getVideoKey(visibleMedia, i)}
+                  key={getMediaKey(visibleMedia, i)}
                   overrideDefaults
                   className={cn(LIST_TILE_CLASS, LIST_TILE_FRAME_CLASS, 'only:max-h-[theme(spacing.27)]')}
                 >
@@ -239,7 +245,7 @@ export const PostAttachmentsImagesAndVideos = ({
                 </Container>
               ) : (
                 <VideoWithPictureInPicture
-                  key={getVideoKey(visibleMedia, i)}
+                  key={getMediaKey(visibleMedia, i)}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
@@ -318,8 +324,8 @@ export const PostAttachmentsImagesAndVideos = ({
         >
           <CarouselContent className="-ml-3 items-center">
             {imagesAndVideos.map((media, i) => {
-              // Keyed by the media too: another attachment taking this slot gets a fresh slide, with no zoom carried over
-              const slideKey = `${i}-${media.urls.main}`;
+              // Another attachment taking this slot gets a fresh slide, with no zoom carried over
+              const slideKey = getMediaKey(imagesAndVideos, i);
               return (
                 <CarouselItem key={slideKey} className="basis-full pl-3">
                   {media.type.startsWith('image') ? (
