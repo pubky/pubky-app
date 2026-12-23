@@ -90,6 +90,7 @@ export enum SETTINGS_ROUTES {
   APPEARANCE = '/settings/appearance',
   LANGUAGE = '/settings/language',
   PRIVACY_SAFETY = '/settings/privacy-safety',
+  MEDIA = '/settings/media',
   MUTED_USERS = '/settings/muted-users',
   HELP = '/settings/help',
 }

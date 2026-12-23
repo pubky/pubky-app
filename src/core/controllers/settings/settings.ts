@@ -109,6 +109,14 @@ export class SettingsController {
   }
 
   /**
+   * Updates the links and media preferences and syncs to homeserver.
+   */
+  static async setLanguages(languages: string[]): Promise<void> {
+    useSettingsStore.getState().setLanguages(languages);
+    await this.commitUpdate();
+  }
+
+  /**
    * Muted users management (local-only, not synced to homeserver).
    * These methods update the local store directly without triggering
    * a homeserver sync since muted users are device-specific.

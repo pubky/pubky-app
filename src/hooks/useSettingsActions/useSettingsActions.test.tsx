@@ -13,6 +13,7 @@ const { mockSettingsController, mockIsAppError } = vi.hoisted(() => ({
     setHideActiveFriends: vi.fn(),
     setHideSearch: vi.fn(),
     setNeverShowPosts: vi.fn(),
+    setLanguages: vi.fn(),
   },
   mockIsAppError: vi.fn(),
 }));
@@ -59,6 +60,16 @@ describe('useSettingsActions', () => {
     });
 
     expect(mockSettingsController.setBlurCensored).toHaveBeenCalledWith(true);
+  });
+
+  it('calls SettingsController.setLanguages', async () => {
+    const { result } = renderHook(() => useSettingsActions());
+
+    await act(async () => {
+      await result.current.setLanguages(['de']);
+    });
+
+    expect(mockSettingsController.setLanguages).toHaveBeenCalledWith(['de']);
   });
 
   it('sets error on failure with AppError message', async () => {

@@ -2,8 +2,9 @@
 
 Captured from a Pinakes instance (`api_shape` 2) on 2026-11-04. Each file is the response body exactly as
 served (`curl -sS -o <file> '<url>'`), unmodified and unformatted, except the `*.enriched.json`
-files, which are not captures (see _Enriched fixtures_ below), and two captures with made-up ids (see
-_Edited captures_ below); `.prettierignore` keeps
+files and `search.related.because.json`, which are not captures (see _Enriched fixtures_ and
+_Related rows with `because`_ below), and two captures with made-up ids (see _Edited captures_
+below); `.prettierignore` keeps
 Prettier off them. They are typed against `../pinakes.types.ts` in `../pinakes.test.ts`, so a
 schema drift in a re-capture fails the typecheck.
 
@@ -28,6 +29,7 @@ schema drift in a re-capture fails the typecheck.
 | `by-uri.unreachable.json`       | 200  | `/v1/resources/by-uri?uri=https%3A%2F%2Fwww.binance.com%2F`                                                                                         | `WebPage`, status `unreachable`             |
 | `by-uri.instagram-blocked.json` | 200  | `/v1/resources/by-uri?uri=https%3A%2F%2Fwww.instagram.com%2Fp%2FEXAMPLE0000%2F` (captured 2026-11-25)                                               | `SocialMediaPosting`, `facts.blocked`       |
 | `by-uri.not-found.json`         | 404  | `/v1/resources/by-uri?uri=https%3A%2F%2Fexample.com%2Fpinakes-does-not-know-this-link-1104`                                                         | unknown link: `{"error": "link not known"}` |
+| `search.related.json`           | 200  | `/v1/search?related=0f3820de1c3532e8805674cc996978f9&limit=5`                                                                                       | 5 related cards of the video                |
 | `group.video.json`              | 200  | `/v1/groups/02fb8d65ac72842c9ddf06efdbcbf73b`                                                                                                       | group of 8 (`type` MusicRecording)          |
 | `search.type-facet.json`        | 200  | `/v1/search?facet=type&limit=1`                                                                                                                     | 68 card types with `type_path`              |
 
@@ -71,6 +73,18 @@ it is committed:
 - `by-uri.instagram-blocked.json`: the post's shortcode is replaced with `EXAMPLE0000` in `uri`, `refs`
   and `aliases`, the `hvrq` value of its share link is made up, and so is the card's `id`. The rest is as
   served.
+
+## Related rows with `because` (`search.related.because.json`): not captured
+
+The capture `search.related.json` has no `because` on its rows. `search.related.because.json` is
+an answer in the shape of `/v1/search?related=<id>` put together for the tests, not a body as
+served: two rows, the video and the paper, in the fields a search row has, each with
+`credits: []` and the same `because` as the Pinakes `Card.because` contract defines it (`shared`,
+here 8, and up to three `taggers`, here the same three made-up public keys on both rows). The paper's row
+is the one in `search.related.json`; the video's differs from `by-uri.video.json` in `group.size`
+and `also_on`. Unlike the captures it has a space after `:` and `,` and ends in a newline, and its
+`cursor` is `null`. `pinakes.test.ts` checks only that each row has a `because` in that shape.
+Replace it with a real capture once an instance serves `because`.
 
 To re-capture, run the same requests against a Pinakes instance and update the date above; do not
 edit the bodies by hand.

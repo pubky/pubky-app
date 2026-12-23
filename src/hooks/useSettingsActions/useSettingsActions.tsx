@@ -65,6 +65,8 @@ export function useSettingsActions(): UseSettingsActionsResult {
   const setNeverShowPosts = (neverShowPosts: boolean) =>
     run(() => SettingsController.setNeverShowPosts(neverShowPosts));
 
+  const setLanguages = (languages: string[]) => run(() => SettingsController.setLanguages(languages));
+
   return {
     setNotificationPreference,
     setShowConfirm,
@@ -75,6 +77,7 @@ export function useSettingsActions(): UseSettingsActionsResult {
     setHideActiveFriends,
     setHideSearch,
     setNeverShowPosts,
+    setLanguages,
     error,
   };
 }

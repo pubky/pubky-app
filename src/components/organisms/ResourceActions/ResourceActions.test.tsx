@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MENU_VARIANT } from '@/config/ui';
 import { PostController } from '@/controllers/post/post';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
+import { dedupeAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import type { NexusTag } from '@/services/nexus/nexus.types';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
@@ -1010,6 +1013,48 @@ describe('ResourceActions', () => {
       await waitFor(() => expect(mocks.shareUrl).toHaveBeenCalledWith('isbn:9780140328721'));
     });
 
+    it('adds the extra entries after its own, in the menu’s variant', async () => {
+      const extra = vi.fn(({ variant }: { variant: string }) => <div role="menuitem">{`Also on (${variant})`}</div>);
+      render(<ResourceActions uri={URI} tagsLabel="Tags on this song" linkUrl={LINK} extraMenuContent={extra} />);
+
+      openMenu('More options');
+
+      await waitFor(() =>
+        expect(menuLabels()).toEqual(['Copy link', 'Copy link to page', `Also on (${MENU_VARIANT.DROPDOWN})`]),
+      );
+    });
+
+    it('lists the other services last, one row per service under "Also on", in a menu that scrolls', async () => {
+      render(
+        <ResourceActions
+          uri={URI}
+          tagsLabel="Tags on this song"
+          linkUrl={LINK}
+          title="Bohemian Rhapsody"
+          extraMenuContent={({ variant, closeMenu }) => (
+            <ResourceAlsoOn alsoOn={dedupeAlsoOn(videoFixture.also_on)} variant={variant} closeMenu={closeMenu} />
+          )}
+        />,
+      );
+
+      openMenu('More options');
+
+      const menu = await screen.findByRole('menu');
+      expect(menuLabels()).toEqual([
+        'Copy link',
+        'Copy link to page',
+        'Copy title',
+        'TIDAL',
+        'Apple Music',
+        'YouTube',
+        'MusicBrainz',
+        'Deezer',
+        'Spotify',
+      ]);
+      expect(within(menu).getByRole('group', { name: 'Also on' })).toBeInTheDocument();
+      expect(menu).toHaveClass('overflow-y-auto');
+    });
+
     it('opens as a bottom sheet on a phone', async () => {
       mocks.isMobile = true;
       renderActions();
@@ -1019,6 +1064,42 @@ describe('ResourceActions', () => {
       const sheet = await screen.findByRole('dialog');
       expect(within(sheet).getByRole('button', { name: 'Copy title' })).toBeInTheDocument();
       expect(within(sheet).getByText('External resource actions')).toHaveClass('sr-only');
+    });
+
+    it('gives the extra entries the sheet variant and a way to close the sheet', async () => {
+      mocks.isMobile = true;
+      const extra = vi.fn(({ variant, closeMenu }: { variant: string; closeMenu: () => void }) => (
+        <button type="button" onClick={closeMenu}>{`Also on (${variant})`}</button>
+      ));
+      render(<ResourceActions uri={URI} tagsLabel="Tags on this song" linkUrl={LINK} extraMenuContent={extra} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+      const sheet = await screen.findByRole('dialog');
+      fireEvent.click(within(sheet).getByRole('button', { name: `Also on (${MENU_VARIANT.SHEET})` }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('lists the other services in the sheet as links, which close it once followed', async () => {
+      mocks.isMobile = true;
+      render(
+        <ResourceActions
+          uri={URI}
+          tagsLabel="Tags on this song"
+          linkUrl={LINK}
+          extraMenuContent={({ variant, closeMenu }) => (
+            <ResourceAlsoOn alsoOn={dedupeAlsoOn(videoFixture.also_on)} variant={variant} closeMenu={closeMenu} />
+          )}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+      const sheet = await screen.findByRole('dialog');
+      expect(sheet).toHaveClass('overflow-y-auto');
+      const group = within(sheet).getByRole('group', { name: 'Also on' });
+      fireEvent.click(within(group).getByRole('link', { name: 'TIDAL' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
   });
 });
