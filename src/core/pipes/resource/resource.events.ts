@@ -475,12 +475,14 @@ function normalizeLink(link: string): string {
  * @param links - The link acted on first, which its own form never leaves out
  * @param card - The row the links are of, when known (a feed's date carries the feed's `refs`)
  * @param isDate - Whether it is an event with a date, not a calendar itself (`TEventCalendars`)
+ * @param knownCalendarLinks - Links an answer named as a calendar's, besides the row's own (`TEventCalendars`)
  */
 export function getEventDateLinks(
   links: readonly string[],
   feed: TEventFeed,
   card?: Pick<TPinakesCardView, 'uri' | 'refs' | 'occurrence' | 'start' | 'calendar_links'> | null,
   isDate = Boolean(card?.start),
+  knownCalendarLinks: readonly string[] = [],
 ): string[] {
   const calendarLinks = new Set(
     [
@@ -489,6 +491,7 @@ export function getEventDateLinks(
       ...(feed.others ?? []).flat(),
       ...(card?.occurrence ? card.refs : []),
       ...(card?.calendar_links ?? []),
+      ...knownCalendarLinks,
     ].map(normalizeLink),
   );
   const [uri] = links;
@@ -500,7 +503,7 @@ export function getEventDateLinks(
 export interface TEventCalendars {
   /** The feed of its group, with the group's other calendars (`getEventFeed`). */
   feed: TEventFeed | null;
-  /** Links that rows read with it name as a calendar's (`calendar_links`). */
+  /** Links named as a calendar's by rows read with it (`calendar_links`) or by its groups so far (`useEventFeed`). */
   calendarLinks?: readonly string[];
   /** Its group is named and not read: any other link may be a calendar's. */
   isUnknown: boolean;

@@ -69,6 +69,7 @@ const mocks = vi.hoisted(() => ({
     feed: null | { id: string; uri: string; refs?: string[] };
     isLoading: boolean;
     isUnknown?: boolean;
+    calendarLinks?: string[];
   },
   feedArgs: [] as unknown[][],
   // The link each tag write went to (the one `useResourceTags` was last given)
@@ -104,7 +105,7 @@ vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
 vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
   useEventFeed: (...args: unknown[]) => {
     mocks.feedArgs.push(args);
-    return mocks.feed;
+    return { calendarLinks: [], ...mocks.feed };
   },
 }));
 vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({
@@ -1361,6 +1362,25 @@ describe('ResourceActions', () => {
           mocks.feed = { feed, isLoading: false };
           renderDate({ spellings: [OTHER, ...DATE.aliases], card: { ...DATE, calendar_links: [OTHER] } });
           expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.tagsUri).toBe(DATE.uri);
+          expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
+        });
+
+        it.each([
+          ['no feed, on a card', null, { calendarLinks: [OTHER] }, {}],
+          ['the first calendar as its feed, on a card', FEED, { calendarLinks: [OTHER] }, {}],
+          ['no feed, on its page', null, {}, { card: undefined, eventFeed: null, eventCalendarLinks: [OTHER] }],
+          [
+            'the first calendar as its feed, on its page',
+            FEED,
+            {},
+            { card: undefined, eventFeed: FEED, eventCalendarLinks: [OTHER] },
+          ],
+        ])('leave out a calendar its group named before, with %s, for the tags too', (_name, feed, read, props) => {
+          mocks.feed = { feed, isLoading: false, ...read };
+          renderDate({ spellings: [OTHER, ...DATE.aliases], ...props });
+          expect(savedLinks()).toEqual([DATE.uri, ...DATE.aliases]);
+          expect(mocks.countsSpellings).toEqual(DATE.aliases);
           expect(mocks.tagsUri).toBe(DATE.uri);
           expect(mocks.tagsOptions.at(-1)?.spellings).toEqual(DATE.aliases);
         });

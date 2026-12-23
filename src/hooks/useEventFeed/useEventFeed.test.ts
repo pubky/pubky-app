@@ -34,7 +34,7 @@ describe('useEventFeed', () => {
   it('finds a date page’s feed in its group, read once by the shared group read', async () => {
     const { result } = renderHook(() => useEventFeed(DATE));
 
-    expect(result.current).toEqual({ feed: null, isLoading: true, isUnknown: true });
+    expect(result.current).toMatchObject({ feed: null, isLoading: true, isUnknown: true });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current).toMatchObject({ feed: FEED, isUnknown: false });
     expect(mocks.fetchGroup).toHaveBeenCalledExactlyOnceWith({
@@ -55,14 +55,41 @@ describe('useEventFeed', () => {
     const joined = { ...GROUP, members: [...GROUP.members, { ...NOV25, id: 'c'.repeat(32) }] };
     mocks.fetchGroup.mockResolvedValue(joined);
     rerender(joined.members.length);
-    expect(result.current).toEqual({ feed: FEED, isLoading: false, isUnknown: true });
-    await waitFor(() => expect(result.current).toEqual({ feed: FEED, isLoading: false, isUnknown: false }));
+    expect(result.current).toMatchObject({ feed: FEED, isLoading: false, isUnknown: true });
+    await waitFor(() => expect(result.current).toMatchObject({ feed: FEED, isLoading: false, isUnknown: false }));
     expect(mocks.fetchGroup).toHaveBeenCalledTimes(2);
 
     // Pinakes still says otherwise: known no further, and not asked in a loop
     rerender(joined.members.length + 1);
     await waitFor(() => expect(mocks.fetchGroup).toHaveBeenCalledTimes(3));
-    expect(result.current).toEqual({ feed: FEED, isLoading: false, isUnknown: true });
+    expect(result.current).toMatchObject({ feed: FEED, isLoading: false, isUnknown: true });
+  });
+
+  it('still leaves out a calendar its group had before, as no feed to tag, where the group has it no more', async () => {
+    const { result, rerender } = renderHook(
+      (size: number) => useEventFeed({ ...DATE, group: { id: GROUP.id, size } }),
+      { initialProps: GROUP.members.length },
+    );
+    await waitFor(() => expect(result.current.isUnknown).toBe(false));
+
+    const page = GROUP.members.find((card) => card.id === DATE.id)!;
+    const members = [page, ...['b', 'c'].map((id) => ({ ...page, id: id.repeat(32) }))];
+    mocks.fetchGroup.mockResolvedValue({ ...GROUP, members });
+    rerender(members.length);
+    await waitFor(() => expect(result.current).toMatchObject({ feed: null, isUnknown: false }));
+    expect(result.current.calendarLinks).toContain(FEED.uri);
+  });
+
+  it('offers no feed of a group the card names no more while the one it names now is read', async () => {
+    const { result, rerender } = renderHook((id: string) => useEventFeed({ ...DATE, group: { id, size: 2 } }), {
+      initialProps: GROUP.id,
+    });
+    await waitFor(() => expect(result.current.feed).toEqual(FEED));
+
+    mocks.fetchGroup.mockReturnValue(new Promise(() => {}));
+    rerender('another');
+    expect(result.current).toMatchObject({ feed: null, isLoading: true, isUnknown: true });
+    expect(result.current.calendarLinks).toContain(FEED.uri);
   });
 
   it('keeps nothing of the card shown before in the same place', async () => {
@@ -70,7 +97,7 @@ describe('useEventFeed', () => {
     await waitFor(() => expect(result.current.feed).toEqual(FEED));
 
     rerender('d'.repeat(32));
-    expect(result.current).toEqual({ feed: null, isLoading: true, isUnknown: true });
+    expect(result.current).toEqual({ feed: null, isLoading: true, isUnknown: true, calendarLinks: [] });
   });
 
   it('knows the calendars of both groups where the card’s answers name two', async () => {
@@ -108,7 +135,7 @@ describe('useEventFeed', () => {
     const { result } = renderHook(() => useEventFeed(DATE));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current).toEqual({ feed: null, isLoading: false, isUnknown: true });
+    expect(result.current).toMatchObject({ feed: null, isLoading: false, isUnknown: true });
   });
 
   it.each([
@@ -118,7 +145,7 @@ describe('useEventFeed', () => {
   ])('says more of its calendars may be unknown where the group was read %s', async (_name, card, feed) => {
     const { result } = renderHook(() => useEventFeed(card));
 
-    await waitFor(() => expect(result.current).toEqual({ feed, isLoading: false, isUnknown: true }));
+    await waitFor(() => expect(result.current).toMatchObject({ feed, isLoading: false, isUnknown: true }));
   });
 
   it('reads the group of a feed’s date that has other links: they may be another calendar’s', async () => {
@@ -132,19 +159,19 @@ describe('useEventFeed', () => {
     const { result } = renderHook(() =>
       useEventFeed({ ...NOV25, group: { id: GROUP.id, size: 2 }, aliases: [other.occurrence.feed_uri] }),
     );
-    expect(result.current).toEqual({ feed: FEED, isLoading: false, isUnknown: true });
+    expect(result.current).toMatchObject({ feed: FEED, isLoading: false, isUnknown: true });
     await waitFor(() => expect(result.current.isUnknown).toBe(false));
     expect(result.current.feed).toEqual({ ...FEED, others: [[other.occurrence.feed_uri]] });
   });
 
   it('asks nothing for an event outside a group, a feed’s own date, while disabled or without Pinakes', () => {
     const lone: TPinakesResourceDetail = eventFixture;
-    expect(renderHook(() => useEventFeed({ ...lone, group: null })).result.current).toEqual({
+    expect(renderHook(() => useEventFeed({ ...lone, group: null })).result.current).toMatchObject({
       feed: null,
       isLoading: false,
       isUnknown: false,
     });
-    expect(renderHook(() => useEventFeed(NOV25)).result.current).toEqual({
+    expect(renderHook(() => useEventFeed(NOV25)).result.current).toMatchObject({
       feed: FEED,
       isLoading: false,
       isUnknown: false,

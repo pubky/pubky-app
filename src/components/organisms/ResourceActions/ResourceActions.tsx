@@ -103,6 +103,8 @@ interface ResourceActionsProps extends ResourceActionDialogProps {
   eventFeed?: TEventFeed | null;
   /** Whether the page could not tell `eventFeed` yet (`useEventFeed`'s `isUnknown`). */
   isEventFeedUnknown?: boolean;
+  /** The links the page knows as a calendar's (`useEventFeed`'s `calendarLinks`): never the date's own. */
+  eventCalendarLinks?: readonly string[];
   /**
    * Whether the resource is an event with a date, whose link of a calendar's form is not its own; a card's footer
    * tells it by its `card`.
@@ -167,6 +169,7 @@ export function ResourceActions({
   labels = card?.labels,
   eventFeed,
   isEventFeedUnknown = false,
+  eventCalendarLinks = [],
   isEventDate = Boolean(card?.start) && getResourceFamily(card!) === ResourceFamily.EVENT,
   playOn,
   size = 'default',
@@ -185,16 +188,25 @@ export function ResourceActions({
   if (isOnScreen && !hasBeenOnScreen) setHasBeenOnScreen(true);
   // A series date's feed: the page's, else the card's own (its group, once on screen)
   const isEventCard = Boolean(card) && eventFeed === undefined && getResourceFamily(card!) === ResourceFamily.EVENT;
-  const { feed: cardFeed, isUnknown: isCardFeedUnknown } = useEventFeed(isEventCard ? card : null, {
-    enabled: hasBeenOnScreen,
-  });
+  const {
+    feed: cardFeed,
+    isUnknown: isCardFeedUnknown,
+    calendarLinks: cardCalendarLinks,
+  } = useEventFeed(isEventCard ? card : null, { enabled: hasBeenOnScreen });
   // The date's own links, the feed's left out (a feed's date was written by the feed's link). A date
   // with none of its own (its link is the calendar's) has no scope: its tags stay on its target as
   // before, which then holds the feed's links alone, never a date link beside them.
   const knownFeed = eventFeed ?? cardFeed;
   const isFeedUnknown = isEventFeedUnknown || isCardFeedUnknown;
+  const calendarLinks = [...eventCalendarLinks, ...cardCalendarLinks, ...(card?.calendar_links ?? [])];
   const dateLinks = knownFeed
-    ? getEventDateLinks(isFeedUnknown ? [uri] : [uri, ...(spellings ?? [])], knownFeed, card, isEventDate)
+    ? getEventDateLinks(
+        isFeedUnknown ? [uri] : [uri, ...(spellings ?? [])],
+        knownFeed,
+        card,
+        isEventDate,
+        calendarLinks,
+      )
     : [];
   const feed = dateLinks.length > 0 ? knownFeed : null;
   // What Save, the counts and the tags are on besides `uri`: the links on its side alone, as a calendar is a
@@ -204,7 +216,7 @@ export function ResourceActions({
     spellings &&
     getEventOwnLinks(uri, spellings, {
       feed: knownFeed,
-      calendarLinks: card?.calendar_links,
+      calendarLinks,
       isUnknown: isFeedUnknown,
       isDate: isEventDate,
     });

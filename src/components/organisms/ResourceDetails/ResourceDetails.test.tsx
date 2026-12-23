@@ -40,7 +40,7 @@ vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).
 vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
   useEventFeed: (card: unknown) => {
     mocks.feedAsked.push(card);
-    return { feed: card ? mocks.feed : null, isLoading: false };
+    return { feed: card ? mocks.feed : null, isLoading: false, calendarLinks: card && mocks.feed ? ['calendar'] : [] };
   },
 }));
 
@@ -84,6 +84,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     labels,
     isOtherTagListLoading,
     eventFeed,
+    eventCalendarLinks,
     isEventDate,
     playOn,
     size,
@@ -104,6 +105,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     labels?: readonly string[] | null;
     isOtherTagListLoading?: boolean;
     eventFeed?: { uri: string } | null;
+    eventCalendarLinks?: readonly string[];
     isEventDate?: boolean;
     playOn?: React.ReactNode;
     size?: string;
@@ -126,6 +128,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-size={size}
       data-event-date={String(isEventDate)}
       data-event-feed={eventFeed === undefined ? 'none' : (eventFeed?.uri ?? 'null')}
+      data-calendar-links={eventCalendarLinks?.join(' ')}
       data-labels={labels?.join(',') ?? 'none'}
       data-other-tags-loading={String(Boolean(isOtherTagListLoading))}
     >
@@ -314,6 +317,7 @@ describe('ResourceDetails', () => {
 
       expect(mocks.feedAsked).toContain(date);
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-feed', feed.uri);
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-calendar-links', 'calendar');
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-date', 'true');
     });
 

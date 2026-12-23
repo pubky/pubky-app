@@ -1036,9 +1036,11 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   of them says of the group or a calendar is kept where they are joined (`withKnownCalendars`: in the agenda, in a list
   of links as the card's `calendar_links`). Answers read at different times may name two groups, and no size tells which
   is the later: both are kept (`getKnownGroups`, the card's `other_groups`) and read, no calendar of either is the
-  date's, and until both are settled the link acted on stays alone. An event no answer names a group or a calendar for
-  has only the form to go by, on its page and in a list of links too: a calendar's link with no such form is taken for
-  the event's own there.
+  date's, and until both have what the card says of them the link acted on stays alone: a group that is gone, or has the
+  date no more, can no longer say which of the date's links are its calendar's. A calendar's link stays one while the
+  card is shown, also when a later read names it no more (`useEventFeed`'s `calendarLinks`): it is only left out, never
+  a link to write a tag on. An event no answer names a group or a calendar for has only the form to go by, on its page
+  and in a list of links too: a calendar's link with no such form is taken for the event's own there.
 - A group read before a member joined it is not the group the card names. `useEventFeed` asks for it with what the card
   says of it (`expects`: its size, and the card as a member; `isWholeGroup`), again when a later answer says more while
   the card is shown; a cached group without that is asked for once past the cache, and that answer is kept for the

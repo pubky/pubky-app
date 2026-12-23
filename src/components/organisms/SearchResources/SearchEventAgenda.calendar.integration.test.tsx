@@ -391,6 +391,7 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
       refs: [],
       start: '2027-03-01T18:00:00Z',
     };
+    const OTHER_EVENTS = ['c', 'd', 'f'].map((id) => ({ ...ANOTHER_PAGE, id: id.repeat(32) }));
 
     /** The search still names the date's older group, its page's own read the one it is in now. */
     describe('whose answers name two groups', () => {
@@ -419,20 +420,10 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
         expect(saved).toEqual([...FIRST, ...SECOND]);
       });
 
-      it('goes by the group that is there where the other is gone', async () => {
-        saved = [OTHER_CALENDAR, other];
-        serve([[{ ...PAGE, group: OLD }]], SECOND, 'answers', {
-          page: { group: NEW },
-          groups: { [NEW.id]: MEMBERS[NEW.id] },
-        });
-        render(show());
-        await waitFor(() => expect(date()).toHaveAttribute('data-spellings', other));
-        await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
-        await act(async () => date().click());
-        expect(saved).toEqual([OTHER_CALENDAR]);
-      });
-
-      it.each([
+      it.each<[string, Record<string, TPinakesCard[]>]>([
+        ['is gone', { [OLD.id]: MEMBERS[OLD.id] }],
+        ['is gone, the larger', { [NEW.id]: MEMBERS[NEW.id] }],
+        ['has only other events', { ...MEMBERS, [NEW.id]: OTHER_EVENTS }],
         ['is short of what the search says', { ...MEMBERS, [OLD.id]: [PAGE, DATE] }],
         ['has a calendar and not the date', { ...MEMBERS, [OLD.id]: [DATE, ANOTHER_PAGE, OTHER_DATE] }],
         ['both are gone', {}],
@@ -442,6 +433,55 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
         expect(date()).toHaveAttribute('data-spellings', '');
         await act(async () => date().click());
         expect(saved).toEqual([...FIRST, ...SECOND, other]);
+      });
+
+      /** Both groups answered; a later page of results then says the smaller one has grown, so it is read again. */
+      describe.each<[string, TPinakesCard[] | null | 'fails', boolean]>([
+        ['is gone', null, false],
+        ['cannot be read', 'fails', false],
+        ['has only other events', OTHER_EVENTS, false],
+        // Pinakes says all there is to say again: only the calendar it named before is left out
+        ['has the date without its calendar', [PAGE, ANOTHER_PAGE, OTHER_EVENTS[1]], true],
+      ])('and one, read again, %s', (_name, members, isWhole) => {
+        const THIRD_CALENDAR = 'https://third.example/events/?ical=1';
+        const DATE_THIRD: TPinakesCard = {
+          ...DATE,
+          id: '7'.repeat(32),
+          refs: [],
+          group: { ...NEW, size: 3 },
+          occurrence: { ...DATE.occurrence!, feed_id: '7'.repeat(32), feed_uri: THIRD_CALENDAR },
+        };
+
+        it.each([
+          ['its calendar', SECOND],
+          ['its calendar and the date', [...SECOND, other]],
+          ['every calendar and the date', [...FIRST, ...SECOND, THIRD_CALENDAR, other]],
+        ])('keeps the calendar it named, with %s saved', async (_saved, before) => {
+          saved = [...before];
+          serve([[{ ...PAGE, group: OLD }], [DATE_THIRD]], [...FIRST, ...SECOND, THIRD_CALENDAR], 'answers', {
+            page: { group: NEW },
+            groups: MEMBERS,
+          });
+          const answer = mocks.fetch.getMockImplementation()!;
+          let isReadAgain = false;
+          mocks.fetch.mockImplementation(async (request: string) => {
+            if (!isReadAgain || !String(request).endsWith(NEW.id)) return answer(request);
+            if (!members || members === 'fails') return new Response('', { status: members ? 400 : 404 });
+            return json({ id: NEW.id, curated: false, keys: [], members });
+          });
+          render(show());
+          await waitFor(() => expect(groupReads()).toHaveLength(2));
+
+          isReadAgain = true;
+          const more = await screen.findByRole('button', { name: 'More' });
+          await act(async () => more.click());
+          await waitFor(() => expect(groupReads().length).toBeGreaterThan(2));
+          await settle();
+          expect(date()).toHaveAttribute('data-spellings', isWhole ? other : '');
+
+          await act(async () => date().click());
+          expect(saved).toEqual(isWhole ? before.filter((link) => link !== other) : before);
+        });
       });
     });
 
