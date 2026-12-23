@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getResourceInstanceKey } from '@/pipes/resource/resource.events';
 import occurrencesFixture from '@/services/pinakes/fixtures/occurrences.holidays.json';
 import { pinakesQueryClient } from '@/services/pinakes/pinakes.query-client';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
@@ -63,7 +64,7 @@ describe('useResourceOccurrences over the cached Pinakes reads', () => {
       { from, limit: '5' },
       { from, limit: '5', cursor: 'new' },
     ]);
-    expect(result.current.cards).toEqual(DATES);
+    expect(result.current.cards.map(getResourceInstanceKey)).toEqual(DATES.map(getResourceInstanceKey));
     expect(result.current).toMatchObject({ hasMore: false, isMoreError: false });
   });
 });

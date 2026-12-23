@@ -6,13 +6,13 @@ import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
+import { readResourceSearchCard } from '@/pipes/resource/resource.cards';
 import {
   getCalendarLinks,
   getResourceSearchRow,
   isResourceSearchCard,
   type TResourceSearchRow,
   withKnownCalendars,
-  withResourceSearchCardAliases,
 } from '@/pipes/resource/resource.events';
 import { getNearbyPlacesQuery, pickNearbyPlaces, RESOURCE_NEARBY_LIMIT } from '@/pipes/resource/resource.places';
 import {
@@ -68,7 +68,8 @@ export type TResourceSearchPage = {
   /**
    * The rows' own cards, on a Pinakes page asked `withCards`: every row of the page, in order. A
    * calendar's occurrences are rows that share one id and one link, so `uris` cannot tell them
-   * apart; a list of events or a map of places reads the rows here.
+   * apart; a list of events or a map of places reads the rows here. Each is as specified
+   * (`readResourceSearchCard`): a malformed field that is no part of the card is left out, the row kept.
    */
   cards?: TPinakesCard[];
   /** The links of every calendar a row is a date of (`getCalendarLinks`), where there are any. */
@@ -182,17 +183,19 @@ export class ResourceController {
         : facets === name || (Array.isArray(facets) && facets.includes(name));
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
     let rows: TResourceSearchRow[] = [];
+    let cards: (TPinakesCard | null)[] = [];
     let relatedTags: string[] = [];
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
       // Each row, tag and facet is read here: a page with one that is not as specified (a row without
       // `refs` or a link, `facets: { type: {} }`, with `withCards` a row's card the list of events and
-      // the map read, `isResourceSearchCard`) is a failed read too, never an error past this handler.
+      // the map read, `readResourceSearchCard`) is a failed read too, never an error past this handler.
       // Without `withCards` a row with a link whose card is not as specified stays, without that card
       rows = page ? page.items.map(getResourceSearchRow) : [];
+      cards = page && withCards ? page.items.map(readResourceSearchCard) : [];
       if (
         !rows.every((row) => isResourceSearchRowUri(row.uri)) ||
-        (page && withCards && !page.items.every(isResourceSearchCard)) ||
+        cards.includes(null) ||
         (page && asksFacets && !areResourceSearchFacetsReadable(page.facets))
       ) {
         throw searchFailure();
@@ -226,7 +229,7 @@ export class ResourceController {
       ...(calendars.length > 0 && { calendars }),
       next: page.cursor ? { source: 'pinakes', cursor: page.cursor } : null,
       reachTruncated: page.reach_truncated,
-      ...(withCards ? { cards: page.items.map(withResourceSearchCardAliases) } : {}),
+      ...(withCards ? { cards: cards.filter((card) => card !== null) } : {}),
       ...(asksFacets
         ? {
             ...(wantsFacet('type') ? { typeFacets: page.facets?.type ?? [] } : {}),

@@ -377,7 +377,8 @@ describe('PinakesApplication.fetchOccurrences', () => {
       { from: '2026-11-13T00:00:00Z', limit: 3, cursor: undefined },
       { fresh: undefined },
     );
-    expect(page.cards).toEqual(occurrencesFixture.items);
+    // All a date shows; what the app reads of no card (`maybe_same`) is left out
+    expect(page.cards).toEqual(occurrencesFixture.items.map(({ maybe_same: _, ...date }) => date));
     expect(page.cursor).toBe(occurrencesFixture.cursor);
   });
 

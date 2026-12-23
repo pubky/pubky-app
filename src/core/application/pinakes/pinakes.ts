@@ -4,8 +4,12 @@ import {
   PINAKES_VIEW_RESOLVE_PAUSE_MS,
   PINAKES_VIEW_RESOLVES_AT_ONCE,
 } from '@/config/pinakes';
+import { ServerErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
+import { readEventCard } from '@/pipes/resource/resource.cards';
 import {
   getDateStatus,
   getGroupPage,
@@ -197,8 +201,10 @@ export class PinakesApplication {
    * the next page's cursor (`null` at the end). No dates for a resource that is no calendar, one
    * Pinakes does not know, or without Pinakes. `fresh` asks Pinakes again whatever its cache holds
    * (a list started over); `keepUntil` keeps the page until its window ends (epoch milliseconds).
+   * Each date is as specified, without an optional value that is not (`readEventCard`).
    *
-   * @throws AppError when Pinakes fails or refuses the page (an expired cursor is a 400)
+   * @throws AppError when Pinakes fails or refuses the page (an expired cursor is a 400), or when a date
+   * on it lacks what it needs
    */
   static async fetchOccurrences(
     id: string,
@@ -215,7 +221,18 @@ export class PinakesApplication {
       { from, limit, cursor: cursor ?? undefined },
       { fresh, ...(keepUntil !== undefined ? { keepUntil } : {}) },
     );
-    return { cards: (page?.items ?? []).map(withNormalizedCredits), cursor: page?.cursor ?? null };
+    if (!page) return { cards: [], cursor: null };
+    const cards = Array.isArray(page.items) ? page.items.map(readEventCard) : [null];
+    if (cards.includes(null)) {
+      throw Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Failed to read the dates of a calendar', {
+        service: ErrorService.Pinakes,
+        operation: 'fetchOccurrences',
+      });
+    }
+    return {
+      cards: cards.filter((card) => card !== null).map(withNormalizedCredits),
+      cursor: page.cursor ?? null,
+    };
   }
 
   /**
@@ -237,6 +254,9 @@ export class PinakesApplication {
    * hit, and asking again would say the same), so the row never shows the venue, zone or status
    * of the event as it was. What the row itself says (name, times, point) is always the row's.
    *
+   * The page and the details are as specified, without an optional value that is not (`readEventCard`); one
+   * that lacks what it needs counts as not read.
+   *
    * A date its calendar says is off (cancelled) still says so with its page's details (`withDateStatus`).
    *
    * The details' other links of the event (`aliases`) come along, never the link of a calendar whose
@@ -248,7 +268,7 @@ export class PinakesApplication {
         const card = row.occurrence ? await this.getDatePage(row) : row;
         if (card.occurrence) return toEventInstance(card, null);
         // The error is reported by its factory; the row stays
-        const read = (options?: { maxAge: number }) => this.fetchCardByUri(card.uri, options).catch(() => null);
+        const read = (options?: { maxAge: number }) => this.fetchEventDetails(card.uri, options).catch(() => null);
         const details = await read();
         const isEarlier = details?.id === card.id && !hasSameSummary(card, details);
         const instance = toEventInstance(card, isEarlier ? await read({ maxAge: JUST_READ_MS }) : details, cards);
@@ -257,12 +277,22 @@ export class PinakesApplication {
     );
   }
 
+  /** An event's own read, for its row in a list (`fetchEventInstances`). */
+  private static async fetchEventDetails(
+    uri: string,
+    options?: { maxAge: number },
+  ): Promise<TPinakesResourceDetail | null> {
+    const details = await this.fetchCardByUri(uri, options);
+    const card = readEventCard(details);
+    return details && card && { ...card, aliases: card.aliases ?? [], keys: details.keys };
+  }
+
   /** A feed's date's page, from its group (`fetchEventInstances`), else the date itself. */
   private static async getDatePage(card: TPinakesCard): Promise<TPinakesCard> {
     if (!card.group || card.group.size < 2) return card;
     // The error is reported by its factory; the feed's date stays
     const group = await this.fetchGroup(card.group.id).catch(() => null);
-    return getGroupPage(group?.members) ?? card;
+    return readEventCard(getGroupPage(group?.members)) ?? card;
   }
 
   /** What the people who tagged the resource also referenced. */

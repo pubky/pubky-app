@@ -1004,7 +1004,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
 - The library, its stylesheet and its worker file are one lazily imported unit (`src/libs/maps/maplibre.runtime.ts`),
   kept out of the service worker's precache (`docs/pwa.md`, _Precache diet_).
 - A card's map is inert until tapped; any map asks for two fingers or a modifier key, so the page's scroll never stops
-  on it. Without WebGL, when the style or first tiles fail, or when a lost WebGL context does not come back
+  on it. Before each map is made the browser is asked for a WebGL2 context, given back at once (`canDrawMap`):
+  MapLibre keeps a map it failed to make for as long as the page is open. Without WebGL2, when the style or first
+  tiles fail, or when a lost WebGL context does not come back
   (`MAP_CONTEXT_RESTORE_MS`; MapLibre restores one itself when it restarts its workers), the map says so and keeps
   "Open in Maps". The element MapLibre draws into is sized by its box (`size-full`), never by `absolute`: the
   library's stylesheet sets its `position` outside any layer and would leave it without a height.
@@ -1060,6 +1062,11 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   page Pinakes refuses (an expired cursor, a 400) starts the list over from a fresh first page, once. That page is
   asked past the cache (`fresh`, the app's own flag and never a request parameter): within the minute the window is
   the same, and the five-minute cache would answer the page whose cursor was refused.
+- The agenda, the results map and a calendar's list of dates show only checked cards
+  (`src/core/pipes/resource/resource.cards.ts`). A search row (`readResourceSearchCard`) keeps its links and its
+  instance and loses a malformed field that is no part of the card (`stream`, `episodes`, `venue`, ...). A calendar's
+  date, a date's page from its group and an event's own read (`readEventCard`) lose any malformed optional value, a
+  date's lifecycle too. A page with a row that lacks what it needs is a failed read, which the list says.
 - Times show in the event's own `tz`, else in UTC, always with the zone's name; days are grouped the same way
   (`getEventDayKey`), never in the viewer's zone. Only a card that says `all_day` shows as its day: a search row and a
   calendar occurrence say neither `tz` nor `all_day`, and nothing is inferred from their times (a span from one UTC

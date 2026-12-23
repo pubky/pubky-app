@@ -883,3 +883,70 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
     );
   });
 });
+
+describe('an event of the agenda with a value Pinakes sent malformed', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pinakesQueryClient.clear();
+    PinakesService.forgetCalendarLinks();
+    invalidateResourceBookmarks();
+    vi.stubGlobal('fetch', mocks.fetch);
+    vi.spyOn(ResourceController, 'subscribeCounts').mockReturnValue(() => {});
+    vi.spyOn(ResourceController, 'getCachedCounts').mockReturnValue(null);
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const MALFORMED: [string, object][] = [
+    ['stream', { stream: { type: 1 } }],
+    ['episodes', { episodes: {} }],
+    ['venue', { venue: { name: {} } }],
+    ['attendance', { attendance: 5 }],
+    ['event_status', { event_status: 42 }],
+    ['organizer', { organizer: { name: 5 } }],
+    ['facts', { facts: { performer: 5 } }],
+    ['address', { address: { street: 5, city: {} } }],
+    ['category', { category: 5 }],
+    ['tz', { tz: 5 }],
+    ['related', { related: {} }],
+    ['aliases', { aliases: {} }],
+  ];
+  const links = () => screen.getAllByTestId('resource-bookmark').map((button) => button.dataset.uri);
+
+  it.each(MALFORMED)('shows a calendar’s date whose row has a malformed %s, on the date’s own link', async (_, bad) => {
+    serve([[{ ...OTHER_DATE, ...bad }]], [], 'answers');
+    render(<Agenda />);
+
+    await waitFor(() => expect(links()).toEqual([OTHER_DATE.uri]));
+  });
+
+  it.each(MALFORMED)('shows an event whose row has a malformed %s and whose details cannot be read', async (_, bad) => {
+    const answer = mocks.fetch;
+    serve([[{ ...PAGE, group: null, ...bad }]], [], 'answers');
+    const search = answer.getMockImplementation()!;
+    answer.mockImplementation(async (request: string) =>
+      new URL(String(request)).pathname === '/v1/search' ? search(request) : new Response('', { status: 404 }),
+    );
+    render(<Agenda />);
+
+    await waitFor(() => expect(links()).toEqual([PAGE_LINK]));
+  });
+
+  it.each(MALFORMED)('shows an event whose own read has a malformed %s', async (_, bad) => {
+    serve([[PAGE]], [], 'answers', { page: bad });
+    render(<Agenda />);
+
+    await waitFor(() => expect(links()).toEqual([PAGE_LINK]));
+  });
+
+  it.each(MALFORMED)('shows a calendar’s date whose page in its group has a malformed %s', async (_, bad) => {
+    serve([[DATE]], [], 'answers', { members: [DATE, { ...PAGE, ...bad }] });
+    render(<Agenda />);
+
+    await waitFor(() => expect(links()).toEqual([PAGE_LINK]));
+  });
+});

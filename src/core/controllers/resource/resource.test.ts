@@ -393,8 +393,50 @@ describe('ResourceController.fetchSearchPage', () => {
 
     expect(page.cards).toHaveLength(items.length);
     expect(mergeResourceInstances([], page.cards ?? []).map((row) => row.uri)).toEqual(items.map((item) => item.uri));
-    expect(page.cards?.find((row) => row.uri === 'https://luma.com/example-meetup')).not.toHaveProperty('aliases');
+    expect(page.cards?.find((row) => row.uri === 'https://luma.com/example-meetup')).toMatchObject({
+      aliases: undefined,
+    });
   });
+
+  it.each([
+    ['stream', { type: 1 }],
+    ['episodes', {}],
+    ['tz', 5],
+    ['all_day', 'yes'],
+    ['venue', { name: {} }, {}],
+    ['address', 'Zurich'],
+    ['organizer', 5],
+    ['attendance', 5],
+    ['event_status', 42],
+    ['category', 5],
+    ['facts', 'none'],
+  ])(
+    'gives a calendar’s date with a malformed `%s` without it, the same date of the same calendar',
+    async (name, value, kept?: object) => {
+      const date = feedDate({ recurrence_id: '20261115T190000Z', status: 'cancelled' });
+      const others = {
+        start: '2026-11-15T19:00:00Z',
+        stream: { url: 'https://example.com/a.mp3', type: 'audio/mpeg', preview: false },
+        tz: 'Europe/Zurich',
+        all_day: false,
+        venue: { name: 'Kaufleuten' },
+        address: { street: 'Pelikanplatz', city: 'Zurich' },
+        organizer: { name: 'Alice Example', url: 'https://example.com/alice' },
+        attendance: 'offline',
+        event_status: 'cancelled',
+        category: 'music',
+        facts: { performer: 'Alice Example' },
+      };
+      const row = { ...date, ...others, [name]: value };
+      mocks.search.mockResolvedValue({ items: [row], cursor: null, reach_truncated: false });
+
+      const page = await ResourceController.fetchSearchPage({ query: recentTags(), limit: 10, withCards: true });
+
+      // Every other field read of a row stays, its links and its instance too
+      expect(page.cards).toEqual([{ ...date, ...others, [name]: kept }]);
+      expect(page.calendars).toEqual(['https://example.com/feed.ics', 'https://example.com/concert']);
+    },
+  );
 
   it('gives the list a fixed sentence for a failure that is no AppError, never the thrown message', async () => {
     const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
