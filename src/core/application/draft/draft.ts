@@ -138,7 +138,7 @@ export class DraftApplication {
    * It deletes nothing on the homeserver, so drafts other devices saved can take the list past
    * `DRAFTS_MAX_SAVED` until a new save lets the oldest go. Drafts never written there stay. A draft that
    * cannot be read is skipped with a warning, except when checking the limit: a partial list cannot
-   * justify a deletion. Tags stay with the device that wrote them.
+   * justify a deletion. Tags and the choice of embed stay with the device that wrote them.
    */
   static async fetchDrafts(
     pubky: Pubky,
@@ -441,6 +441,7 @@ export class DraftApplication {
     const row = DraftNormalizer.fromRemotePost({
       id: local?.id ?? crypto.randomUUID(),
       tags: local?.tags ?? [],
+      embed: local?.embed ?? null,
       owner: pubky,
       url,
       post,
@@ -463,6 +464,7 @@ export class DraftApplication {
       inline_media: await Promise.all(
         draft.inlineMedia.map(async ({ uri, file }) => ({ uri, file: await store(file) })),
       ),
+      embed: draft.embed ?? null,
       updated_at: Date.now(),
     };
   }

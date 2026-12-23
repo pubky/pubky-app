@@ -94,6 +94,8 @@ export function useDraftAutosave({
   );
 
   const { content, articleTitle, isArticle, tags, attachments } = draft;
+  const pickedEmbed = draft.embed?.picked;
+  const removedEmbed = draft.embed?.removed;
   useEffect(() => {
     if (!enabled || isPausedRef.current?.()) return;
     const current = latestRef.current;
@@ -101,7 +103,7 @@ export function useDraftAutosave({
     touchedRef.current = true;
     clearedRef.current = false;
     debouncedWrite(current);
-  }, [enabled, content, articleTitle, isArticle, tags, attachments, debouncedWrite]);
+  }, [enabled, content, articleTitle, isArticle, tags, attachments, pickedEmbed, removedEmbed, debouncedWrite]);
 
   // A layout effect, so its unmount write runs before the passive cleanups: the composer's inline media
   // session empties in one, and `unsent` reads the files an article body references from it

@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TOgMetadataFallbackReason } from '@/application/og-metadata/og-metadata.types';
 import { TITLE_TRUNCATE_LENGTH, URL_TRUNCATE_LENGTH } from '@/config/urls';
 import { AuthErrorCode, NetworkErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory } from '@/libs/error/error.types';
@@ -1149,6 +1150,150 @@ describe('NextJsOgMetadataService', () => {
         '[og-metadata:fetch]',
         expect.objectContaining({ outcome: 'crawler_retry', trigger: 'empty_metadata', recovered: true }),
       );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Which fallbacks a caller keeping previews may not remember (`isTransientOgFallback`)
+  // -------------------------------------------------------------------------
+
+  describe('isTransientOgFallback', () => {
+    let isTransientOgFallback: typeof import('./og-metadata').isTransientOgFallback;
+    const PAGE = new URL('https://example.com/page');
+    const respondWith = (status: number) => () => Promise.resolve(createErrorResponse(status));
+    const failBodyRead = (reason: 'body_too_large' | 'body_timeout' | 'body_unreadable') => () => {
+      mockFetch.mockImplementation(() => Promise.resolve(createOkResponse('text/html')));
+      mockReadResponseBody.mockResolvedValue({ ok: false, reason });
+    };
+
+    /**
+     * Every reason a preview falls back for, how it comes about and whether the page may read whole
+     * another time. Keyed by the reason's type: a reason added later does not compile until it is
+     * placed here.
+     */
+    const REASONS: Record<TOgMetadataFallbackReason, { isTransient: boolean; arrange: () => void }> = {
+      timeout: {
+        isTransient: true,
+        arrange: () => mockFetch.mockRejectedValue(new DOMException('The operation was aborted', 'AbortError')),
+      },
+      network: { isTransient: true, arrange: () => mockFetch.mockRejectedValue(new TypeError('fetch failed')) },
+      dns_failed: { isTransient: true, arrange: () => mockResolve4.mockRejectedValue(createDnsError()) },
+      http_error: {
+        isTransient: true,
+        arrange: () => mockFetch.mockImplementation(respondWith(HttpStatusCode.INTERNAL_SERVER_ERROR)),
+      },
+      rate_limit: {
+        isTransient: true,
+        arrange: () => mockFetch.mockImplementation(respondWith(HttpStatusCode.TOO_MANY_REQUESTS)),
+      },
+      body_timeout: { isTransient: true, arrange: failBodyRead('body_timeout') },
+      body_unreadable: { isTransient: true, arrange: failBodyRead('body_unreadable') },
+      // The page answered, and what it answered is all there is: remembered as a page without a preview.
+      body_too_large: { isTransient: false, arrange: failBodyRead('body_too_large') },
+      non_html: {
+        isTransient: false,
+        arrange: () => mockFetch.mockImplementation(() => Promise.resolve(createOkResponse('application/json'))),
+      },
+      blocked_ip: { isTransient: false, arrange: () => mockIsIpSafe.mockReturnValue(false) },
+      empty_metadata: {
+        isTransient: false,
+        arrange: () => {
+          mockFetch.mockImplementation(() => Promise.resolve(createOkResponse('text/html')));
+          mockReadResponseBody.mockResolvedValue(shellHtml());
+        },
+      },
+    };
+
+    beforeEach(async () => {
+      mockFetch.mockReset();
+      mockReadResponseBody.mockReset();
+      ({ isTransientOgFallback } = await import('./og-metadata'));
+    });
+
+    it.each(Object.entries(REASONS).map(([reason, { isTransient, arrange }]) => ({ reason, isTransient, arrange })))(
+      'is $isTransient for the fallback of $reason',
+      async ({ reason, isTransient, arrange }) => {
+        const loggerWarnSpy = await spyOnLoggerWarn();
+        arrange();
+
+        const result = await NextJsOgMetadataService.fetch(PAGE);
+
+        expect(result).toMatchObject({ title: null, image: null });
+        expect(loggerWarnSpy).toHaveBeenCalledWith(
+          '[og-metadata:fetch]',
+          expect.objectContaining({ outcome: 'fallback', reason }),
+        );
+        expect(isTransientOgFallback(result)).toBe(isTransient);
+      },
+    );
+
+    it.each([
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+      HttpStatusCode.BAD_GATEWAY,
+      HttpStatusCode.SERVICE_UNAVAILABLE,
+      HttpStatusCode.GATEWAY_TIMEOUT,
+      HttpStatusCode.REQUEST_TIMEOUT,
+    ])('is true for a page that answers %i', async (status) => {
+      mockFetch.mockImplementation(respondWith(status));
+
+      expect(isTransientOgFallback(await NextJsOgMetadataService.fetch(PAGE))).toBe(true);
+      // No bot wall: no second pass with the crawler identity.
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      { retry: 'is refused too (403)', respond: respondWith(HttpStatusCode.FORBIDDEN) },
+      { retry: 'is rate limited (429)', respond: respondWith(HttpStatusCode.TOO_MANY_REQUESTS) },
+      { retry: 'answers a 5xx', respond: respondWith(HttpStatusCode.SERVICE_UNAVAILABLE) },
+      { retry: 'does not connect', respond: () => Promise.reject(new TypeError('fetch failed')) },
+      {
+        retry: 'times out',
+        respond: () => Promise.reject(new DOMException('The operation was aborted', 'AbortError')),
+      },
+      { retry: 'answers no HTML', respond: () => Promise.resolve(createOkResponse('application/json')) },
+    ])('is true for a 403 or a 429 whose crawler retry $retry', async ({ respond }) => {
+      for (const status of [HttpStatusCode.FORBIDDEN, HttpStatusCode.TOO_MANY_REQUESTS]) {
+        mockFetch.mockReset();
+        mockFetch.mockImplementationOnce(respondWith(status)).mockImplementationOnce(respond);
+
+        const result = await NextJsOgMetadataService.fetch(new URL(BOT_WALL_URL));
+
+        // The first pass's fallback is the answer, the same object the service marked.
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+        expect(result).toMatchObject({ title: null, image: null });
+        expect(isTransientOgFallback(result), String(status)).toBe(true);
+      }
+    });
+
+    it('is false for a 403 whose crawler retry reads the preview', async () => {
+      mockFetch
+        .mockImplementationOnce(respondWith(HttpStatusCode.FORBIDDEN))
+        .mockImplementationOnce(() => Promise.resolve(createOkResponse('text/html')));
+      mockReadResponseBody.mockResolvedValue(simpleHtml('A title', 'https://example.com/image.png'));
+
+      const result = await NextJsOgMetadataService.fetch(new URL(BOT_WALL_URL));
+
+      expect(result).toMatchObject({ title: 'A title', image: 'https://example.com/image.png' });
+      expect(isTransientOgFallback(result)).toBe(false);
+    });
+
+    it.each([
+      { preview: 'with an image', html: simpleHtml('A title', 'https://example.com/image.png') },
+      { preview: 'without an image', html: simpleHtml('A title') },
+    ])('is false for a usable preview $preview', async ({ html }) => {
+      mockFetch.mockImplementation(() => Promise.resolve(createOkResponse('text/html')));
+      mockReadResponseBody.mockResolvedValue(html);
+
+      const result = await NextJsOgMetadataService.fetch(PAGE);
+
+      expect(result.title).toBe('A title');
+      expect(isTransientOgFallback(result)).toBe(false);
+    });
+
+    it('is false for a link that is a media file', async () => {
+      mockFetch.mockImplementation(() => Promise.resolve(createOkResponse('image/png')));
+
+      expect(isTransientOgFallback(await NextJsOgMetadataService.fetch(PAGE))).toBe(false);
     });
   });
 });

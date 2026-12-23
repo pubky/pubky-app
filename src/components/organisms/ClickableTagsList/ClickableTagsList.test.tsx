@@ -787,4 +787,82 @@ describe('ClickableTagsList', () => {
       );
     });
   });
+
+  describe('Tags of no entity of the app (an external resource)', () => {
+    it('reads no entity for a null taggedId: the given tags are the list, the given handlers its writes', () => {
+      const onTagClick = vi.fn();
+      const onTagAdd = vi.fn();
+      render(
+        <ClickableTagsList
+          taggedId={null}
+          taggedKind={TagKind.POST}
+          tags={mockTags}
+          showAddButton
+          addMode
+          onTagClick={onTagClick}
+          onTagAdd={onTagAdd}
+        />,
+      );
+
+      expect(vi.mocked(useEntityTags)).toHaveBeenLastCalledWith(
+        null,
+        TagKind.POST,
+        expect.objectContaining({ providedTags: mockTags }),
+      );
+      fireEvent.click(getPostTagButton('ethereum', 3));
+      expect(onTagClick).toHaveBeenCalledWith(expect.objectContaining({ label: 'ethereum' }), 1, expect.anything());
+      expect(mockHandleTagToggle).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('post-tag-add-button'));
+      fireEvent.change(screen.getByTestId('tag-input'), { target: { value: 'nostr' } });
+      expect(onTagAdd).toHaveBeenCalledWith('nostr');
+      expect(mockHandleTagAdd).not.toHaveBeenCalled();
+    });
+
+    it('draws a chip with the props getTagProps gives over its own, the other chips as before', () => {
+      const getTagProps = vi.fn((tag: TagWithAvatars) =>
+        tag.label === 'web3'
+          ? {
+              total: 14,
+              variant: 'secondary' as const,
+              selected: true,
+              'aria-label': 'web3, 10 here, 14 across services',
+            }
+          : {},
+      );
+      render(<ClickableTagsList taggedId={null} taggedKind={TagKind.POST} tags={mockTags} getTagProps={getTagProps} />);
+
+      const chip = screen.getByRole('button', { name: 'web3, 10 here, 14 across services' });
+      expect(chip).toHaveAttribute('data-variant', 'secondary');
+      expect(chip).toHaveAttribute('aria-pressed', 'true');
+      expect(chip).toHaveTextContent('web310(14)');
+      // The tag as the list holds it: its taggers looked up.
+      expect(getTagProps).toHaveBeenCalledWith(
+        expect.objectContaining({
+          label: 'bitcoin',
+          taggers: [expect.objectContaining({ id: 'user1' }), expect.anything()],
+        }),
+      );
+      expect(getPostTagButton('bitcoin', 5)).toHaveAttribute('aria-pressed', 'true');
+      expect(getPostTagButton('ethereum', 3)).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('shows what renderTagPopover gives on hover in place of the avatars, the avatars where it gives nothing', async () => {
+      render(
+        <ClickableTagsList
+          taggedId={null}
+          taggedKind={TagKind.POST}
+          tags={mockTags}
+          renderTagPopover={(tag) =>
+            tag.label === 'web3' ? <div data-testid="tag-detail">{`who tagged ${tag.label}`}</div> : undefined
+          }
+        />,
+      );
+
+      // web3 lists no tagger: without the content it would have no popover at all.
+      fireEvent.mouseEnter(getPostTagButton('web3', 10));
+      expect(await screen.findByTestId('tag-detail')).toHaveTextContent('who tagged web3');
+      expect(screen.queryByTestId('avatar-User 1')).not.toBeInTheDocument();
+    });
+  });
 });

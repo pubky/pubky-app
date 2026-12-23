@@ -1,9 +1,11 @@
+import type { BuiltPost } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { PostStreamApplication } from '@/application/stream/posts/post';
 import type { Pubky } from '@/models/models.types';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
 import { DELETED } from '@/models/post/details/postDetails.constants';
+import { PostRelationshipsModel } from '@/models/post/relationships/postRelationships';
 import { PostTagsModel } from '@/models/post/tags/postTags';
 import {
   buildAuthorCollectionsStreamId,
@@ -12,8 +14,10 @@ import {
   PostStreamTypes,
 } from '@/models/stream/post/postStream.types';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
+import { LocalPostService } from '@/services/local/post/post';
 import { StreamSorting } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { StreamPostsController } from './posts';
 
 /**
@@ -291,6 +295,39 @@ describe('StreamPostsController own posts in reach feeds', () => {
       streamId: 'timeline:following:all:bitcoin,rust' as PostStreamId,
     });
     expect(tagFeed.nextPageIds).toEqual([ownId(2), otherId(1)]);
+  });
+
+  it.each([
+    ['Following', PostStreamTypes.TIMELINE_FOLLOWING_ALL],
+    ['Friends', PostStreamTypes.TIMELINE_FRIENDS_ALL],
+    ['My network', 'timeline:wot:all'],
+  ])('leaves the viewer own replies, to a post or to an external resource, out of %s', async (_name, streamId) => {
+    // Written by the app as a post is published, so the ids are the data model's.
+    const viewer = 'pxnu33x7jtpx9ar1ytsi4yxbp6a5o36gwhffs8zoxmbuptici1jy' as Pubky;
+    vi.spyOn(useAuthStore, 'getState').mockReturnValue({ ...useAuthStore.getState(), currentUserPubky: viewer });
+    await PostRelationshipsModel.table.clear();
+    const publish = async (id: string, parent: string | null) => {
+      const post = asOpaque<BuiltPost>({
+        id,
+        editId: id,
+        path: `/pub/social/v1/posts/${id}/${id}.json`,
+        url: `pubky://${viewer}/pub/social/v1/posts/${id}/${id}.json`,
+        object: { kind: 'note', content: `content ${id}`, parent, embed: null, attachments: [], lock: null },
+        body: new Uint8Array(),
+      });
+      await LocalPostService.create({ compositePostId: `${viewer}:${id}`, post });
+      return `${viewer}:${id}`;
+    };
+    await seedDetails(otherId(1), 100);
+    const own = await publish('0035QZPT4QG00', null);
+    await publish('0035QZPT4QH00', 'https://example.com/book');
+    await publish('0035QZPT4QJ00', 'isbn:9780141036144');
+    await publish('0035QZPT4QK00', `pubky://${OTHER}/pub/social/v1/posts/p-1`);
+    mockPage([otherId(1)]);
+
+    const result = await StreamPostsController.getOrFetchStreamSlice({ streamId: streamId as PostStreamId });
+
+    expect(result.nextPageIds).toEqual([own, otherId(1)]);
   });
 
   it.each([

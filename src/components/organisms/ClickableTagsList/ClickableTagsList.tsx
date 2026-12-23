@@ -59,6 +59,8 @@ export function ClickableTagsList({
   onTagClose,
   onTagAdd,
   onAddButtonClick,
+  getTagProps,
+  renderTagPopover,
 }: ClickableTagsListProps) {
   // State for add mode input visibility
   const [isAdding, setIsAdding] = React.useState(addMode ? false : showInput);
@@ -160,6 +162,7 @@ export function ClickableTagsList({
             taggersCount={tag.taggers_count}
             postId={taggedKind === TagKind.POST ? taggedId : null}
             tagLabel={tag.label}
+            content={renderTagPopover?.(tag)}
           >
             <PostTag
               label={tag.label}
@@ -169,6 +172,7 @@ export function ClickableTagsList({
               showClose={showTagClose}
               onClick={(e) => handleTagClick(tag, index, e)}
               onClose={(e) => onTagClose?.(tag, index, e)}
+              {...getTagProps?.(tag)}
             />
           </PostTagPopoverWrapper>
         ))}

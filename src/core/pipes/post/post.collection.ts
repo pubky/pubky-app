@@ -14,8 +14,7 @@ import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { collectionItemUris } from '@/libs/post/collectionContent';
-import { CompositeIdDomain } from '@/models/models.types';
-import { buildCompositeIdFromPubkyUri } from '@/models/models.utils';
+import { getPubkyAppPostId } from '@/libs/pubkyApp/pubkyAppTarget';
 import type { CollectionContent, CollectionContentInput } from '@/models/post/collection/collectionPost.types';
 import type { TCollectionEdit } from '@/pipes/pipes.types';
 
@@ -103,12 +102,13 @@ function normalizeCoverImage(input: string | null | undefined): string | undefin
 
 /**
  * What makes two item URIs the same item: a post reference is the post it names, so its 0.x and v1
- * spellings (`postReferenceSpellings`) are one item; anything else is its exact URI. The row an edit
- * starts from may spell a post the 0.x way (Nexus serves a migrated collection's `content` as it
- * was) while the stored v1 head spells it the v1 way.
+ * spellings (`postReferenceSpellings`) are one item; anything else is its exact URI, another app's
+ * object with a `posts/<id>` path too (`getPubkyAppPostId`). The row an edit starts from may spell a
+ * post the 0.x way (Nexus serves a migrated collection's `content` as it was) while the stored v1
+ * head spells it the v1 way.
  */
 function collectionItemKey(uri: string): string {
-  return buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS }) ?? uri;
+  return getPubkyAppPostId(uri) ?? uri;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -255,6 +255,20 @@ export class CollectionPostContent {
       items: [trimmed[0], ...items],
       coverImage: collection.cover_image,
     });
+  }
+
+  /** Whether `uri` can be a collection item: a web link or a Pubky object. */
+  static isItemUri(uri: string): boolean {
+    return isValidCollectionItemUri(uri.trim());
+  }
+
+  /**
+   * The spelling of an item a collection stores: the first of `spellings` a collection can hold
+   * (`isItemUri`), else the first as it is (an `isbn:` card nobody wrote a web link for, which the
+   * write then refuses).
+   */
+  static pickItemUri(spellings: readonly string[]): string {
+    return spellings.find((uri) => this.isItemUri(uri)) ?? spellings[0];
   }
 
   /** Removes the item any of `spellings` names. Returns the same reference when none is present. */

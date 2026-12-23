@@ -19,7 +19,9 @@ import {
   type SerializeArticleBodyError,
 } from '@/libs/post/articleInlineMedia';
 import { buildLockTeaserContent } from '@/libs/post/lockTeaser';
+import { getAppLinkReference } from '@/libs/pubkyApp/appLink';
 import { getStorageQuotaToastMessage } from '@/libs/storage/storageQuota';
+import { isPostDeleted } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import type { DraftContent } from '@/pipes/draft/draft.types';
 import { FileVariant } from '@/services/nexus/file/file.types';
@@ -275,9 +277,9 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     useLocalFilesStore.getState().setArticleCover(postId, cover ?? null);
   };
 
-  const reply = async ({ postId, onSuccess }: UsePostReplyOptions) => {
+  const reply = async ({ postId, parentUri, onSuccess }: UsePostReplyOptions) => {
     // allow empty content and attachments
-    if ((!content.trim() && attachments.length === 0) || !postId || !currentUserId) return;
+    if ((!content.trim() && attachments.length === 0) || !(postId || parentUri) || !currentUserId) return;
 
     if (inFlight.current) return;
     inFlight.current = true;
@@ -287,6 +289,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       if (!(await waitForAuth())) return;
       const createdPostId = await PostController.commitCreate({
         parentPostId: postId,
+        parentUri,
         content: content.trim(),
         authorId: currentUserId,
         tags: tags.length > 0 ? tags : undefined,
@@ -314,7 +317,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     body: article?.body ?? content,
   });
 
-  const post = async ({ article, onSuccess }: UsePostPostOptions) => {
+  const post = async ({ article, embedUrl, onSuccess }: UsePostPostOptions) => {
     const { title: latestTitle, body: latestBody } = latestOf(article);
     const hasBody = Boolean(latestBody.trim());
     // allow empty content and attachments if not article
@@ -338,6 +341,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       // the homeserver (ADR-0027, _Media lifetime_); the retry PUTs the same bytes to the same address.
       const coverFile: File | undefined = article ? attachments[0] : undefined;
       const uploads = article ? article.inlineFiles : attachments;
+      const embed = article ? {} : await toPostEmbed(embedUrl);
       const createdPostId = await PostController.commitCreate({
         content: article ? buildArticleContent(latestTitle, article.body) : content.trim(),
         authorId: currentUserId,
@@ -345,6 +349,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
         attachments: uploads.length > 0 ? uploads : undefined,
         coverImage: coverFile,
         isArticle,
+        ...embed,
       });
 
       if (article) {
@@ -420,6 +425,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     originalCoverUri,
     preservedAttachmentUris,
     article,
+    embedUrl,
     onSuccess,
   }: UsePostEditOptions) => {
     const { title: latestTitle, body: latestBody } = latestOf(article);
@@ -556,6 +562,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
         content: editContentPayload,
         attachments: editAttachments,
         coverImage: editCoverImage,
+        embedUrl: isArticle ? undefined : embedUrl,
       });
 
       if (isArticle && articleSeedEntries && articleReferencedUris) {
@@ -676,4 +683,20 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     // A locked article keeps its cover in slot 0 inside the lock, so its inline slots count from 1.
     serializeArticleForLock: (body) => serializeArticleWithSessionFiles(body, attachments.length > 0 ? 1 : 0),
   };
+}
+
+/**
+ * What a new post embeds for the link the composer chose: an external resource as written
+ * (`embedUrl`), or, for a link to a post on the host the app runs on (`getAppLinkReference`), that
+ * post by its reference (`originalPostId`: the new post quotes it, as a repost with text does), so
+ * Nexus counts it on the post and never keeps the web link as an external resource. A linked post
+ * that is gone, or not read yet, and a link to a profile make the post embed nothing: the text
+ * keeps the link and its in-app preview.
+ */
+async function toPostEmbed(embedUrl: string | undefined): Promise<{ embedUrl?: string; originalPostId?: string }> {
+  const appLink = embedUrl ? getAppLinkReference(embedUrl) : null;
+  if (!appLink) return { embedUrl };
+  if (appLink.kind !== 'post') return {};
+  const original = await PostController.getDetails({ compositeId: appLink.compositeId });
+  return original && !isPostDeleted(original) ? { originalPostId: appLink.compositeId } : {};
 }

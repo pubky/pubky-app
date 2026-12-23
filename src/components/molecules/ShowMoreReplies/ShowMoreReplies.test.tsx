@@ -17,6 +17,12 @@ describe('ShowMoreReplies', () => {
     expect(screen.getByText('1 more reply')).toBeInTheDocument();
   });
 
+  it('names no number when how many are left is not known', () => {
+    render(<ShowMoreReplies count={0} onClick={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'More replies' })).toBeInTheDocument();
+  });
+
   it('calls onClick when clicked', () => {
     const onClick = vi.fn();
     render(<ShowMoreReplies count={3} onClick={onClick} />);

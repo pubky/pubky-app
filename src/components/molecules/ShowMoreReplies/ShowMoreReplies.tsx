@@ -9,7 +9,7 @@ import { RoundedCorner } from '@/icons';
 import { cn } from '@/libs/utils/utils';
 
 interface ShowMoreRepliesProps {
-  /** Number of remaining replies to show */
+  /** Number of remaining replies to show; 0 when a read failed and how many are left is not known */
   count: number;
   /** Callback when the button is clicked */
   onClick: () => void;

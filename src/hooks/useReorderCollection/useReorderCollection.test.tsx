@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { fakeOwner } from 'pubky-social-specs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
@@ -94,6 +95,61 @@ describe('useReorderCollection', () => {
       { uri: uriA, postId: 'author_a:post_a' },
       { uri: 'https://example.com/not-a-post', postId: null },
     ]);
+  });
+
+  it('saves a link moved among posts at its new place, through the same commit as a post', async () => {
+    const link = 'https://example.org/articles/one';
+    const { result } = renderReorderHook([uriA, link, uriC]);
+
+    act(() => result.current.enterReorder());
+    expect(result.current.draftEntries).toEqual([
+      { uri: uriA, postId: 'author_a:post_a' },
+      { uri: link, postId: null },
+      { uri: uriC, postId: 'author_c:post_c' },
+    ]);
+    act(() => result.current.moveItem(link, uriC));
+    await act(async () => result.current.saveOrder());
+
+    expect(PostController.commitReorderCollectionItems).toHaveBeenCalledWith({
+      collectionId,
+      items: [uriA, uriC, link],
+    });
+    expect(result.current.isReorderMode).toBe(false);
+  });
+
+  it('gives no post id to another app’s object whose path has a posts segment: it is drawn as a resource', () => {
+    const owner = fakeOwner(1);
+    const foreign = `pubky://${owner}/pub/eventky.app/posts/abc`;
+    const post = `pubky://${owner}/pub/pubky.app/posts/0034A0X7NJ52G`;
+    const { result } = renderReorderHook([foreign, post]);
+
+    act(() => result.current.enterReorder());
+
+    expect(result.current.draftEntries).toEqual([
+      { uri: foreign, postId: null },
+      { uri: post, postId: `${owner}:0034A0X7NJ52G` },
+    ]);
+    // Nor is it asked of Nexus as a post when the posts are warmed.
+    expect(StreamPostsController.fetchMissingPostsByUris).toHaveBeenCalledWith({ uris: [post] });
+  });
+
+  it('reads a post id as the collection page does, so an item it shows as no post is none here', () => {
+    const owner = fakeOwner(1);
+    const foreign = `pubky://${owner}/pub/eventky.app/posts/0034A0X7NJ52G/`;
+    const privatePath = `pubky://${owner}/priv/social/v1/posts/0034A0X7NJ52G`;
+    const privateWithSlash = `${privatePath}/`;
+    const post = `pubky://${owner}/pub/pubky.app/posts/0034A0X7NJ52G`;
+    const { result } = renderReorderHook([foreign, privatePath, privateWithSlash, post]);
+
+    act(() => result.current.enterReorder());
+
+    expect(result.current.draftEntries).toEqual([
+      { uri: foreign, postId: null },
+      { uri: privatePath, postId: null },
+      { uri: privateWithSlash, postId: null },
+      { uri: post, postId: `${owner}:0034A0X7NJ52G` },
+    ]);
+    expect(StreamPostsController.fetchMissingPostsByUris).toHaveBeenCalledWith({ uris: [post] });
   });
 
   it('moveItem places the dragged URI at the target index', () => {

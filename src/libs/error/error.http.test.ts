@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { ClientErrorCode, RateLimitErrorCode } from '@/libs/error/error.codes';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ClientErrorCode, NetworkErrorCode, RateLimitErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
-import { claimRateLimitReport, httpResponseToError } from './error.http';
+import { Logger } from '@/libs/logger/logger';
+import { claimRateLimitReport, httpResponseToError, safeFetch } from './error.http';
 
 const MINUTE_MS = 60_000;
 const T0 = Date.parse('2026-09-16T12:00:00.000Z');
@@ -71,5 +72,50 @@ describe('httpResponseToError 429 reporting', () => {
 
     expect(notFound.code).toBe(ClientErrorCode.NOT_FOUND);
     expect(notFound.context?.reportSuppressed).toBeUndefined();
+  });
+});
+
+describe('safeFetch, the URL a failed request reports', () => {
+  const ENDPOINT = 'https://service.example/v1/items/by-uri';
+  const REQUEST = `${ENDPOINT}?${new URLSearchParams({ uri: 'https://example.org/private?token=secret' })}`;
+  const failed = () => new TypeError('Failed to fetch');
+  const aborted = () => new DOMException('The operation was aborted.', 'AbortError');
+  const request = (rejection: unknown, reportUrl?: string) => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(rejection));
+    return safeFetch(REQUEST, {}, ErrorService.Nexus, 'reportedUrl', reportUrl).catch((error) => error);
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('is the request URL for a failed connection and for an aborted request', async () => {
+    vi.spyOn(Logger, 'error').mockImplementation(() => {});
+
+    const network = await request(failed());
+    expect(network.code).toBe(NetworkErrorCode.CONNECTION_FAILED);
+    expect(network.context.url).toBe(REQUEST);
+
+    const timeout = await request(aborted());
+    expect(timeout.code).toBe(TimeoutErrorCode.REQUEST_ABORTED);
+    expect(timeout.context).toMatchObject({ url: REQUEST, signalAborted: false });
+  });
+
+  it('is `reportUrl` when the caller names one: the request’s query is in no context and no console argument', async () => {
+    const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+
+    const network = await request(failed(), ENDPOINT);
+    expect(network.code).toBe(NetworkErrorCode.CONNECTION_FAILED);
+    expect(network.context.url).toBe(ENDPOINT);
+
+    const timeout = await request(aborted(), ENDPOINT);
+    expect(timeout.code).toBe(TimeoutErrorCode.REQUEST_ABORTED);
+    expect(timeout.context).toMatchObject({ url: ENDPOINT, signalAborted: false });
+
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(report.mock.calls)).not.toMatch(/uri=|example\.org|secret/);
+    // The request itself still goes to the full URL.
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(REQUEST, {});
   });
 });

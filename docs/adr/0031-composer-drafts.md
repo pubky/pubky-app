@@ -16,7 +16,8 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 ## Decision
 
 1. **One local table.** `drafts` (`DB_VERSION` 5) holds the composer as written: text, article title, whether it is an
-   article, tags, and each file as bytes with its name and type (a `File` does not store in every browser's
+   article, tags, the author's choice of embed (`embed`: the link picked instead of the first, the link whose embed was
+   removed; absent in rows saved before it was kept, which embed the first link), and each file as bytes with its name and type (a `File` does not store in every browser's
    IndexedDB). An article body keeps its staged image URIs and the files they name.
 2. **Autosave stays on the device.** One row, id `autosave`, written `DRAFT_AUTOSAVE_DEBOUNCE_MS` after typing stops.
    When the page is hidden or the composer unmounts the write starts at once, with what was typed even where the
@@ -98,7 +99,8 @@ whole article (#1481). Every composer that creates a post (new post, article, re
 
 ### Negative ❌
 
-- Tags stay on the device that wrote them: a post holds none.
+- Tags and the choice of embed stay on the device that wrote them: a post holds no tags, and one without an `embed`
+  does not say whether the author removed it. On another device the draft embeds its first link.
 - A draft the data model refuses as a post stays on the device until it is one: an article without a title, or a
   composer holding only tags.
 - A fetch replaces a synced draft with the latest version from another device. A local edit marked `unsent`

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { EmojiPickerDialog } from '@/molecules/EmojiPickerDialog/EmojiPickerDialog';
 import { PostLinkEmbeds } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds';
+import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { POST_INPUT_VARIANT } from '../PostInput/PostInput.constants';
 import { PostInputActionBar } from '../PostInputActionBar/PostInputActionBar';
 import { PostInputTags } from '../PostInputTags/PostInputTags';
@@ -20,6 +21,7 @@ const IconsButton = {
 
 export function PostInputExpandableSection({
   content,
+  showLinkPreview = true,
   tags,
   isSubmitting,
   isArticle,
@@ -56,7 +58,12 @@ export function PostInputExpandableSection({
   return (
     <>
       <Container className="gap-4">
-        {hasContent && !isArticle && <PostLinkEmbeds content={content} />}
+        {/* A link preview must not navigate away from the post being written. */}
+        {hasContent && !isArticle && showLinkPreview && (
+          <PostPreviewNavigableProvider navigable={false}>
+            <PostLinkEmbeds content={content} isComposing />
+          </PostPreviewNavigableProvider>
+        )}
 
         {/* Stands in for the content the lock switch stashed away. */}
         {lockCard}

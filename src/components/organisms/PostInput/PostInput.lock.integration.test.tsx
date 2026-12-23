@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   locksAuthed: false,
   paykitConnected: false,
   lockServer: 'lockpubky' as string | undefined,
+  restoreComposerDraft: vi.fn(),
   // Test handle into the fake composer state, refreshed on every render.
   composer: {} as {
     content: string;
@@ -100,6 +101,10 @@ vi.mock('@/hooks/usePostInput/usePostInput', async () => {
         setAttachments,
         existingAttachments: [],
         removeExistingAttachment: vi.fn(),
+        embedUrl: null,
+        isEmbedRemoved: false,
+        draftEmbed: { picked: 'https://luma.com/376whqyw', removed: null },
+        removeEmbed: vi.fn(),
         inlineMedia: { upload: vi.fn(), getPreviewUrl: () => null, getMediaType: () => null, getMediaName: () => null },
         isEditInlineMediaLoading: false,
         serializeArticleForLock: vi.fn(),
@@ -116,6 +121,7 @@ vi.mock('@/hooks/usePostInput/usePostInput', async () => {
         articleTitle,
         setArticleTitle,
         restoreComposerDraft: (draft: ComposerDraft) => {
+          mocks.restoreComposerDraft(draft);
           setContent(draft.content);
           setAttachments(draft.attachments);
           setIsArticle(draft.isArticle);
@@ -420,6 +426,9 @@ describe('PostInput lock flow (integration)', () => {
 
       expect(mocks.composer.content).toBe('secret body'); // draft restored
       expect(mocks.composer.attachments).toEqual([image]);
+      expect(mocks.restoreComposerDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ embed: { picked: 'https://luma.com/376whqyw', removed: null } }),
+      );
       expect(lockSwitch()).toHaveAttribute('aria-checked', 'false');
       fireEvent.click(postButton());
       await act(async () => {});

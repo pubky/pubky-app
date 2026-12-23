@@ -5,6 +5,7 @@ import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { FileController } from '@/controllers/file/file';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useLocalFirstQuery } from '@/hooks/useLocalFirstQuery/useLocalFirstQuery';
+import { useResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 
 interface UseBookmarksCollectionSummaryResult {
@@ -42,7 +43,15 @@ export function useBookmarksCollectionSummary(): UseBookmarksCollectionSummaryRe
     return await BookmarkController.getCount().catch(() => undefined);
   }, [currentUserPubky, isClassifying]);
   // The live query keeps its last result while a new read is pending: never show it across one.
-  const bookmarkCount = isClassifying ? undefined : liveCount;
+  const postBookmarkCount = isClassifying ? undefined : liveCount;
+
+  // The bookmarked links (external resources) have no local row: their homeserver listing adds them.
+  const resourceBookmarks = useResourceBookmarks();
+  // No number until both are read, so the badge does not jump when the links arrive.
+  const bookmarkCount =
+    postBookmarkCount === undefined || resourceBookmarks === undefined
+      ? undefined
+      : postBookmarkCount + resourceBookmarks.length;
 
   const avatarUrl =
     localAvatarUrl ??

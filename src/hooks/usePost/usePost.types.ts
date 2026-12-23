@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { DraftContent } from '@/pipes/draft/draft.types';
+import type { DraftContent, DraftEmbed } from '@/pipes/draft/draft.types';
 
 export interface UsePostOptions {
   active?: boolean;
@@ -16,10 +16,10 @@ export type SerializedArticle = {
   inlineFiles: File[];
 };
 
-export interface UsePostReplyOptions {
-  postId: string;
+/** A reply to a post (`postId`) or to an external resource (`parentUri`, its URI as written). */
+export type UsePostReplyOptions = ({ postId: string; parentUri?: never } | { parentUri: string; postId?: never }) & {
   onSuccess?: (createdPostId: string) => void;
-}
+};
 
 /**
  * The article title and body as the inputs hold them right now. `articleTitle` and `content` trail
@@ -34,6 +34,8 @@ export interface LatestArticle {
 export interface UsePostPostOptions {
   /** Article publishes pass the latest editor values; omitted, the debounced state is used. */
   article?: LatestArticle;
+  /** The external resource the post embeds (`embed`); an article embeds none. */
+  embedUrl?: string;
   onSuccess?: (createdPostId: string) => void;
 }
 
@@ -79,6 +81,8 @@ export interface UsePostEditOptions {
   preservedAttachmentUris?: string[];
   /** Article edits pass the latest editor values; omitted, the debounced state is used. */
   article?: LatestArticle;
+  /** A note's next web embed, `null` for none; omitted, the stored `embed` stays. Articles keep theirs. */
+  embedUrl?: string | null;
   onSuccess?: (createdPostId: string) => void;
 }
 
@@ -109,6 +113,8 @@ export interface ComposerDraft {
   attachments: File[];
   isArticle: boolean;
   articleTitle: string;
+  /** Kept and restored by `usePostInput`, which holds the choice. */
+  embed?: DraftEmbed | null;
 }
 
 export interface UsePostReturn {

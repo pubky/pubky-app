@@ -21,6 +21,7 @@ import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { deserializeArticleBody, serializeArticleBody } from '@/libs/post/articleInlineMedia';
+import { getComposerEmbedUrl, getComposerEmbedUrls } from '@/libs/post/postEmbedUrl';
 import { stripMarkupTags } from '@/libs/post/stripMarkupTags';
 import { DRAFT_AUTOSAVE_ID, type DraftFileSchema, type DraftModelSchema } from '@/models/draft/draft.schema';
 import type { Pubky } from '@/models/models.types';
@@ -49,6 +50,7 @@ export class DraftNormalizer {
       tags: row.tags,
       attachments: row.attachments.map((file) => this.fromStoredFile(file)),
       inlineMedia: row.inline_media.map(({ uri, file }) => ({ uri, file: this.fromStoredFile(file) })),
+      embed: row.embed ?? null,
     };
   }
 
@@ -57,7 +59,7 @@ export class DraftNormalizer {
     return isEqual(this.contentKey(a), this.contentKey(b));
   }
 
-  private static contentKey({ content, articleTitle, isArticle, tags, attachments, inlineMedia }: DraftContent) {
+  private static contentKey({ content, articleTitle, isArticle, tags, attachments, inlineMedia, embed }: DraftContent) {
     const file = ({ name, type, lastModified, size }: File) => [name, type, lastModified, size];
     return [
       content,
@@ -66,6 +68,8 @@ export class DraftNormalizer {
       tags,
       attachments.map(file),
       inlineMedia.map(({ uri, file: media }) => [uri, file(media)]),
+      embed?.picked ?? null,
+      embed?.removed ?? null,
     ];
   }
 
@@ -114,7 +118,8 @@ export class DraftNormalizer {
   /**
    * The private post a saved draft is stored as, the next version of `head` when it has one.
    * `media` gives the private copy of each stored file and `copies` the file each public body image
-   * is copied from. Tags stay on this device: a post holds none.
+   * is copied from. Tags and the author's choice of embed stay on this device: a post holds no tags,
+   * and could not tell a removed embed from one never chosen.
    */
   static toRemotePost({
     owner,
@@ -190,6 +195,7 @@ export class DraftNormalizer {
   static fromRemotePost({
     id,
     tags,
+    embed,
     owner,
     url,
     post,
@@ -198,6 +204,7 @@ export class DraftNormalizer {
   }: {
     id: string;
     tags: string[];
+    embed: DraftModelSchema['embed'];
     owner: Pubky;
     url: string;
     post: Post;
@@ -209,6 +216,7 @@ export class DraftNormalizer {
     const base = {
       id,
       tags,
+      embed: null,
       updated_at: this.savedAtOf(url),
       remote_head: url,
       remote_media: this.mediaOf(post),
@@ -217,6 +225,7 @@ export class DraftNormalizer {
     if (envelope === null) {
       return {
         ...base,
+        embed: this.embedInText(embed, post.content),
         content: post.content,
         article_title: '',
         is_article: false,
@@ -247,6 +256,19 @@ export class DraftNormalizer {
         return file && staged ? [{ uri: staged, file }] : [];
       }),
     };
+  }
+
+  /**
+   * The author's choice of embed for the links `content` holds, as the composer keeps it: a text another
+   * device changed may no longer have them. An article embeds nothing.
+   */
+  private static embedInText(embed: DraftModelSchema['embed'], content: string): DraftModelSchema['embed'] {
+    const options = { quotesAppPosts: true };
+    const links = embed && getComposerEmbedUrl(content, options) ? getComposerEmbedUrls(content, options) : [];
+    const keep = (link: string | null | undefined) => (link && links.includes(link) ? link : null);
+    const picked = keep(embed?.picked);
+    const removed = keep(embed?.removed);
+    return picked || removed ? { picked, removed } : null;
   }
 
   /** A private collection is no composer's draft: it is neither listed, counted nor deleted. */
