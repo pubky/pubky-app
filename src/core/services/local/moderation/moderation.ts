@@ -64,7 +64,8 @@ export class LocalModerationService {
    * under each of `resources`: a tag, or its reveal, stored before the resource's own link was known is then found by
    * the cards on that link too. A reveal stands, as a post's or a profile's does on a refresh
    * (`ModerationModel.bulkInsertMissing`). Each link's tag is stored, revealed and ended by itself, so one never says
-   * anything of another.
+   * anything of another; only one shown along (`isShownAlong`) is stored blurred where the reveal it was shown with has
+   * ended meanwhile (another tab's answer).
    */
   static async syncResource(resources: string[], links: string[], found: TResourceLabelFound[] = []): Promise<void> {
     try {
@@ -72,7 +73,11 @@ export class LocalModerationService {
       await db.transaction('rw', [ModerationModel.table], async () => {
         const records = await ModerationModel.findOfResource(resources, links);
         const labels = getResourceLabels(resources, records);
-        for (const { link, ...label } of found) labels.set(link, mergeResourceLabels(labels.get(link), label));
+        const add = ({ link, ...label }: TResourceLabelFound) =>
+          labels.set(link, mergeResourceLabels(labels.get(link), label));
+        found.filter(({ isShownAlong }) => !isShownAlong).forEach(add);
+        const isRevealed = [...labels.values()].some((label) => label.isRevealed && !label.isShownAlong);
+        found.filter(({ isShownAlong }) => isShownAlong).forEach((label) => add({ ...label, isRevealed }));
         const missing = getMissingResourceRecords(resources, labels, records);
         if (missing.length > 0) await ModerationModel.bulkSave(missing);
       });

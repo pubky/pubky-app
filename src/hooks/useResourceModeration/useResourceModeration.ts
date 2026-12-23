@@ -243,10 +243,17 @@ export function useResourceModeration(
   if (tap !== revealed) setRevealed(tap);
   const isTapped = (link: string) => tap !== null && Object.hasOwn(tap.links, link);
   /** By a tap, on this card or before; not only shown with another label. */
-  const isOwnReveal = (link: string) => {
+  const isOwnReveal = (link: string) => isTapped(link) || isRevealStored(link);
+  const isRevealStored = (link: string) => {
     const label = labels.get(link);
-    return isTapped(link) || (label?.isRevealed === true && !label.isShownAlong);
+    return label?.isRevealed === true && !label.isShownAlong;
   };
+  // What lets another label be shown along is the reveal as stored, or a tap where the store does not tell (not read
+  // back yet, or not readable now): once another reader has ended it, a tap still holds for its own link's unchanged
+  // answer, and for no other.
+  const isSupport = (link: string) =>
+    isRevealStored(link) || (isTapped(link) && (records === null || !tap?.links[link].isStored));
+  const isTapAlong = (link: string) => tap?.along.includes(link) === true && Object.keys(tap.links).some(isSupport);
   // The links this card has read the label on, less the ones it is gone from: a later read that fails or is cut does not
   // take away what plays.
   const [read, setRead] = useState<{ uri: string | null; links: string[] }>({ uri, links: [] });
@@ -256,28 +263,29 @@ export function useResourceModeration(
   const isAnswered = (link: string) =>
     isOwnReveal(link) ||
     (labels.get(link)?.isRevealed === true && (isOver ? seen : [...links, ...seen]).some(isOwnReveal));
-  const isRevealed = (link: string) => isAnswered(link) || tap?.along.includes(link) === true;
+  const isRevealed = (link: string) => isAnswered(link) || isTapAlong(link);
   /** Of a label not revealed itself: whether another's reveal answers it, or may until the read is over. */
   const isCovered = (link: string) => {
     if (!links.includes(link) && link !== ownLink) return links.some((other) => isAnswered(other) && !isGone(other));
     if (labels.has(link)) return false;
-    return (isOver ? labelled : [...labels.keys()]).some(isAnswered);
+    return (isOver ? labelled : [...labels.keys()]).some(isSupport);
   };
   const waiting = [...new Set([...labels.keys(), ...labelled])].filter((link) => !isGone(link) && !isRevealed(link));
   /** The links whose label holds the media. */
   const held = waiting.filter((link) => !isCovered(link));
 
   // The records follow the tags as last read. A label found is stored once per answer, and not where its stored reveal
-  // was removed under this card's tap: another tab's newer answer is without it. Nor before it is known to be revealed.
+  // was removed under this card's tap: another tab's newer answer is without it. One found beside a reveal is stored as
+  // shown along with it at once, whatever is still read, cut or fails: it is known to be there when the reveal ends.
   /** This read has found a label the viewer revealed: the ones beside it are shown along. */
-  const isRevealFound = labelled.some((link) => isOwnReveal(link) && !isUnread(link));
+  const isRevealFound = labelled.some((link) => isSupport(link) && !isUnread(link));
   const found: TResourceLabelFound[] = labelled.flatMap((link) => {
     const isNew = !labels.has(link);
     if (isNew && tap?.links[link]?.isStored) return [];
     const label = { link, foundAt: getReadAt(link) };
     if (isTapped(link)) return [{ ...label, isRevealed: true }];
     if (!isNew || !(isRevealed(link) || isCovered(link))) return [label];
-    return isOver && isRevealFound ? [{ ...label, isRevealed: true, isShownAlong: true }] : [];
+    return [{ ...label, isRevealed: true, isShownAlong: true }];
   });
   const wanted = new Map([...labels].filter(([link]) => !isGone(link)));
   for (const { link, ...label } of found) wanted.set(link, mergeResourceLabels(wanted.get(link), label));
@@ -332,9 +340,8 @@ export function useResourceModeration(
     if (!isOver) {
       // With a revealed label this read has found, what the other links still answer is shown along. Else each link's own
       // reveal, or the tap, but where a label shown along waits for one to be found. Not over a stored blur.
-      const isAlong = [...labels.keys()].some((link) => !isOwnReveal(link) && !tap?.along.includes(link));
-      const isShown =
-        isRevealFound || (!isAlong && links.every((link) => isOwnReveal(link) || tap?.along.includes(link)));
+      const isAlong = [...labels.keys()].some((link) => !isOwnReveal(link) && !isTapAlong(link));
+      const isShown = isRevealFound || (!isAlong && links.every((link) => isOwnReveal(link) || isTapAlong(link)));
       return isShown && !waiting.some((link) => labels.has(link)) ? 'clear' : 'pending';
     }
     if (tap) return 'clear';

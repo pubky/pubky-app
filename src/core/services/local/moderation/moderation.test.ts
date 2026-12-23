@@ -305,6 +305,17 @@ describe('LocalModerationService', () => {
       expect(await get(own, own)).toMatchObject({ is_blurred: false, found_at: 3 });
     });
 
+    it('should store a label shown along as a blur where the reveal it was shown with has ended meanwhile', async () => {
+      const along = { link: share, foundAt: 4, isRevealed: true, isShownAlong: true };
+      await LocalModerationService.syncResource([own], [own, share], [along]);
+      expect(await get(own, share)).toMatchObject({ is_blurred: true, found_at: 4 });
+      expect((await get(own, share))!.is_shown_along).toBeUndefined();
+
+      // With the reveal among what is found, whichever comes first
+      await LocalModerationService.syncResource([third], [third, share], [along, { link: third, isRevealed: true }]);
+      expect(await get(third, share)).toMatchObject({ is_blurred: false, is_shown_along: true });
+    });
+
     it('should blur a label shown along once the last one tapped on the resource ends', async () => {
       const shown = { isRevealed: true, isShownAlong: true };
       await put(own, own, false, 3);

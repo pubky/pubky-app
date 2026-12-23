@@ -602,9 +602,13 @@ one that is known is not revealed. What one link answers never lifts the blur of
   reveal is left to meet a label set again. The card that was tapped shows at once, before the write is read back, and
   its tap ends link by link as the stored reveal does (`getTapLeft`). A label a read finds beside a revealed one, with
   nothing stored of it, is shown along (`is_shown_along`): the viewer has seen the media it is on, and what plays
-  goes on. That holds on a card that has read both, also while a later read fails or is cut, and until the last
-  label the viewer revealed on the resource ends. A label stored blurred is not shown by the reveal of another,
-  whichever came first; only where the card does not know the link it is on does it wait for the card's own reveal to end.
+  goes on. It is stored at once, also while the revealed link is still read or where its answer fails or is cut, so it is
+  known, and blurs, when that reveal ends. It is shown on a card that has read both, also while a later read fails or is
+  cut, and until the last label the viewer revealed on the resource ends: where another reader ends that, a tap on this
+  card still holds for its own link's unchanged answer and for no other. A card that shows such a label blurred, as the
+  revealed link's read failed, shows it once a card has read both. A label stored blurred is not shown by the reveal of
+  another, whichever came first; only where the card does not know the link it is on does it wait for the card's own
+  reveal to end.
 - **Ended** by a full answer of its link without it, whichever card reads it and whatever the other links answer
   (`ModerationController.endResourceLabels`): its records go for every resource, blurs and reveals, so a label set again
   blurs again. An answer at the limit of `RESOURCE_TAGS_LIMIT` labels, a failed one, an older one that is kept, a link that
@@ -1175,7 +1179,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   when a later read names it no more: every answer that lists a calendar's dates (a search, related links, a group, the
   calendar's own dates) adds the links it names to one list, kept as long as those reads are
   (`PinakesController.getNamedCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
-  whichever card or list the answer was read for. An event's own dates do not count for it, as a repeating event's page
+  whichever card or list the answer was read for. That list goes with the cached reads (another account), and a read
+  cancelled then adds nothing to it any more; a card that stays on the page through that keeps what it knew
+  (`useEventFeed`), as its other links stay with it. An event's own dates do not count for it, as a repeating event's page
   is what they name. Such a link is only left out, never one to write a tag on. A
   link held back that the viewer saved is listed in the save picker, to be opened (`getEventUnsureLinks`): it may be the
   date's or a calendar's, so it is neither shown as the date's nor written, and the date is not saved twice unseen; while the groups are read,
