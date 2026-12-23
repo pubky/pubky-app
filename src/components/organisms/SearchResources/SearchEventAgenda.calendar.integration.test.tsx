@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
+import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { ResourceController } from '@/controllers/resource/resource';
 import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
@@ -79,7 +80,12 @@ function BookmarkProbe({
 }
 vi.mock('@/organisms/ResourceActions/ResourceSavePicker', () => ({ ResourceSavePicker: BookmarkProbe }));
 // The rest of the footer has its own tests
-vi.mock('@/organisms/ResourceActions/ResourceTagBar', () => ({ ResourceTagBar: () => null }));
+vi.mock('@/organisms/ResourceActions/ResourceTagBar', () => ({
+  // The link a tag is written on, and the choice between this date and all dates
+  ResourceTagBar: ({ uri, control }: { uri: string; control?: ReactNode }) => (
+    <div data-testid="tag-bar" data-uri={uri} data-has-scope={String(Boolean(control))} />
+  ),
+}));
 vi.mock('@/organisms/ResourceActions/ResourceMoreMenu', () => ({ ResourceMoreMenu: () => null }));
 vi.mock('@/organisms/ResourceActions/ResourcePostButton', () => ({ ResourcePostButton: () => null }));
 vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
@@ -110,21 +116,27 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 type TGroupAnswer = 'answers' | 'fails' | 'is still read' | Promise<void>;
 /**
  * Pinakes: a search in `pages`, the date's page, whose other links have the calendar's among them, and its
- * group, where the feed's date names the calendar.
+ * group, where the feed's date names the calendar; `groups` are the members of each group where there are more, by id.
  */
 const serve = (
   pages: TPinakesCard[][],
   aliases: string[],
   group: TGroupAnswer,
-  { members = [DATE, PAGE], page = {} }: { members?: TPinakesCard[]; page?: Partial<TPinakesCard> } = {},
+  {
+    members = [DATE, PAGE],
+    page = {},
+    groups,
+  }: { members?: TPinakesCard[]; page?: Partial<TPinakesCard>; groups?: Record<string, TPinakesCard[]> } = {},
 ) =>
   mocks.fetch.mockImplementation(async (request: string) => {
     const url = new URL(String(request));
     if (url.pathname.startsWith('/v1/groups/')) {
+      const id = url.pathname.split('/').at(-1)!;
       if (group === 'is still read') return new Promise(() => {});
       if (typeof group === 'object') await group;
       if (group === 'fails') return new Response('', { status: 400 });
-      return json({ id: PAGE.group!.id, curated: false, keys: [], members });
+      if (groups && !groups[id]) return new Response('', { status: 404 });
+      return json({ id, curated: false, keys: [], members: groups?.[id] ?? members });
     }
     if (url.pathname !== '/v1/search')
       return json({ ...meetupDateFixture, ...page, aliases: [...aliases, NUMBER_LINK] });
@@ -362,6 +374,138 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
           expect(saved).toEqual([...calendarLinks, other]);
         });
       });
+    });
+
+    /** The date's own footer: its card is the one with its link's picker. */
+    const tagBar = () =>
+      date().closest('[data-testid="resource-actions"]')!.querySelector<HTMLElement>('[data-testid="tag-bar"]')!;
+    const groupReads = () =>
+      mocks.fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/v1/groups/'));
+    const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const OLD = { id: 'a'.repeat(32), size: 3 };
+    const NEW = { id: 'e'.repeat(32), size: 2 };
+    const ANOTHER_PAGE: TPinakesCard = {
+      ...PAGE,
+      id: 'c'.repeat(32),
+      uri: 'https://another.example/party',
+      refs: [],
+      start: '2027-03-01T18:00:00Z',
+    };
+
+    /** The search still names the date's older group, its page's own read the one it is in now. */
+    describe('whose answers name two groups', () => {
+      const open = async (groups: Record<string, TPinakesCard[]>, warm: string[] = []) => {
+        serve([[{ ...PAGE, group: OLD }]], [...FIRST, ...SECOND], 'answers', { page: { group: NEW }, groups });
+        // Read by another card before, and still cached
+        for (const id of warm) await PinakesController.fetchGroup({ id });
+        render(show());
+        await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+        await settle();
+      };
+      const MEMBERS = { [OLD.id]: [PAGE, DATE, ANOTHER_PAGE], [NEW.id]: [PAGE, DATE_ELSEWHERE] };
+
+      it.each([
+        ['neither read before', []],
+        ['the older one cached', [OLD.id]],
+        ['both cached', [OLD.id, NEW.id]],
+      ])('removes the date alone, never a calendar either names, with %s', async (_cached, warm) => {
+        saved = [...FIRST, ...SECOND, other];
+        await open(MEMBERS, warm);
+        expect(date()).toHaveAttribute('data-spellings', other);
+        expect(date()).toHaveAttribute('data-count', '1');
+        expect(date()).toHaveAttribute('data-bookmarked', 'true');
+
+        await act(async () => date().click());
+        expect(saved).toEqual([...FIRST, ...SECOND]);
+      });
+
+      it('goes by the group that is there where the other is gone', async () => {
+        saved = [OTHER_CALENDAR, other];
+        serve([[{ ...PAGE, group: OLD }]], SECOND, 'answers', {
+          page: { group: NEW },
+          groups: { [NEW.id]: MEMBERS[NEW.id] },
+        });
+        render(show());
+        await waitFor(() => expect(date()).toHaveAttribute('data-spellings', other));
+        await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+        await act(async () => date().click());
+        expect(saved).toEqual([OTHER_CALENDAR]);
+      });
+
+      it.each([
+        ['is short of what the search says', { ...MEMBERS, [OLD.id]: [PAGE, DATE] }],
+        ['has a calendar and not the date', { ...MEMBERS, [OLD.id]: [DATE, ANOTHER_PAGE, OTHER_DATE] }],
+        ['both are gone', {}],
+      ])('takes no other link while one %s', async (_name, groups) => {
+        saved = [...FIRST, ...SECOND, other];
+        await open(groups);
+        expect(date()).toHaveAttribute('data-spellings', '');
+        await act(async () => date().click());
+        expect(saved).toEqual([...FIRST, ...SECOND, other]);
+      });
+    });
+
+    it('reads the group again when a later page of results says it has grown, and keeps its calendar meanwhile', async () => {
+      saved = [CALENDAR, other];
+      let members = [DATE, PAGE];
+      serve([[row(2)], [dateRow(3)]], [...FIRST, ...SECOND], 'answers', { page: { group: group(2) } });
+      const answer = mocks.fetch.getMockImplementation()!;
+      let answerGroup: (() => void) | null = null;
+      mocks.fetch.mockImplementation(async (request: string) => {
+        if (!String(request).includes('/v1/groups/')) return answer(request);
+        if (members.length > 2) await new Promise<void>((resolve) => (answerGroup = resolve));
+        return json({ id: PAGE.group!.id, curated: false, keys: [], members });
+      });
+      render(show());
+      await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+      expect(groupReads()).toHaveLength(1);
+
+      members = [DATE, DATE_ELSEWHERE, PAGE];
+      const more = await screen.findByRole('button', { name: 'More' });
+      await act(async () => more.click());
+      await waitFor(() => expect(groupReads()).toHaveLength(2));
+      await settle();
+      expect(date()).toHaveAttribute('data-spellings', '');
+      expect(tagBar()).toHaveAttribute('data-has-scope', 'true');
+
+      await act(async () => answerGroup!());
+      await waitFor(() => expect(date()).toHaveAttribute('data-spellings', other));
+      await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+      expect(date()).toHaveAttribute('data-count', '1');
+      expect(groupReads()).toHaveLength(2);
+      await act(async () => date().click());
+      expect(saved).toEqual([CALENDAR]);
+    });
+
+    it('asks once past the cache for a group cached before the last member joined, also where Pinakes disagrees', async () => {
+      saved = [CALENDAR, other];
+      serve([[row(3)]], [...FIRST, ...SECOND], 'answers', { page: { group: group(3) } });
+      await PinakesController.fetchGroup({ id: PAGE.group!.id });
+      const first = render(show());
+      await waitFor(() => expect(groupReads()).toHaveLength(2));
+      await settle();
+      expect(date()).toHaveAttribute('data-spellings', '');
+      first.unmount();
+
+      render(show());
+      await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+      await settle();
+      expect(date()).toHaveAttribute('data-spellings', '');
+      expect(groupReads()).toHaveLength(2);
+    });
+
+    it.each([
+      ['lists the date', [DATE, PAGE], 'true'],
+      ['lists another event and not the date', [DATE, ANOTHER_PAGE], 'false'],
+    ])('offers a tag on all dates only where its group %s', async (_name, members, hasScope) => {
+      saved = [];
+      serve([[row(2)]], FIRST, 'answers', { page: { group: group(2) }, members });
+      render(show());
+      await waitFor(() => expect(groupReads().length).toBeGreaterThan(0));
+      await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+      await settle();
+      expect(tagBar()).toHaveAttribute('data-has-scope', hasScope);
+      expect(tagBar()).toHaveAttribute('data-uri', own);
     });
 
     it('knows the calendar by any row of it where no answer names a group', async () => {

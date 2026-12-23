@@ -817,6 +817,62 @@ describe('PinakesService.fetchGroup', () => {
   });
 });
 
+describe('PinakesService.fetchGroup for a card that says more than the cached group', () => {
+  const { id, members } = GROUP_FIXTURE;
+  const [first, second] = members;
+  const size = members.length;
+  const answer = (cards: unknown[]) =>
+    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ ...GROUP_FIXTURE, members: cards })));
+
+  it('gives the cached group where it has the card and as many members', async () => {
+    answer(members);
+    await PinakesService.fetchGroup(id);
+
+    await expect(PinakesService.fetchGroup(id, { size, member: second.id })).resolves.toEqual(GROUP_FIXTURE);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once past the cache for all cards of a group short of members, and keeps that answer for every reader', async () => {
+    answer(members.slice(0, -1));
+    await PinakesService.fetchGroup(id);
+    answer(members);
+
+    const cards = [first, second].map((card) => PinakesService.fetchGroup(id, { size, member: card.id }));
+    await expect(Promise.all(cards)).resolves.toEqual([GROUP_FIXTURE, GROUP_FIXTURE]);
+    expect(PinakesService.getCachedGroup(id)).toEqual(GROUP_FIXTURE);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask again while Pinakes still says otherwise, but does for a size said later', async () => {
+    answer(members);
+    await PinakesService.fetchGroup(id);
+    for (const member of [first.id, second.id, first.id]) {
+      await expect(PinakesService.fetchGroup(id, { size: size + 1, member })).resolves.toEqual(GROUP_FIXTURE);
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    await PinakesService.fetchGroup(id, { size: size + 2, member: first.id });
+    await PinakesService.fetchGroup(id, { size, member: 'a card it does not list' });
+    await PinakesService.fetchGroup(id, { size, member: 'a card it does not list' });
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('asks once where nothing was cached, whatever the answer', async () => {
+    answer(members);
+    await expect(PinakesService.fetchGroup(id, { size: size + 1, member: first.id })).resolves.toEqual(GROUP_FIXTURE);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the cached group where the new read fails', async () => {
+    answer(members);
+    await PinakesService.fetchGroup(id);
+    mockFetch.mockImplementation(async () => new Response(null, { status: 429 }));
+
+    await expect(PinakesService.fetchGroup(id, { size: size + 1, member: first.id })).resolves.toEqual(GROUP_FIXTURE);
+    expect(PinakesService.getCachedGroup(id)).toEqual(GROUP_FIXTURE);
+  });
+});
+
 describe('PinakesService.getCachedGroup', () => {
   it('gives a group another reader already read, without asking Pinakes', async () => {
     expect(PinakesService.getCachedGroup(groupFixture.id)).toBeUndefined();

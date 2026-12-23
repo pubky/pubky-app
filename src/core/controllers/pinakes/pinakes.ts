@@ -5,6 +5,7 @@ import type {
   TPinakesCard,
   TPinakesEpisodePage,
   TPinakesGroupDetail,
+  TPinakesGroupExpectation,
   TPinakesResourceDetail,
 } from '@/services/pinakes/pinakes.types';
 
@@ -104,11 +105,18 @@ export class PinakesController {
    * The cards of a group: one thing on several services.
    *
    * @param params.id - Group ID (`card.group.id`)
+   * @param params.expects - What the card says of the group: one cached without it is asked for again
    * @returns The group, or `null` when it no longer exists
    * @throws AppError when Pinakes fails
    */
-  static fetchGroup({ id }: { id: string }): Promise<TPinakesGroupDetail | null> {
-    return PinakesApplication.fetchGroup(id);
+  static fetchGroup({
+    id,
+    expects,
+  }: {
+    id: string;
+    expects?: TPinakesGroupExpectation;
+  }): Promise<TPinakesGroupDetail | null> {
+    return expects ? PinakesApplication.fetchGroup(id, expects) : PinakesApplication.fetchGroup(id);
   }
 
   /**

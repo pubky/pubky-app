@@ -420,6 +420,11 @@ export type TPinakesCardView = TPinakesCard &
      * (`withKnownCalendars`), so none is taken for a link of the event itself.
      */
     calendar_links?: readonly string[];
+    /**
+     * Set by the app, never by Pinakes: the groups besides `group` that other answers about this event name
+     * (`getKnownGroups`). Read at different times they may differ, and either may tell which links are a calendar's.
+     */
+    other_groups?: readonly NonNullable<TPinakesCard['group']>[];
   };
 
 /** `ResourceDetail`: a resource read (`by-uri`, `resources/{id}`), the card plus `Details`. */
@@ -469,6 +474,14 @@ export interface TPinakesGroupDetail {
   members: TPinakesCard[];
   /** The type most members have. */
   type?: string | null;
+}
+
+/** What a card says of its group, to tell a read of the group made before that (`isWholeGroup`). */
+export interface TPinakesGroupExpectation {
+  /** How many members it has (`card.group.size`). */
+  size: number;
+  /** The card's own `id`, one of them. */
+  member: string;
 }
 
 /** `OccurrencePage`: `GET /v1/resources/{id}/occurrences`, one card per calendar instance, by start. */

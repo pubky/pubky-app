@@ -575,14 +575,26 @@ describe('the calendars a date is in', () => {
     });
   });
 
-  it('are kept from the answer that names them: the larger group, and the links a row has', () => {
+  it('are kept from the answer that names them: each group at its largest, and the links a row has', () => {
     const page = { ...MEETUP_DATE, group: null };
     const row = { ...ELSEWHERE, group: GROUP };
 
     expect(withKnownCalendars(page, [row])).toEqual({ ...page, group: GROUP, calendar_links: [OTHER, OTHER_REF] });
-    expect(
-      withKnownCalendars({ ...page, group: GROUP }, [{ ...MEETUP_DATE, group: { id: 'old', size: 2 } }]).group,
-    ).toBe(GROUP);
+    // Another group stays known beside it, whichever answer names it, also through another list
+    const another = { id: 'another', size: GROUP.size + 1 };
+    const moved = withKnownCalendars({ ...page, group: GROUP }, [{ ...MEETUP_DATE, group: another }]);
+    expect(moved).toEqual({ ...page, group: another, other_groups: [GROUP] });
+    expect(withKnownCalendars(moved, [{ ...page, group: GROUP }])).toBe(moved);
+    const grown = { ...GROUP, size: GROUP.size + 2 };
+    expect(withKnownCalendars(moved, [{ ...page, group: grown }])).toEqual({
+      ...page,
+      group: grown,
+      other_groups: [another],
+    });
+    // The same date by either group
+    const elsewhere = { ...ELSEWHERE, start: '2030-01-01T00:00:00Z' };
+    expect(isSameEventDate(moved, { ...elsewhere, group: GROUP })).toBe(true);
+    expect(isSameEventDate(moved, { ...elsewhere, group: null })).toBe(false);
     // Nothing more known: the same card
     expect(withKnownCalendars(MEETUP_DATE, [{ ...MEETUP_DATE, group: null }])).toBe(MEETUP_DATE);
     // A list's row gives up the calendar's `refs`, and still says whose they are
@@ -596,6 +608,12 @@ describe('the calendars a date is in', () => {
     expect(mergeResourceInstances([], [{ ...dec9, group: GROUP }, page])).toEqual([{ ...page, group: GROUP }]);
     expect(toEventInstance(page, { ...MEETUP_DATE, group: GROUP }).group).toEqual(GROUP);
     expect(toEventInstance({ ...page, group: GROUP }, page).group).toEqual(GROUP);
+
+    // Named differently, both are kept
+    const another = { id: 'another', size: GROUP.size + 1 };
+    const both = { group: another, other_groups: [GROUP] };
+    expect(toEventInstance({ ...page, group: another }, { ...MEETUP_DATE, group: GROUP })).toMatchObject(both);
+    expect(joinSearchCards({ a: { ...page, group: GROUP } }, { b: { ...dec9, group: another } }).a).toMatchObject(both);
   });
 
   it.each([

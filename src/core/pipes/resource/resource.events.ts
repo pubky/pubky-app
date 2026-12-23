@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import type { TPinakesCard, TPinakesCardView, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type {
+  TPinakesCard,
+  TPinakesCardView,
+  TPinakesGroupDetail,
+  TPinakesGroupExpectation,
+  TPinakesResourceDetail,
+} from '@/services/pinakes/pinakes.types';
 import type { EventLifecycle } from '../../../../messages/en-US.json';
 import { getResourceSearchRowUri, isResourceSearchRowUri } from './resource.search';
 
@@ -20,7 +26,9 @@ type TEventDetailField =
  * One event as a list shows it: a search row (an event's card, or one occurrence of a calendar)
  * with the details read for it.
  */
-export type TEventInstance = TPinakesCard & Partial<Pick<TPinakesResourceDetail, TEventDetailField>>;
+export type TEventInstance = TPinakesCard &
+  Partial<Pick<TPinakesResourceDetail, TEventDetailField>> &
+  Pick<TPinakesCardView, 'other_groups'>;
 
 /** The `event_status` of an event going ahead as planned. */
 const SCHEDULED = 'scheduled';
@@ -105,12 +113,13 @@ function getOwnLinks(card: Pick<TPinakesCard, 'uri' | 'refs'> & { aliases?: read
  * a repeating event's page has the link all its dates carry, and is one of them at most.
  */
 export function isSameEventDate(
-  card: Pick<TPinakesCard, 'id' | 'uri' | 'refs' | 'start' | 'group' | 'occurrence'> & {
+  card: Pick<TPinakesCardView, 'id' | 'uri' | 'refs' | 'start' | 'group' | 'other_groups' | 'occurrence'> & {
     aliases?: readonly string[] | null;
   },
-  row: Pick<TPinakesCard, 'id' | 'uri' | 'start' | 'group' | 'occurrence'>,
+  row: Pick<TPinakesCardView, 'id' | 'uri' | 'start' | 'group' | 'other_groups' | 'occurrence'>,
 ): boolean {
-  if (card.group?.id && row.group?.id === card.group.id) return true;
+  const groups = getKnownGroups(card).map(({ id }) => id);
+  if (getKnownGroups(row).some(({ id }) => groups.includes(id))) return true;
   if (card.occurrence && row.occurrence) return getResourceInstanceKey(card) === getResourceInstanceKey(row);
   if (!getOwnLinks(card).has(row.uri)) return false;
   return (!card.occurrence && !row.occurrence) || parseTime(card.start) === parseTime(row.start);
@@ -277,7 +286,7 @@ export function withResourceSearchCardAliases(card: TPinakesCard): TPinakesCard 
  * The rows read so far with the next page's after them, each instance once (`getResourceInstanceKey`).
  * A date page and the feed's date of it (`isSameEventDate`) are one row: the page's, where the first
  * of the two stood, so the list keeps its order by start. It says so when the feed says the date is off
- * (`withDateStatus`), and is in the group the date is in (`getKnownGroup`): the feed's row, which said both, is gone.
+ * (`withDateStatus`), and is in the groups the date is in (`getKnownGroups`): the feed's row, which said both, is gone.
  */
 export function mergeResourceInstances(read: readonly TPinakesCard[], page: readonly TPinakesCard[]): TPinakesCard[] {
   const seen = new Set<string>();
@@ -303,8 +312,7 @@ export function mergeResourceInstances(read: readonly TPinakesCard[], page: read
     placed.add(shown);
     const folded = foldedInto.get(shown) ?? [];
     const offDate = folded.find((date) => isOffPlan(date.occurrence?.status) && hasSameStart(date, shown));
-    const group = getKnownGroup(shown, ...folded);
-    const known: TPinakesCardView = group === shown.group ? shown : { ...shown, group };
+    const known = withKnownGroups<TPinakesCardView>(shown, folded);
     return [offDate ? withDateStatus(known, getDateStatus(offDate)) : known];
   });
 }
@@ -356,30 +364,55 @@ export function withListedCalendars<T extends TPinakesCardView | null | undefine
   return withKnownCalendars(card, [{ refs: [], calendar_links: calendars }]);
 }
 
+/** What an answer about a card says of the groups it is in. */
+type TGroupsOf = Partial<Pick<TPinakesCardView, 'group' | 'other_groups'>>;
+
 /**
- * The group of a card that more than one answer tells (a list's row, the page's own read, the feed's date folded
- * into it): the largest, as another was read before all its members joined, or names none.
+ * Every group that the answers about one card name (a list's row, the page's own read, the feed's date folded into
+ * it), the largest first. Of one group the largest size counts, as another answer was read before all its members
+ * joined. Two groups stay two: Pinakes may move a card to another group, and no size tells which is the later one.
  */
-function getKnownGroup(...cards: readonly Partial<Pick<TPinakesCard, 'group'>>[]): TPinakesCard['group'] {
-  return cards
-    .map((card) => card.group)
-    .reduce((known, group) => ((group?.size ?? 0) > (known?.size ?? 0) ? group : known));
+export function getKnownGroups(...cards: readonly TGroupsOf[]): NonNullable<TPinakesCard['group']>[] {
+  const known = new Map<string, NonNullable<TPinakesCard['group']>>();
+  for (const group of cards.flatMap((card) => [card.group, ...(card.other_groups ?? [])])) {
+    if (group && group.size > (known.get(group.id)?.size ?? -1)) known.set(group.id, group);
+  }
+  return [...known.values()].sort((a, b) => b.size - a.size);
+}
+
+/** A card with every group its other answers (`rows`) name (`getKnownGroups`); the same card where they add none. */
+function withKnownGroups<T extends TGroupsOf>(card: T, rows: readonly TGroupsOf[]): T {
+  const own = getKnownGroups(card);
+  const groups = getKnownGroups(card, ...rows);
+  if (groups.length === own.length && groups.every((group, index) => group === own[index])) return card;
+  const [group, ...others] = groups;
+  return { ...card, group, ...(others.length > 0 && { other_groups: others }) };
 }
 
 /**
- * An event with what a list's `rows` say of its calendars where its own answer does not: the group it is in
- * (`getKnownGroup`) and the calendars' links (`getCalendarLinks`). The answers are cached apart, so either may know
+ * Whether a group as it was read has what a card says of it: the card among its members, and as many of them. One
+ * read before a member joined has not, and says nothing of the calendars that joined since.
+ */
+export function isWholeGroup(
+  group: Pick<TPinakesGroupDetail, 'members'>,
+  { size, member }: TPinakesGroupExpectation,
+): boolean {
+  return group.members.length >= size && group.members.some(({ id }) => id === member);
+}
+
+/**
+ * An event with what a list's `rows` say of its calendars where its own answer does not: the groups it is in
+ * (`getKnownGroups`) and the calendars' links (`getCalendarLinks`). The answers are cached apart, so either may know
  * more than the other, and what neither names is taken for a link of the event (`getEventOwnLinks`).
  */
-export function withKnownCalendars<T extends Pick<TPinakesCardView, 'group' | 'calendar_links'>>(
+export function withKnownCalendars<T extends Pick<TPinakesCardView, 'group' | 'other_groups' | 'calendar_links'>>(
   event: T,
-  rows: readonly Pick<TPinakesCardView, 'group' | 'refs' | 'occurrence' | 'calendar_links'>[],
+  rows: readonly Pick<TPinakesCardView, 'group' | 'other_groups' | 'refs' | 'occurrence' | 'calendar_links'>[],
 ): T {
-  const group = getKnownGroup(event, ...rows);
+  const grouped = withKnownGroups(event, rows);
   const known = event.calendar_links ?? [];
   const links = [...new Set([...known, ...getCalendarLinks(rows)])];
-  if (group === event.group && links.length === known.length) return event;
-  return { ...event, group, ...(links.length > 0 && { calendar_links: links }) };
+  return links.length === known.length ? grouped : { ...grouped, calendar_links: links };
 }
 
 /**
@@ -597,8 +630,8 @@ export function splitFeedDates<T extends Pick<TPinakesCard, 'id' | 'uri' | 'name
  * With the details come the event's other links (`aliases`: a Meetup date has a number and a token
  * link), so a bookmark or tag on one of them is the event's in a grouped search too, whose page has
  * no `refs`. They are taken only as a list of texts, and without the links of the calendars in
- * `listed` (`withoutCalendarLinks`): a calendar is a resource of its own. So does the event's group, where the row
- * names none (`getKnownGroup`), as it tells which of those links are a calendar's.
+ * `listed` (`withoutCalendarLinks`): a calendar is a resource of its own. So does each group of the event that the
+ * row does not name (`getKnownGroups`), as it tells which of those links are a calendar's.
  *
  * @param listed - The search rows the event is listed with, the feed's date it stands for among them
  */
@@ -612,10 +645,8 @@ export function toEventInstance(
   }
   if (!details || details.id !== card.id) return card;
   const { tz, all_day, venue, event_status, organizer, attendance, address, category, facts } = details;
-  const group = getKnownGroup(card, details);
   const instance = {
-    ...card,
-    group,
+    ...withKnownGroups<TEventInstance>(card, [details]),
     tz,
     all_day,
     venue,

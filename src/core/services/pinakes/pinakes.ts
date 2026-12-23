@@ -11,12 +11,14 @@ import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
+import { isWholeGroup } from '@/pipes/resource/resource.events';
 import { hasCredentialLink, isResolvableLink } from '@/pipes/resource/resource.search';
 import { pinakesCardStaleTime, pinakesQueryClient } from './pinakes.query-client';
 import type {
   TPinakesCard,
   TPinakesEpisodePage,
   TPinakesGroupDetail,
+  TPinakesGroupExpectation,
   TPinakesOccurrencePage,
   TPinakesResourceDetail,
   TPinakesSearchResponse,
@@ -349,19 +351,47 @@ export class PinakesService {
   /**
    * A group's members, every member's own card (`GET /v1/groups/{id}`).
    *
+   * With `expects`, a cached group without what the card says of it (`isWholeGroup`: read before the card, or another
+   * member, joined it) is asked for again, past the cache. Once for what is missing while that answer is cached, so a
+   * Pinakes that still says otherwise is not asked by every card of the group. Where that read fails, the cached
+   * group stands.
+   *
    * @param id - Group ID, from a card's `group.id`
+   * @param expects - What the card says of the group
    * @returns The group, or `null` when it no longer exists (404) or Pinakes is not configured
    * @throws AppError when Pinakes fails
    */
-  static async fetchGroup(id: string): Promise<TPinakesGroupDetail | null> {
+  static async fetchGroup(id: string, expects?: TPinakesGroupExpectation): Promise<TPinakesGroupDetail | null> {
     const base = getPinakesBaseUrl();
     if (!base) return null;
 
     const endpoint = `${base}${GROUPS_PATH}/${encodeURIComponent(id)}`;
-    return pinakesQueryClient.fetchQuery({
-      queryKey: groupKey(id),
-      queryFn: () => fetchPinakesOrNull<TPinakesGroupDetail>({ url: endpoint, endpoint, operation: 'fetchGroup' }),
+    let isAsked = false;
+    const read = (options: { staleTime?: number } = {}) =>
+      pinakesQueryClient.fetchQuery({
+        queryKey: groupKey(id),
+        ...options,
+        queryFn: () => {
+          isAsked = true;
+          return fetchPinakesOrNull<TPinakesGroupDetail>({ url: endpoint, endpoint, operation: 'fetchGroup' });
+        },
+      });
+    const group = await read().catch((error: unknown) => {
+      const cached = expects && PinakesService.getCachedGroup(id);
+      if (cached) return cached;
+      throw error;
     });
+    if (!expects || isAsked || (group && isWholeGroup(group, expects))) return group;
+    // The members short of the card's number, the same for every card of the group; else the card itself
+    const missing = group && group.members.length >= expects.size ? expects.member : null;
+    return pinakesQueryClient
+      .fetchQuery({
+        queryKey: [...groupKey(id), 'expects', expects.size, missing],
+        // The group's read has its own retries
+        retry: false,
+        queryFn: () => read({ staleTime: 0 }),
+      })
+      .catch(() => group);
   }
 
   /**

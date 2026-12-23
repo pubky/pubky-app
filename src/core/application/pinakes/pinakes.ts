@@ -24,6 +24,7 @@ import type {
   TPinakesCard,
   TPinakesEpisodePage,
   TPinakesGroupDetail,
+  TPinakesGroupExpectation,
   TPinakesResourceDetail,
   TPinakesSearchResponse,
 } from '@/services/pinakes/pinakes.types';
@@ -270,9 +271,12 @@ export class PinakesApplication {
     return cards.map(withNormalizedCredits);
   }
 
-  /** A group's member cards, or `null` when the group is gone (or Pinakes is not configured). */
-  static async fetchGroup(id: string): Promise<TPinakesGroupDetail | null> {
-    const group = await PinakesService.fetchGroup(id);
+  /**
+   * A group's member cards, or `null` when the group is gone (or Pinakes is not configured). With `expects`, one
+   * cached before the card or another member joined it is asked for again (`PinakesService.fetchGroup`).
+   */
+  static async fetchGroup(id: string, expects?: TPinakesGroupExpectation): Promise<TPinakesGroupDetail | null> {
+    const group = await (expects ? PinakesService.fetchGroup(id, expects) : PinakesService.fetchGroup(id));
     return group ? { ...group, members: group.members.map(withNormalizedCredits) } : null;
   }
 

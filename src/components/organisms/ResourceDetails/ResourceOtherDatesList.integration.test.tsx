@@ -57,8 +57,11 @@ describe('a series’ other dates over the cached Pinakes reads', () => {
     pinakesQueryClient.clear();
     mockFetch.mockReset().mockImplementation(async (url: string) => {
       const { pathname, searchParams } = new URL(url);
-      const group = /^\/v1\/groups\/(group-\d+)$/.exec(pathname)?.[1];
-      if (group) return json({ ...GROUP, id: group });
+      const page = PAGES.find(({ group }) => pathname === `/v1/groups/${group!.id}`);
+      if (page) {
+        const members = GROUP.members.map((member) => (member.occurrence ? member : page));
+        return json({ ...GROUP, id: page.group!.id, members });
+      }
       if (pathname.endsWith('/occurrences')) return json(meetupDatesFixture);
       if (pathname === '/v1/resources/by-uri' && searchParams.get('uri') === FEED_CARD.uri) return json(FEED_CARD);
       return new Response('{}', { status: 404 });

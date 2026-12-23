@@ -48,6 +48,10 @@ describe('PinakesController', () => {
 
     await expect(PinakesController.fetchGroup({ id: groupFixture.id })).resolves.toBe(groupFixture);
     expect(PinakesApplication.fetchGroup).toHaveBeenCalledWith(groupFixture.id);
+
+    const expects = { size: 2, member: 'a'.repeat(32) };
+    await PinakesController.fetchGroup({ id: groupFixture.id, expects });
+    expect(PinakesApplication.fetchGroup).toHaveBeenLastCalledWith(groupFixture.id, expects);
   });
 
   it('getCachedGroup gives the group already read, asking nothing', () => {

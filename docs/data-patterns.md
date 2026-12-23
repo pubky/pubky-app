@@ -1034,8 +1034,16 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   link and `refs`, and the `others`, as a date may be in more than one calendar), and the link acted on alone until that
   group is read. The row, the page's own read and the calendar's row of the date are answers cached apart, so what one
   of them says of the group or a calendar is kept where they are joined (`withKnownCalendars`: in the agenda, in a list
-  of links as the card's `calendar_links`). An event no answer names a group or a calendar for has only the form to go
-  by, on its page and in a list of links too: a calendar's link with no such form is taken for the event's own there.
+  of links as the card's `calendar_links`). Answers read at different times may name two groups, and no size tells which
+  is the later: both are kept (`getKnownGroups`, the card's `other_groups`) and read, no calendar of either is the
+  date's, and until both are settled the link acted on stays alone. An event no answer names a group or a calendar for
+  has only the form to go by, on its page and in a list of links too: a calendar's link with no such form is taken for
+  the event's own there.
+- A group read before a member joined it is not the group the card names. `useEventFeed` asks for it with what the card
+  says of it (`expects`: its size, and the card as a member; `isWholeGroup`), again when a later answer says more while
+  the card is shown; a cached group without that is asked for once past the cache, and that answer is kept for the
+  cache's five minutes, so a Pinakes that still disagrees is not asked by every card (`PinakesService.fetchGroup`). A
+  group that does not list the card names no feed for it, so "All dates" never writes on another event's calendar.
 - `GET /v1/resources/{id}/occurrences` takes RFC 3339 times only (`getOccurrencesWindowStart`; the search's `now` is a
   400 there), and every page of one list is asked with the first page's `from` (`useResourceOccurrences`). A next
   page Pinakes refuses (an expired cursor, a 400) starts the list over from a fresh first page, once. That page is

@@ -89,6 +89,10 @@ describe('PinakesApplication', () => {
     expect(group?.members.slice(0, -1)).toEqual(groupFixture.members);
     expect(group?.members.at(-1)?.credits).toEqual(kindOfBlueEnrichedFixture.credits);
     expect(PinakesService.fetchGroup).toHaveBeenCalledWith(groupFixture.id);
+
+    const expects = { size: 2, member: groupFixture.members[0].id };
+    await PinakesApplication.fetchGroup(groupFixture.id, expects);
+    expect(PinakesService.fetchGroup).toHaveBeenLastCalledWith(groupFixture.id, expects);
   });
 
   it('answers a gone group as null', async () => {
