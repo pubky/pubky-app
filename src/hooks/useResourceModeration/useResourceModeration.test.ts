@@ -204,7 +204,7 @@ describe('useResourceModeration', () => {
     expect(sync).not.toHaveBeenCalled();
   });
 
-  it('keeps with a blur when its label was last found, once per answer, and leaves a reveal as it is', async () => {
+  it('keeps with a blur when its label was last found, once per answer, and with a reveal', async () => {
     const sync = vi.spyOn(ModerationController, 'syncResource');
     const readAt = vi.spyOn(TagController, 'getResourceTagsReadAt').mockReturnValue(20);
     await store(URI, true, { foundAt: 10 });
@@ -220,9 +220,11 @@ describe('useResourceModeration', () => {
     await store(URI, false, { foundAt: 20 });
     readAt.mockReturnValue(30);
     const revealed = renderHook(() => useResourceModeration(URI, MODERATED));
-    await waitFor(() => expect(revealed.result.current.status).toBe('clear'));
+    await waitFor(async () => expect(await stored(URI)).toMatchObject({ found_at: 30, revealed_at: 20 }));
     await act(async () => {});
-    expect(sync).toHaveBeenCalledTimes(1);
+    expect(await stored(URI)).toMatchObject({ is_blurred: false });
+    expect(revealed.result.current.status).toBe('clear');
+    expect(sync).toHaveBeenCalledTimes(2);
   });
 
   it('writes the record once when the tags carry the label and none is stored', async () => {
@@ -482,7 +484,7 @@ describe('useResourceModeration', () => {
       });
 
       // Nothing was left to reveal: no record of a reveal stays behind.
-      expect(reveal).toHaveBeenCalledWith([URI], [{ link: ALIAS, isStoredOnly: true }]);
+      expect(reveal).toHaveBeenCalledWith([URI], [{ link: ALIAS, isStoredOnly: true, foundAt: 0 }]);
       expect(await ModerationModel.table.count()).toBe(0);
 
       // The label set again later is stored blurred, for every card that reads the record.

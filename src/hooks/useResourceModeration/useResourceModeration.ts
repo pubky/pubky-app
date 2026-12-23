@@ -10,6 +10,7 @@ import {
   getMissingResourceRecords,
   getResourceLabels,
   isFoundSince,
+  isRevealOver,
   mergeResourceLabels,
   type TResourceLabel,
   type TResourceLabelFound,
@@ -29,9 +30,10 @@ const parseLinks = (key: string): string[] => JSON.parse(key) as string[];
 
 /**
  * A tap on the card of `uri`. `links`: the ones whose label it reveals, `isWritten` once its reveal was written (another
- * reader may end it before it is read back; `before`: the records read until then), `isStored` once the stored reveal was read back, `isEnded` once it was then read to be gone (another reader ended it), `readAt` when the link gave the answer the reveal
- * is of. `along`: the card's other links as they were then. A label found on one of them is shown too while one it
- * reveals is still there: what plays is not taken away for it.
+ * reader may end it before it is read back; `before`: the records read until then), `isStored` once the stored reveal was
+ * read back, `isEnded` once it was then read to be gone (another reader ended it), `readAt` when the link gave the answer
+ * the reveal is of, `foundAt` the last finding known to be stored with it. `along`: the card's other links as they were
+ * then. A label found on one of them is shown too while one it reveals is still there: what plays is not taken away for it.
  */
 type TTap = { uri: string; links: Readonly<Record<string, TTapReveal>>; along: string[] };
 type TTapReveal = {
@@ -126,12 +128,17 @@ function getTapLeft(
     if (isGone(link) || (isStoredRead && isRemoved)) return [];
     const isEnded = !isOwn && (reveal.isEnded === true || (wasStored && isStoredRead));
     const before = reveal.before ?? (reveal.isWritten && records ? records : undefined);
-    const next: TTapReveal = isOwn ? { isStored: true, isEnded, readAt } : { ...reveal, isEnded, before };
+    // It is of a newer answer of the link once that is stored too: until then another reader may still tell it over
+    const isKept = isOwn && label.foundAt >= (readAt ?? 0);
+    const next: TTapReveal = isOwn
+      ? { isStored: true, isEnded, readAt: isKept ? readAt : reveal.readAt, foundAt: label.foundAt }
+      : { ...reveal, isEnded, before };
     const isSame =
       next.isStored === reveal.isStored &&
       next.before === reveal.before &&
       isEnded === (reveal.isEnded ?? false) &&
-      next.readAt === reveal.readAt;
+      next.readAt === reveal.readAt &&
+      next.foundAt === reveal.foundAt;
     return [[link, isSame ? reveal : next] as const];
   });
   if (left.length === 0 && (tapped.length > 0 || isDecided)) return null;
@@ -233,7 +240,6 @@ export function useResourceModeration(
   const isResourceRead = stored?.uri === uri && stored.resourcesKey === resourcesKey;
   const isStored = isResourceRead && stored.linksKey === linksKey;
   const records = stored?.uri === uri ? stored.records : [];
-  const labels = getResourceLabels(resources, records ?? []);
 
   const isRead = !tags.isLoading && !tags.isError;
   // Every link has answered, or will not: only then is a link's answer without the label taken.
@@ -242,8 +248,31 @@ export function useResourceModeration(
   // While they load, a label in an answer read before is known: it blurs at once, and its absence says nothing.
   const labelled =
     isOn && !tags.isError ? getLabelledLinks(isRead ? tags.tags : (tags.kept ?? []), links, viewerId) : [];
-  const without =
-    isOn && uri && isRead && isOver ? getLinksWithout(uri, links, spellingsByUri, labelled, viewerId) : [];
+  const answered = isOn && uri && isRead ? getLinksWithout(uri, links, spellingsByUri, labelled, viewerId) : [];
+  const without = isOver ? answered : [];
+  // When each link last answered without the label, also while another is read: one found there since is another label.
+  // Not where that same answer has it by now: a tag the viewer has just set is put into it.
+  const [emptied, setEmptied] = useState<{ uri: string | null; at: Readonly<Record<string, number>> }>({ uri, at: {} });
+  const emptiedBefore = emptied.uri === uri ? emptied.at : {};
+  const emptiedNow = answered.flatMap((link) => {
+    const readAt = getReadAt(link);
+    return readAt !== undefined && readAt !== emptiedBefore[link] ? [[link, readAt] as const] : [];
+  });
+  const emptiedStill = Object.entries(emptiedBefore).filter(
+    ([link, at]) => !labelled.includes(link) || (getReadAt(link) ?? Infinity) > at,
+  );
+  const isEmptiedSame = emptiedNow.length === 0 && emptiedStill.length === Object.keys(emptiedBefore).length;
+  const emptiedAt = isEmptiedSame ? emptiedBefore : Object.fromEntries([...emptiedStill, ...emptiedNow]);
+  if (emptied.uri !== uri || !isEmptiedSame) setEmptied({ uri, at: emptiedAt });
+  // The reveals such an answer has ended while the label is there again: of none here either, before that is stored
+  const labels = getResourceLabels(resources, records ?? []);
+  const reset = [...labels].flatMap(([link, { isRevealed, isShownAlong, foundAt, revealedAt }]) => {
+    const isAgain = labelled.includes(link);
+    if (!isRevealed || isShownAlong || !(isAgain || without.includes(link))) return [];
+    const at = emptiedAt[link];
+    return at !== undefined && isRevealOver(isAgain ? (revealedAt ?? foundAt) : revealedAt, at) ? [link] : [];
+  });
+  for (const link of reset) labels.set(link, { ...labels.get(link)!, isShownAlong: true });
   const isGone = (link: string) =>
     without.includes(link) && !isFoundSince(labels.get(link)?.foundAt, getReadAt(link) ?? Infinity);
 
@@ -302,16 +331,19 @@ export function useResourceModeration(
   /** The links whose label holds the media. */
   const held = waiting.filter((link) => !isCovered(link));
 
-  // The records follow the tags as last read. A label found is stored once per answer, but not one whose reveal by this
-  // card's tap was written before: the store has it, or another tab's newer answer was without it, and a reveal is only
-  // ever stored for a tap, not for what the tap still shows. One found beside a reveal is stored as
-  // shown along with it at once, whatever is still read, cut or fails: it is known to be there when the reveal ends.
+  // The records follow the tags as last read. A label found is stored once per answer, a revealed one too, so that no
+  // other reader's older answer ends it with the reveal; but not again one whose reveal by this card's tap was written
+  // before: the store has it, or another tab's newer answer was without it, and a reveal is only ever stored for a tap,
+  // not for what the tap still shows. One found beside a reveal is stored as shown along with it at once, whatever is
+  // still read, cut or fails: it is known to be there when the reveal ends.
   /** This read has found a label the viewer revealed: the ones beside it are shown along. */
   const isRevealFound = labelled.some((link) => isSupport(link) && !isUnread(link));
   const found: TResourceLabelFound[] = labelled.flatMap((link) => {
-    if (tap?.links[link]?.isStored || tap?.links[link]?.isWritten) return [];
     const label = { link, foundAt: getReadAt(link) };
-    if (isTapped(link)) return [{ ...label, isRevealed: true }];
+    const reveal = tap?.links[link];
+    const isWritten = reveal?.isStored || reveal?.isWritten;
+    if (isWritten && (label.foundAt ?? 0) <= (reveal?.foundAt ?? 0)) return [];
+    if (reveal && !isWritten) return [{ ...label, isRevealed: true, revealedAt: reveal.foundAt }];
     if (labels.has(link) || !(isRevealed(link) || isCovered(link))) return [label];
     return [{ ...label, isRevealed: true, isShownAlong: true }];
   });
@@ -336,8 +368,12 @@ export function useResourceModeration(
       .catch(sync)
       .catch(() => {});
   }, [missingKey, foundKey, resourcesKey, linksKey]);
-  // The label ends on a link that has answered without it, for every resource: once per answer.
-  const withoutKey = without.length > 0 ? JSON.stringify(without.map((link) => [link, getReadAt(link)])) : null;
+  // The label ends on a link that has answered without it, for every resource: once per answer. So does the reveal of one
+  // that is there again since, also where that answer was told before the reveal was stored; what was found of it is
+  // stored before (the effect above).
+  const gone = [...without, ...reset];
+  const withoutKey =
+    gone.length > 0 ? JSON.stringify(gone.map((link) => [link, emptiedAt[link] ?? getReadAt(link)])) : null;
   useEffect(() => {
     if (!withoutKey) return;
     const answers = JSON.parse(withoutKey) as [string, number | null][];
@@ -348,13 +384,12 @@ export function useResourceModeration(
 
   const reveal = () => {
     if (!uri) return;
+    const getFoundAt = (link: string) => Math.max(getReadAt(link) ?? 0, labels.get(link)?.foundAt ?? 0);
     // With every known label revealed (one was held blurred while a link is read again), the tap is of those: a label
     // found later is shown along with them.
     const tapped = held.length > 0 ? held : [...labels.keys()].filter(isRevealStored);
     const taps = tapped.map((link) => {
-      const readAt = getReadAt(link);
-      const foundAt = Math.max(readAt ?? 0, labels.get(link)?.foundAt ?? 0);
-      return [link, { isStored: held.length === 0, readAt, foundAt }] as const;
+      return [link, { isStored: held.length === 0, readAt: getReadAt(link), foundAt: getFoundAt(link) }] as const;
     });
     // With no label known it is of one there now, on a link not read in full, not of one set later on another
     const along = [...new Set([...links, ...resources])].filter(
@@ -367,7 +402,9 @@ export function useResourceModeration(
     ModerationController.revealResource(
       resources,
       held.map((link) =>
-        labelled.includes(link) ? { link, foundAt: getReadAt(link) } : { link, isStoredOnly: true as const },
+        labelled.includes(link)
+          ? { link, foundAt: getFoundAt(link) }
+          : { link, isStoredOnly: true as const, foundAt: labels.get(link)?.foundAt },
       ),
     )
       .then(() =>

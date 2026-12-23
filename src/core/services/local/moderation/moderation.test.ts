@@ -222,7 +222,7 @@ describe('LocalModerationService', () => {
     const both = [share, own];
     const get = (resource: string, link: string) => ModerationModel.table.get(toResourceRecordId(resource, link));
     const count = () => ModerationModel.table.count();
-    const put = (resource: string, link: string, isBlurred: boolean, foundAt?: number) =>
+    const put = (resource: string, link: string, isBlurred: boolean, foundAt?: number, more: object = {}) =>
       ModerationModel.table.put({
         id: toResourceRecordId(resource, link),
         type: ModerationType.RESOURCE,
@@ -230,6 +230,7 @@ describe('LocalModerationService', () => {
         is_blurred: isBlurred,
         created_at: 1,
         ...(foundAt && { found_at: foundAt }),
+        ...more,
       });
 
     it('should be one per link with the label, blurred, under each link of the resource', async () => {
@@ -252,18 +253,22 @@ describe('LocalModerationService', () => {
       expect(await count()).toBe(0);
     });
 
-    it('should leave a reveal, and a blur as last found, as they are stored', async () => {
+    it('should leave a blur as last found, and keep with a reveal when its label was found again', async () => {
       await put(own, own, false, 5);
       await put(own, share, true, 5);
       const before = await ModerationModel.table.toArray();
 
       await LocalModerationService.syncResource([own], both, [
-        { link: own, foundAt: 9 },
+        { link: own, foundAt: 4 },
         { link: share, foundAt: 4 },
       ]);
       expect(await ModerationModel.table.toArray()).toEqual(before);
 
-      await LocalModerationService.syncResource([own], both, [{ link: share, foundAt: 9 }]);
+      await LocalModerationService.syncResource([own], both, [
+        { link: own, foundAt: 9 },
+        { link: share, foundAt: 9 },
+      ]);
+      expect(await get(own, own)).toMatchObject({ is_blurred: false, found_at: 9, revealed_at: 5, created_at: 1 });
       expect(await get(own, share)).toMatchObject({ is_blurred: true, found_at: 9, created_at: 1 });
     });
 
@@ -405,6 +410,42 @@ describe('LocalModerationService', () => {
       await put(own, own, true, Date.now() + 60_000);
       await LocalModerationService.endResourceLabels([{ link: own, answeredAt: Date.now() }]);
       expect(await count()).toBe(0);
+    });
+
+    it.each([
+      ['blurred', false],
+      ['shown along with another reveal of the viewer’s', true],
+    ])(
+      'should end a reveal by an answer from before its label was found again, that label left %s',
+      async (_n, isBeside) => {
+        for (const resource of both) await put(resource, own, false, 20, { revealed_at: 10 });
+        // Of another resource, revealed later there; and a blur found since
+        await put(third, own, false, 20);
+        await put(third, share, true, 20);
+        if (isBeside) for (const resource of both) await put(resource, share, false, 5);
+
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 9 }]);
+        expect(await get(own, own)).toMatchObject({ is_blurred: false, revealed_at: 10 });
+
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 15 }]);
+        for (const resource of both) {
+          const record = (await get(resource, own))!;
+          expect(record).toMatchObject({ is_blurred: !isBeside, found_at: 20 });
+          expect([record.is_shown_along, record.revealed_at]).toEqual([isBeside || undefined, undefined]);
+        }
+        expect(await get(third, own)).toMatchObject({ is_blurred: false, found_at: 20 });
+        expect(await get(third, share)).toMatchObject({ is_blurred: true });
+      },
+    );
+
+    it('should reveal a label as the card knew it: one found since by another reader is not of that tap', async () => {
+      await put(own, own, true, 20);
+      await LocalModerationService.revealResource([own], [{ link: own, foundAt: 10 }]);
+      expect(await get(own, own)).toMatchObject({ is_blurred: false, found_at: 20, revealed_at: 10 });
+
+      // Tapped again, on a card that knows of it
+      await LocalModerationService.revealResource([own], [{ link: own, foundAt: 20 }]);
+      expect((await get(own, own))!.revealed_at).toBeUndefined();
     });
 
     it('should open no write where no label is to end', async () => {

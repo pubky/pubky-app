@@ -44,10 +44,16 @@ export interface ModerationModelSchema {
   is_shown_along?: boolean;
 
   /**
-   * Resources only, not indexed: when that link gave the answer the tag was found by (epoch milliseconds). An answer
+   * Resources only, not indexed: when that link last gave an answer the tag was found by (epoch milliseconds). An answer
    * of it from before says nothing of the record (`isFoundSince`). Absent where it was not known.
    */
   found_at?: number;
+
+  /**
+   * Resources only, not indexed, on a tag the viewer revealed that was found again since (`found_at`): the `found_at`
+   * their reveal is of. An answer of that link without the tag from between the two ends the reveal, and leaves the tag.
+   */
+  revealed_at?: number;
 }
 
 /**

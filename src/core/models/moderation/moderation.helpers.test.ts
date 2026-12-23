@@ -4,6 +4,7 @@ import {
   getResourceLabels,
   getShownAlongNoMore,
   isFoundSince,
+  isRevealOver,
   mergeResourceLabels,
   toResourceRecordId,
 } from './moderation.helpers';
@@ -35,6 +36,18 @@ describe('isFoundSince', () => {
   });
 });
 
+describe('isRevealOver', () => {
+  it.each([
+    ['of a label found before that answer', 5, 10, true],
+    ['of one found after it', 20, 10, false],
+    ['of the last finding there is', undefined, 10, false],
+    ['of a finding with no known time', 0, 10, true],
+    ['the answer’s time not known', 5, undefined, true],
+  ])('%s', (_name, revealedAt, answeredAt, expected) => {
+    expect(isRevealOver(revealedAt, answeredAt)).toBe(expected);
+  });
+});
+
 describe('mergeResourceLabels', () => {
   const blurred = { isRevealed: false, foundAt: 1 };
   const shown = { isRevealed: true, isShownAlong: true, foundAt: 2 };
@@ -44,7 +57,24 @@ describe('mergeResourceLabels', () => {
     ['a label not known before', undefined, { foundAt: 4 }, { isRevealed: false, foundAt: 4 }],
     ['one shown along over a blur', blurred, shown, shown],
     ['a tap over one shown along', shown, revealed, revealed],
-    ['a tap over a blur, of the later finding', { ...blurred, foundAt: 9 }, revealed, { ...revealed, foundAt: 9 }],
+    [
+      'a tap over a blur found later, of the earlier finding',
+      { ...blurred, foundAt: 9 },
+      revealed,
+      { ...revealed, foundAt: 9, revealedAt: 3 },
+    ],
+    [
+      'the later one of two reveals',
+      { ...revealed, foundAt: 9, revealedAt: 2 },
+      revealed,
+      { ...revealed, foundAt: 9, revealedAt: 3 },
+    ],
+    [
+      'a reveal of the last finding',
+      { ...revealed, foundAt: 9, revealedAt: 2 },
+      { ...revealed, foundAt: 9 },
+      { ...revealed, foundAt: 9 },
+    ],
   ])('%s, whichever comes first', (_name, a, b, expected) => {
     expect(mergeResourceLabels(a, b)).toEqual(expected);
     if (a) expect(mergeResourceLabels(b as typeof a, a)).toEqual(expected);
@@ -55,7 +85,7 @@ describe('getResourceLabels', () => {
   it('is revealed by a record under either link of the resource, and of the latest finding', () => {
     const records = [record(SHARE, OWN, true, 9), record(OWN, OWN, false, 3), record(OWN, SHARE, true)];
     expect([...getResourceLabels([SHARE, OWN], records)]).toEqual([
-      [OWN, { isRevealed: true, foundAt: 9 }],
+      [OWN, { isRevealed: true, foundAt: 9, revealedAt: 3 }],
       [SHARE, { isRevealed: false, foundAt: 0 }],
     ]);
   });
@@ -80,7 +110,7 @@ describe('getMissingResourceRecords', () => {
   it.each([
     ['a blur that is stored', false, 3, record(OWN, SHARE, true, 3)],
     ['a blur found earlier than the stored one', false, 2, record(OWN, SHARE, true, 3)],
-    ['a reveal that is stored, also found again', true, 9, record(OWN, SHARE, false, 3)],
+    ['a reveal that is stored', true, 3, record(OWN, SHARE, false, 3)],
     ['a blur where a reveal is stored', false, 9, record(OWN, SHARE, false, 3)],
   ])('is nothing for %s', (_name, isRevealed, foundAt, stored) => {
     expect(missing(isRevealed, foundAt, [stored])).toEqual([]);
@@ -90,6 +120,15 @@ describe('getMissingResourceRecords', () => {
     const stored = record(OWN, SHARE, true, 3);
     expect(missing(true, 3, [stored])).toEqual([{ ...stored, is_blurred: false }]);
     expect(missing(false, 4, [stored])).toEqual([{ ...stored, found_at: 4 }]);
+  });
+
+  it('is a reveal whose label was found again since, with the finding it is of, and one revealed again', () => {
+    const stored = record(OWN, SHARE, false, 3);
+    const labels = (revealedAt?: number) => new Map([[SHARE, { isRevealed: true, foundAt: 9, revealedAt }]]);
+    const again = { ...stored, found_at: 9, revealed_at: 3 };
+    expect(getMissingResourceRecords([OWN], labels(3), [stored])).toEqual([again]);
+    expect(getMissingResourceRecords([OWN], labels(3), [again])).toEqual([]);
+    expect(getMissingResourceRecords([OWN], labels(), [again])).toEqual([{ ...stored, found_at: 9 }]);
   });
 
   it('is a label shown along, until it is revealed itself', () => {

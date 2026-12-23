@@ -8,6 +8,7 @@ import {
   getResourceLabels,
   getShownAlongNoMore,
   isFoundSince,
+  isRevealOver,
   mergeResourceLabels,
   type TResourceLabel,
   type TResourceLabelFound,
@@ -109,7 +110,9 @@ export class LocalModerationService {
         const revealed = new Map<string, TResourceLabel>();
         for (const { link, foundAt, isStoredOnly = false } of labels) {
           const known = stored.get(link);
-          if (known || !isStoredOnly) revealed.set(link, mergeResourceLabels(known, { isRevealed: true, foundAt }));
+          // Of the label as the card knew it: one found since by another reader is not of this tap
+          const label = { isRevealed: true, foundAt: foundAt ?? known?.foundAt };
+          if (known || !isStoredOnly) revealed.set(link, mergeResourceLabels(known, label));
         }
         const missing = getMissingResourceRecords(resources, revealed, records);
         if (missing.length > 0) await ModerationModel.bulkSave(missing);
@@ -127,19 +130,25 @@ export class LocalModerationService {
   /**
    * Ends the moderator's tag on the links that have just answered without it: every record of it goes, blurred or
    * revealed, whichever resource it is kept for, so a tag set again later is not met by a reveal of the one before; and
-   * a tag that was only shown along (`is_shown_along`) is blurred where that was the last one revealed. Not one found since that answer (`isFoundSince`).
-   * Written only where there is one.
+   * a tag that was only shown along (`is_shown_along`) is blurred where that was the last one revealed. A tag found since
+   * that answer (`isFoundSince`) stays, but not the reveal of the one before (`isRevealOver`): it is shown along from
+   * then on, or blurred. Written only where there is one.
    */
   static async endResourceLabels(answers: { link: string; answeredAt?: number }[]): Promise<void> {
     try {
       const getEnded = async () =>
-        (await ModerationModel.findByType(ModerationType.RESOURCE)).filter(({ link, found_at }) => {
-          const answer = answers.find((each) => each.link === link);
-          return answer && !isFoundSince(found_at, answer.answeredAt);
+        (await ModerationModel.findByType(ModerationType.RESOURCE)).flatMap(({ revealed_at, ...record }) => {
+          const answer = answers.find(({ link }) => link === record.link);
+          if (!answer) return [];
+          const isGone = !isFoundSince(record.found_at, answer.answeredAt);
+          return isGone || isRevealOver(revealed_at, answer.answeredAt) ? [{ record, isGone }] : [];
         });
       if ((await getEnded()).length === 0) return;
       await db.transaction('rw', [ModerationModel.table], async () => {
-        for (const { id } of await getEnded()) await ModerationModel.deleteById(id);
+        for (const { record, isGone } of await getEnded()) {
+          if (isGone) await ModerationModel.deleteById(record.id);
+          else await ModerationModel.upsert({ ...record, is_shown_along: true });
+        }
         const blurred = getShownAlongNoMore(await ModerationModel.findByType(ModerationType.RESOURCE));
         if (blurred.length > 0) await ModerationModel.bulkSave(blurred);
       });

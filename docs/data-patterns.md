@@ -595,7 +595,7 @@ one that is known is not revealed. What one link answers never lifts the blur of
   page know the same, also where a Nexus without `by_ids` is not asked for the other link, and after a reload. What was
   stored before the card, and so its own link, was read is stored there too once it is. A card also takes a label that
   one of its other links stored for itself, but not its reveal: two resources that only share a link keep their own.
-  A record is written blurred; a refresh with the label writes nothing, as for a post or a profile
+  A record is written blurred; a refresh with the label only keeps when that was, blurred or revealed
   (`getMissingResourceRecords`, `ModerationController.syncResource`).
 - **Revealed** by a tap (`ModerationController.revealResource`): every label the card is blurred by, under both links. A
   label the card has not read itself is revealed only while it is stored, checked in the write's own transaction, so no
@@ -619,8 +619,11 @@ one that is known is not revealed. What one link answers never lifts the blur of
 
 Two tabs read the tags each on its own and share the records: a record carries when its label was found (`found_at`, the
 time of that answer, `TagController.getResourceTagsReadAt`), and an answer from before that says nothing of it
-(`isFoundSince`, checked in the transaction). So a tab left open never takes away what another has found since. A write
-only adds to what is stored and each answer ends a label once, so two cards or tabs never write in turn.
+(`isFoundSince`, checked in the transaction). So a tab left open never takes away what another has found since. An answer
+is only taken once the other links of its card have answered, so one without the label can come to the store after a later
+one with it. A reveal whose label was found again therefore keeps the finding it is of too (`revealed_at`): an answer from
+between the two ends the reveal and leaves the label (`isRevealOver`), blurred, or shown along where the viewer has
+revealed another. One reader that has both answers goes by them the same way. A write only adds to what is stored and each answer ends a label once, so two cards or tabs never write in turn.
 
 Its media is `pending` while the tags or the records under both links are read (with a moderation id and moderated labels
 configured), then `clear` or `blurred`; with no moderation id, or the viewer's "blur censored" off (`shouldBlur`), it is
