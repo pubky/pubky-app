@@ -1041,7 +1041,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   when a later read names it no more: every answer that lists a calendar's dates (a search, related links, a group, the
   calendar's own dates) adds the links it names to one list, kept as long as those reads are
   (`PinakesController.getNamedCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
-  whichever card or list the answer was read for. An event's own dates do not count for it, as a repeating event's page
+  whichever card or list the answer was read for. That list goes with the cached reads (another account), and a read
+  cancelled then adds nothing to it any more; a card that stays on the page through that keeps what it knew
+  (`useEventFeed`), as its other links stay with it. An event's own dates do not count for it, as a repeating event's page
   is what they name. Such a link is only left out, never one to write a tag on. A
   link held back that the viewer saved is listed in the save picker, to be opened (`getEventUnsureLinks`): it may be the
   date's or a calendar's, so it is neither shown as the date's nor written, and the date is not saved twice unseen; while the groups are read,

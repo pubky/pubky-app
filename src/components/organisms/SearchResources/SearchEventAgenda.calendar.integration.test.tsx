@@ -9,6 +9,7 @@ import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
+import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { CollectionResourceItems } from '@/organisms/Collections/CollectionResourceItems/CollectionResourceItems';
 import { ResourceDetails } from '@/organisms/ResourceDetails/ResourceDetails';
 import { ResourceTimelineFeed } from '@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed';
@@ -644,6 +645,47 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
       await act(async () => date().click());
       expect(saved).toEqual(SECOND);
     });
+
+    it.each([
+      ['alone', SECOND],
+      ['with the date', [...SECOND, NUMBER_LINK]],
+    ])(
+      'leaves it out on a page that stays open while another tab signs in, that calendar saved %s',
+      async (_name, theirs) => {
+        saved = [];
+        vi.mocked(BookmarkController.commitCreateResource).mockImplementation(async ({ uri }) => {
+          saved = [...saved, uri];
+          return true;
+        });
+        useAuthStore.setState({ currentUserPubky: null });
+        serve([[{ ...DATE_ELSEWHERE, group: WARM }]], [NUMBER_LINK, CALENDAR, REF, ...SECOND], 'answers', {
+          page: { group: WARM },
+          members: [DATE, PAGE],
+        });
+        const agenda = render(<Agenda />);
+        await settle();
+        agenda.unmount();
+        render(<Page />);
+        await waitFor(() => expect(date()).toHaveAttribute('data-spellings', NUMBER_LINK));
+
+        // As `AuthController.syncSessionFromStorage`: every cached answer is dropped, the page and its answers stay
+        saved = [...theirs];
+        await act(async () => {
+          clearAllQueryClients();
+          useAuthStore.setState({ currentUserPubky: 'returning' });
+          invalidateResourceBookmarks();
+        });
+        await settle();
+        expect(date()).toHaveAttribute('data-spellings', NUMBER_LINK);
+        expect(date()).toHaveAttribute('data-count', '1');
+        expect(date()).toHaveAttribute('data-bookmarked', String(theirs.includes(NUMBER_LINK)));
+
+        // Pressed until the date is saved and removed again
+        for (let press = 0; press < 2; press += 1) await act(async () => date().click());
+        expect(BookmarkController.commitDeleteResource).toHaveBeenCalled();
+        expect(saved).toEqual(expect.arrayContaining(SECOND));
+      },
+    );
 
     it.each([
       ['first', false],

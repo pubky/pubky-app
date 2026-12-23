@@ -267,13 +267,13 @@ export class PinakesService {
       staleTime: fresh ? 0 : PINAKES_SEARCH_STALE_MS,
       // A refused query is answered the same way again: the caller decides (restart, error state)
       retry: false,
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const page = await fetchPinakesOrNull<TPinakesSearchResponse>({
           url: `${base}${SEARCH_PATH}?${query}`,
           endpoint: `${base}${SEARCH_PATH}`,
           operation: 'search',
         });
-        keepCalendarLinks(page?.items);
+        keepCalendarLinks(page?.items, signal);
         return page;
       },
     });
@@ -295,13 +295,13 @@ export class PinakesService {
 
     const response = await pinakesQueryClient.fetchQuery({
       queryKey: ['pinakes', 'related', id, limit],
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const page = await fetchPinakesOrNull<TPinakesSearchResponse>({
           url: `${base}${SEARCH_PATH}?${new URLSearchParams({ related: id, limit: String(limit) })}`,
           endpoint: `${base}${SEARCH_PATH}`,
           operation: 'fetchRelated',
         });
-        keepCalendarLinks(page?.items);
+        keepCalendarLinks(page?.items, signal);
         return page;
       },
     });
@@ -350,13 +350,13 @@ export class PinakesService {
       ...(!fresh && keepUntil !== undefined ? keptUntil<TPinakesOccurrencePage | null>(keepUntil) : {}),
       // A refused cursor is answered the same way again: the caller starts over
       retry: false,
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const page = await fetchPinakesOrNull<TPinakesOccurrencePage>({
           url: `${endpoint}?${query}`,
           endpoint: `${base}${RESOURCES_PATH}/{id}/occurrences`,
           operation: 'fetchOccurrences',
         });
-        keepCalendarLinks(page?.items);
+        keepCalendarLinks(page?.items, signal);
         return page;
       },
     });
@@ -385,14 +385,14 @@ export class PinakesService {
       pinakesQueryClient.fetchQuery({
         queryKey: groupKey(id),
         ...options,
-        queryFn: async () => {
+        queryFn: async ({ signal }) => {
           isAsked = true;
           const group = await fetchPinakesOrNull<TPinakesGroupDetail>({
             url: endpoint,
             endpoint,
             operation: 'fetchGroup',
           });
-          keepCalendarLinks(group?.members);
+          keepCalendarLinks(group?.members, signal);
           return group;
         },
       });
@@ -496,9 +496,12 @@ export class PinakesService {
 const CALENDAR_LINKS_KEY = ['pinakes', 'calendar-links'] as const;
 const CALENDAR_LINKS_HASH = hashKey(CALENDAR_LINKS_KEY);
 
-/** Keeps the calendars an answer's rows are dates of; `rows` is what the answer has there, unchecked. */
-function keepCalendarLinks(rows: unknown): void {
-  if (!Array.isArray(rows)) return;
+/**
+ * Keeps the calendars an answer's rows are dates of; `rows` is what the answer has there, unchecked. Nothing of a read
+ * cancelled meanwhile (`signal`): its request goes on, but the answers it belongs to are dropped (another account).
+ */
+function keepCalendarLinks(rows: unknown, signal: AbortSignal): void {
+  if (signal.aborted || !Array.isArray(rows)) return;
   const known = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY) ?? {};
   const named = withNamedCalendars(known, rows);
   if (named === known) return;

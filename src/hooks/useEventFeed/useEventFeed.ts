@@ -27,8 +27,9 @@ export interface UseEventFeedResult {
   isReading: boolean;
   /**
    * Links named as a calendar's: by the card and its groups as read now, and of `links` those any answer so far named,
-   * whichever card or list it was read for, also where a later one names them no more. None is the date's own. Only to
-   * be left out; the feed a tag may be written on is `feed`.
+   * whichever card or list it was read for, also where a later one names them no more. One known here stays while the
+   * card is shown, also once the answers are dropped (another account). None is the date's own. Only to be left out; the
+   * feed a tag may be written on is `feed`.
    */
   calendarLinks: readonly string[];
 }
@@ -100,9 +101,21 @@ export function useEventFeed(
     () => '[]',
   );
   const members = data?.flatMap(({ group }) => group?.members ?? []) ?? [];
+  // The card outlives the answers that named them (`clearAllQueryClients`, another account), its other links with it: what
+  // is known here is kept with it, or those links would be taken for the date's own.
+  // Every date of a calendar has the calendar's id, so the date tells the event shown.
+  const event = JSON.stringify([member, card?.occurrence?.uid, card?.occurrence?.recurrence_id]);
+  const [kept, setKept] = useState<{ event: string; links: readonly string[] }>({ event, links: [] });
+  const before = kept.event === event ? kept.links : [];
   const calendarLinks = [
-    ...new Set([...(card?.calendar_links ?? []), ...getCalendarLinks(members), ...(JSON.parse(named) as string[])]),
+    ...new Set([
+      ...before,
+      ...(card?.calendar_links ?? []),
+      ...getCalendarLinks(members),
+      ...(JSON.parse(named) as string[]),
+    ]),
   ];
+  if (kept.event !== event || calendarLinks.length > before.length) setKept({ event, links: calendarLinks });
 
   const listing = reads?.filter(({ group }) => group?.members.some(({ id }) => id === member));
   return {

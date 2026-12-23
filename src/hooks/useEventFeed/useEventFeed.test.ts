@@ -121,6 +121,42 @@ describe('useEventFeed', () => {
     expect(renderHook(() => useEventFeed(null, { links })).result.current.calendarLinks).toEqual([]);
   });
 
+  it('leaves out a calendar known here also once the answers that named it are dropped, while the card is shown', async () => {
+    mocks.fetchGroup.mockResolvedValue({ ...GROUP, members: [DATE, { ...DATE, id: 'd'.repeat(32) }] });
+    const { result, rerender } = renderHook((id: string) => useEventFeed({ ...DATE, id }, { links }), {
+      initialProps: DATE.id,
+    });
+    await waitFor(() => expect(result.current.isUnknown).toBe(false));
+    act(() => nameCalendar(FEED.uri));
+    expect(result.current.calendarLinks).toEqual([FEED.uri]);
+
+    // Another account: the shared answers go, the card and its group stay
+    act(() => {
+      mocks.named.clear();
+      for (const listener of mocks.listeners) listener();
+    });
+    rerender(DATE.id);
+    expect(result.current).toMatchObject({ isUnknown: false, calendarLinks: [FEED.uri] });
+
+    // Another card in its place knows nothing of it
+    rerender('d'.repeat(32));
+    expect(result.current.calendarLinks).toEqual([]);
+  });
+
+  it('keeps nothing of a calendar’s date for the calendar’s own card in its place, which has the same id', () => {
+    const { result, rerender } = renderHook(
+      (occurrence: TPinakesCard['occurrence']) =>
+        useEventFeed(
+          { ...DATE, group: null, occurrence, ...(occurrence && { calendar_links: [FEED.uri] }) },
+          { enabled: false, links },
+        ),
+      { initialProps: NOV25.occurrence },
+    );
+    expect(result.current.calendarLinks).toEqual([FEED.uri]);
+    rerender(null);
+    expect(result.current.calendarLinks).toEqual([]);
+  });
+
   it('offers no feed of a group the card names no more while the one it names now is read', async () => {
     const { result, rerender } = renderHook(
       (id: string) => useEventFeed({ ...DATE, group: { id, size: 2 } }, { links }),

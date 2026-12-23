@@ -6,6 +6,7 @@ import { PINAKES_REQUEST_TIMEOUT_MS } from '@/config/pinakes';
 import { ClientErrorCode, NetworkErrorCode, RateLimitErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
+import { clearAllQueryClients } from '@/libs/query-client/query-client.factory';
 import { asOpaque } from '@/test-utils/type-assertions';
 import articleFixture from './fixtures/by-uri.article.json';
 import bookFixture from './fixtures/by-uri.book.json';
@@ -884,7 +885,7 @@ describe('PinakesService.getNamedCalendarLinks', () => {
       new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
     );
 
-  it.each<[string, string, () => Promise<unknown>]>([
+  const READS: [string, string, () => Promise<unknown>][] = [
     ['a search', 'items', () => PinakesService.search({ tags: 'zurich' })],
     ['related links', 'items', () => PinakesService.fetchRelated('any', 5)],
     [
@@ -893,7 +894,10 @@ describe('PinakesService.getNamedCalendarLinks', () => {
       () => PinakesService.fetchOccurrences('calendar', { from: '2026-12-01T00:00:00Z', limit: 5 }),
     ],
     ['a group', 'members', () => PinakesService.fetchGroup('any')],
-  ])(
+    ['a group read past the cache', 'members', () => PinakesService.fetchGroup('any', { size: 9, member: 'event' })],
+  ];
+
+  it.each(READS)(
     'tells the links %s named as a calendar’s, in any spelling, until the reads are dropped',
     async (_name, key, read) => {
       const listener = vi.fn();
@@ -916,6 +920,49 @@ describe('PinakesService.getNamedCalendarLinks', () => {
       await read();
       expect(listener).toHaveBeenCalled();
       unsubscribe();
+    },
+  );
+
+  it.each(
+    READS.flatMap(([name, key, read]) => [
+      [name, 'its request', key, read, false] as const,
+      [name, 'its body', key, read, true] as const,
+    ]),
+  )(
+    'keeps nothing of %s whose reads were dropped (another account) before %s was in',
+    async (_name, _by, key, read, inBody) => {
+      let release: (body: string) => void = () => {};
+      const text = new Promise<string>((resolve) => (release = resolve));
+      // Its body is read either way: the request itself goes on after the read is cancelled
+      const body = new ReadableStream({
+        start: async (controller) => {
+          controller.enqueue(new TextEncoder().encode(await text));
+          controller.close();
+        },
+      });
+      const response = () => new Response(body, { headers: { 'Content-Type': 'application/json' } });
+      if (key === 'members') {
+        // Cached before, without that calendar: the read past the cache is the one dropped
+        mockFetch.mockResolvedValueOnce(
+          new Response(JSON.stringify({ id: 'any', members: [] }), { headers: { 'Content-Type': 'application/json' } }),
+        );
+        await PinakesService.fetchGroup('any');
+        if (read === READS[3][2]) pinakesQueryClient.clear();
+      }
+      mockFetch.mockImplementation(async () => {
+        if (!inBody) await text;
+        return response();
+      });
+      const answered = read().catch(() => null);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      clearAllQueryClients();
+      await answered;
+      release(JSON.stringify({ [key]: [date], cursor: null }));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual([]);
+      expect(pinakesQueryClient.getQueryCache().getAll()).toEqual([]);
     },
   );
 
