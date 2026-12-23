@@ -314,6 +314,61 @@ describe('PostLinkEmbeds', () => {
       expectNoThirdPartyLoads();
     });
 
+    it('shows a text X link’s post that Pinakes names nothing for in X’s look when it quotes a post', () => {
+      // A quote with no comment: no name, no text, no media of its own, the quoted post's text.
+      const unnamed: TPinakesResourceDetail = {
+        ...X_POST,
+        name: null,
+        post: {
+          network: 'x',
+          url: X_LINK,
+          author: { name: 'Alice Example', handle: 'alice' },
+          text: '',
+          media: [],
+          quoted: { network: 'x', author: { name: 'Bob Example', handle: 'bob' }, text: 'Quote text' },
+        },
+      };
+      givenCard(unnamed);
+      const { unmount } = render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+
+      expect(screen.getByTestId('embed-on-press-resource')).toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-post')).toHaveClass('post-look-x');
+      expect(screen.getByTestId('resource-card-post-quoted')).toHaveTextContent('Quote text');
+      expect(screen.queryByTestId('resource-link-card')).not.toBeInTheDocument();
+      expect(document.querySelector('[data-testid^="twitter-tweet"]')).toBeNull();
+      expectNoThirdPartyLoads();
+      unmount();
+
+      // Nothing for the look to draw: the link's own preview, as for any card without a name, its Show loading X's
+      // post inside it, which stays open; the pill keeps the keyboard's focus through Show and Close.
+      const nothingToDraw = { ...unnamed, post: { ...unnamed.post, network: 'x', quoted: null } };
+      givenCard(nothingToDraw);
+      const { unmount: unmountNothing } = render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+      expect(screen.getByTestId('resource-link-card')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-post')).not.toBeInTheDocument();
+      const show = screen.getByRole('button', { name: 'Show on x.com' });
+      show.focus();
+      fireEvent.click(show);
+      expect(within(screen.getByTestId('native-embed-body')).getByTestId('twitter-tweet')).toBeInTheDocument();
+      const close = screen.getByRole('button', { name: 'Close the x.com post' });
+      expect(close).toHaveFocus();
+      fireEvent.click(close);
+      expect(document.querySelector('[data-testid^="twitter-tweet"]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Show on x.com' })).toHaveFocus();
+      unmountNothing();
+
+      // While the link is still being read, the card's skeleton holds the place, as for a link with no card.
+      vi.mocked(usePinakesCard).mockReturnValue({
+        data: nothingToDraw,
+        isLoading: false,
+        isError: false,
+        isResolving: true,
+      });
+      render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+      expect(screen.getByTestId('resource-card-skeleton')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-link-card')).not.toBeInTheDocument();
+    });
+
     it('shows the link preview’s image of a text X link’s card from the app’s image route only', () => {
       og.metadata = { url: X_LINK, type: 'website', title: 'A post', image: 'https://pbs.twimg.com/media/og.jpg' };
       try {
@@ -372,6 +427,39 @@ describe('PostLinkEmbeds', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
       expect(within(screen.getByTestId('resource-card-player')).getByTestId('twitter-tweet')).toBeInTheDocument();
       expect(screen.getByTestId('resource-card-title')).toHaveTextContent('A post on X');
+    });
+
+    it('falls back from a look’s video to X’s post, and to the link out when X cannot show the post', () => {
+      // A video Pinakes names no file for, and the app's X read finds none either.
+      const videoPost = {
+        ...X_POST,
+        post: {
+          network: 'x',
+          url: X_LINK,
+          author: { name: 'Alice Example', handle: 'alice' },
+          text: 'A post on X',
+          media: [{ kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg' }],
+        },
+      };
+      givenCard(videoPost);
+      const { unmount } = render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+
+      fireEvent.click(screen.getByTestId('resource-card-post-play'));
+      expect(within(screen.getByTestId('resource-card-post-video')).getByTestId('twitter-tweet')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-post-watch')).not.toBeInTheDocument();
+      unmount();
+
+      tweet.gone = true;
+      try {
+        render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+        fireEvent.click(screen.getByTestId('resource-card-post-play'));
+
+        // X's own "not found" never stays in the video's place: the way out to X does.
+        expect(screen.getByTestId('resource-card-post-watch')).toHaveAttribute('href', X_LINK);
+        expect(screen.queryByTestId('twitter-tweet-not-found')).not.toBeInTheDocument();
+      } finally {
+        tweet.gone = false;
+      }
     });
 
     it('gives the card back when X cannot show the post its Play opened, with nothing left to press', () => {

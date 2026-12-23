@@ -6,7 +6,7 @@ vi.mock('@/application/x-post-video/x-post-video', () => ({
   XPostVideoApplication: { fetchPost: vi.fn(), getPost: vi.fn() },
 }));
 
-const POST = { id: '20', video: 'https://video.twimg.com/a.mp4', videoAspect: null };
+const POST = { id: '20', videos: [{ url: 'https://video.twimg.com/a.mp4', aspect: null, still: null }] };
 
 describe('XPostVideoController', () => {
   beforeEach(() => vi.clearAllMocks());

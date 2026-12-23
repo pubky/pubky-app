@@ -1,7 +1,7 @@
 import type { Tweet } from 'react-tweet/api';
 import { describe, expect, it } from 'vitest';
 import { asOpaque } from '@/test-utils/type-assertions';
-import { getXPostId, getXPostVideo, toXPost } from './x-post';
+import { findXPostVideo, getXPostId, getXPostVideo, toXPost } from './x-post';
 
 const tweet = (overrides: Partial<Tweet> = {}): Tweet =>
   asOpaque<Tweet>({
@@ -48,7 +48,7 @@ describe('getXPostId', () => {
 
 describe('toXPost', () => {
   it('keeps only what the app’s player needs: no video for a post without one', () => {
-    expect(toXPost(tweet())).toEqual({ id: '20', video: null, videoAspect: null });
+    expect(toXPost(tweet())).toEqual({ id: '20', videos: [] });
   });
 
   it('gives a video with no MP4 file (a live broadcast) no file to play', () => {
@@ -57,7 +57,8 @@ describe('toXPost', () => {
         video: asOpaque({ poster: 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg', variants: [] }),
       }),
     );
-    expect(post).toEqual({ id: '20', video: null, videoAspect: null });
+    const still = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg';
+    expect(post).toEqual({ id: '20', videos: [{ url: null, aspect: null, still }] });
   });
 
   it('picks the video’s MP4 on X’s video host, the highest bit rate up to 720p, never a playlist or another host', () => {
@@ -79,8 +80,9 @@ describe('toXPost', () => {
         ]),
       }),
     );
-    expect(post?.video).toBe('https://video.twimg.com/vid/1280x720/a.mp4');
-    expect(post?.videoAspect).toBeCloseTo(16 / 9);
+    expect(post?.videos).toHaveLength(1);
+    expect(post?.videos[0].url).toBe('https://video.twimg.com/vid/1280x720/a.mp4');
+    expect(post?.videos[0].aspect).toBeCloseTo(16 / 9);
     expect(post).not.toHaveProperty('text');
     expect(post).not.toHaveProperty('images');
   });
@@ -88,6 +90,27 @@ describe('toXPost', () => {
   it('refuses an answer that is no post', () => {
     expect(toXPost(null)).toBeNull();
     expect(toXPost(tweet({ id_str: 'x' }))).toBeNull();
+  });
+});
+
+describe('findXPostVideo', () => {
+  const video = (name: string, aspect: number) => ({
+    url: `https://video.twimg.com/${name}.mp4`,
+    aspect,
+    still: `https://pbs.twimg.com/${name}.jpg`,
+  });
+  const [a, b] = [video('a', 1), video('b', 2)];
+
+  it('gives the shape of the card’s own file: the video it is, or the post’s only one', () => {
+    expect(findXPostVideo({ id: '20', videos: [a, b] }, { src: `${b.url}?tag=12` })).toBe(b);
+    expect(findXPostVideo({ id: '20', videos: [a, b] }, { src: 'https://video.twimg.com/other.mp4' })).toBeNull();
+    expect(findXPostVideo({ id: '20', videos: [a] }, { src: 'https://video.twimg.com/other.mp4' })).toBe(a);
+  });
+
+  it('gives no video for a press that names none of several', () => {
+    expect(findXPostVideo({ id: '20', videos: [a, b] }, {})).toBeNull();
+    expect(findXPostVideo({ id: '20', videos: [a] }, {})).toBe(a);
+    expect(findXPostVideo(null, {})).toBeNull();
   });
 });
 

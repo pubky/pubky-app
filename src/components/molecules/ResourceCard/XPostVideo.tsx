@@ -6,7 +6,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { reportMediaStart, useMediaBox } from '@/hooks/useOnePlayer/useOnePlayer';
 import { useXPost } from '@/hooks/useXPost/useXPost';
-import { getXPostId, getXPostVideo } from '@/pipes/x-post/x-post';
+import { findXPostVideo, getXPostId, getXPostVideo } from '@/pipes/x-post/x-post';
 
 /** How long the video may take to have any data before X's own post takes its place. */
 export const X_POST_VIDEO_START_MS = 8_000;
@@ -35,9 +35,24 @@ function getVideoDocument(href: string): string {
   );
 }
 
+/** A video file's address for the frame: `https` only, no credentials, normalized; `null` otherwise. */
+function getPostVideoHref(src: string): string | null {
+  try {
+    const url = new URL(src.trim());
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 interface XPostVideoProps {
-  /** The MP4 on X's video host. */
+  /** The MP4 on X's video host (any `https` video file with `anyHost`). */
   src: string;
+  /**
+   * A video of another network's post (Mastodon, Bluesky, Instagram: `TPinakesPost.media`'s `video_url`):
+   * any `https` file, not only an MP4 on X's video host.
+   */
+  anyHost?: boolean;
   /** Its width to height; 16:9 without one. */
   aspect?: number | null;
   /** What shows instead when the video does not load (X's own post). */
@@ -45,7 +60,7 @@ interface XPostVideoProps {
 }
 
 /**
- * An X post's video in the app's own player, inside the post's card: its MP4 on X's video host, mounted
+ * An X post's video (or, with `anyHost`, another network's) in the app's own player, inside the post's card: its MP4 on X's video host, mounted
  * by the press on the post's Play and started by it. The video sits in a same-origin frame whose document
  * sends no Referer (`getVideoDocument`), sized to the video's shape, its controls reached by the keyboard;
  * nothing is asked from X's video host before the press. Off screen it pauses, by its box's own watch (the
@@ -54,14 +69,17 @@ interface XPostVideoProps {
  * starts (`useMediaBox`). A video that errs, or has no data within `X_POST_VIDEO_START_MS`, gives way to
  * X's own post in the same place (`fallback`), never a dead player.
  */
-export function XPostVideo({ src, aspect, fallback }: XPostVideoProps) {
+export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVideoProps) {
   const ui = useTranslations('XPostVideo');
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const isFailed = failed === src;
-  // Only an MP4 on X's video host, as `getXPostVideo` validates and normalizes it, goes into the frame.
-  const href = getXPostVideo({ stream: { url: src, type: 'video/mp4', preview: false } });
+  // Only an MP4 on X's video host, as `getXPostVideo` validates and normalizes it, goes into the frame;
+  // another network's video only as an `https` address without credentials (`getPostVideoHref`).
+  const href = anyHost
+    ? getPostVideoHref(src)
+    : getXPostVideo({ stream: { url: src, type: 'video/mp4', preview: false } });
   const innerVideo = () => frameRef.current?.contentDocument?.querySelector('video') ?? null;
 
   useMediaBox(boxRef, { onStop: () => innerVideo()?.pause() });
@@ -143,23 +161,32 @@ export function XPostVideo({ src, aspect, fallback }: XPostVideoProps) {
  * What the Play of an X post opens inside its card: its MP4 (`src`, the card's own, else read from the
  * app's server, `useXPost`, `/api/tweet/<id>`, which the Play starts reading as the viewer reaches for it:
  * `prefetchXPost`), played in the app's own player (`XPostVideo`), started by that press; the place held
- * while it is read. A post with no MP4 (a live broadcast), one the server could not read, a video that
- * does not load, or any other site's post shows the site's own (`fallback`).
+ * while it is read. With an MP4 on the card the same read gives only the video's shape, and nothing waits
+ * for it. Of a post with several videos it is the one the press means (`findXPostVideo`). A post with no MP4
+ * (a live broadcast), one the server could not read, a press that does not say which of several videos it
+ * means, a video that does not load, or any other site's post shows the site's own (`fallback`).
  */
 export function XPostPlayer({
   link,
   src,
+  still,
+  isOnly,
   fallback,
 }: {
   link: string;
   /** The MP4 the card carries (`getXPostVideo`), when it does. */
   src?: string | null;
+  /** The still of the pressed tile, as Pinakes names it. */
+  still?: string | null;
+  /** `false` where the card has other videos beside the pressed one. */
+  isOnly?: boolean;
   fallback: () => ReactNode;
 }) {
   const { post, pending } = useXPost(getXPostId(link));
-  const video = src ?? post?.video ?? null;
+  const found = findXPostVideo(post, { src, still, isOnly });
+  const video = src ?? found?.url ?? null;
   if (!video && pending) {
     return <Skeleton className="aspect-video w-full rounded-md" data-testid="x-post-video-loading" />;
   }
-  return video ? <XPostVideo src={video} aspect={post?.videoAspect} fallback={fallback} /> : <>{fallback()}</>;
+  return video ? <XPostVideo src={video} aspect={found?.aspect} fallback={fallback} /> : <>{fallback()}</>;
 }

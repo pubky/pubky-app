@@ -23,7 +23,7 @@ const ANSWER: Tweet = {
     },
   ]),
 };
-const POST = { id: '20', video: 'https://video.twimg.com/a.mp4', videoAspect: 16 / 9 };
+const POST = { id: '20', videos: [{ url: 'https://video.twimg.com/a.mp4', aspect: 16 / 9, still: null }] };
 
 describe('XPostVideoApplication', () => {
   const read = vi.mocked(XPostVideoService.fetchPost);

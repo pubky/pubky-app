@@ -35,6 +35,44 @@ describe('getCardImageUrls', () => {
     ).toEqual(['https://cdn.example/show.jpg', 'https://cdn.example/1.jpg']);
   });
 
+  it('lists every image a social post names: the author’s picture, photos, video stills, the quoted post’s', () => {
+    expect(
+      getCardImageUrls({
+        status: 'ok',
+        image: null,
+        post: {
+          network: 'x',
+          author: { avatar: 'https://pbs.twimg.com/profile_images/1/a.jpg' },
+          media: [
+            { kind: 'photo', url: 'https://pbs.twimg.com/media/p.jpg' },
+            { kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg', poster: 'https://pbs.twimg.com/media/s.jpg' },
+          ],
+          quoted: {
+            network: 'x',
+            author: { avatar: 'https://pbs.twimg.com/profile_images/2/b.jpg' },
+            media: [{ kind: 'photo', url: 'https://pbs.twimg.com/media/q.jpg' }],
+            // A quoted post carries no quoted post of its own: one level is read.
+            quoted: { network: 'x', author: { avatar: 'https://pbs.twimg.com/profile_images/3/c.jpg' } },
+          },
+        },
+      }),
+    ).toEqual([
+      'https://pbs.twimg.com/profile_images/1/a.jpg',
+      'https://pbs.twimg.com/media/p.jpg',
+      'https://pbs.twimg.com/media/v.jpg',
+      'https://pbs.twimg.com/media/s.jpg',
+      'https://pbs.twimg.com/profile_images/2/b.jpg',
+      'https://pbs.twimg.com/media/q.jpg',
+    ]);
+    expect(
+      getCardImageUrls({
+        status: 'pending',
+        image: null,
+        post: { network: 'x', author: { avatar: 'https://a/b.jpg' } },
+      }),
+    ).toEqual([]);
+  });
+
   it('leaves out what the route never reads', () => {
     expect(getCardImageUrls({ status: 'ok', image: 'pubky://a/pub/x.png', episodes: null })).toEqual([]);
     expect(getCardImageUrls({ status: 'ok', image: null })).toEqual([]);

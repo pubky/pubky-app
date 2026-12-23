@@ -8,7 +8,7 @@ vi.mock('@/controllers/x-post-video/x-post-video', () => ({
   XPostVideoController: { fetchPost: mocks.fetchPost, getPost: mocks.getPost },
 }));
 
-const POST: TXPost = { id: '20', video: 'https://video.twimg.com/a.mp4', videoAspect: 16 / 9 };
+const POST: TXPost = { id: '20', videos: [{ url: 'https://video.twimg.com/a.mp4', aspect: 16 / 9, still: null }] };
 
 describe('useXPost', () => {
   beforeEach(() => {
