@@ -116,6 +116,7 @@ const ACCOUNT_COUNTS: Record<string, { key: EvidenceCountKey; ranking: boolean }
   rank_tags_recv: { key: 'tagsReceived', ranking: true },
   rank_tags_apply: { key: 'tagsApplied', ranking: true },
   stale_follows: { key: 'followers', ranking: false },
+  search_users: { key: 'followers', ranking: false },
   recommend: { key: 'followedByYourFollows', ranking: false },
   recommend_follows: { key: 'followedByYourFollows', ranking: false },
 };

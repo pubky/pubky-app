@@ -9,6 +9,7 @@ import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useUserDetailsFromIds } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds';
 import { pubchiBasisKey } from '@/libs/pubchi/basis-copy';
+import { correctedSummary } from '@/libs/pubchi/corrected-summary';
 import { isCutCatchUp, nextCatchUpPosition } from '@/libs/pubchi/cursor';
 import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
 import type { ExecutionScope, PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
@@ -261,16 +262,8 @@ function isEmptyFollowAnswer(answer: PubchiAnswerV1): boolean {
 /** The service adds this to every incomplete catch-up. For a cut one it is a guess, and `CatchUpLine` says so. */
 const PARTIAL_CATCH_UP = ' Partial: some events could not be read.';
 
-/**
- * The text of the answer without what is not true in it. The service has no follower counts for quiet accounts and
- * writes "(0 followers)" after every name, so that goes when none of the evidence has a count.
- */
 function answerText(answer: PubchiAnswerV1): string {
-  const { summary, evidence, tool_trace_summary: trace } = answer;
-  if (isCutCatchUp(answer)) return summary.replace(PARTIAL_CATCH_UP, '');
-  const missingCounts =
-    trace.tools.includes('stale_follows') && evidence.every(({ claimant_count: count }) => count === 0);
-  return missingCounts ? summary.replaceAll(' (0 followers)', '') : summary;
+  return isCutCatchUp(answer) ? answer.summary.replace(PARTIAL_CATCH_UP, '') : correctedSummary(answer);
 }
 
 function hasSources({ sources, citations, tool_trace_summary: trace }: PubchiAnswerV1): boolean {

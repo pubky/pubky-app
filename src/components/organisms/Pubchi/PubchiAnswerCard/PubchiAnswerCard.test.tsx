@@ -166,6 +166,7 @@ describe('PubchiAnswerCard', () => {
       [['top_posts'], '5 replies'],
       [['recommend'], 'Followed by 5 people you follow'],
       [['stale_follows'], '5 followers'],
+      [['search_users'], '5 followers'],
       [['unknown_route'], 'From 5 accounts'],
     ])('says what the number counts for %s', (tools, label) => {
       render(

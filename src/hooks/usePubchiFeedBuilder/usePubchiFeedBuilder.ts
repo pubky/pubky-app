@@ -30,8 +30,11 @@ type UsePubchiFeedBuilderParams = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** `count` is null when this browser could not read its saved posts. */
-type FeedPreview = { count: number | null };
+/**
+ * `count` is null when this browser could not read its saved posts. Undefined when it has none for exactly these
+ * filters: then nothing was looked for, and "no posts match" would be a guess.
+ */
+type FeedPreview = { count: number | null } | undefined;
 
 const PREVIEW_DELAY_MS = 250;
 
@@ -72,7 +75,7 @@ export function usePubchiFeedBuilder({
     return existingFeed ? customFeedFormValuesFromFeed(existingFeed) : customFeedFormDefaults;
   });
   const [draft, setDraft] = useState(initialValues);
-  const [preview, setPreview] = useState<FeedPreview>({ count: 0 });
+  const [preview, setPreview] = useState<FeedPreview>();
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +91,7 @@ export function usePubchiFeedBuilder({
             owner,
           );
           const cached = await StreamPostsController.getLocalStream({ streamId });
-          if (!cancelled) setPreview({ count: cached?.stream.length ?? 0 });
+          if (!cancelled) setPreview(cached ? { count: cached.stream.length } : undefined);
         } catch {
           if (!cancelled) setPreview({ count: null });
         }

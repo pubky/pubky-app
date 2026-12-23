@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipPortal, TooltipProvider, TooltipTrigger
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
+import { localDay } from '@/libs/pubchi/local-day';
 import { formatPublicKey } from '@/libs/utils/utils';
 import { FacehashAvatar } from '@/molecules/FacehashAvatar/FacehashAvatar';
 import { initialFromName } from '@/organisms/AvatarWithFallback/AvatarWithFallback.utils';
@@ -114,7 +115,7 @@ export function PubchiProfileCard({
         </div>
 
         <div className="flex flex-col gap-1">
-          <Typography size="sm">{ui('createdOn', { date: new Date(createdAt * 1000) })}</Typography>
+          <Typography size="sm">{ui('createdOn', { date: localDay(createdAt) })}</Typography>
           <Typography size="xs" className="text-muted-foreground">
             {ui('public')}
           </Typography>

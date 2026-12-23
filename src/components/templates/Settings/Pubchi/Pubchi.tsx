@@ -24,6 +24,7 @@ import { usePubchiEnrollment } from '@/hooks/usePubchiEnrollment/usePubchiEnroll
 import { ENROLL_FORM_FIELDS, type PubchiBrowserState } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 import { effectiveTier, effectiveTierReason } from '@/libs/pubchi/effective-tier';
 import { isPubchiEnabled } from '@/libs/pubchi/flags';
+import { localDay } from '@/libs/pubchi/local-day';
 import { DEFAULT_SEND_PUBLIC_WEB_CONTEXT, type PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { formatPublicKey } from '@/libs/utils/utils';
 import { ControlledInputField } from '@/molecules/ControlledInputField/ControlledInputField';
@@ -380,8 +381,8 @@ function PubchiBrowsers({
               </Typography>
               <Typography size="xs" className="text-muted-foreground">
                 {ui('browserDates', {
-                  created: new Date(device.created_at * 1000),
-                  expires: new Date(device.expires_at * 1000),
+                  created: localDay(device.created_at),
+                  expires: localDay(device.expires_at),
                 })}
               </Typography>
               <Typography size="xs" className="text-muted-foreground">

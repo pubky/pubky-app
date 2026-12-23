@@ -188,6 +188,19 @@ describe('PubchiProfile', () => {
     expect(mocks.getList).toHaveBeenCalledTimes(3);
   });
 
+  it('says that there are no feeds only after the list was read', async () => {
+    let answer = (_records: unknown[]) => {};
+    mocks.listPubchiFeedProvenance.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<PubchiProfile />);
+    const list = within(screen.getByTestId('pubchi-built-feeds'));
+    expect(list.getByTestId('pubchi-feeds-loading')).toBeInTheDocument();
+    expect(list.queryByText(/No feeds/)).not.toBeInTheDocument();
+
+    await act(async () => answer([]));
+    // A feed made by hand has no Pubchi record, so the text must not deny that one.
+    expect(list.getByText(/^No feeds built with Pubchi yet\./)).toBeInTheDocument();
+  });
+
   it('offers a retry when the feeds cannot be loaded', async () => {
     mocks.listPubchiFeedProvenance.mockRejectedValueOnce(new Error('failed'));
     render(<PubchiProfile />);

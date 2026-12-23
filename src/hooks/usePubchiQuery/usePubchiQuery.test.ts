@@ -1188,6 +1188,22 @@ describe('usePubchiQuery', () => {
       });
     };
 
+    it('keeps no follower count in the conversation that the service does not have', async () => {
+      const { result: catchUp } = answer() as Extract<PubchiQuerySuccess, { kind: 'answer' }>;
+      mocks.fetchPubchiQuery.mockResolvedValue({
+        kind: 'answer',
+        result: {
+          ...catchUp,
+          summary: 'Quiet accounts: Alice (0 followers).',
+          tool_trace_summary: { tools: ['stale_follows'], call_count: 1, truncated: false },
+        },
+      });
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+      await ask(result, 'Which accounts I follow have gone quiet?');
+      expect(usePubchiStore.getState().conversation.turns[1].text).toBe('Quiet accounts: Alice.');
+    });
+
     it('adds "What did I miss?" to the conversation before its place is saved', async () => {
       const save = Promise.withResolvers<void>();
       mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];

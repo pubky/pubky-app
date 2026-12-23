@@ -52,6 +52,7 @@ export function PubchiFeedBuilder({
   const ui = useTranslations('PubchiFeedBuilder');
   const reach = useTranslations('FilterReach');
   const sort = useTranslations('FilterSort');
+  const content = useTranslations('FilterContent');
   const [description, setDescription] = useState(initialDescription);
   const { initialValues, preview, problem, save, setDraft, settings } = usePubchiFeedBuilder({
     proposal,
@@ -103,13 +104,16 @@ export function PubchiFeedBuilder({
           </div>
           {proposal?.mapping.unmapped.length ? (
             <ul data-testid="pubchi-feed-notices" className="flex list-disc flex-col gap-1 pl-5 text-sm">
-              {proposal.mapping.unmapped.map(({ request, reason, suggestion }) => (
+              {proposal.mapping.unmapped.map(({ request, reason }) => (
                 <li key={`${request}-${reason}`}>
                   {reason === 'likes_unavailable'
                     ? ui('likesNotice', { recent: sort('recent'), popularity: sort('popularity') })
                     : reason === 'followers_not_authorable'
                       ? ui('followersNotice', { all: reach('all') })
-                      : (suggestion ?? ui('unmappedNotice', { request }))}
+                      : reason === 'unknown_content'
+                        ? ui('contentNotice', { content: content('content') })
+                        : // Part of it can still be in the filters. The suggestion of the service is English.
+                          ui('unsureNotice', { request })}
                 </li>
               ))}
             </ul>
@@ -144,11 +148,11 @@ export function PubchiFeedBuilder({
             <Typography size="sm" role="status" data-testid="pubchi-feed-problem">
               {problem === 'tagNeeded' ? ui('tagNeeded') : ui('profileTagsReach', { taggedAs: reach('taggedAs') })}
             </Typography>
-          ) : (
+          ) : preview ? (
             <Typography size="xs" role="status" data-testid="pubchi-feed-preview" className="text-muted-foreground">
               {preview.count === null ? ui('previewFailed') : ui('preview', { count: preview.count })}
             </Typography>
-          )}
+          ) : null}
           {readOnly ? <PubchiReadOnlyNotice /> : null}
         </div>
       }

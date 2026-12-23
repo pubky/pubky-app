@@ -123,7 +123,12 @@ describe('PubchiFeedBuilder', () => {
           unmapped: [
             { request: 'likes', reason: 'likes_unavailable' },
             { request: 'my followers', reason: 'followers_not_authorable' },
-            { request: 'only on Mondays', reason: 'ambiguous' },
+            {
+              request: 'unknown content',
+              reason: 'unknown_content',
+              suggestion: 'Omit content to include all content.',
+            },
+            { request: 'only on Mondays', reason: 'ambiguous', suggestion: 'Omit content to include all content.' },
           ],
         },
       },
@@ -131,7 +136,11 @@ describe('PubchiFeedBuilder', () => {
     const notices = screen.getByTestId('pubchi-feed-notices');
     expect(notices).toHaveTextContent("Feeds can't filter by likes. The closest order is Popularity or Recent.");
     expect(notices).toHaveTextContent("Your followers can't be the audience of a feed, so All is selected.");
-    expect(notices).toHaveTextContent("Pubchi couldn't turn this into a filter: only on Mondays");
+    expect(notices).toHaveTextContent(
+      "Pubchi wasn't sure which kind of posts you want. Check the Content filter above.",
+    );
+    expect(notices).toHaveTextContent("Pubchi wasn't sure about this: only on Mondays. Check the filters above.");
+    expect(notices).not.toHaveTextContent('Omit content');
     await save('Apply feed');
     await waitFor(() =>
       expect(PubchiController.commitApplyFeed).toHaveBeenCalledWith(
@@ -245,6 +254,19 @@ describe('PubchiFeedBuilder', () => {
       expect(screen.getByTestId('pubchi-feed-preview')).toHaveTextContent('2 saved posts on this device match.'),
     );
     expect(screen.queryByText(/author:post/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['none were ever loaded for these filters', null, undefined],
+    ['they were loaded and there are none', { stream: [] }, 'No saved posts on this device match yet.'],
+  ])('says that no post matches only when it looked: %s', async (_name, cached, text) => {
+    vi.mocked(StreamPostsController.getLocalStream).mockReset().mockResolvedValue(cached);
+    renderBuilder({ proposal });
+    expect(screen.queryByTestId('pubchi-feed-preview')).not.toBeInTheDocument();
+    await waitFor(() => expect(StreamPostsController.getLocalStream).toHaveBeenCalled());
+    await act(async () => {});
+    if (text) expect(screen.getByTestId('pubchi-feed-preview')).toHaveTextContent(text);
+    else expect(screen.queryByTestId('pubchi-feed-preview')).not.toBeInTheDocument();
   });
 
   describe('a feed that cannot be saved yet', () => {

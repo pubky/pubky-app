@@ -21,7 +21,7 @@ function renderCard(overrides: Partial<React.ComponentProps<typeof PubchiProfile
       <PubchiProfileCard
         bot={bot}
         displayName="Research Pubchi"
-        createdAt={Date.UTC(2026, 0, 15) / 1000}
+        createdAt={Date.UTC(2026, 0, 15, 12) / 1000}
         verified
         backupConfirmed
         {...overrides}
@@ -31,7 +31,10 @@ function renderCard(overrides: Partial<React.ComponentProps<typeof PubchiProfile
 }
 
 describe('PubchiProfileCard', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+  });
 
   it('renders the verified profile and public state caption', () => {
     renderCard();
@@ -65,6 +68,12 @@ describe('PubchiProfileCard', () => {
     renderCard();
 
     expect(screen.getByText('Creado el 15/01/2026')).toBeInTheDocument();
+  });
+
+  it("shows the creation day of the user's calendar", () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    renderCard({ createdAt: Date.UTC(2026, 11, 23, 1) / 1000 });
+    expect(screen.getByText('Created 12/22/2026')).toBeInTheDocument();
   });
 
   it('shows the truncated key and full key in the accessible copy control', () => {

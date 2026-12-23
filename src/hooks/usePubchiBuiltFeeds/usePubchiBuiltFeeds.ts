@@ -8,7 +8,8 @@ import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 
-export type PubchiBuiltFeed = { feed: FeedModelSchema; createdAt: Date };
+/** `createdAt` is in seconds. */
+export type PubchiBuiltFeed = { feed: FeedModelSchema; createdAt: number };
 
 /**
  * The user's feeds that have a private Pubchi record. Feeds deleted elsewhere are left out. The homeserver refuses
@@ -18,14 +19,15 @@ export function usePubchiBuiltFeeds({ approved }: { approved: boolean }) {
   const owner = useAuthStore((state) => state.currentUserPubky);
   // Saving in the builder changes this list, and this tab gets no sync message about its own changes.
   const builderOpen = usePubchiStore((state) => state.feedBuilder.open);
-  const [feeds, setFeeds] = useState<PubchiBuiltFeed[]>([]);
+  // Undefined until the first read ends, which is not the same as having none.
+  const [feeds, setFeeds] = useState<PubchiBuiltFeed[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((value) => value + 1);
 
   useEffect(() => {
     if (!owner || !approved) {
-      setFeeds([]);
+      setFeeds(undefined);
       setFailed(false);
       return;
     }
@@ -38,7 +40,7 @@ export function usePubchiBuiltFeeds({ approved }: { approved: boolean }) {
         setFeeds(
           records.flatMap((record) => {
             const feed = byId.get(record.feed_id);
-            return feed ? [{ feed, createdAt: new Date(record.created_at * 1000) }] : [];
+            return feed ? [{ feed, createdAt: record.created_at }] : [];
           }),
         );
         setFailed(false);

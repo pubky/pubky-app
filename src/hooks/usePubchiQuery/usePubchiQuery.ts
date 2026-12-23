@@ -9,6 +9,7 @@ import { Logger } from '@/libs/logger/logger';
 import { PUBCHI_PRIVATE_DIRECTORY, sessionCovers } from '@/libs/pubchi/capabilities';
 import { readLocalCursor, writeLocalCursor } from '@/libs/pubchi/capabilities-v1';
 import { MAX_CONVERSATION_TURN_CODE_POINTS } from '@/libs/pubchi/conversation-limits';
+import { correctedSummary } from '@/libs/pubchi/corrected-summary';
 import { isCutCatchUp, parsePubchiCursor } from '@/libs/pubchi/cursor';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
@@ -314,7 +315,7 @@ export function usePubchiQuery() {
               }
             : {
                 role: 'assistant',
-                text: next.result.summary,
+                text: correctedSummary(next.result),
                 ...(next.result.basis ? { basis: next.result.basis } : {}),
                 ...(next.result.citations ? { citations: next.result.citations } : {}),
               },

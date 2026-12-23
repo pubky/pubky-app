@@ -248,8 +248,8 @@ describe('PubchiSettings', () => {
       signer,
       bot: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       purposes: ['ask', 'who-tagged-me', 'build-feed'],
-      created_at: Date.UTC(2026, 11, 20) / 1000,
-      expires_at: Date.UTC(2026, 11, 27) / 1000,
+      created_at: Date.UTC(2026, 11, 20, 12) / 1000,
+      expires_at: Date.UTC(2026, 11, 27, 12) / 1000,
       signature: 'a'.repeat(128),
     }));
 

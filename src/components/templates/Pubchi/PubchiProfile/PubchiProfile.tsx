@@ -14,6 +14,7 @@ import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { usePubchiBuiltFeeds } from '@/hooks/usePubchiBuiltFeeds/usePubchiBuiltFeeds';
 import { usePubchiEnrollment } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment';
 import { effectiveTier } from '@/libs/pubchi/effective-tier';
+import { localDay } from '@/libs/pubchi/local-day';
 import { truncateString } from '@/libs/utils/utils';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { REACH_FILTER_META } from '@/molecules/Filters/FilterReach/FilterReach';
@@ -236,6 +237,8 @@ function BuiltFeeds({ approved }: { approved: boolean }) {
               {ui('retry')}
             </Button>
           </div>
+        ) : !feeds ? (
+          <Skeleton className="h-10 w-full" data-testid="pubchi-feeds-loading" />
         ) : feeds.length === 0 ? (
           <Typography size="sm" className="text-muted-foreground">
             {ui('noFeeds')}
@@ -274,7 +277,7 @@ function BuiltFeeds({ approved }: { approved: boolean }) {
   );
 }
 
-function BuiltFeedDetails({ feed, createdAt }: { feed: FeedModelSchema; createdAt: Date }) {
+function BuiltFeedDetails({ feed, createdAt }: { feed: FeedModelSchema; createdAt: number }) {
   const ui = useTranslations('PubchiProfile');
   const reachText = useTranslations('FilterReach');
   const reach = pubkyReachToHomeReach(feed.reach);
@@ -290,7 +293,7 @@ function BuiltFeedDetails({ feed, createdAt }: { feed: FeedModelSchema; createdA
         })}
       </Typography>
       <Typography size="xs" className="text-muted-foreground">
-        {ui('created', { date: createdAt })}
+        {ui('created', { date: localDay(createdAt) })}
       </Typography>
     </div>
   );
