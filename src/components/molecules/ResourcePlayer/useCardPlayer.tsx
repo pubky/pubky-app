@@ -252,7 +252,8 @@ export function useCardPlayer(
   };
   const choose = (next: EmbedChoice) => {
     // Switching is no Close: what played stops. The pick is the viewer's press: the next service loads
-    // at once, Card unloads.
+    // at once, Card unloads. While nothing may load (`held`), what plays is not given up for it.
+    if (held && next !== CARD_PLAYER && (player.current || optedIn === card.uri)) return;
     if (player.current) player.close();
     setOptedIn(null);
     setPicked({ uri: card.uri, choice: next });
@@ -292,6 +293,7 @@ export function useCardPlayer(
           siteName={postFrame.name}
           isOpen={optedIn === card.uri}
           onOpenChange={(isOpen) => {
+            if (isOpen && held) return;
             setOptedIn(isOpen ? card.uri : null);
             setLoaded(postFrame.provider);
           }}

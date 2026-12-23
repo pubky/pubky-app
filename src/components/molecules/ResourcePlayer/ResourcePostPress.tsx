@@ -143,7 +143,11 @@ export function ResourcePostPress({
       ref={pressRef}
       type="button"
       aria-label={ui('showPostFromSiteName', { siteName })}
-      onClick={() => toggle(true)}
+      // Drawn before a link that came later is read: it stays, and loads nothing until then.
+      aria-disabled={moderation.isHeld || undefined}
+      onClick={() => {
+        if (!moderation.isHeld) toggle(true);
+      }}
       data-testid="post-press"
       className={cn(FACADE_BUTTON_CLASS, FACADE_ROW_CLASS)}
     >

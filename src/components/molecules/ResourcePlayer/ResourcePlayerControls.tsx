@@ -19,6 +19,7 @@ import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/
 import { cn } from '@/libs/utils/utils';
 import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
+import { useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { postActionsButtonVariants } from '@/organisms/PostActionsBar/PostActionsBar.variants';
 import { DOCK_CLASS, DOCK_SLOT_CLASS, DockBar, DockSlotBack, PlayerSlot, usePlayerHost } from './PlayerHost';
@@ -212,8 +213,10 @@ export function ModeratedPlayOnPill({
   ...props
 }: ComponentProps<typeof PlayOnPill> & { moderation: UseResourceModerationResult }) {
   const blurredText = useTranslations('ResourceMediaBlurred');
-  if (moderation.status === 'pending') return <PlayOnPillPlaceholder uri={props.uri} surface={props.surface} />;
-  if (moderation.status === 'blurred') {
+  // A pill already there stays while links that arrived later are read: it may close what it opened.
+  const { status } = useResourceMediaReveal(moderation);
+  if (status === 'pending') return <PlayOnPillPlaceholder uri={props.uri} surface={props.surface} />;
+  if (status === 'blurred') {
     return (
       <PlayOnPill
         uri={props.uri}

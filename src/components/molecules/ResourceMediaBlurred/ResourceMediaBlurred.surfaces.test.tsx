@@ -254,6 +254,28 @@ describe('a moderated resource’s media', () => {
     expect(screen.getByTestId('resource-card-post-avatar')).toBeInTheDocument();
   });
 
+  it('keeps a post’s video still while a link that came later is read, its Play loading nothing until then', () => {
+    const video = { ...POST.media[0], kind: 'video' as const, videoUrl: 'https://video.example/a.mp4' };
+    const show = (status: TResourceModerationStatus) => (
+      <ResourceModerationProvider value={{ status, keepsLoaded: status === 'pending', reveal: vi.fn() }}>
+        <ResourcePost post={{ ...POST, media: [video] }} href="/resource?uri=x" />
+      </ResourceModerationProvider>
+    );
+    const { rerender } = render(show('clear'));
+    const play = screen.getByTestId('resource-card-post-play');
+    const avatar = screen.getByTestId('resource-card-post-avatar');
+
+    rerender(show('pending'));
+    expect(screen.getByTestId('resource-card-post-play')).toBe(play);
+    expect(screen.getByTestId('resource-card-post-avatar')).toBe(avatar);
+    fireEvent.click(play);
+    expect(screen.queryByTestId('resource-card-post-video')).not.toBeInTheDocument();
+
+    rerender(show('clear'));
+    fireEvent.click(play);
+    expect(screen.getByTestId('resource-card-post-video')).toBeInTheDocument();
+  });
+
   it.each([
     ['an audio player', SONG],
     ['a video player', VIDEO],

@@ -141,7 +141,8 @@ const warningHeading = (post: TResourcePost, isLarge?: boolean) =>
  */
 function PostAvatar({ post, className }: { post: TResourcePost; className: string }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const isHeld = useResourceMediaModeration().status !== 'clear';
+  const { status } = useResourceMediaReveal(useResourceMediaModeration(), undefined, post.avatar);
+  const isHeld = status !== 'clear';
   const picture = post.avatar && failed !== post.avatar && !isHeld ? post.avatar : null;
   return (
     <Avatar
@@ -232,7 +233,8 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
   // The video Close just closed: its still takes the focus back as the grid shows again.
   const [closed, setClosed] = useState<TResourcePostMedia | null>(null);
   const [revealed, setRevealed] = useState(!post.sensitive);
-  const moderation = useResourceMediaReveal(useResourceMediaModeration());
+  const sources = post.media.map(({ src, videoUrl }) => src ?? videoUrl ?? '').join('\n');
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), undefined, sources);
   const shown = getShownPostMedia(network, post.media);
   if (shown.length === 0) return null;
   const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;
@@ -366,7 +368,11 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
           data-testid="resource-card-post-play"
           // Back from its player (Close): the focus returns to the still it left.
           autoFocus={media === closed}
-          onClick={() => setPlaying(media)}
+          // Drawn before a link that came later is read: it stays, and loads nothing until then.
+          aria-disabled={moderation.isHeld || undefined}
+          onClick={() => {
+            if (!moderation.isHeld) setPlaying(media);
+          }}
           // An X video with no file of Pinakes' is read by the app's server: reaching for it starts that read.
           onPointerDown={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
           onFocus={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}

@@ -2104,10 +2104,18 @@ describe('useCardPlayer, a resource the moderator tags while its player is loade
   };
 
   /** A card under its resource's moderation, as every card surface draws it (`held` and the provider). */
-  function Moderated({ card, status }: { card: TPinakesResourceDetail; status: TResourceModerationStatus }) {
+  function Moderated({
+    card,
+    status,
+    keepsLoaded,
+  }: {
+    card: TPinakesResourceDetail;
+    status: TResourceModerationStatus;
+    keepsLoaded?: boolean;
+  }) {
     const { embed, switcher, player } = useCardPlayer(card, card.uri, undefined, { held: status !== 'clear' });
     return (
-      <ResourceModerationProvider value={{ status, reveal: () => {} }}>
+      <ResourceModerationProvider value={{ status, keepsLoaded, reveal: () => {} }}>
         <section data-testid="card">
           {switcher}
           {embed}
@@ -2151,6 +2159,31 @@ describe('useCardPlayer, a resource the moderator tags while its player is loade
     rerender(<Moderated card={SONG} status="clear" />);
     expect(screen.getByTestId('resource-player-frame')).toBe(frame);
   });
+
+  it.each([
+    ['the drawn player', SONG, 'player-facade'],
+    ['a post’s press', POST, 'post-press'],
+  ])(
+    'keeps %s in its place while a link that came later is read, its press loading nothing until then',
+    (_, card, id) => {
+      const { rerender } = render(<Moderated card={card} status="clear" />);
+      const press = screen.getByTestId(id);
+      press.focus();
+
+      rerender(<Moderated card={card} status="pending" keepsLoaded />);
+      expect(screen.getByTestId(id)).toBe(press);
+      expect(press).toHaveFocus();
+      expect(press).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(press);
+      expect(document.querySelector('iframe')).toBeNull();
+
+      rerender(<Moderated card={card} status="clear" />);
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(press).not.toHaveAttribute('aria-disabled');
+      fireEvent.click(press);
+      expect(document.querySelectorAll('iframe')).toHaveLength(1);
+    },
+  );
 
   it('closes a post frame shown by its press, back to the blurred place of the press', () => {
     const { rerender } = render(<Moderated card={POST} status="clear" />);

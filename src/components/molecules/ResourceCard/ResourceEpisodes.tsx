@@ -80,9 +80,13 @@ function useEpisodeModeration(
     isOnScreen,
   });
   const statuses = [show.status, own.status];
+  // What the row shows stays only where each one still read may keep it
+  const pending = [show, own].filter(({ status }) => status === 'pending');
+  const keepsLoaded = pending.length > 0 && pending.every((moderation) => moderation.keepsLoaded);
   return {
     moderation: {
       status: statuses.includes('blurred') ? 'blurred' : statuses.includes('pending') ? 'pending' : 'clear',
+      ...(keepsLoaded && { keepsLoaded }),
       reveal: () => {
         if (show.status === 'blurred') show.reveal();
         if (own.status === 'blurred') own.reveal();

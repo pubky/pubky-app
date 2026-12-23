@@ -92,6 +92,8 @@ interface ResourceMediaReveal<T extends HTMLElement> extends UseResourceModerati
    * (`tabIndex={-1}`), so the keyboard is not left on the page's body when the button goes.
    */
   mediaProps: { ref: RefObject<T | null>; tabIndex?: -1 };
+  /** Not known clear: media kept in its place stays, and a press on it loads nothing until links that came later are read. */
+  isHeld: boolean;
 }
 
 /**
@@ -99,11 +101,22 @@ interface ResourceMediaReveal<T extends HTMLElement> extends UseResourceModerati
  * `reveal`, pressed on `ResourceMediaBlurred`, moves the focus to the media drawn in its place
  * (`mediaProps` on that media's box, or `focusTarget`, a control of the media's own such as its Play).
  * A reveal from another card of the resource moves nothing.
+ *
+ * Media this place already shows stays (`clear`) while only links that arrived later are read (`keepsLoaded`):
+ * the same `media`, so an image that comes with those links waits for their tags in its place.
+ *
+ * @param media - What the place shows (its image's address), where that may change while it is mounted; `null`
+ *   while it has nothing to show
  */
 export function useResourceMediaReveal<T extends HTMLElement = HTMLDivElement>(
-  { status, reveal }: UseResourceModerationResult,
+  { status: given, keepsLoaded, reveal }: UseResourceModerationResult,
   focusTarget?: RefObject<T | null>,
+  media: string | null = '',
 ): ResourceMediaReveal<T> {
+  const [shown, setShown] = useState<string | null>(given === 'clear' ? media : null);
+  const status = given === 'pending' && keepsLoaded && shown !== null && shown === media ? 'clear' : given;
+  const nextShown = status === 'clear' ? media : null;
+  if (shown !== nextShown) setShown(nextShown);
   const ownRef = useRef<T | null>(null);
   const ref = focusTarget ?? ownRef;
   const focusNext = useRef(false);
@@ -115,6 +128,7 @@ export function useResourceMediaReveal<T extends HTMLElement = HTMLDivElement>(
   }, [status, ref]);
   return {
     status,
+    isHeld: given !== 'clear',
     reveal: () => {
       focusNext.current = true;
       setRevealedHere(true);

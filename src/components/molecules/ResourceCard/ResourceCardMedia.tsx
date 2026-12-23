@@ -34,7 +34,7 @@ interface ResourceCardMediaProps {
 export function ResourceCardMedia({ imageUrl, name, dimmed, onImageError }: ResourceCardMediaProps) {
   const [loaded, setLoaded] = useState<{ url: string; width: number } | null>(null);
   const naturalWidth = loaded?.url === imageUrl ? loaded.width : null;
-  const moderation = useResourceMediaReveal(useResourceMediaModeration());
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), undefined, imageUrl);
   if (moderation.status === 'pending') return null;
   if (moderation.status === 'blurred') {
     return (
@@ -114,7 +114,7 @@ export function ResourceCardCover({
   const squareSize = isLarge ? 'size-24 sm:size-40' : 'size-20 sm:size-24';
   const wideSize = isLarge ? 'aspect-video w-40 sm:w-64' : 'aspect-video w-28 sm:w-40';
   // Its place before the image loads is known (by its type), so a pending one holds it too.
-  const moderation = useResourceMediaReveal(useResourceMediaModeration());
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), undefined, imageUrl);
   if (moderation.status !== 'clear') {
     return (
       <ResourceMediaBlurred

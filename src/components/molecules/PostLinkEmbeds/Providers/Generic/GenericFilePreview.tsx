@@ -65,10 +65,10 @@ function ImageFileCard({ url, isOnScreen, actions }: { url: string; isOnScreen: 
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
   const [failures, setFailures] = useState(0);
-  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration());
   // A settled card's image: the route serves no image of a card Pinakes is still reading.
   const image = data && getResourceStatus(data.status) !== PinakesStatus.PENDING ? getHttpUrl(data.image) : null;
   const routeImage = data && image && isFileImage(image, url, data.uri) ? getResourceImageUrl(data.uri, image) : null;
+  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration(), undefined, routeImage);
   // A list's item keeps its footer while the card is read, as while the link's preview was.
   if (isReading && !isSlow)
     return actions ? <ResourceCardSkeleton link={url} actions={actions} /> : <GenericPreviewSkeleton />;
@@ -133,7 +133,7 @@ function ImageFileLinkCard({ url, actions }: { url: string; actions?: ReactNode 
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
-  const { status } = useResourceMediaModeration();
+  const { status } = useResourceMediaReveal(useResourceMediaModeration());
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const card = (
@@ -208,7 +208,7 @@ function getFileName(url: string): string {
 export function MediaPreview({ url, type, actions }: { url: string; type: 'video' | 'audio'; actions?: ReactNode }) {
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
-  const { status } = useResourceMediaModeration();
+  const { status } = useResourceMediaReveal(useResourceMediaModeration());
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const player =

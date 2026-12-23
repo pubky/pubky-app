@@ -94,7 +94,7 @@ describe('useResourceLinkModeration, a clear link whose tags are read again', ()
     expect(statuses).toEqual(statuses.map(() => 'clear'));
   });
 
-  it('stays clear while the card’s other link joins the read, then blurs once that read finds the label', async () => {
+  it('holds only what is new while the card’s other link joins the read, then blurs once that read finds the label', async () => {
     const { result, rerender } = follow({});
     await answer(0, []);
     await waitFor(() => expect(result.current.status).toBe('clear'));
@@ -104,11 +104,11 @@ describe('useResourceLinkModeration, a clear link whose tags are read again', ()
     await act(async () => {});
 
     expect(TagController.fetchResourceTags).toHaveBeenLastCalledWith({ uri: URI, viewerId: null, spellings: [SHARE] });
-    expect(result.current.status).toBe('clear');
+    expect(result.current).toMatchObject({ status: 'pending', keepsLoaded: true });
     // The moderator tagged the other link.
     await answer(1, [NUDITY]);
 
     await waitFor(() => expect(result.current.status).toBe('blurred'));
-    expect(statuses).not.toContain('pending');
+    expect(statuses).not.toContain('clear');
   });
 });

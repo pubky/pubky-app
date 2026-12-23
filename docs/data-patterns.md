@@ -622,8 +622,12 @@ resource's own link (`getResourceOwnLink`: the link its page reads its tags on, 
 from both, so a post's card on the link as written and the resource page show the same; a card that finds it on the
 own link keeps it on its link too, for the cards that read that link alone (a link in a post's text), and one made
 before the card, and so its own link, was read is kept on the own link once it is. So a link found `clear` is `pending`
-again when its own link arrives: the card's media waits for the tags and the record of both, while what the link had
-loaded before stays (`keepsLoaded`, and a loaded player, which `pending` never unloads). No other link
+again when its card brings a link it was not read on, its own link or another spelling: the card's media waits for the
+tags of all of them and the record of the own link, while what the link had loaded before stays (`keepsLoaded`: a
+place keeps the image it shows, `useResourceMediaReveal`, its press loading nothing until then, and `pending` never
+unloads a loaded player). A blur found on a share link is kept under the own link too, where nothing is stored there,
+so the resource's own card is blurred after a reload also on a Nexus that is not asked for the share link. Its `scope`
+is the links the label is on, so the own link's page ends it without knowing the share link as cleaned here. No other link
 read along (the card's `refs` and `aliases`) carries a reveal, so two written links that only share a spelling keep
 their own, and no record is left under a link no card reads its tags on. A blur stored on the own link counts
 on a share link's card too until every link it was found on answers without the label (a Nexus without `by_ids` is not
@@ -709,14 +713,12 @@ and `blurred` is a settled answer (`pending` until the record and the reveal und
 record answers before the tags), so tags or a record that are only read (a card just mounted, the card's other links
 arrived) unload nothing and
 a revealed resource plays on through every navigation. `pending` is a link's first answer: a link found `clear` stays
-`clear` while its tags or its stored answers are read again (the card's other links or own link arrived, the viewer
-signed in or out), so the places that hold their media while `pending` (`ResourceMediaGate`, a card's image, a file
-card's media) never take away and load again what a clear link shows or plays; only a read that finds the label, or a
-record of it, moves it to `blurred`. The kept answer is the link's, not one element's: media of the same link that
-first shows while its tags are read again (the cover, drawn player or X post's photos of a card that arrives after the
-link's own card showed, on a Pinakes read slower than `PINAKES_SLOW_READ_MS`) shows under the last answer until the
-read settles, and is blurred then if the label is found. Another link starts `pending` again, and so does a `blurred`
-link whose own link arrives, until the reveal there is read.
+`clear` while its tags or its stored answers are read again (the viewer signed in or out), so the places that hold
+their media while `pending` (`ResourceMediaGate`, a card's image, a file card's media) never take away and load again what a clear link shows or plays; only a read that finds the label, or a
+record of it, moves it to `blurred`. The kept answer is that of the links it was read on: with a link more (a card
+that arrives after the link's own card showed, on a Pinakes read slower than `PINAKES_SLOW_READ_MS`) the media that
+comes with it (its cover, drawn player or X post's photos) waits until that link is read. Another link starts
+`pending` again, and so does a `blurred` link whose own link arrives, until the reveal there is read.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,

@@ -852,8 +852,9 @@ describe('useResourceModeration', () => {
       const page = renderHook(() =>
         useResourceModeration(URI, pageTags, { spellings: [WRITTEN], spellingsByUri: true }),
       );
+      // The card's read found it first, on the same links.
       await waitFor(async () =>
-        expect((await ModerationModel.table.get(URI))?.scope).toEqual(toModerationResourceScope(URI, [WRITTEN], true)),
+        expect((await ModerationModel.table.get(URI))?.scope).toEqual(toModerationResourceScope(URI, [WRITTEN])),
       );
       pageTags = read([]);
       page.rerender();
@@ -1018,7 +1019,7 @@ describe('useResourceModeration', () => {
       return { ...hook, seen };
     };
 
-    it('stays clear while the tags are read again with a spelling more, then blurs once that read finds the label', async () => {
+    it('holds what a spelling more brings until it is read, then stays clear until a read finds the label', async () => {
       const { result, rerender, seen } = follow({ uri: URI, tags: read([]) });
       await waitFor(() => expect(result.current.status).toBe('clear'));
       seen.length = 0;
@@ -1026,10 +1027,18 @@ describe('useResourceModeration', () => {
       // The card's other link arrived: the footer's read starts over on both.
       rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
       await act(async () => {});
-      expect(result.current.status).toBe('clear');
+      expect(seen).toEqual(seen.map(() => 'pending'));
+      expect(result.current.keepsLoaded).toBe(true);
 
-      // Read again without the label: still clear, never held in between.
       rerender({ uri: URI, tags: read([]), spellings: [ALIAS] });
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+      expect(result.current.keepsLoaded).toBeUndefined();
+      seen.length = 0;
+
+      // Known now: gone with its card and back, it holds nothing.
+      rerender({ uri: URI, tags: LOADING });
+      await act(async () => {});
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
       await act(async () => {});
       expect(seen).toEqual(seen.map(() => 'clear'));
 
@@ -1111,7 +1120,7 @@ describe('useResourceModeration', () => {
       await waitFor(() => expect(result.current.status).toBe('clear'));
       seen.length = 0;
 
-      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
+      rerender({ uri: URI, tags: LOADING });
       await act(async () => {});
       expect(seen).toEqual(seen.map(() => 'clear'));
       // Another card's read found the label and stored it.

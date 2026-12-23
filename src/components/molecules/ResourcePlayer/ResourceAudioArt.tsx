@@ -20,7 +20,7 @@ export function ResourceAudioArt({ image, className }: { image?: string | null; 
   const url = isResourceImageUrl(image) ? image : null;
   const [retried, setRetried] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration());
+  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration(), undefined, url);
   if (url && moderation.status !== 'clear') {
     return (
       <ResourceMediaBlurred

@@ -72,6 +72,8 @@ interface ResourceMediaGateProps {
   compact?: boolean;
   /** Called on a reveal from this place (before the status clears): a press there is the media's own. */
   onReveal?: () => void;
+  /** The media's address, where another may come in its place (`useResourceMediaReveal`'s `media`). */
+  media?: string;
   'data-testid'?: string;
 }
 
@@ -85,9 +87,10 @@ export function ResourceMediaGate({
   className,
   compact,
   onReveal,
+  media,
   'data-testid': testId,
 }: ResourceMediaGateProps) {
-  const { status, reveal, mediaProps } = useResourceMediaReveal(useResourceMediaModeration());
+  const { status, reveal, mediaProps } = useResourceMediaReveal(useResourceMediaModeration(), undefined, media);
   if (status === 'clear') {
     if (mediaProps.tabIndex === undefined) return <>{children}</>;
     return (

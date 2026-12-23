@@ -118,7 +118,7 @@ const WEBSITE_IMAGE_CLASS = 'h-25 w-45 shrink-0';
  */
 function WebsitePreview({ url, displayUrl, title, image }: WebsitePreviewProps) {
   const ui = useTranslations('GenericPreview');
-  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration());
+  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration(), undefined, image ?? null);
   const text = (
     <Container className="gap-y-2">
       {title && (

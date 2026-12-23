@@ -205,9 +205,10 @@ describe('PostLinkEmbeds, a platform link written into the composer’s text (`E
       expect(document.querySelector('iframe')).toBeNull();
     });
 
-    // Intended, not a leak: the kept answer is the link's, so it also covers media of the same link that first
-    // shows during the re-read (docs/data-patterns.md, "Moderated resources"). It lasts only until that read settles.
-    it('shows the card’s drawn player, first shown while its other link joins the read, under the link’s last answer; blurred once that read finds the label', async () => {
+    it.each([
+      ['blurred with the moderator’s label on it', [NUDITY]],
+      ['shown without', []],
+    ])('holds the drawn player of a late card until its other link is read: %s', async (_name, found) => {
       const { rerender } = show();
       // The link's own card, its tags read without the label; nothing is pressed.
       expect(await screen.findByRole('button', { name: 'Play on YouTube' })).toBeInTheDocument();
@@ -220,18 +221,17 @@ describe('PostLinkEmbeds, a platform link written into the composer’s text (`E
 
       expect(mocks.tags.mock.calls.at(-1)?.[1]).toMatchObject({ spellings: [SHARE] });
       expect(mocks.tags.mock.results.at(-1)?.value).toMatchObject({ isLoading: true });
-      // The drawn player is new on the page and shows under the answer the link already has: no held place.
-      expect(screen.getByTestId('player-facade')).toBeInTheDocument();
-      expect(screen.queryByTestId('resource-media-pending')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('resource-media-blurred')).not.toBeInTheDocument();
+      // The drawn player is new on the page: its place is held, nothing of it asked for.
+      expect(screen.getByTestId('resource-media-pending')).toBeInTheDocument();
+      expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
       expect(document.querySelector('iframe')).toBeNull();
 
-      // The read with the card's other link settles with the moderator's label: blurred, the drawing gone.
-      answers[`|${SHARE}`] = [NUDITY];
+      answers[`|${SHARE}`] = found;
       rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
 
-      expect(await screen.findByTestId('resource-media-blurred')).toBeInTheDocument();
-      expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+      const isLabelled = found.length > 0;
+      expect(await screen.findByTestId(isLabelled ? 'resource-media-blurred' : 'player-facade')).toBeInTheDocument();
+      expect(screen.queryByTestId(isLabelled ? 'player-facade' : 'resource-media-blurred')).not.toBeInTheDocument();
       expect(document.querySelector('iframe')).toBeNull();
     });
   });

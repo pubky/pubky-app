@@ -586,7 +586,12 @@ export function ResourceCard({
             recording's waits for a tap in the bar's place, no audio element (nor its address) before. */}
         {streamUrl && card.stream?.preview && (
           <Container overrideDefaults data-resource-controls className="flex flex-col gap-1">
-            <ResourceMediaGate compact className="h-14 w-full" data-testid="resource-card-preview-blurred">
+            <ResourceMediaGate
+              compact
+              media={streamUrl}
+              className="h-14 w-full"
+              data-testid="resource-card-preview-blurred"
+            >
               <Audio
                 src={streamUrl}
                 preload="none"

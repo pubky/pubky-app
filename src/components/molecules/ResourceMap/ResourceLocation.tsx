@@ -41,8 +41,8 @@ export function isLocationRow(destination: TMapsDestination, variant: 'map' | 'r
 export function ResourceLocation({ id, destination, size = 'default' }: ResourceLocationProps) {
   const ui = useTranslations('ResourceLocation');
   const variant = useResourceLocationVariant();
-  const moderation = useResourceMediaReveal(useResourceMediaModeration());
   const { point, label } = destination;
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), undefined, point && formatCoordinates(point));
   const menu = <ResourceMapsMenu destination={destination} />;
 
   if (point && !isLocationRow(destination, variant)) {

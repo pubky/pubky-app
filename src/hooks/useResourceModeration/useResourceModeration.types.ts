@@ -37,8 +37,9 @@ export interface TResourceModerationRead {
 export interface UseResourceModerationResult {
   status: TResourceModerationStatus;
   /**
-   * `pending` only for the resource's own link, learnt after this link was `clear`: media the link had loaded by
-   * then may stay where it is shown, and only what is new waits.
+   * `pending` only for links learnt after this one was `clear` (the card's other links, the resource's own link):
+   * media the link had loaded by then may stay where it is shown, and only what is new waits
+   * (`useResourceMediaReveal`).
    */
   keepsLoaded?: boolean;
   /** Show the media: the record, and the one of the resource's own link, keep `is_blurred: false` (`ModerationController.revealResource`). */

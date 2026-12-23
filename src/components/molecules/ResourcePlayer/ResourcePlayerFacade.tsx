@@ -70,7 +70,7 @@ export function ResourcePlayerFacade({ card, target, title, preview = false, onP
 
   // Revealed from its blurred place, the focus moves to the drawing's press.
   const pressRef = useRef<HTMLButtonElement>(null);
-  const moderation = useResourceMediaReveal(useResourceMediaModeration(), pressRef);
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), pressRef, shownImageSrc ?? '');
   const mark = <FacadeMark link={target.link} name={target.name} />;
 
   if (moderation.status !== 'clear') {
@@ -106,7 +106,9 @@ export function ResourcePlayerFacade({ card, target, title, preview = false, onP
         ref={pressRef}
         type="button"
         aria-label={label}
-        onClick={onPlay}
+        // Drawn before a link that came later is read: it stays, and loads nothing until then.
+        aria-disabled={moderation.isHeld || undefined}
+        onClick={moderation.isHeld ? undefined : onPlay}
         data-testid="player-facade"
         data-provider={target.provider}
         style={style}

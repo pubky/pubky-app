@@ -159,6 +159,7 @@ export function ResourceLinkCard({
             // A moderated link's image waits for a tap, blurred in its place (`ResourceModerationProvider`).
             <ResourceMediaGate
               compact
+              media={routeImage ?? undefined}
               className={cn('shrink-0', isLarge ? 'size-24 sm:size-40' : 'size-20 sm:size-24')}
             >
               <Image
