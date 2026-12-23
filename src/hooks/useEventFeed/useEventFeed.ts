@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
@@ -23,9 +23,11 @@ export interface UseEventFeedResult {
    * (`isWholeGroup`): it may be part of a feed not known here, so any of its other links may be that feed's.
    */
   isUnknown: boolean;
+  /** Its groups are being read, for the first time or again: what is unknown may be known in a moment. */
+  isReading: boolean;
   /**
-   * The links any answer named as a calendar's while the card is shown, also where a later answer names them no more:
-   * none is the date's own. Only to be left out; the feed a tag may be written on is `feed`.
+   * The links any answer named as a calendar's, on this card or one of the same event shown before, also where a later
+   * answer names them no more: none is the date's own. Only to be left out; the feed a tag may be written on is `feed`.
    */
   calendarLinks: readonly string[];
 }
@@ -83,12 +85,28 @@ export function useEventFeed(
     enabled && last?.member === member ? last.reads.filter(({ id }) => groups.some((group) => group.id === id)) : [];
   const reads = data ?? (lastReads.length > 0 ? lastReads : null);
 
-  // A calendar once named stays one: a later answer without it does not make its link the date's
-  const [known, setKnown] = useState<{ member: string; links: readonly string[] }>({ member, links: [] });
-  const knownLinks = known.member === member ? known.links : [];
+  // A calendar once named stays one: a later answer without it does not make its link the date's. Kept for every card
+  // of the event, as one mounted later (another view) reads the same kept answers.
+  const [known, setKnown] = useState(() => ({ member, links: PinakesController.getKeptCalendarLinks({ id: member }) }));
+  const knownLinks = known.member === member ? known.links : PinakesController.getKeptCalendarLinks({ id: member });
   const members = data?.flatMap(({ group }) => group?.members ?? []) ?? [];
   const calendarLinks = [...new Set([...knownLinks, ...(card?.calendar_links ?? []), ...getCalendarLinks(members)])];
   if (known.member !== member || calendarLinks.length > knownLinks.length) setKnown({ member, links: calendarLinks });
+  useEffect(() => {
+    if (known.member && known.links.length > 0) {
+      PinakesController.keepCalendarLinks({ id: known.member, links: known.links });
+    }
+  }, [known]);
+  // And for the group's other pages of the event, which may be shown only once the group has lost the calendar
+  useEffect(() => {
+    for (const { group } of data ?? []) {
+      const links = getCalendarLinks(group?.members ?? []);
+      if (links.length === 0) continue;
+      for (const page of group?.members.filter(({ occurrence }) => !occurrence) ?? []) {
+        PinakesController.keepCalendarLinks({ id: page.id, links });
+      }
+    }
+  }, [data]);
 
   const listing = reads?.filter(({ group }) => group?.members.some(({ id }) => id === member));
   return {
@@ -103,6 +121,7 @@ export function useEventFeed(
     isUnknown:
       groups.length > 0 &&
       !data?.every(({ group }, index) => group && isWholeGroup(group, { size: groups[index].size, member })),
+    isReading: isLoading,
     calendarLinks,
   };
 }

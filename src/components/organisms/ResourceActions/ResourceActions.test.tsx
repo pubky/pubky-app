@@ -25,8 +25,9 @@ const mocks = vi.hoisted(() => ({
   isSignedIn: true,
   signInRequests: 0,
   isMobile: false,
-  bookmark: { isBookmarked: false, isLoading: false, isToggling: false, toggle: vi.fn() },
+  bookmark: { unsure: [] as string[], isBookmarked: false, isLoading: false, isToggling: false, toggle: vi.fn() },
   collectionTargets: {
+    unsure: [] as string[],
     collections: [{ id: 'me:c1', name: 'Workout', description: '', isSaved: false, isUpdating: false }],
     isCollectionsLoading: false,
     isCreatingCollection: false,

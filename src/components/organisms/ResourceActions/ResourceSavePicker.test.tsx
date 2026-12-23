@@ -9,12 +9,13 @@ const mocks = vi.hoisted(() => ({
   isSignedIn: true,
   signInRequests: 0,
   isMobile: false,
-  bookmark: { isBookmarked: false, isLoading: false, isToggling: false, toggle: vi.fn() },
+  bookmark: { isBookmarked: false, unsure: [] as string[], isLoading: false, isToggling: false, toggle: vi.fn() },
   targets: {
     collections: [
       { id: 'me:c1', name: 'Workout', description: '', isSaved: false, isUpdating: false },
       { id: 'me:c2', name: 'Road trip', description: '', isSaved: false, isUpdating: false },
     ],
+    unsure: [] as string[],
     isCollectionsLoading: false,
     isCreatingCollection: false,
     hasMoreCollections: false,
@@ -74,6 +75,8 @@ describe('ResourceSavePicker', () => {
     mocks.targets.createCollectionWithItem.mockResolvedValue(true);
     mocks.targetReads = [];
     mocks.bookmarkReads = [];
+    mocks.bookmark.unsure = [];
+    mocks.targets.unsure = [];
   });
 
   describe('the trigger', () => {
@@ -179,6 +182,59 @@ describe('ResourceSavePicker', () => {
 
     const row = (await screen.findByText('Bookmarks')).closest('[data-cy="post-save-bookmarks-option"]');
     expect(row).toHaveAttribute('data-disabled');
+  });
+
+  describe('with links saved that may be this one’s', () => {
+    const [NUMBER, OTHER, NOT_SAVED] = ['https://meet.example/1', 'https://meet.example/2', 'https://meet.example/3'];
+    beforeEach(() => {
+      mocks.bookmark.unsure = [NUMBER];
+      mocks.targets.unsure = [OTHER, NUMBER];
+    });
+
+    it.each([false, true])('lists each once, to open, before the save targets (phone: %s)', async (isMobile) => {
+      mocks.isMobile = isMobile;
+      render(<ResourceSavePicker uri={URI} spellings={[]} unsureSpellings={[NUMBER, OTHER, NOT_SAVED]} />);
+      open();
+      const list = await waitFor(() => document.querySelector<HTMLElement>('[data-cy="post-save-unsure-links"]')!);
+      expect(within(list).getByText('Saved already, maybe as this event:')).toBeInTheDocument();
+      const links = [...list.querySelectorAll<HTMLAnchorElement>('[data-cy="post-save-unsure-link"]')];
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['meet.example/1', `/resource?uri=${encodeURIComponent(NUMBER)}`],
+        ['meet.example/2', `/resource?uri=${encodeURIComponent(OTHER)}`],
+      ]);
+      const bookmarks = document.querySelector('[data-cy="post-save-bookmarks-option"]')!;
+      expect(list.compareDocumentPosition(bookmarks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(bookmarks.querySelector('.lucide-check')).toBeNull();
+      expect(mocks.bookmark.toggle).not.toHaveBeenCalled();
+    });
+
+    it('lists none while it may be told in a moment, and Bookmarks waits for it with one bookmarked', async () => {
+      const show = (isReadingUnsure: boolean) => (
+        <ResourceSavePicker uri={URI} unsureSpellings={[NUMBER, OTHER]} isReadingUnsure={isReadingUnsure} />
+      );
+      const { rerender } = render(show(true));
+      open();
+      const bookmarks = async () => (await screen.findByText('Bookmarks')).closest('[data-cy]')!;
+      expect(await bookmarks()).toHaveAttribute('data-disabled');
+      expect(document.querySelector('[data-cy="post-save-unsure-links"]')).toBeNull();
+
+      rerender(show(false));
+      expect(await bookmarks()).not.toHaveAttribute('data-disabled');
+      expect(document.querySelectorAll('[data-cy="post-save-unsure-link"]')).toHaveLength(2);
+
+      mocks.bookmark.unsure = [];
+      rerender(show(true));
+      expect(await bookmarks()).not.toHaveAttribute('data-disabled');
+    });
+
+    it('lists none where nothing is unsure', async () => {
+      mocks.bookmark.unsure = [];
+      mocks.targets.unsure = [];
+      render(<ResourceSavePicker uri={URI} unsureSpellings={[NUMBER]} />);
+      open();
+      await screen.findByText('Bookmarks');
+      expect(document.querySelector('[data-cy="post-save-unsure-links"]')).toBeNull();
+    });
   });
 
   it('asks to sign in instead of opening when signed out', () => {

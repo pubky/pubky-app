@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
@@ -58,13 +58,15 @@ vi.mock('@/molecules/Toaster/toast');
 function BookmarkProbe({
   uri,
   spellings,
+  unsureSpellings,
   collectionsCount,
 }: {
   uri: string;
   spellings?: readonly string[];
+  unsureSpellings?: readonly string[];
   collectionsCount?: number | null;
 }) {
-  const bookmark = useResourceBookmark(uri, { spellings });
+  const bookmark = useResourceBookmark(uri, { spellings, unsureSpellings });
   return (
     <button
       type="button"
@@ -72,6 +74,7 @@ function BookmarkProbe({
       data-uri={uri}
       data-count={String(collectionsCount)}
       data-spellings={(spellings ?? []).join(' ')}
+      data-unsure={bookmark.unsure.join(' ')}
       data-loading={String(bookmark.isLoading)}
       data-bookmarked={String(bookmark.isBookmarked)}
       onClick={() => void bookmark.toggle()}
@@ -469,7 +472,7 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
             if (!members || members === 'fails') return new Response('', { status: members ? 400 : 404 });
             return json({ id: NEW.id, curated: false, keys: [], members });
           });
-          render(show());
+          const shown = render(show());
           await waitFor(() => expect(groupReads()).toHaveLength(2));
 
           isReadAgain = true;
@@ -479,8 +482,39 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
           await settle();
           expect(date()).toHaveAttribute('data-spellings', isWhole ? other : '');
 
+          // The date's own link, saved and not told apart now, is shown to be opened; a calendar's never is
+          await waitFor(() =>
+            expect(date()).toHaveAttribute('data-unsure', !isWhole && before.includes(other) ? other : ''),
+          );
+
+          // Another view of the same results (Map, then back): the card is mounted again on the same kept answers
+          const reads = groupReads().length;
+          shown.unmount();
+          const again = render(show());
+          await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+          await settle();
+          if (isWhole) {
+            expect(groupReads()).toHaveLength(reads);
+            expect(date()).toHaveAttribute('data-spellings', other);
+          }
+          for (const link of SECOND) expect(date().dataset.spellings).not.toContain(link);
+          again.unmount();
+          // And in the other list
+          render(show === SURFACES[0][1] ? SURFACES[1][1]() : SURFACES[0][1]());
+          await screen.findAllByTestId('resource-bookmark');
+          await settle();
+          for (const row of screen.getAllByTestId('resource-bookmark')) {
+            for (const link of SECOND) expect(row.dataset.spellings).not.toContain(link);
+          }
+          cleanup();
+          render(show());
+          await waitFor(() => expect(date()).toHaveAttribute('data-loading', 'false'));
+          await settle();
+
           await act(async () => date().click());
-          expect(saved).toEqual(isWhole ? before.filter((link) => link !== other) : before);
+          const isOther = (link: string) => link === other;
+          expect(saved.filter((link) => !isOther(link))).toEqual(before.filter((link) => !isOther(link)));
+          if (isWhole) expect(saved.some(isOther)).toBe(false);
         });
       });
     });

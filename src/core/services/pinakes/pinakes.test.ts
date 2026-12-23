@@ -873,6 +873,18 @@ describe('PinakesService.fetchGroup for a card that says more than the cached gr
   });
 });
 
+describe('PinakesService.keepCalendarLinks', () => {
+  it('keeps each event’s links together, until the cached reads are dropped', () => {
+    PinakesService.keepCalendarLinks('a', ['https://cal.example/a']);
+    PinakesService.keepCalendarLinks('a', ['https://cal.example/b', 'https://cal.example/a']);
+    expect(PinakesService.getKeptCalendarLinks('a')).toEqual(['https://cal.example/a', 'https://cal.example/b']);
+    expect(PinakesService.getKeptCalendarLinks('b')).toEqual([]);
+
+    pinakesQueryClient.clear();
+    expect(PinakesService.getKeptCalendarLinks('a')).toEqual([]);
+  });
+});
+
 describe('PinakesService.getCachedGroup', () => {
   it('gives a group another reader already read, without asking Pinakes', async () => {
     expect(PinakesService.getCachedGroup(groupFixture.id)).toBeUndefined();

@@ -11,6 +11,8 @@ type UseResourceSaveTargetsOptions = {
   isPickerOpen: boolean;
   /** Other spellings of the link (`getResourceTarget`): a collection holding one holds the link. */
   spellings?: readonly string[];
+  /** Links that may be another resource's: only told when a collection holds one (`unsure`). */
+  unsureSpellings?: readonly string[];
 };
 
 /**
@@ -23,7 +25,7 @@ type UseResourceSaveTargetsOptions = {
  */
 export function useResourceSaveTargets(
   uri: string,
-  { isPickerOpen, spellings = [] }: UseResourceSaveTargetsOptions,
+  { isPickerOpen, spellings = [], unsureSpellings }: UseResourceSaveTargetsOptions,
 ): UseCollectionSaveTargetsResult {
   const ui = useTranslations('useResourceSaveTargets');
   const links = [uri, ...spellings];
@@ -33,6 +35,7 @@ export function useResourceSaveTargets(
   return useCollectionSaveTargets({
     // A new item is `item` ("New collection" writes the first); taking it out removes every spelling.
     itemUris: [item, ...links.filter((link) => link !== item)],
+    ...(unsureSpellings && { unsureUris: unsureSpellings }),
     isPickerOpen,
     commitToggle: (collectionId, shouldAdd) =>
       PostController.commitUpdateCollectionResource({

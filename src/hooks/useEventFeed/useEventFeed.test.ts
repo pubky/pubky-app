@@ -7,14 +7,25 @@ import meetupDatesFixture from '@/services/pinakes/fixtures/occurrences.meetup.j
 import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useEventFeed } from './useEventFeed';
 
-const mocks = vi.hoisted(() => ({ configured: true, fetchGroup: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  configured: true,
+  fetchGroup: vi.fn(),
+  /** The calendars' links kept per event (`PinakesController.keepCalendarLinks`). */
+  kept: {} as Record<string, readonly string[]>,
+}));
 
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
   isPinakesConfigured: () => mocks.configured,
 }));
 vi.mock('@/controllers/pinakes/pinakes', () => ({
-  PinakesController: { fetchGroup: mocks.fetchGroup },
+  PinakesController: {
+    fetchGroup: mocks.fetchGroup,
+    getKeptCalendarLinks: ({ id }: { id: string }) => mocks.kept[id] ?? [],
+    keepCalendarLinks: ({ id, links }: { id: string; links: readonly string[] }) => {
+      mocks.kept[id] = [...new Set([...(mocks.kept[id] ?? []), ...links])];
+    },
+  },
 }));
 
 const DATE: TPinakesResourceDetail = meetupDateFixture;
@@ -28,6 +39,7 @@ const FEED = {
 describe('useEventFeed', () => {
   beforeEach(() => {
     mocks.configured = true;
+    mocks.kept = {};
     mocks.fetchGroup.mockReset().mockResolvedValue(GROUP);
   });
 
@@ -80,6 +92,34 @@ describe('useEventFeed', () => {
     expect(result.current.calendarLinks).toContain(FEED.uri);
   });
 
+  it('leaves out a calendar another card of the event knew, from its first render, for that event alone', async () => {
+    const before = renderHook(() => useEventFeed(DATE));
+    await waitFor(() => expect(before.result.current.feed).toEqual(FEED));
+    before.unmount();
+
+    mocks.fetchGroup.mockReturnValue(new Promise(() => {}));
+    const { result, rerender } = renderHook((id: string) => useEventFeed({ ...DATE, id }), { initialProps: DATE.id });
+    expect(result.current).toMatchObject({ feed: null, isUnknown: true });
+    expect(result.current.calendarLinks).toContain(FEED.uri);
+    rerender('d'.repeat(32));
+    expect(result.current.calendarLinks).toEqual([]);
+    rerender(DATE.id);
+    expect(result.current.calendarLinks).toContain(FEED.uri);
+  });
+
+  it('leaves it out on another page of the event too, first shown once the group has lost the calendar', async () => {
+    const page = { ...GROUP.members.find(({ id }) => id === DATE.id)!, id: 'd'.repeat(32) };
+    mocks.fetchGroup.mockResolvedValue({ ...GROUP, members: [...GROUP.members, page] });
+    const size = GROUP.members.length + 1;
+    const first = renderHook(() => useEventFeed({ ...DATE, group: { id: GROUP.id, size } }));
+    await waitFor(() => expect(first.result.current).toMatchObject({ isUnknown: false, isReading: false }));
+
+    mocks.fetchGroup.mockResolvedValue({ ...GROUP, members: [DATE, page] });
+    const { result } = renderHook(() => useEventFeed({ ...page, group: { id: GROUP.id, size: 2 } }));
+    await waitFor(() => expect(result.current).toMatchObject({ feed: null, isUnknown: false }));
+    expect(result.current.calendarLinks).toContain(FEED.uri);
+  });
+
   it('offers no feed of a group the card names no more while the one it names now is read', async () => {
     const { result, rerender } = renderHook((id: string) => useEventFeed({ ...DATE, group: { id, size: 2 } }), {
       initialProps: GROUP.id,
@@ -97,7 +137,13 @@ describe('useEventFeed', () => {
     await waitFor(() => expect(result.current.feed).toEqual(FEED));
 
     rerender('d'.repeat(32));
-    expect(result.current).toEqual({ feed: null, isLoading: true, isUnknown: true, calendarLinks: [] });
+    expect(result.current).toEqual({
+      feed: null,
+      isLoading: true,
+      isUnknown: true,
+      isReading: true,
+      calendarLinks: [],
+    });
   });
 
   it('knows the calendars of both groups where the card’s answers name two', async () => {

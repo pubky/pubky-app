@@ -130,6 +130,25 @@ export class PinakesController {
   }
 
   /**
+   * The links any answer about an event named as a calendar's, on any card of it so far.
+   *
+   * @param params.id - The event's Pinakes resource ID (`card.id`)
+   */
+  static getKeptCalendarLinks({ id }: { id: string }): readonly string[] {
+    return PinakesApplication.getKeptCalendarLinks(id);
+  }
+
+  /**
+   * Keep links an answer named as a calendar's: they stay out of the event's own on every card of it.
+   *
+   * @param params.id - The event's Pinakes resource ID (`card.id`)
+   * @param params.links - The calendars' links
+   */
+  static keepCalendarLinks({ id, links }: { id: string; links: readonly string[] }): void {
+    PinakesApplication.keepCalendarLinks(id, links);
+  }
+
+  /**
    * One page of a calendar's coming dates: its instances from now on, by start, and the cursor of
    * the next page (`null` at the end). A resource that is no calendar has none.
    *

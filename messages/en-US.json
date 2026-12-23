@@ -1411,7 +1411,8 @@
     "createCollection": "Create collection",
     "alsoInCollections": "Also in collections:",
     "savePost": "Save post",
-    "savePostCollectionscount": "Save post ({collectionsCount})"
+    "savePostCollectionscount": "Save post ({collectionsCount})",
+    "savedMaybeForThis": "Saved already, maybe as this event:"
   },
   "PostTagToggleButton": {
     "hideTags": "Hide tags",

@@ -40,7 +40,12 @@ vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).
 vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
   useEventFeed: (card: unknown) => {
     mocks.feedAsked.push(card);
-    return { feed: card ? mocks.feed : null, isLoading: false, calendarLinks: card && mocks.feed ? ['calendar'] : [] };
+    return {
+      feed: card ? mocks.feed : null,
+      isLoading: false,
+      isReading: Boolean(card && mocks.feed),
+      calendarLinks: card && mocks.feed ? ['calendar'] : [],
+    };
   },
 }));
 
@@ -85,6 +90,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     isOtherTagListLoading,
     eventFeed,
     eventCalendarLinks,
+    isEventFeedReading,
     isEventDate,
     playOn,
     size,
@@ -106,6 +112,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     isOtherTagListLoading?: boolean;
     eventFeed?: { uri: string } | null;
     eventCalendarLinks?: readonly string[];
+    isEventFeedReading?: boolean;
     isEventDate?: boolean;
     playOn?: React.ReactNode;
     size?: string;
@@ -129,6 +136,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-event-date={String(isEventDate)}
       data-event-feed={eventFeed === undefined ? 'none' : (eventFeed?.uri ?? 'null')}
       data-calendar-links={eventCalendarLinks?.join(' ')}
+      data-feed-reading={String(isEventFeedReading)}
       data-labels={labels?.join(',') ?? 'none'}
       data-other-tags-loading={String(Boolean(isOtherTagListLoading))}
     >
@@ -318,6 +326,7 @@ describe('ResourceDetails', () => {
       expect(mocks.feedAsked).toContain(date);
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-feed', feed.uri);
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-calendar-links', 'calendar');
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-feed-reading', 'true');
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-date', 'true');
     });
 

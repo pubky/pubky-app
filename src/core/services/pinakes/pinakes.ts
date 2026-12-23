@@ -452,6 +452,22 @@ export class PinakesService {
   static getCachedGroup(id: string): TPinakesGroupDetail | null | undefined {
     return pinakesQueryClient.getQueryData<TPinakesGroupDetail | null>(groupKey(id));
   }
+
+  /** The links any answer about the event named as a calendar's (`keepCalendarLinks`). */
+  static getKeptCalendarLinks(id: string): readonly string[] {
+    return pinakesQueryClient.getQueryData<readonly string[]>(calendarLinksKey(id)) ?? [];
+  }
+
+  /**
+   * Keeps the links named as a calendar's for the event `id`, with those kept before. As long as the answers that
+   * list them among the event's own links may be shown again (another view, a card mounted later): until the cached
+   * reads are dropped with them.
+   */
+  static keepCalendarLinks(id: string, links: readonly string[]): void {
+    const queryKey = calendarLinksKey(id);
+    pinakesQueryClient.setQueryDefaults(queryKey, { gcTime: Infinity });
+    pinakesQueryClient.setQueryData<readonly string[]>(queryKey, (kept = []) => [...new Set([...kept, ...links])]);
+  }
 }
 
 /** The configured origin without trailing slashes, so a base with a path prefix keeps it. */
@@ -475,6 +491,11 @@ function keptUntil<T>(until: number): { staleTime: (query: Query<T>) => number; 
 /** The cache key of a group's read. */
 function groupKey(id: string): readonly unknown[] {
   return ['pinakes', 'group', id];
+}
+
+/** The key of the links kept as a calendar's for an event. */
+function calendarLinksKey(id: string): readonly unknown[] {
+  return ['pinakes', 'calendar-links', id];
 }
 
 /** The cache key of a search page read. */

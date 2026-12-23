@@ -475,7 +475,8 @@ function normalizeLink(link: string): string {
  * @param links - The link acted on first, which its own form never leaves out
  * @param card - The row the links are of, when known (a feed's date carries the feed's `refs`)
  * @param isDate - Whether it is an event with a date, not a calendar itself (`TEventCalendars`)
- * @param knownCalendarLinks - Links an answer named as a calendar's, besides the row's own (`TEventCalendars`)
+ * @param knownCalendarLinks - Links an answer named as a calendar's, besides the row's own (`TEventCalendars`), maybe
+ *   an earlier one: the link acted on, named by such alone, stays the only one
  */
 export function getEventDateLinks(
   links: readonly string[],
@@ -484,19 +485,21 @@ export function getEventDateLinks(
   isDate = Boolean(card?.start),
   knownCalendarLinks: readonly string[] = [],
 ): string[] {
-  const calendarLinks = new Set(
+  const named = new Set(
     [
       feed.uri,
       ...(feed.refs ?? []),
       ...(feed.others ?? []).flat(),
       ...(card?.occurrence ? card.refs : []),
       ...(card?.calendar_links ?? []),
-      ...knownCalendarLinks,
     ].map(normalizeLink),
   );
+  const known = new Set(knownCalendarLinks.map(normalizeLink));
   const [uri] = links;
+  // Named only by an earlier answer, which may have been wrong: a tag stays on the link acted on, on it alone
+  if (uri && known.has(normalizeLink(uri)) && !named.has(normalizeLink(uri))) return [uri];
   const isOwn = (link: string) => link === uri || !isDate || !isCalendarBeside(link, card?.uri ?? uri);
-  return links.filter((link) => !calendarLinks.has(normalizeLink(link)) && isOwn(link));
+  return links.filter((link) => !named.has(normalizeLink(link)) && !known.has(normalizeLink(link)) && isOwn(link));
 }
 
 /** What is known of the calendars an event may be part of (`getEventOwnLinks`). */
@@ -532,6 +535,23 @@ export function getEventOwnLinks(
   return links.filter(
     (link) =>
       !calendars.some((calendar) => calendar.has(normalizeLink(link))) && !(isDate && isCalendarBeside(link, uri)),
+  );
+}
+
+/**
+ * The links among `links` that may be the same thing as `uri` or a calendar's, while the event's group cannot tell
+ * (`isUnknown`): the ones `getEventOwnLinks` holds back that nothing says are a calendar's. Never acted on as the
+ * event's; what the viewer saved under one is shown to them, to open (`ResourceSavePicker`).
+ */
+export function getEventUnsureLinks(
+  uri: string,
+  links: readonly string[],
+  calendars: TEventCalendars,
+): readonly string[] {
+  if (!calendars.isUnknown) return [];
+  const own = getEventOwnLinks(uri, links, calendars);
+  return getEventOwnLinks(uri, links, { ...calendars, isUnknown: false }).filter(
+    (link) => link !== uri && !own.includes(link),
   );
 }
 

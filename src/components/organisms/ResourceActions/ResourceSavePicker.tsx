@@ -23,6 +23,13 @@ interface ResourceSavePickerProps {
   surface?: PostActionSurface;
   /** Other spellings of the link (`getResourceTarget`): a bookmark or collection of one is the link's. */
   spellings?: readonly string[];
+  /**
+   * Other links that may be this one's or a calendar's (`getEventUnsureLinks`): neither shown as saved nor written, but
+   * one the viewer saved is listed first, to open, so the event is not saved a second time unseen.
+   */
+  unsureSpellings?: readonly string[];
+  /** Whether they may be told apart in a moment: until then none is listed, and with one bookmarked Bookmarks waits. */
+  isReadingUnsure?: boolean;
   /** Whether it is open, when the footer's owner holds that (`ResourceActions` `openMenu`); else its own. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -41,14 +48,16 @@ export function ResourceSavePicker({
   collectionsCount,
   surface = 'muted',
   spellings,
+  unsureSpellings,
+  isReadingUnsure = false,
   open: heldOpen,
   onOpenChange,
 }: ResourceSavePickerProps) {
   const ui = useTranslations('ResourceSavePicker');
   const [ownOpen, setOwnOpen] = useState(false);
   const open = heldOpen ?? ownOpen;
-  const targets = useResourceSaveTargets(uri, { isPickerOpen: open, spellings });
-  const bookmark = useResourceBookmark(uri, { active: open, spellings });
+  const targets = useResourceSaveTargets(uri, { isPickerOpen: open, spellings, unsureSpellings });
+  const bookmark = useResourceBookmark(uri, { active: open, spellings, unsureSpellings });
   const count = collectionsCount && collectionsCount > 0 ? collectionsCount : null;
   const isSaved = bookmark.isBookmarked || targets.collections.some((collection) => collection.isSaved);
   const triggerIconState: SaveTriggerIconState = isSaved ? 'saved' : count ? 'collected' : 'default';
@@ -71,7 +80,13 @@ export function ResourceSavePicker({
       }}
       content={{
         isBookmarked: bookmark.isBookmarked,
-        isBookmarkBusy: bookmark.isLoading || bookmark.isToggling,
+        isBookmarkBusy:
+          bookmark.isLoading ||
+          bookmark.isToggling ||
+          (isReadingUnsure && !bookmark.isBookmarked && bookmark.unsure.length > 0),
+        unsureLinks: isReadingUnsure
+          ? []
+          : unsureSpellings?.filter((link) => bookmark.unsure.includes(link) || targets.unsure.includes(link)),
         toggleBookmark: bookmark.toggle,
         collections: targets.collections,
         isCollectionsLoading: targets.isCollectionsLoading,

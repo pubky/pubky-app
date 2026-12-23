@@ -289,6 +289,16 @@ export class PinakesApplication {
     return group ? { ...group, members: group.members.map(withNormalizedCredits) } : group;
   }
 
+  /** The links kept as a calendar's for an event (`PinakesService.keepCalendarLinks`). */
+  static getKeptCalendarLinks(id: string): readonly string[] {
+    return PinakesService.getKeptCalendarLinks(id);
+  }
+
+  /** Keeps the links an answer named as a calendar's (`PinakesService.keepCalendarLinks`). */
+  static keepCalendarLinks(id: string, links: readonly string[]): void {
+    PinakesService.keepCalendarLinks(id, links);
+  }
+
   /** One page of a show's episodes; an empty last page when Pinakes does not know the show (or is not configured). */
   static async fetchEpisodes(
     id: string,

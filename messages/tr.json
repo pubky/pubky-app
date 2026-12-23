@@ -1411,7 +1411,8 @@
     "createCollection": "Koleksiyon oluştur",
     "alsoInCollections": "Diğer koleksiyonlarda da:",
     "savePost": "Gönderiyi kaydet",
-    "savePostCollectionscount": "Gönderiyi kaydet ({collectionsCount})"
+    "savePostCollectionscount": "Gönderiyi kaydet ({collectionsCount})",
+    "savedMaybeForThis": "Zaten kayıtlı, belki bu etkinlik olarak:"
   },
   "PostTagToggleButton": {
     "hideTags": "Etiketleri Gizle",

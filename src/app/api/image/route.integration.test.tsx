@@ -11,7 +11,12 @@ import { GET } from './route';
 const { mockCard, mockImageFetch } = vi.hoisted(() => ({ mockCard: vi.fn(), mockImageFetch: vi.fn() }));
 vi.mock('@/services/pinakes/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/pinakes/pinakes')>()),
-  PinakesService: { readCardForImage: mockCard, readGroupForImage: vi.fn(), readEpisodesForImage: vi.fn() },
+  PinakesService: {
+    readCardForImage: mockCard,
+    readGroupForImage: vi.fn(),
+    readEpisodesForImage: vi.fn(),
+    getKeptCalendarLinks: () => [],
+  },
 }));
 vi.mock('@/services/nextjs/image/image', () => ({ NextJsImageService: { fetch: mockImageFetch } }));
 vi.mock('@/services/nextjs/og-metadata/og-metadata', () => ({

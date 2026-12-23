@@ -1411,7 +1411,8 @@
     "createCollection": "Buat koleksi",
     "alsoInCollections": "Juga dalam koleksi:",
     "savePost": "Simpan postingan",
-    "savePostCollectionscount": "Simpan postingan ({collectionsCount})"
+    "savePostCollectionscount": "Simpan postingan ({collectionsCount})",
+    "savedMaybeForThis": "Sudah disimpan, mungkin sebagai acara ini:"
   },
   "PostTagToggleButton": {
     "hideTags": "Sembunyikan tag",

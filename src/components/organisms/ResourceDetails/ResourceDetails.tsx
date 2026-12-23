@@ -252,6 +252,7 @@ function ResourceKnown({
   const {
     feed,
     isUnknown: isFeedUnknown,
+    isReading: isFeedReading,
     calendarLinks,
   } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
@@ -291,6 +292,7 @@ function ResourceKnown({
       labels={card.labels}
       eventFeed={feed}
       isEventFeedUnknown={isFeedUnknown}
+      isEventFeedReading={isFeedReading}
       eventCalendarLinks={calendarLinks}
       isEventDate={Boolean(card.start) && getResourceFamily(card) === ResourceFamily.EVENT}
       playOn={postEmbed?.showPost}

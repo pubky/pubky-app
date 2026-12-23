@@ -34,11 +34,12 @@ vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
   useViewportObserver: () => ({ ref: () => {}, isVisible: true }),
 }));
 vi.mock('@/hooks/useResourceBookmark/useResourceBookmark', () => ({
-  useResourceBookmark: () => ({ isBookmarked: true, isLoading: false, isToggling: false, toggle: vi.fn() }),
+  useResourceBookmark: () => ({ isBookmarked: true, unsure: [], isLoading: false, isToggling: false, toggle: vi.fn() }),
 }));
 vi.mock('@/hooks/useResourceSaveTargets/useResourceSaveTargets', () => ({
   useResourceSaveTargets: () => ({
     collections: [],
+    unsure: [],
     isCollectionsLoading: false,
     isCreatingCollection: false,
     hasMoreCollections: false,

@@ -1411,7 +1411,8 @@
     "createCollection": "Crear colección",
     "alsoInCollections": "También en colecciones:",
     "savePost": "Guardar publicación",
-    "savePostCollectionscount": "Guardar publicación ({collectionsCount})"
+    "savePostCollectionscount": "Guardar publicación ({collectionsCount})",
+    "savedMaybeForThis": "Ya guardado, quizá como este evento:"
   },
   "PostTagToggleButton": {
     "hideTags": "Ocultar las etiquetas",

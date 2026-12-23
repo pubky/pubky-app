@@ -111,6 +111,15 @@ describe('useCollectionSaveTargets', () => {
     ]);
   });
 
+  it('tells which unsure links a collection holds, without taking them for the item', () => {
+    const maybe = 'https://example.com/maybe';
+    mocks.collections = [{ details: { id: READING }, content: { name: 'Reading', items: [maybe] } }];
+    const { result } = renderTargets({ unsureUris: ['https://example.com/other', maybe] });
+
+    expect(result.current.unsure).toEqual([maybe]);
+    expect(result.current.collections[0].isSaved).toBe(false);
+  });
+
   it('reads the collections only for a signed-in viewer', () => {
     renderTargets();
     expect(mocks.authoredEnabled).toBe(true);

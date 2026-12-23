@@ -17,6 +17,7 @@ import {
   getEventFeed,
   getEventLifecycleLabel,
   getEventOwnLinks,
+  getEventUnsureLinks,
   getGroupPage,
   getOccurrencesWindowStart,
   getResourceInstanceKey,
@@ -572,6 +573,25 @@ describe('the calendars a date is in', () => {
       ],
     ])('are, for %s', (_name, uri, calendars, own) => {
       expect(getEventOwnLinks(uri, LINKS, calendars)).toEqual(own);
+    });
+
+    it.each([
+      ['none once its group tells', MEETUP_DATE.uri, { feed, isUnknown: false }, []],
+      [
+        'the others no answer names a calendar’s',
+        MEETUP_DATE.uri,
+        { feed: null, calendarLinks: [OTHER], isUnknown: true, isDate: true },
+        [NUMBER, 'https://cal.example/zurich', OTHER_REF],
+      ],
+      ['none for a calendar’s link', OTHER, { feed, isUnknown: true }, []],
+    ])('are told apart from the unsure ones: %s', (_name, uri, calendars, unsure) => {
+      expect(getEventUnsureLinks(uri, [uri, ...LINKS], calendars)).toEqual(unsure);
+    });
+
+    it('leave a tag on the link acted on, alone, where only an earlier answer named that one a calendar’s', () => {
+      const links = [MEETUP_DATE.uri, NUMBER, OTHER];
+      expect(getEventDateLinks(links, FEED, MEETUP_DATE, true, [MEETUP_DATE.uri, OTHER])).toEqual([MEETUP_DATE.uri]);
+      expect(getEventDateLinks(links, FEED, MEETUP_DATE, true, [OTHER])).toEqual([MEETUP_DATE.uri, NUMBER]);
     });
   });
 
