@@ -106,14 +106,20 @@ const MEETUP_ROWS = [
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-/** Pinakes: a search answers `items`, a link's own card read what `byUri` says. */
+const PINAKES = 'https://pinakes.example.test';
+/** Pinakes: a search answers `items`, a link's own card read what `byUri` says; nothing else is known, in any order. */
 const answer = (items: unknown[], byUri: (uri: string) => Promise<Response>) =>
   mocks.fetch.mockImplementation(async (request: string) => {
-    const url = new URL(String(request));
-    return url.pathname === '/v1/search'
-      ? json({ items, cursor: null, reach_truncated: false, facets: { type: [], tags: [] } })
-      : byUri(url.searchParams.get('uri') ?? '');
+    const { origin, pathname, searchParams } = new URL(String(request));
+    const path = origin === PINAKES ? pathname : null;
+    if (path === '/v1/search')
+      return json({ items, cursor: null, reach_truncated: false, facets: { type: [], tags: [] } });
+    if (path === '/v1/resources/by-uri') return byUri(searchParams.get('uri') ?? '');
+    return json({ error: 'not known' }, 404);
   });
+/** What was asked of Pinakes: Nexus is asked too, whenever its reads are due (a row's tags). */
+const pinakesRequests = () =>
+  mocks.fetch.mock.calls.map(([url]) => new URL(String(url))).filter(({ origin }) => origin === PINAKES);
 const renderHomeEvents = () =>
   render(
     <NextIntlClientProvider locale="en-US" messages={english}>
@@ -293,7 +299,7 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
       answer([date], () => new Promise<Response>((resolve) => (answerCalendar = resolve)));
       renderHomeEvents();
 
-      await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(pinakesRequests()).toHaveLength(3));
       expect(screen.queryByText('New Year’s Day')).not.toBeInTheDocument();
 
       await act(async () => answerCalendar(json({ ...calendar, occurrence: null, aliases: [], keys: [] })));
@@ -328,9 +334,7 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
 
       expect(await screen.findByText('A good article')).toBeInTheDocument();
       expect(await screen.findByText('Read again')).toBeInTheDocument();
-      const read = mocks.fetch.mock.calls
-        .map(([url]) => new URL(String(url)))
-        .filter((url) => url.pathname !== '/v1/search');
+      const read = pinakesRequests().filter(({ pathname }) => pathname !== '/v1/search');
       expect(read.map((url) => url.searchParams.get('uri'))).toEqual([BROKEN]);
     });
 
@@ -345,7 +349,7 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
 
       expect(await screen.findByText('A good article')).toBeInTheDocument();
       expect(bookmarkOf(ARTICLE.uri)).toHaveAttribute('data-spellings', '');
-      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+      expect(pinakesRequests()).toHaveLength(1);
     });
   });
 });
