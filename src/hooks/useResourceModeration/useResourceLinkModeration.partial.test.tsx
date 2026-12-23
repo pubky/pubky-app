@@ -96,7 +96,11 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
   const storedFor = async (resource: string) => {
     const records = await ModerationModel.table.where('id').startsWith(toResourceRecordPrefix(resource)).toArray();
     if (records.length === 0) return undefined;
-    return { is_blurred: records.some((record) => record.is_blurred), labelled: records.map(({ link }) => link) };
+    return {
+      is_blurred: records.some((record) => record.is_blurred),
+      labelled: records.map(({ link }) => link),
+      along: records.filter((record) => record.is_shown_along).map(({ link }) => link),
+    };
   };
   const stored = () => storedFor(URI);
   const put = (resource: string, link: string, isBlurred = true) =>
@@ -1696,6 +1700,15 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         // The first of them has shown it
         onMedia.mockClear();
       };
+      /** The other reader, with answers of its own, reads both links again: the labels are on `labelled`. */
+      const readElsewhere = async (labelled: string[]) => {
+        const openElsewhere = await openTab();
+        expectReads();
+        const elsewhere = openElsewhere(URI, [ALIAS]);
+        for (const uri of LINKS) await answer[uri](labelled.includes(uri) ? ['nudity'] : []);
+        await settle();
+        elsewhere.unmount();
+      };
       const expectHeld = () => {
         expect(media()).toBeNull();
         expect(overlay()).toBeInTheDocument();
@@ -1753,6 +1766,325 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
           expect(media()).toBeInTheDocument();
         },
       );
+
+      it.each([
+        ['the original’s', URI, ALIAS],
+        ['the share link’s', ALIAS, URI],
+      ])(
+        'stores %s label that comes back beside the other as shown along, not by the tap before',
+        async (_name, back, stays) => {
+          reload();
+          const page = render(original([ALIAS]));
+          for (const uri of LINKS) await answer[uri](['nudity']);
+          await tap();
+          for (const resource of LINKS.slice(0, 1)) {
+            expect(await storedFor(resource)).toMatchObject({ is_blurred: false, along: [] });
+          }
+          onMedia.mockClear();
+
+          await readElsewhere([stays]);
+          expect(await storedFor(URI)).toMatchObject({ is_blurred: false, labelled: [stays], along: [] });
+          await readElsewhere([ALIAS, URI]);
+          expect(await storedFor(URI)).toMatchObject({ is_blurred: false, along: [back] });
+          // What plays goes on with it
+          expect(within(page.container).getByTestId('media')).toBeInTheDocument();
+          await readElsewhere([back]);
+          expect(await storedFor(URI)).toMatchObject({ is_blurred: true, labelled: [back] });
+          expect(within(page.container).queryByTestId('media')).toBeNull();
+          page.unmount();
+
+          reload();
+          onMedia.mockClear();
+          const again = open(back);
+          await answer[back](['nudity']);
+          expectHeld();
+          expect(onMedia).not.toHaveBeenCalled();
+          await tap();
+          expect(media()).toBeInTheDocument();
+          again.unmount();
+        },
+      );
+
+      it.each([
+        ['fails', 'fails' as const],
+        ['is cut', CUT],
+      ])(
+        'mounts nothing by a tap that has ended while the records cannot be read and the link’s own read %s',
+        async (_name, again) => {
+          reload();
+          const page = render(original([ALIAS]));
+          await answer[URI](['nudity']);
+          await answer[ALIAS]([]);
+          await tap();
+          expectReads();
+          void NexusResourceService.fetchTagsByUri({ uri: ALIAS, fresh: true }).catch(() => {});
+          await settle();
+          await answer[ALIAS](['nudity']);
+          await endElsewhere();
+          expectHeld();
+
+          // Its answer with the label is no longer kept either
+          vi.spyOn(ModerationController, 'getResourceRecords').mockRejectedValue(new Error('closed'));
+          nexusQueryClient.clear();
+          expectReads();
+          page.rerender(original([]));
+          void NexusResourceService.fetchTagsByUri({ uri: URI, fresh: true }).catch(() => {});
+          await settle();
+          await answer[URI](again);
+          await settle();
+          expectHeld();
+          expect(onMedia).not.toHaveBeenCalled();
+          await tap();
+          expect(media()).toBeInTheDocument();
+        },
+      );
+
+      it('shows a label stored as shown along by a tap on it, also while that is not stored', async () => {
+        reload();
+        await put(ALIAS, ALIAS, false);
+        await ModerationModel.table.update(toResourceRecordId(ALIAS, ALIAS), { is_shown_along: true });
+        const page = open(ALIAS);
+        await answer[ALIAS](['nudity']);
+        expectHeld();
+        for (const write of ['revealResource', 'syncResource'] as const)
+          vi.spyOn(ModerationController, write).mockRejectedValue(new Error('full'));
+        await tap();
+        await settle();
+        expect(media()).toBeInTheDocument();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+        page.unmount();
+      });
+
+      it.each<['fails' | string[]]>([[[]], ['fails']])(
+        'stores a label found after a tap on a card held for a failed read as shown along with the revealed one (%j)',
+        async (first) => {
+          reload();
+          const page = render(original([ALIAS]));
+          await answer[URI](['nudity']);
+          await answer[ALIAS]([]);
+          // Read again, and failed: the label may be on either by now
+          const readAgain = async (labelled: 'fails' | string[], along: 'fails' | string[]) => {
+            expectReads();
+            for (const uri of LINKS) void NexusResourceService.fetchTagsByUri({ uri, fresh: true }).catch(() => {});
+            await settle();
+            await answer[URI](labelled);
+            await answer[ALIAS](along);
+            await settle();
+          };
+          await readAgain('fails', first);
+          expectHeld();
+          await act(() => ModerationController.revealResource([URI], [{ link: URI, isStoredOnly: true }]));
+          await settle();
+          if (overlay()) await tap();
+          expect(media()).toBeInTheDocument();
+
+          await readAgain('fails', ['nudity']);
+          expect(await storedFor(URI)).toMatchObject({ is_blurred: false, along: [ALIAS] });
+          expect(media()).toBeInTheDocument();
+          page.unmount();
+        },
+      );
+
+      /** More taggers than Nexus lists: the moderator among the ones listed, or not to be told. */
+      const LISTED = { label: 'nudity', taggers: [MODERATOR, 'a', 'b', 'c', 'd'], taggers_count: 6 };
+      const UNLISTED = { ...LISTED, taggers: ['a', 'b', 'c', 'd', 'e'] };
+      const readHere = async (labels: Record<string, TLabel[] | 'fails'>) => {
+        expectReads();
+        for (const uri of Object.keys(labels))
+          void NexusResourceService.fetchTagsByUri({ uri, fresh: true }).catch(() => {});
+        await settle();
+        for (const [uri, own] of Object.entries(labels)) await answer[uri](own);
+        await settle();
+      };
+
+      it.each<[string, TLabel[], Record<string, TLabel[] | 'fails'>]>([
+        ['has the label', ['nudity'], { [ALIAS]: ['nudity'] }],
+        ['has it with more taggers than are listed', [LISTED], { [ALIAS]: ['nudity'] }],
+        ['fails to be read again', ['nudity'], { [URI]: 'fails', [ALIAS]: ['nudity'] }],
+      ])(
+        'opens by one tap for the share link’s label, once the original’s reveal has ended and it %s',
+        async (_name, own, again) => {
+          reload();
+          const page = render(original([ALIAS]));
+          await answer[URI](own);
+          await answer[ALIAS]([]);
+          await tap();
+          await readElsewhere([]);
+          expect(await storedFor(URI)).toBeUndefined();
+          expect(within(page.container).getByTestId('media')).toBeInTheDocument();
+          await readHere(again);
+          expectHeld();
+          await tap();
+          expect(media()).toBeInTheDocument();
+          page.unmount();
+        },
+      );
+
+      it.each<[string, TLabel[] | 'fails', TLabel[]]>([
+        ['has taggers that are not listed', [UNLISTED], [UNLISTED]],
+        ['fails to be read again', 'fails', []],
+      ])(
+        'stores no reveal of a label set after a tap with none known, where the original %s',
+        async (_name, own, first) => {
+          reload();
+          const page = render(original([ALIAS]));
+          await answer[URI](first);
+          await answer[ALIAS](['nudity']);
+          await readHere({ [URI]: own, [ALIAS]: [] });
+          expect(await storedFor(URI)).toBeUndefined();
+          expectHeld();
+          await tap();
+          await readHere({ [ALIAS]: ['nudity'] });
+          expect(await storedFor(URI)).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+          page.unmount();
+
+          reload();
+          onMedia.mockClear();
+          const again = open(ALIAS, [URI]);
+          await answer[ALIAS](['nudity']);
+          await answer[URI]([]);
+          expect(onMedia).not.toHaveBeenCalled();
+          again.unmount();
+        },
+      );
+
+      /** Taps while the store is busy, and has another reader's word that the original's label is gone right behind the tap's write. */
+      const tapEndedAtOnce = async (container: HTMLElement) => {
+        let isFree = false;
+        const busy = db.transaction('rw', [ModerationModel.table], async () => {
+          while (!isFree) await ModerationModel.table.count();
+        });
+        await pressReveal(container);
+        const ended = ModerationModel.table.delete(toResourceRecordId(URI, URI));
+        isFree = true;
+        await act(async () => {
+          await busy;
+          await ended;
+        });
+        await settle();
+      };
+
+      it.each<[string, string]>([
+        ['the share link’s label is found', ALIAS],
+        ['the label is read again', URI],
+      ])('keeps what a tap shows while a busy store has not given its reveal back and %s', async (_name, link) => {
+        reload();
+        const page = render(original([ALIAS]));
+        await settle();
+        let isFree = false;
+        const busy = db.transaction('rw', [ModerationModel.table], async () => {
+          while (!isFree) await ModerationModel.table.count();
+        });
+        await answer[URI](['nudity']);
+        if (link === URI) await answer[ALIAS]([]);
+        await pressReveal(page.container);
+        await settle();
+        expect(within(page.container).getByTestId('media')).toBeInTheDocument();
+        if (link === URI) await readHere({ [URI]: ['nudity'] });
+        else await answer[ALIAS](['nudity']);
+        isFree = true;
+        await busy;
+        await settle();
+        expect(within(page.container).getByTestId('media')).toBeInTheDocument();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+        page.unmount();
+      });
+
+      it('writes a tap’s reveal once, also where another reader ends it before it is read back', async () => {
+        reload();
+        const page = render(original([ALIAS]));
+        for (const uri of LINKS) await answer[uri](['nudity']);
+        await tapEndedAtOnce(page.container);
+        expect(await storedFor(URI)).toMatchObject({ is_blurred: false, labelled: [ALIAS] });
+        expect(within(page.container).getByTestId('media')).toBeInTheDocument();
+        page.unmount();
+      });
+
+      it.each([
+        ['the original', URI],
+        ['the share link', ALIAS],
+      ])('ends a tap by a blur stored later on %s, where its reveal was never read back', async (_name, link) => {
+        reload();
+        const page = render(original([ALIAS]));
+        await answer[URI](['nudity']);
+        await answer[ALIAS]([]);
+        await tapEndedAtOnce(page.container);
+        await readElsewhere([link]);
+        expect(await storedFor(URI)).toMatchObject({ is_blurred: true, labelled: [link] });
+        expect(within(page.container).queryByTestId('media')).toBeNull();
+        page.unmount();
+      });
+
+      it('stores no reveal by a tap whose write failed once the label was gone and is set again', async () => {
+        reload();
+        const page = render(original([ALIAS]));
+        await answer[URI](['nudity']);
+        await answer[ALIAS]([]);
+        const writes = (['revealResource', 'syncResource'] as const).map((write) =>
+          vi.spyOn(ModerationController, write).mockRejectedValue(new Error('full')),
+        );
+        await tap();
+        for (const write of writes) write.mockRestore();
+        await readElsewhere([]);
+        await readElsewhere([URI]);
+        expect(await storedFor(URI)).toMatchObject({ is_blurred: true, labelled: [URI] });
+        expectHeld();
+        page.unmount();
+      });
+
+      it('stores no reveal of a label set after a tap with none known, on a link that has answered since', async () => {
+        reload();
+        const page = render(original([ALIAS]));
+        await answer[URI]([UNLISTED]);
+        await answer[ALIAS](['nudity']);
+        await readHere({ [ALIAS]: [] });
+        await readHere({ [ALIAS]: 'fails' });
+        expectHeld();
+        await tap();
+        await readHere({ [ALIAS]: [] });
+        await readHere({ [ALIAS]: ['nudity'] });
+        expect(await storedFor(URI)).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+        page.unmount();
+      });
+
+      it('opens by one tap where the records can no longer be read right after another reader ended a label', async () => {
+        reload();
+        const page = render(original([ALIAS]));
+        await answer[URI]([UNLISTED]);
+        await answer[ALIAS](['nudity']);
+        await tap();
+        await readElsewhere([URI]);
+        expectHeld();
+        vi.spyOn(ModerationController, 'getResourceRecords').mockRejectedValue(new Error('closed'));
+        await tap();
+        expect(media()).toBeInTheDocument();
+        page.unmount();
+      });
+
+      it('stores a label found beside the one tapped at once where the first write fails', async () => {
+        reload();
+        const first = open(ALIAS, [URI]);
+        await answer[ALIAS](['nudity']);
+        await answer[URI]([]);
+        await tap();
+        const writes = vi.spyOn(ModerationController, 'syncResource').mockRejectedValueOnce(new Error('aborted'));
+        expectReads();
+        void NexusResourceService.fetchTagsByUri({ uri: URI, fresh: true }).catch(() => {});
+        await settle();
+        await answer[URI](['nudity']);
+        expect(writes).toHaveBeenCalledTimes(2);
+        expect(await storedFor(URI)).toMatchObject({ along: [URI] });
+        onMedia.mockClear();
+
+        const openElsewhere = await openTab();
+        expectReads();
+        const second = openElsewhere(ALIAS);
+        await answer[ALIAS]([]);
+        await settle();
+        expect(onMedia).not.toHaveBeenCalled();
+        first.unmount();
+        second.unmount();
+      });
 
       it('stores a label found beside the one tapped once that one ends, where it could not be stored before', async () => {
         reload();

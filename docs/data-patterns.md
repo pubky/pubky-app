@@ -609,7 +609,8 @@ one that is known is not revealed. What one link answers never lifts the blur of
   revealed link's read failed, shows it once a card has read both. A label stored blurred is not shown by the reveal of
   another, whichever came first; only where the card does not know the link it is on does it wait for the card's own
   reveal to end, and a tap whose stored reveal has ended does not hold it off (`isStanding`), also while the records
-  cannot be read later.
+  cannot be read later. Only a tap ever stores a reveal, once: what a card still shows by it later is no reason to store
+  one again, so a label that comes back beside another revealed one is shown along like any other.
 - **Ended** by a full answer of its link without it, whichever card reads it and whatever the other links answer
   (`ModerationController.endResourceLabels`): its records go for every resource, blurs and reveals, so a label set again
   blurs again. An answer at the limit of `RESOURCE_TAGS_LIMIT` labels, a failed one, an older one that is kept, a link that

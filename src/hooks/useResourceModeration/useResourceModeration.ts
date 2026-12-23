@@ -28,13 +28,20 @@ import type {
 const parseLinks = (key: string): string[] => JSON.parse(key) as string[];
 
 /**
- * A tap on the card of `uri`. `links`: the ones whose label it reveals, `isStored` once the stored reveal was read back,
- * `isEnded` once it was then read to be gone (another reader ended it), `readAt` when the link gave the answer the reveal
+ * A tap on the card of `uri`. `links`: the ones whose label it reveals, `isWritten` once its reveal was written (another
+ * reader may end it before it is read back; `before`: the records read until then), `isStored` once the stored reveal was read back, `isEnded` once it was then read to be gone (another reader ended it), `readAt` when the link gave the answer the reveal
  * is of. `along`: the card's other links as they were then. A label found on one of them is shown too while one it
  * reveals is still there: what plays is not taken away for it.
  */
 type TTap = { uri: string; links: Readonly<Record<string, TTapReveal>>; along: string[] };
-type TTapReveal = { isStored: boolean; isEnded?: boolean; readAt?: number };
+type TTapReveal = {
+  isWritten?: boolean;
+  before?: ModerationModelSchema[];
+  isStored: boolean;
+  isEnded?: boolean;
+  readAt?: number;
+  foundAt?: number;
+};
 
 /** What was read for a card: `records` is `null` where they could not be read. */
 type TStored = { uri: string | null; resourcesKey: string; linksKey: string; records: ModerationModelSchema[] | null };
@@ -78,9 +85,11 @@ function getLinksWithout(
 
 /**
  * What is left of a tap, link by link: its reveal of a link ends with the label there, and the tap with its last one.
- * Until the reveal is read back from the store it stands by itself; after that the stored one tells, and where another
- * card or tab has removed it, the tap holds only while the link's answer is still the one that was revealed. A tap of no
- * known label (the records could not be read) holds until all is read (`isDecided`).
+ * Until the reveal is read back from the store it stands by itself; after that the stored one tells. Where another card or
+ * tab has removed it, the tap holds only while the link's answer is still the one that was revealed, and no longer than
+ * until the label is stored again, blurred or shown along with another: that is not of this tap, nor is one found after
+ * it (`foundAt`) where its own reveal was never read back. A tap of no known label (the records could not be read) holds
+ * until all is read (`isDecided`), and for no link that has answered without the label since.
  */
 function getTapLeft(
   tap: TTap,
@@ -88,7 +97,7 @@ function getTapLeft(
     labels,
     labelled,
     isGone,
-    isStoredRead,
+    records,
     isOver,
     isDecided,
     getReadAt,
@@ -96,36 +105,47 @@ function getTapLeft(
     labels: ReadonlyMap<string, TResourceLabel>;
     labelled: readonly string[];
     isGone: (link: string) => boolean;
-    isStoredRead: boolean;
+    /** As read from the store; `null` where they are not read, or cannot be. */
+    records: ModerationModelSchema[] | null;
     isOver: boolean;
     isDecided: boolean;
     getReadAt: (link: string) => number | undefined;
   },
 ): TTap | null {
   const tapped = Object.entries(tap.links);
+  const isStoredRead = records !== null;
   const left = tapped.flatMap(([link, reveal]) => {
     const label = labels.get(link);
     const readAt = getReadAt(link);
-    const isRemoved =
-      reveal.isStored &&
-      isStoredRead &&
-      (label ? !label.isRevealed : isOver && (!labelled.includes(link) || readAt !== reveal.readAt));
-    if (isGone(link) || isRemoved) return [];
     const isOwn = label?.isRevealed === true && !label.isShownAlong;
-    const isEnded = !isOwn && (reveal.isEnded === true || (reveal.isStored && isStoredRead));
-    const next: TTapReveal = label?.isRevealed ? { isStored: true, isEnded, readAt } : { ...reveal, isEnded };
+    // Written and not among the records read since: another reader has removed it
+    const wasStored = reveal.isStored || (reveal.before !== undefined && reveal.before !== records && !label);
+    const isRemoved = label
+      ? !isOwn && (wasStored || label.foundAt > (reveal.foundAt ?? Infinity))
+      : wasStored && isOver && (!labelled.includes(link) || readAt !== reveal.readAt);
+    if (isGone(link) || (isStoredRead && isRemoved)) return [];
+    const isEnded = !isOwn && (reveal.isEnded === true || (wasStored && isStoredRead));
+    const before = reveal.before ?? (reveal.isWritten && records ? records : undefined);
+    const next: TTapReveal = isOwn ? { isStored: true, isEnded, readAt } : { ...reveal, isEnded, before };
     const isSame =
-      next.isStored === reveal.isStored && isEnded === (reveal.isEnded ?? false) && next.readAt === reveal.readAt;
+      next.isStored === reveal.isStored &&
+      next.before === reveal.before &&
+      isEnded === (reveal.isEnded ?? false) &&
+      next.readAt === reveal.readAt;
     return [[link, isSame ? reveal : next] as const];
   });
   if (left.length === 0 && (tapped.length > 0 || isDecided)) return null;
   // Of no known label until now: the first ones found are what it reveals
-  const found = tapped.length > 0 ? [] : labelled.filter((link) => tap.along.includes(link) && !labels.has(link));
+  const along = tapped.length > 0 ? tap.along : tap.along.filter((link) => !isGone(link));
+  const found = tapped.length > 0 ? [] : labelled.filter((link) => along.includes(link) && !labels.has(link));
   const isSame =
-    found.length === 0 && left.length === tapped.length && left.every(([, reveal], i) => reveal === tapped[i][1]);
+    along.length === tap.along.length &&
+    found.length === 0 &&
+    left.length === tapped.length &&
+    left.every(([, reveal], i) => reveal === tapped[i][1]);
   if (isSame) return tap;
   const added = found.map((link) => [link, { isStored: false, readAt: getReadAt(link) }] as const);
-  return { ...tap, links: Object.fromEntries([...left, ...added]) };
+  return { ...tap, links: Object.fromEntries([...left, ...added]), along };
 }
 
 /** A moderation id and moderated labels are configured: without them no resource is moderated, nor its tags read for it. */
@@ -241,7 +261,7 @@ export function useResourceModeration(
       labels,
       labelled,
       isGone,
-      isStoredRead: isStored && records !== null,
+      records: isStored ? records : null,
       isOver,
       isDecided: isOver && !isOutdated && isStored && records !== null,
       getReadAt,
@@ -282,17 +302,17 @@ export function useResourceModeration(
   /** The links whose label holds the media. */
   const held = waiting.filter((link) => !isCovered(link));
 
-  // The records follow the tags as last read. A label found is stored once per answer, and not where its stored reveal
-  // was removed under this card's tap: another tab's newer answer is without it. One found beside a reveal is stored as
+  // The records follow the tags as last read. A label found is stored once per answer, but not one whose reveal by this
+  // card's tap was written before: the store has it, or another tab's newer answer was without it, and a reveal is only
+  // ever stored for a tap, not for what the tap still shows. One found beside a reveal is stored as
   // shown along with it at once, whatever is still read, cut or fails: it is known to be there when the reveal ends.
   /** This read has found a label the viewer revealed: the ones beside it are shown along. */
   const isRevealFound = labelled.some((link) => isSupport(link) && !isUnread(link));
   const found: TResourceLabelFound[] = labelled.flatMap((link) => {
-    const isNew = !labels.has(link);
-    if (isNew && tap?.links[link]?.isStored) return [];
+    if (tap?.links[link]?.isStored || tap?.links[link]?.isWritten) return [];
     const label = { link, foundAt: getReadAt(link) };
     if (isTapped(link)) return [{ ...label, isRevealed: true }];
-    if (!isNew || !(isRevealed(link) || isCovered(link))) return [label];
+    if (labels.has(link) || !(isRevealed(link) || isCovered(link))) return [label];
     return [{ ...label, isRevealed: true, isShownAlong: true }];
   });
   const wanted = new Map([...labels].filter(([link]) => !isGone(link)));
@@ -303,13 +323,18 @@ export function useResourceModeration(
   const foundKey = JSON.stringify(found);
   useEffect(() => {
     if (!missingKey) return;
-    // A failed write was reported, and is tried on the next answer. No two cards or tabs write in turn: a write only
-    // adds to what is stored, and each answer ends a label once.
-    ModerationController.syncResource(
-      parseLinks(resourcesKey),
-      parseLinks(linksKey),
-      JSON.parse(foundKey) as typeof found,
-    ).catch(() => {});
+    // A failed write was reported, and is tried once more at once, as another tab knows of the label only by it, then on
+    // the next answer. No two cards or tabs write in turn: a write only adds to what is stored, and each answer ends a
+    // label once.
+    const sync = () =>
+      ModerationController.syncResource(
+        parseLinks(resourcesKey),
+        parseLinks(linksKey),
+        JSON.parse(foundKey) as typeof found,
+      );
+    sync()
+      .catch(sync)
+      .catch(() => {});
   }, [missingKey, foundKey, resourcesKey, linksKey]);
   // The label ends on a link that has answered without it, for every resource: once per answer.
   const withoutKey = without.length > 0 ? JSON.stringify(without.map((link) => [link, getReadAt(link)])) : null;
@@ -323,9 +348,20 @@ export function useResourceModeration(
 
   const reveal = () => {
     if (!uri) return;
-    const taps = held.map((link) => [link, { isStored: false, readAt: getReadAt(link) }] as const);
-    const along = [...new Set([...links, ...resources])].filter((link) => !held.includes(link));
-    setRevealed({ uri, links: { ...tap?.links, ...Object.fromEntries(taps) }, along });
+    // With every known label revealed (one was held blurred while a link is read again), the tap is of those: a label
+    // found later is shown along with them.
+    const tapped = held.length > 0 ? held : [...labels.keys()].filter(isRevealStored);
+    const taps = tapped.map((link) => {
+      const readAt = getReadAt(link);
+      const foundAt = Math.max(readAt ?? 0, labels.get(link)?.foundAt ?? 0);
+      return [link, { isStored: held.length === 0, readAt, foundAt }] as const;
+    });
+    // With no label known it is of one there now, on a link not read in full, not of one set later on another
+    const along = [...new Set([...links, ...resources])].filter(
+      (link) => !tapped.includes(link) && (tapped.length > 0 || isUnread(link)),
+    );
+    const before = Object.entries(tap?.links ?? {}).filter(([, { isEnded }]) => records || !isEnded);
+    setRevealed({ uri, links: Object.fromEntries([...before, ...taps]), along });
     if (held.length === 0) return;
     // A label this card has not read itself is revealed only while it is stored, not after a read has ended it.
     ModerationController.revealResource(
@@ -333,7 +369,17 @@ export function useResourceModeration(
       held.map((link) =>
         labelled.includes(link) ? { link, foundAt: getReadAt(link) } : { link, isStoredOnly: true as const },
       ),
-    ).catch(() => {});
+    )
+      .then(() =>
+        setRevealed((now) => {
+          if (now?.uri !== uri) return now;
+          const written = Object.entries(now.links).map(
+            ([link, each]) => [link, held.includes(link) ? { ...each, isWritten: true } : each] as const,
+          );
+          return { ...now, links: Object.fromEntries(written) };
+        }),
+      )
+      .catch(() => {});
   };
 
   // The link this card was last blurred for, while it is.
@@ -352,7 +398,9 @@ export function useResourceModeration(
       const isShown = isRevealFound || (!isAlong && links.every((link) => isOwnReveal(link) || isTapAlong(link)));
       return isShown && !waiting.some((link) => labels.has(link)) ? 'clear' : 'pending';
     }
-    if (tap) return 'clear';
+    // One that has ended says nothing more where the records cannot be read, but by another reveal
+    const isEndedAlone = ([link, { isEnded }]: [string, TTapReveal]) => isEnded === true && !isRevealed(link);
+    if (tap && (records || !Object.entries(tap.links).some(isEndedAlone))) return 'clear';
     // No record can be read: only a full answer of every link says that there is no label.
     if (!records && !links.every(isGone)) return 'blurred';
     return isOutdated && blurred === uri ? 'blurred' : 'clear';
