@@ -103,10 +103,6 @@ vi.mock('@/stores/auth/auth.store', () => ({
     selector({ currentUserPubky: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo' }),
 }));
 
-vi.mock('@/molecules/ControlledTextareaField/ControlledTextareaField', () => ({
-  ControlledTextareaField: () => <textarea aria-label="Question" defaultValue="" />,
-}));
-
 describe('PubchiPanel — visual regression', () => {
   beforeEach(() => {
     usePubchiStore.getState().clear();

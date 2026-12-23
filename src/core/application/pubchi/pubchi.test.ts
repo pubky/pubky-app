@@ -1665,6 +1665,16 @@ describe('PubchiApplication', () => {
         brain: { model_id: expectedModel },
       });
       expect(request.mock.calls.some(([input]) => input.method === HttpMethod.PUT)).toBe(true);
+
+      // The save also renews this browser's permission and does not wait for it. Its last request has to be answered
+      // here: once the mocks are restored it would reach the real client.
+      await vi.waitFor(
+        () =>
+          expect(
+            request.mock.calls.filter(([{ url }]) => url.includes('/devices/')).map(([{ method }]) => method),
+          ).toEqual([HttpMethod.GET, HttpMethod.PUT, HttpMethod.GET]),
+        { timeout: 5_000 },
+      );
     },
   );
 

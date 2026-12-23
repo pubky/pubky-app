@@ -145,7 +145,9 @@ describe('PubchiFeedBuilder — visual regression', () => {
         }),
       )
       .toBeVisible();
-    await expect.element(screen.getByTestId('save-feed-button')).toBeEnabled();
+    // The proposal also filters by profile tags, which do not work with All, so it cannot be saved yet.
+    await expect.element(screen.getByTestId('pubchi-feed-problem')).toBeVisible();
+    await expect.element(screen.getByTestId('save-feed-button')).toBeDisabled();
     await matchVrtElementScreenshot(surface, 'pubchi-feed-builder-blocked');
   });
 });

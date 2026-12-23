@@ -1,5 +1,10 @@
+import { useForm } from 'react-hook-form';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PubchiLoadState, PubchiSyncStatus } from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
+import {
+  enrollPubchiFormDefaults,
+  type PubchiLoadState,
+  type PubchiSyncStatus,
+} from '@/hooks/usePubchiEnrollment/usePubchiEnrollment.types';
 import { PUBCHI_SETTINGS_SURFACE, PubchiSettings } from '@/templates/Settings/Pubchi/Pubchi';
 import { matchVrtElementScreenshot, renderForVRT } from '@/test-utils/vrt';
 import { VRT_FROZEN_NOW_MS } from '@/test-utils/vrt.clock';
@@ -11,7 +16,6 @@ const THIS_SIGNER = 'ybndrfg8ejkmcpqxot1uwisza345h769ybndrfg8ejkmcpqxot1u';
 const OTHER_SIGNER = 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy';
 
 const enrollment = {
-  form: { control: {} },
   backupForm: { control: {} },
   submit: vi.fn(),
   remove: vi.fn(),
@@ -87,7 +91,10 @@ const enrollment = {
 };
 
 vi.mock('@/hooks/usePubchiEnrollment/usePubchiEnrollment', () => ({
-  usePubchiEnrollment: () => enrollment,
+  usePubchiEnrollment: () => {
+    const form = useForm({ defaultValues: enrollPubchiFormDefaults });
+    return { ...enrollment, form };
+  },
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -100,10 +107,6 @@ vi.mock('@/controllers/pubchi/pubchi', () => ({
   PubchiController: {
     savePubchiConfig: vi.fn().mockResolvedValue(null),
   },
-}));
-
-vi.mock('@/molecules/ControlledInputField/ControlledInputField', () => ({
-  ControlledInputField: () => <input aria-label="Bot pubky" />,
 }));
 
 function bindWithDevices() {
