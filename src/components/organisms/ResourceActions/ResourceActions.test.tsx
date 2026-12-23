@@ -1264,7 +1264,7 @@ describe('ResourceActions', () => {
       const trigger = screen.getByRole('button', { name: SCOPE_LABEL });
       expect(trigger).toHaveTextContent('This date');
       expect(trigger).toHaveAccessibleName('Tags for this date or for all dates: This date');
-      expect(mocks.feedArgs.at(-1)).toEqual([DATE, { enabled: true }]);
+      expect(mocks.feedArgs.at(-1)).toEqual([DATE, { enabled: true, links: [DATE.uri, ...DATE.aliases] }]);
       expect(mocks.tagsUri).toBe(DATE.uri);
       expect(mocks.tagsOptions.at(-1)).toMatchObject({ spellings: DATE.aliases });
       expect(lastOtherLinks()).toEqual({ links: [{ uri: FEED.uri, name: 'All dates' }], options: { byIdsOnly: true } });

@@ -79,6 +79,7 @@ export function useCollectionSaveTargets({
       description: collection.content.description ?? '',
       isSaved,
       isUpdating: updatingCollectionIds.has(id) || (localReads.pendingReads.get(id) ?? 0) > readVersion,
+      ...(unsureUris.some((uri) => collection.content.items?.includes(uri)) && { holdsUnsure: true }),
     };
   });
 

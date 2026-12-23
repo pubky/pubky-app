@@ -4,6 +4,8 @@ export type CollectionSaveTarget = {
   description: string;
   isSaved: boolean;
   isUpdating: boolean;
+  /** It holds one of `unsureUris`: the item may be in it already. */
+  holdsUnsure?: boolean;
 };
 
 export interface UseCollectionSaveTargetsParams {

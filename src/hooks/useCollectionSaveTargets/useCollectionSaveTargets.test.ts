@@ -117,7 +117,8 @@ describe('useCollectionSaveTargets', () => {
     const { result } = renderTargets({ unsureUris: ['https://example.com/other', maybe] });
 
     expect(result.current.unsure).toEqual([maybe]);
-    expect(result.current.collections[0].isSaved).toBe(false);
+    expect(result.current.collections[0]).toMatchObject({ isSaved: false, holdsUnsure: true });
+    expect(renderTargets().result.current.collections[0]).not.toHaveProperty('holdsUnsure');
   });
 
   it('reads the collections only for a signed-in viewer', () => {

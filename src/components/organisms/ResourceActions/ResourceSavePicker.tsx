@@ -28,7 +28,10 @@ interface ResourceSavePickerProps {
    * one the viewer saved is listed first, to open, so the event is not saved a second time unseen.
    */
   unsureSpellings?: readonly string[];
-  /** Whether they may be told apart in a moment: until then none is listed, and with one bookmarked Bookmarks waits. */
+  /**
+   * Whether they may be told apart in a moment: until then none is listed, and what holds one waits, Bookmarks and each
+   * collection, as adding `uri` to it may save the same thing twice.
+   */
   isReadingUnsure?: boolean;
   /** Whether it is open, when the footer's owner holds that (`ResourceActions` `openMenu`); else its own. */
   open?: boolean;
@@ -88,7 +91,11 @@ export function ResourceSavePicker({
           ? []
           : unsureSpellings?.filter((link) => bookmark.unsure.includes(link) || targets.unsure.includes(link)),
         toggleBookmark: bookmark.toggle,
-        collections: targets.collections,
+        collections: isReadingUnsure
+          ? targets.collections.map((collection) =>
+              collection.holdsUnsure && !collection.isSaved ? { ...collection, isUpdating: true } : collection,
+            )
+          : targets.collections,
         isCollectionsLoading: targets.isCollectionsLoading,
         isCreatingCollection: targets.isCreatingCollection,
         hasMoreCollections: targets.hasMoreCollections,

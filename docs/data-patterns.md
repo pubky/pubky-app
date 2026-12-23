@@ -1038,11 +1038,14 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   is the later: both are kept (`getKnownGroups`, the card's `other_groups`) and read, no calendar of either is the
   date's, and until both have what the card says of them the link acted on stays alone: a group that is gone, or has the
   date no more, can no longer say which of the date's links are its calendar's. A calendar's link stays one, also
-  when a later read names it no more (`useEventFeed`'s `calendarLinks`), for every card of the event as long as the reads
-  that list it are kept (`PinakesController.keepCalendarLinks`, for each page of the event in the group): it is only left out, never a link to write a tag on. A
+  when a later read names it no more: every answer that lists a calendar's dates (a search, related links, a group, the
+  calendar's own dates) adds the links it names to one list, kept as long as those reads are
+  (`PinakesController.getNamedCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
+  whichever card or list the answer was read for. An event's own dates do not count for it, as a repeating event's page
+  is what they name. Such a link is only left out, never one to write a tag on. A
   link held back that the viewer saved is listed in the save picker, to be opened (`getEventUnsureLinks`): it may be the
   date's or a calendar's, so it is neither shown as the date's nor written, and the date is not saved twice unseen; while the groups are read,
-  Bookmarks waits. An event no answer names a group or a calendar for has only the form to go by, on its page
+  Bookmarks waits, and so does each collection that holds one (`holdsUnsure`). An event no answer names a group or a calendar for has only the form to go by, on its page
   and in a list of links too: a calendar's link with no such form is taken for the event's own there.
 - A group read before a member joined it is not the group the card names. `useEventFeed` asks for it with what the card
   says of it (`expects`: its size, and the card as a member; `isWholeGroup`), again when a later answer says more while

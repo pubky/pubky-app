@@ -1,4 +1,4 @@
-import type { Query } from '@tanstack/react-query';
+import { hashKey, type Query } from '@tanstack/react-query';
 import {
   getPinakesUrl,
   PINAKES_REQUEST_TIMEOUT_MS,
@@ -11,7 +11,12 @@ import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
-import { isWholeGroup } from '@/pipes/resource/resource.events';
+import {
+  isWholeGroup,
+  pickCalendarLinks,
+  type TNamedCalendarLinks,
+  withNamedCalendars,
+} from '@/pipes/resource/resource.events';
 import { hasCredentialLink, isResolvableLink } from '@/pipes/resource/resource.search';
 import { pinakesCardStaleTime, pinakesQueryClient } from './pinakes.query-client';
 import type {
@@ -262,12 +267,15 @@ export class PinakesService {
       staleTime: fresh ? 0 : PINAKES_SEARCH_STALE_MS,
       // A refused query is answered the same way again: the caller decides (restart, error state)
       retry: false,
-      queryFn: () =>
-        fetchPinakesOrNull<TPinakesSearchResponse>({
+      queryFn: async () => {
+        const page = await fetchPinakesOrNull<TPinakesSearchResponse>({
           url: `${base}${SEARCH_PATH}?${query}`,
           endpoint: `${base}${SEARCH_PATH}`,
           operation: 'search',
-        }),
+        });
+        keepCalendarLinks(page?.items);
+        return page;
+      },
     });
   }
 
@@ -287,12 +295,15 @@ export class PinakesService {
 
     const response = await pinakesQueryClient.fetchQuery({
       queryKey: ['pinakes', 'related', id, limit],
-      queryFn: () =>
-        fetchPinakesOrNull<TPinakesSearchResponse>({
+      queryFn: async () => {
+        const page = await fetchPinakesOrNull<TPinakesSearchResponse>({
           url: `${base}${SEARCH_PATH}?${new URLSearchParams({ related: id, limit: String(limit) })}`,
           endpoint: `${base}${SEARCH_PATH}`,
           operation: 'fetchRelated',
-        }),
+        });
+        keepCalendarLinks(page?.items);
+        return page;
+      },
     });
     return response?.items ?? [];
   }
@@ -339,12 +350,15 @@ export class PinakesService {
       ...(!fresh && keepUntil !== undefined ? keptUntil<TPinakesOccurrencePage | null>(keepUntil) : {}),
       // A refused cursor is answered the same way again: the caller starts over
       retry: false,
-      queryFn: () =>
-        fetchPinakesOrNull<TPinakesOccurrencePage>({
+      queryFn: async () => {
+        const page = await fetchPinakesOrNull<TPinakesOccurrencePage>({
           url: `${endpoint}?${query}`,
           endpoint: `${base}${RESOURCES_PATH}/{id}/occurrences`,
           operation: 'fetchOccurrences',
-        }),
+        });
+        keepCalendarLinks(page?.items);
+        return page;
+      },
     });
   }
 
@@ -371,9 +385,15 @@ export class PinakesService {
       pinakesQueryClient.fetchQuery({
         queryKey: groupKey(id),
         ...options,
-        queryFn: () => {
+        queryFn: async () => {
           isAsked = true;
-          return fetchPinakesOrNull<TPinakesGroupDetail>({ url: endpoint, endpoint, operation: 'fetchGroup' });
+          const group = await fetchPinakesOrNull<TPinakesGroupDetail>({
+            url: endpoint,
+            endpoint,
+            operation: 'fetchGroup',
+          });
+          keepCalendarLinks(group?.members);
+          return group;
         },
       });
     const group = await read().catch((error: unknown) => {
@@ -453,21 +473,37 @@ export class PinakesService {
     return pinakesQueryClient.getQueryData<TPinakesGroupDetail | null>(groupKey(id));
   }
 
-  /** The links any answer about the event named as a calendar's (`keepCalendarLinks`). */
-  static getKeptCalendarLinks(id: string): readonly string[] {
-    return pinakesQueryClient.getQueryData<readonly string[]>(calendarLinksKey(id)) ?? [];
+  /**
+   * The ones among an event's `links` that any answer so far named as a calendar's (`pickCalendarLinks`), whichever
+   * event, list or card it was read for, also where a later answer names them no more. Known as long as the answers
+   * that may list them among the event's own links are kept: until the cached reads are dropped with them.
+   */
+  static getNamedCalendarLinks(id: string | undefined, links: readonly string[]): string[] {
+    const named = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY);
+    return named ? pickCalendarLinks(links, named, id) : [];
   }
 
-  /**
-   * Keeps the links named as a calendar's for the event `id`, with those kept before. As long as the answers that
-   * list them among the event's own links may be shown again (another view, a card mounted later): until the cached
-   * reads are dropped with them.
-   */
-  static keepCalendarLinks(id: string, links: readonly string[]): void {
-    const queryKey = calendarLinksKey(id);
-    pinakesQueryClient.setQueryDefaults(queryKey, { gcTime: Infinity });
-    pinakesQueryClient.setQueryData<readonly string[]>(queryKey, (kept = []) => [...new Set([...kept, ...links])]);
+  /** Calls `listener` each time an answer names a calendar not known before; returns the unsubscribe. */
+  static subscribeCalendarLinks(listener: () => void): () => void {
+    // The cache itself, not an observer of the query: that one is gone once the cache is cleared
+    return pinakesQueryClient.getQueryCache().subscribe(({ query }) => {
+      if (query.queryHash === CALENDAR_LINKS_HASH) listener();
+    });
   }
+}
+
+/** The links named as a calendar's by any answer (`TNamedCalendarLinks`). */
+const CALENDAR_LINKS_KEY = ['pinakes', 'calendar-links'] as const;
+const CALENDAR_LINKS_HASH = hashKey(CALENDAR_LINKS_KEY);
+
+/** Keeps the calendars an answer's rows are dates of; `rows` is what the answer has there, unchecked. */
+function keepCalendarLinks(rows: unknown): void {
+  if (!Array.isArray(rows)) return;
+  const known = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY) ?? {};
+  const named = withNamedCalendars(known, rows);
+  if (named === known) return;
+  pinakesQueryClient.setQueryDefaults(CALENDAR_LINKS_KEY, { gcTime: Infinity });
+  pinakesQueryClient.setQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY, named);
 }
 
 /** The configured origin without trailing slashes, so a base with a path prefix keeps it. */
@@ -491,11 +527,6 @@ function keptUntil<T>(until: number): { staleTime: (query: Query<T>) => number; 
 /** The cache key of a group's read. */
 function groupKey(id: string): readonly unknown[] {
   return ['pinakes', 'group', id];
-}
-
-/** The key of the links kept as a calendar's for an event. */
-function calendarLinksKey(id: string): readonly unknown[] {
-  return ['pinakes', 'calendar-links', id];
 }
 
 /** The cache key of a search page read. */

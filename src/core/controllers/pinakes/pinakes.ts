@@ -130,22 +130,19 @@ export class PinakesController {
   }
 
   /**
-   * The links any answer about an event named as a calendar's, on any card of it so far.
+   * The links of an event that any answer so far (a search, a group, a calendar's dates) named as a calendar's: they
+   * stay out of the event's own on every card of it. Local, nothing is fetched.
    *
-   * @param params.id - The event's Pinakes resource ID (`card.id`)
+   * @param params.id - The event's Pinakes resource ID (`card.id`), whose own dates do not count; none for a feed's date
+   * @param params.links - The links the event is acted on by
    */
-  static getKeptCalendarLinks({ id }: { id: string }): readonly string[] {
-    return PinakesApplication.getKeptCalendarLinks(id);
+  static getNamedCalendarLinks({ id, links }: { id?: string; links: readonly string[] }): string[] {
+    return PinakesApplication.getNamedCalendarLinks(id, links);
   }
 
-  /**
-   * Keep links an answer named as a calendar's: they stay out of the event's own on every card of it.
-   *
-   * @param params.id - The event's Pinakes resource ID (`card.id`)
-   * @param params.links - The calendars' links
-   */
-  static keepCalendarLinks({ id, links }: { id: string; links: readonly string[] }): void {
-    PinakesApplication.keepCalendarLinks(id, links);
+  /** Calls `listener` each time an answer names a calendar not known before; returns the unsubscribe. */
+  static subscribeCalendarLinks(listener: () => void): () => void {
+    return PinakesApplication.subscribeCalendarLinks(listener);
   }
 
   /**

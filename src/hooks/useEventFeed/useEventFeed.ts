@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { usePinakesQuery } from '@/hooks/usePinakesQuery/usePinakesQuery';
@@ -26,8 +26,9 @@ export interface UseEventFeedResult {
   /** Its groups are being read, for the first time or again: what is unknown may be known in a moment. */
   isReading: boolean;
   /**
-   * The links any answer named as a calendar's, on this card or one of the same event shown before, also where a later
-   * answer names them no more: none is the date's own. Only to be left out; the feed a tag may be written on is `feed`.
+   * Links named as a calendar's: by the card and its groups as read now, and of `links` those any answer so far named,
+   * whichever card or list it was read for, also where a later one names them no more. None is the date's own. Only to
+   * be left out; the feed a tag may be written on is `feed`.
    */
   calendarLinks: readonly string[];
 }
@@ -51,6 +52,7 @@ interface TGroupRead {
  *
  * @param card - The event's card
  * @param options.enabled - `false` asks nothing yet (a card not on screen yet)
+ * @param options.links - The links the event is acted on by, to tell which are a calendar's by any answer so far
  */
 export function useEventFeed(
   card:
@@ -58,7 +60,7 @@ export function useEventFeed(
         Partial<Pick<TPinakesCard, 'refs'>> & { aliases?: readonly string[] | null })
     | null
     | undefined,
-  { enabled = true }: { enabled?: boolean } = {},
+  { enabled = true, links = [] }: { enabled?: boolean; links?: readonly string[] } = {},
 ): UseEventFeedResult {
   const ownFeed = enabled && card?.occurrence ? getEventFeed(card, null) : null;
   const member = card?.id ?? '';
@@ -85,28 +87,22 @@ export function useEventFeed(
     enabled && last?.member === member ? last.reads.filter(({ id }) => groups.some((group) => group.id === id)) : [];
   const reads = data ?? (lastReads.length > 0 ? lastReads : null);
 
-  // A calendar once named stays one: a later answer without it does not make its link the date's. Kept for every card
-  // of the event, as one mounted later (another view) reads the same kept answers.
-  const [known, setKnown] = useState(() => ({ member, links: PinakesController.getKeptCalendarLinks({ id: member }) }));
-  const knownLinks = known.member === member ? known.links : PinakesController.getKeptCalendarLinks({ id: member });
+  // A calendar once named stays one: a later answer without it does not make its link the date's. By any answer so far,
+  // also one read for another card, view or list, and as soon as it is read, also while this card is shown.
+  const named = useSyncExternalStore(
+    PinakesController.subscribeCalendarLinks,
+    () => {
+      if (!card || links.length === 0) return '[]';
+      return JSON.stringify(
+        PinakesController.getNamedCalendarLinks({ id: card.occurrence ? undefined : card.id, links }),
+      );
+    },
+    () => '[]',
+  );
   const members = data?.flatMap(({ group }) => group?.members ?? []) ?? [];
-  const calendarLinks = [...new Set([...knownLinks, ...(card?.calendar_links ?? []), ...getCalendarLinks(members)])];
-  if (known.member !== member || calendarLinks.length > knownLinks.length) setKnown({ member, links: calendarLinks });
-  useEffect(() => {
-    if (known.member && known.links.length > 0) {
-      PinakesController.keepCalendarLinks({ id: known.member, links: known.links });
-    }
-  }, [known]);
-  // And for the group's other pages of the event, which may be shown only once the group has lost the calendar
-  useEffect(() => {
-    for (const { group } of data ?? []) {
-      const links = getCalendarLinks(group?.members ?? []);
-      if (links.length === 0) continue;
-      for (const page of group?.members.filter(({ occurrence }) => !occurrence) ?? []) {
-        PinakesController.keepCalendarLinks({ id: page.id, links });
-      }
-    }
-  }, [data]);
+  const calendarLinks = [
+    ...new Set([...(card?.calendar_links ?? []), ...getCalendarLinks(members), ...(JSON.parse(named) as string[])]),
+  ];
 
   const listing = reads?.filter(({ group }) => group?.members.some(({ id }) => id === member));
   return {

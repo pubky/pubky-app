@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CollectionSaveTarget } from '@/hooks/useCollectionSaveTargets/useCollectionSaveTargets.types';
 import { ResourceSavePicker } from './ResourceSavePicker';
 
 const URI = 'https://open.spotify.com/track/5Z01UMMf7V1o0MzF86s6WJ';
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
     collections: [
       { id: 'me:c1', name: 'Workout', description: '', isSaved: false, isUpdating: false },
       { id: 'me:c2', name: 'Road trip', description: '', isSaved: false, isUpdating: false },
-    ],
+    ] as CollectionSaveTarget[],
     unsure: [] as string[],
     isCollectionsLoading: false,
     isCreatingCollection: false,
@@ -225,6 +226,33 @@ describe('ResourceSavePicker', () => {
       mocks.bookmark.unsure = [];
       rerender(show(true));
       expect(await bookmarks()).not.toHaveAttribute('data-disabled');
+    });
+
+    it('holds each collection that has one until it is told, else a press would add the same thing again', async () => {
+      const [workout, trip] = mocks.targets.collections;
+      const before = mocks.targets.collections;
+      mocks.targets.collections = [
+        { ...workout, holdsUnsure: true },
+        { ...trip, isSaved: true, holdsUnsure: true },
+        { ...trip, id: 'me:c3', name: 'Other' },
+      ];
+      const show = (isReadingUnsure: boolean) => (
+        <ResourceSavePicker uri={URI} unsureSpellings={[NUMBER, OTHER]} isReadingUnsure={isReadingUnsure} />
+      );
+      const { rerender } = render(show(true));
+      open();
+      const held = async () => {
+        await screen.findByText('Bookmarks');
+        const rows = [...document.querySelectorAll('[data-cy="post-save-collection-option"]')];
+        return rows.map((row) => row.hasAttribute('data-disabled'));
+      };
+      expect(await held()).toEqual([true, false, false]);
+      fireEvent.click(screen.getByText('Workout'));
+      expect(mocks.targets.toggleCollection).not.toHaveBeenCalled();
+
+      rerender(show(false));
+      expect(await held()).toEqual([false, false, false]);
+      mocks.targets.collections = before;
     });
 
     it('lists none where nothing is unsure', async () => {

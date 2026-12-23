@@ -1,12 +1,16 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COLLECTION_LAYOUT } from '@/config/collections';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
 import { ResourceController } from '@/controllers/resource/resource';
+import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
 import { invalidateResourceBookmarks } from '@/hooks/useResourceBookmarks/useResourceBookmarks';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
+import { CollectionResourceItems } from '@/organisms/Collections/CollectionResourceItems/CollectionResourceItems';
+import { ResourceDetails } from '@/organisms/ResourceDetails/ResourceDetails';
 import { ResourceTimelineFeed } from '@/organisms/Timeline/Feed/ResourceTimelineFeed/ResourceTimelineFeed';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
 import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
@@ -97,6 +101,19 @@ vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
 vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
   useResourceTags: () => ({ tags: [], isLoading: false, isError: false, isAtReadLimit: false }),
 }));
+
+vi.mock('@/organisms/ResourceDetails/ResourceReplies', () => ({ ResourceReplies: () => null }));
+
+const REPLIES = {
+  replyIds: [],
+  totalCount: 0,
+  replyCount: 0,
+  hasMore: false,
+  showAll: false,
+  isExpandingAll: false,
+  expandAll: async () => {},
+  addReply: () => {},
+};
 
 const QUERY: TResourceQuery = {
   input: { kind: 'tags', tags: ['meetup'] },
@@ -594,5 +611,77 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
       await act(async () => date().click());
       expect(saved).toEqual([CALENDAR, WRITTEN, REF]);
     });
+  });
+
+  describe('named by one answer alone, not by the date’s own group', () => {
+    const WARM = { id: 'a'.repeat(32), size: 2 };
+    const LATE = { id: 'e'.repeat(32), size: 2 };
+    const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const pickers = () => screen.getAllByTestId('resource-bookmark');
+
+    function Page() {
+      const read = usePinakesCard(PAGE_LINK);
+      return <ResourceDetails uri={PAGE_LINK} read={read} onRetry={() => {}} replies={REPLIES} />;
+    }
+
+    it.each([
+      ['listed before the page', [DATE_ELSEWHERE, PAGE]],
+      ['listed after the page', [PAGE, DATE_ELSEWHERE]],
+    ])('leaves out on the date’s page a calendar only the search named, its row %s', async (_name, rows) => {
+      saved = [...SECOND, NUMBER_LINK];
+      const inGroup = rows.map((card) => ({ ...card, group: WARM }));
+      serve([inGroup], [NUMBER_LINK, CALENDAR, REF, ...SECOND], 'answers', {
+        page: { group: WARM },
+        members: [DATE, PAGE],
+      });
+      const agenda = render(<Agenda />);
+      await waitFor(() => expect(date()).toHaveAttribute('data-spellings', NUMBER_LINK));
+      agenda.unmount();
+
+      render(<Page />);
+      await waitFor(() => expect(date()).toHaveAttribute('data-spellings', NUMBER_LINK));
+      await waitFor(() => expect(date()).toHaveAttribute('data-bookmarked', 'true'));
+      await act(async () => date().click());
+      expect(saved).toEqual(SECOND);
+    });
+
+    it.each([
+      ['first', false],
+      ['second', true],
+    ])(
+      'leaves it out on both cards of a collection, the group that names it read late, pressed on the %s',
+      async (_name, isSecond) => {
+        saved = [...SECOND, PAGE_LINK, NUMBER_LINK];
+        let answerLate = () => {};
+        const late = new Promise<void>((resolve) => (answerLate = resolve));
+        mocks.fetch.mockImplementation(async (request: string) => {
+          const url = new URL(String(request));
+          if (url.pathname.startsWith('/v1/groups/')) {
+            const isLate = url.pathname.endsWith(LATE.id);
+            if (isLate) await late;
+            return json({ id: 'any', curated: false, keys: [], members: [isLate ? DATE_ELSEWHERE : DATE, PAGE] });
+          }
+          const group = url.searchParams.get('uri') === NUMBER_LINK ? LATE : WARM;
+          return json({ ...meetupDateFixture, group, aliases: [NUMBER_LINK, CALENDAR, REF, ...SECOND] });
+        });
+        render(<CollectionResourceItems uris={[PAGE_LINK, NUMBER_LINK]} layout={COLLECTION_LAYOUT.CARDS} />);
+        await waitFor(() => expect(pickers()).toHaveLength(2));
+        await settle();
+        // The first is settled by its own group, which does not have that calendar
+        expect(pickers()[0].dataset.spellings).toContain(OTHER_CALENDAR);
+        expect(pickers()[1]).toHaveAttribute('data-spellings', '');
+
+        await act(async () => answerLate());
+        await settle();
+        expect(pickers()[0]).toHaveAttribute('data-spellings', NUMBER_LINK);
+        expect(pickers()[1]).toHaveAttribute('data-spellings', PAGE_LINK);
+        // A tag on this date stays on each card's own link
+        const bars = screen.getAllByTestId('tag-bar').map((bar) => bar.dataset.uri);
+        expect(bars).toEqual([PAGE_LINK, NUMBER_LINK]);
+
+        await act(async () => pickers()[isSecond ? 1 : 0].click());
+        expect(saved).toEqual(SECOND);
+      },
+    );
   });
 });

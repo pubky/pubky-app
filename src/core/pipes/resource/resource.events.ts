@@ -506,7 +506,7 @@ export function getEventDateLinks(
 export interface TEventCalendars {
   /** The feed of its group, with the group's other calendars (`getEventFeed`). */
   feed: TEventFeed | null;
-  /** Links named as a calendar's by rows read with it (`calendar_links`) or by its groups so far (`useEventFeed`). */
+  /** Links named as a calendar's by rows read with it (`calendar_links`) or by any answer so far (`useEventFeed`). */
   calendarLinks?: readonly string[];
   /** Its group is named and not read: any other link may be a calendar's. */
   isUnknown: boolean;
@@ -539,18 +539,24 @@ export function getEventOwnLinks(
 }
 
 /**
- * The links among `links` that may be the same thing as `uri` or a calendar's, while the event's group cannot tell
- * (`isUnknown`): the ones `getEventOwnLinks` holds back that nothing says are a calendar's. Never acted on as the
- * event's; what the viewer saved under one is shown to them, to open (`ResourceSavePicker`).
+ * The links among `links` that may be the same thing as `uri` or a calendar's: the ones `getEventOwnLinks` holds back
+ * that nothing says are a calendar's, while the event's group cannot tell (`isUnknown`), or because an earlier answer
+ * alone named `uri` itself a calendar's. Never acted on as the event's; what the viewer saved under one is shown to
+ * them, to open (`ResourceSavePicker`).
  */
 export function getEventUnsureLinks(
   uri: string,
   links: readonly string[],
   calendars: TEventCalendars,
 ): readonly string[] {
-  if (!calendars.isUnknown) return [];
+  const { feed, calendarLinks = [], isUnknown } = calendars;
+  const isUri = (link: string) => normalizeLink(link) === normalizeLink(uri);
+  const isFeeds = feed && [feed.uri, ...(feed.refs ?? []), ...(feed.others ?? []).flat()].some(isUri);
+  const isNamedBefore = !isFeeds && calendarLinks.some(isUri);
+  if (!isUnknown && !isNamedBefore) return [];
   const own = getEventOwnLinks(uri, links, calendars);
-  return getEventOwnLinks(uri, links, { ...calendars, isUnknown: false }).filter(
+  const others = isNamedBefore ? calendarLinks.filter((link) => !isUri(link)) : calendarLinks;
+  return getEventOwnLinks(uri, links, { ...calendars, calendarLinks: others, isUnknown: false }).filter(
     (link) => link !== uri && !own.includes(link),
   );
 }
@@ -697,6 +703,37 @@ export function getCalendarLinks(
     ...(row.occurrence ? [row.occurrence.feed_uri, ...(row.refs ?? [])] : []),
     ...(row.calendar_links ?? []),
   ]);
+}
+
+/** A row of any answer, as far as it names its calendar; rows come unchecked. */
+const calendarRow = z.object({ refs: textList.nullish(), occurrence: z.object({ feed_id: text, feed_uri: text }) });
+
+/** Every link an answer so far named as a calendar's (`normalizeLink`), with the ids of the calendars it is of. */
+export type TNamedCalendarLinks = Readonly<Record<string, readonly string[]>>;
+
+/** `named` with the calendars the `rows` of another answer are dates of; the same object where they add none. */
+export function withNamedCalendars(named: TNamedCalendarLinks, rows: readonly unknown[]): TNamedCalendarLinks {
+  const added: Record<string, readonly string[]> = {};
+  for (const row of rows) {
+    const { data } = calendarRow.safeParse(row);
+    if (!data) continue;
+    for (const link of [data.occurrence.feed_uri, ...(data.refs ?? [])].map(normalizeLink)) {
+      const ids = Object.hasOwn(added, link) ? added[link] : Object.hasOwn(named, link) ? named[link] : [];
+      if (!ids.includes(data.occurrence.feed_id)) added[link] = [...ids, data.occurrence.feed_id];
+    }
+  }
+  return Object.keys(added).length > 0 ? { ...named, ...added } : named;
+}
+
+/**
+ * The ones among an event's `links` that are a calendar's by any answer so far, whichever event it was about. Not by
+ * the dates of the event itself (`id`): a repeating event's page is what its own dates name as their calendar.
+ */
+export function pickCalendarLinks(links: readonly string[], named: TNamedCalendarLinks, id?: string): string[] {
+  return links.filter((link) => {
+    const key = normalizeLink(link);
+    return Object.hasOwn(named, key) && named[key].some((calendar) => calendar !== id);
+  });
 }
 
 /**

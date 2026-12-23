@@ -254,7 +254,9 @@ function ResourceKnown({
     isUnknown: isFeedUnknown,
     isReading: isFeedReading,
     calendarLinks,
-  } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
+  } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null, {
+    links: [actionUri, ...target.spellings],
+  });
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
   const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)

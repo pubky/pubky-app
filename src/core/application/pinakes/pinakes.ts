@@ -289,14 +289,14 @@ export class PinakesApplication {
     return group ? { ...group, members: group.members.map(withNormalizedCredits) } : group;
   }
 
-  /** The links kept as a calendar's for an event (`PinakesService.keepCalendarLinks`). */
-  static getKeptCalendarLinks(id: string): readonly string[] {
-    return PinakesService.getKeptCalendarLinks(id);
+  /** The ones among an event's links any answer named as a calendar's (`PinakesService.getNamedCalendarLinks`). */
+  static getNamedCalendarLinks(id: string | undefined, links: readonly string[]): string[] {
+    return PinakesService.getNamedCalendarLinks(id, links);
   }
 
-  /** Keeps the links an answer named as a calendar's (`PinakesService.keepCalendarLinks`). */
-  static keepCalendarLinks(id: string, links: readonly string[]): void {
-    PinakesService.keepCalendarLinks(id, links);
+  /** Follows them (`PinakesService.subscribeCalendarLinks`); returns the unsubscribe. */
+  static subscribeCalendarLinks(listener: () => void): () => void {
+    return PinakesService.subscribeCalendarLinks(listener);
   }
 
   /** One page of a show's episodes; an empty last page when Pinakes does not know the show (or is not configured). */

@@ -873,15 +873,64 @@ describe('PinakesService.fetchGroup for a card that says more than the cached gr
   });
 });
 
-describe('PinakesService.keepCalendarLinks', () => {
-  it('keeps each event’s links together, until the cached reads are dropped', () => {
-    PinakesService.keepCalendarLinks('a', ['https://cal.example/a']);
-    PinakesService.keepCalendarLinks('a', ['https://cal.example/b', 'https://cal.example/a']);
-    expect(PinakesService.getKeptCalendarLinks('a')).toEqual(['https://cal.example/a', 'https://cal.example/b']);
-    expect(PinakesService.getKeptCalendarLinks('b')).toEqual([]);
+describe('PinakesService.getNamedCalendarLinks', () => {
+  const CALENDAR = 'https://cal.example/zurich@group';
+  const REF = 'https://cal.example/zurich';
+  const EVENT = 'https://meet.example/1';
+  const date = { id: 'date', refs: [REF], occurrence: { feed_id: 'calendar', feed_uri: CALENDAR, uid: '1' } };
+  const links = [EVENT, 'https://cal.example/zurich%40group', REF];
+  const answer = (body: unknown) =>
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
+    );
 
-    pinakesQueryClient.clear();
-    expect(PinakesService.getKeptCalendarLinks('a')).toEqual([]);
+  it.each<[string, string, () => Promise<unknown>]>([
+    ['a search', 'items', () => PinakesService.search({ tags: 'zurich' })],
+    ['related links', 'items', () => PinakesService.fetchRelated('any', 5)],
+    [
+      'a calendar’s dates',
+      'items',
+      () => PinakesService.fetchOccurrences('calendar', { from: '2026-12-01T00:00:00Z', limit: 5 }),
+    ],
+    ['a group', 'members', () => PinakesService.fetchGroup('any')],
+  ])(
+    'tells the links %s named as a calendar’s, in any spelling, until the reads are dropped',
+    async (_name, key, read) => {
+      const listener = vi.fn();
+      const unsubscribe = PinakesService.subscribeCalendarLinks(listener);
+      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual([]);
+
+      answer({ [key]: [{ id: 'event' }, null, { occurrence: { feed_id: 1 } }, date], cursor: null });
+      await read();
+      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual(links.slice(1));
+      expect(listener).toHaveBeenCalled();
+      // The calendar's own page keeps them
+      expect(PinakesService.getNamedCalendarLinks('calendar', links)).toEqual([]);
+
+      listener.mockClear();
+      pinakesQueryClient.clear();
+      expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual([]);
+      // And the listener goes on after that
+      answer({ [key]: [date], cursor: null });
+      listener.mockClear();
+      await read();
+      expect(listener).toHaveBeenCalled();
+      unsubscribe();
+    },
+  );
+
+  it('keeps a calendar’s links that a later answer names no more, and says nothing where it names no new one', async () => {
+    answer({ id: 'any', members: [date] });
+    await PinakesService.fetchGroup('any');
+    const listener = vi.fn();
+    const unsubscribe = PinakesService.subscribeCalendarLinks(listener);
+    answer({ id: 'other', members: [date, { ...date, refs: null }] });
+    await PinakesService.fetchGroup('other');
+    answer({ id: 'third', members: [] });
+    await PinakesService.fetchGroup('third');
+    expect(listener).not.toHaveBeenCalled();
+    expect(PinakesService.getNamedCalendarLinks('event', links)).toEqual(links.slice(1));
+    unsubscribe();
   });
 });
 

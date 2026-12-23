@@ -201,7 +201,7 @@ export function ResourceActions({
     isUnknown: isCardFeedUnknown,
     isReading: isCardFeedReading,
     calendarLinks: cardCalendarLinks,
-  } = useEventFeed(isEventCard ? card : null, { enabled: hasBeenOnScreen });
+  } = useEventFeed(isEventCard ? card : null, { enabled: hasBeenOnScreen, links: [uri, ...(spellings ?? [])] });
   // The date's own links, the feed's left out (a feed's date was written by the feed's link). A date
   // with none of its own (its link is the calendar's) has no scope: its tags stay on its target as
   // before, which then holds the feed's links alone, never a date link beside them.

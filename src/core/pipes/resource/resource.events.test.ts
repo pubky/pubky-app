@@ -584,6 +584,12 @@ describe('the calendars a date is in', () => {
         [NUMBER, 'https://cal.example/zurich', OTHER_REF],
       ],
       ['none for a calendar’s link', OTHER, { feed, isUnknown: true }, []],
+      [
+        'the others, where an earlier answer alone named the link acted on a calendar’s',
+        MEETUP_DATE.uri,
+        { feed, calendarLinks: [MEETUP_DATE.uri, FEED.uri], isUnknown: false, isDate: true },
+        [NUMBER],
+      ],
     ])('are told apart from the unsure ones: %s', (_name, uri, calendars, unsure) => {
       expect(getEventUnsureLinks(uri, [uri, ...LINKS], calendars)).toEqual(unsure);
     });
