@@ -26,6 +26,28 @@ export const VIDEO_EMBED_PROPS = {
 } as const;
 
 /**
+ * The only origins a video embed frame may load.
+ *
+ * The frame gets `allow-scripts allow-same-origin`, so whatever loads in it runs with its own
+ * origin's rights. Providers build their `src` from a validated id on these hosts; `VideoEmbedFrame`
+ * refuses anything else, so a provider that ever copies post text into `src` renders nothing
+ * instead of running it.
+ */
+export const VIDEO_EMBED_FRAME_ORIGINS: readonly string[] = [
+  'https://www.youtube-nocookie.com',
+  'https://player.vimeo.com',
+];
+
+/** True when `src` parses as an absolute URL on one of `VIDEO_EMBED_FRAME_ORIGINS`. */
+export function isAllowedVideoEmbedSrc(src: string): boolean {
+  try {
+    return VIDEO_EMBED_FRAME_ORIGINS.includes(new URL(src).origin);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Standard 16:9 aspect ratio for video embeds
  * Used by all video providers for consistent rendering
  *
