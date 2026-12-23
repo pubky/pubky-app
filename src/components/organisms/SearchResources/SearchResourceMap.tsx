@@ -79,8 +79,9 @@ interface SearchResourceMapProps {
  * shows it). Each such press scrolls the page as far as the first card needs, but never so far that
  * the pressed pin goes under the page's header (`revealSelection`). A selection is of its search: another
  * search (`searchKey`) starts with none. Under the
- * map: how much it shows (at most `MAP_RESULTS_MAX` results), and how many results have no location
- * and so no pin. Every event is its own result, a calendar's occurrences too (`useEventInstances`).
+ * map: how much it shows (at most `MAP_RESULTS_MAX` results, said too when none of them has a location),
+ * and how many results have no location and so no pin. Every event is its own result, a calendar's
+ * occurrences too (`useEventInstances`).
  * A search nothing matches shows search's own empty state (`SearchResultsEmpty`), as its list does.
  */
 export function SearchResourceMap({ kind, search, searchKey, children }: SearchResourceMapProps) {
@@ -157,6 +158,8 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
   // A next page that failed leaves the rows read and nothing more to ask for, and the last page's events
   // show once their details are read: neither is "all" yet
   const isComplete = !hasMore && !error && !events.isLoading;
+  // The map shows no more though there are more: said with a map and without one
+  const limitText = isCapped && !events.isLoading ? ui(words.first, { count: rows.length }) : null;
 
   // More results could not be read: the ones read stay, with a way to try again
   const moreError = error && rows.length > 0 && (
@@ -191,6 +194,11 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
         <Typography size="md" className="text-center text-muted-foreground">
           {ui(words.noneLocated, { count: rows.length })}
         </Typography>
+        {limitText && (
+          <Typography size="sm" className="text-center font-normal text-muted-foreground">
+            {limitText}
+          </Typography>
+        )}
         {loadMoreButton}
         {moreError}
       </Container>
@@ -213,11 +221,7 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
         />
         <Container overrideDefaults className="flex flex-col gap-2">
           <Typography size="sm" data-testid="search-map-scope" className="font-normal text-muted-foreground">
-            {isCapped && !events.isLoading
-              ? ui(words.first, { count: rows.length })
-              : isComplete
-                ? ui(words.all, { count: rows.length })
-                : ui(words.soFar, { count: rows.length })}
+            {limitText ?? ui(isComplete ? words.all : words.soFar, { count: rows.length })}
             {unplaced > 0 && ` ${ui('countHaveNoLocation', { count: unplaced })}`}
           </Typography>
           {loadMoreButton}

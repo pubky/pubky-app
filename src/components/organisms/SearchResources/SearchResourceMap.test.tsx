@@ -478,6 +478,53 @@ describe('SearchResourceMap', () => {
     expect(loadMore).not.toHaveBeenCalled();
   });
 
+  describe('results of which none has a location, at the 200 the map shows', () => {
+    const limitOf = (kind: 'place' | 'event') =>
+      `Showing the first 200 ${kind}s. Narrow the search to see others on the map.`;
+    const unplaced = (count: number, card: TPinakesCard) =>
+      Array.from({ length: count }, (_, index) => ({ ...card, id: `unplaced-${index}`, point: null }));
+
+    it.each([
+      ['place', 199, true, false],
+      ['place', 200, true, true],
+      ['place', 200, false, false],
+      ['place', 205, false, true],
+      ['event', 199, true, false],
+      ['event', 200, true, true],
+      ['event', 200, false, false],
+      ['event', 205, true, true],
+    ] as const)('%s results: %i read, more to read: %s, says the limit: %s', (kind, count, hasMore, isSaid) => {
+      const cards = unplaced(count, kind === 'place' ? PLACES[0] : EVENTS[1]);
+      render(<SearchResourceMap searchKey="all" kind={kind} search={search({ cards, hasMore })} />);
+
+      const empty = screen.getByTestId('search-map-empty');
+      expect(empty).toHaveTextContent(`None of the ${Math.min(count, 200)} ${kind}s loaded so far has a location.`);
+      if (isSaid) expect(empty).toHaveTextContent(limitOf(kind));
+      else expect(empty).not.toHaveTextContent('Narrow the search');
+      expect(screen.queryAllByRole('button', { name: 'Load more results' })).toHaveLength(count < 200 ? 1 : 0);
+    });
+
+    it('says so where only a result past the 200th has a location', () => {
+      const cards = [...unplaced(200, PLACES[0]), PLACES[1]];
+      render(<SearchResourceMap searchKey="all" kind="place" search={search({ cards })} />);
+
+      expect(screen.queryByTestId('resource-map')).toBeNull();
+      expect(screen.getByTestId('search-map-empty')).toHaveTextContent(limitOf('place'));
+    });
+
+    it('says so for events only once their details are read', () => {
+      mocks.detailsLoading = true;
+      mocks.detailsRead = 190;
+      const events = search({ cards: unplaced(200, EVENTS[1]), hasMore: true });
+      const { rerender } = render(<SearchResourceMap searchKey="all" kind="event" search={events} />);
+      expect(screen.getByTestId('search-map-empty')).not.toHaveTextContent('Narrow the search');
+
+      mocks.detailsLoading = false;
+      rerender(<SearchResourceMap searchKey="all" kind="event" search={events} />);
+      expect(screen.getByTestId('search-map-empty')).toHaveTextContent(limitOf('event'));
+    });
+  });
+
   describe('200 events at most, counted as they come in, not once their details are read', () => {
     const many = Array.from({ length: 220 }, (_, index) => ({
       ...EVENTS[1],
