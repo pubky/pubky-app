@@ -3,7 +3,6 @@ import type { Conversation, PubchiTarget } from '@/libs/pubchi/schemas/ask-body'
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
-import type { Pubky } from '@/models/models.types';
 
 export type TCreatePubchiParams = {
   displayName: string;
@@ -23,10 +22,6 @@ export type TPubchiQueryParams = {
   targetFeedId?: string;
   currentFeed?: unknown;
   target?: PubchiTarget;
-};
-
-export type TPubchiOwnerParam = {
-  owner: Pubky;
 };
 
 export type TApplyFeedParams = {

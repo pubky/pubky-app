@@ -4,10 +4,10 @@ import { isPubchiEnabled, isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import {
   isAppForeground,
   isQuietHour,
+  localHour,
   nextCapResetMs,
   nextEligibleWindowMs,
-  proactiveFromConfig,
-  utcHour,
+  quietHoursFromConfig,
 } from '@/libs/pubchi/proactive';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -142,8 +142,10 @@ export class PubchiCoordinator {
     const owner = useAuthStore.getState().currentUserPubky;
     if (!owner) return;
     const nowMs = Date.now();
-    const quiet = proactiveFromConfig(usePubchiStore.getState().config).quiet_hours_utc;
-    const next = isQuietHour(utcHour(nowMs), quiet) ? nextEligibleWindowMs(nowMs, quiet) : nextCapResetMs(nowMs, quiet);
+    const quiet = quietHoursFromConfig(usePubchiStore.getState().config, nowMs);
+    const next = isQuietHour(localHour(nowMs), quiet)
+      ? nextEligibleWindowMs(nowMs, quiet)
+      : nextCapResetMs(nowMs, quiet);
     this.wakeTimer = setTimeout(() => this.tickProactive(), Math.max(1_000, next - nowMs));
   }
 

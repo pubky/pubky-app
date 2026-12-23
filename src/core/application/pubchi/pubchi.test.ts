@@ -40,6 +40,7 @@ import {
   PubchiApplication,
   refreshPublishedDelegation,
 } from './pubchi';
+import type { PubchiConfigChange } from './pubchi.types';
 
 vi.mock('@/molecules/Toaster/toast', () => ({
   toast: vi.fn(),
@@ -1675,6 +1676,84 @@ describe('PubchiApplication', () => {
       );
     },
   );
+
+  describe('what a settings save leaves alone', () => {
+    const bot = {
+      schema: 'pubchi-bot',
+      version: 1,
+      bot: BOT,
+      owner: OWNER,
+      display_name: 'Pubchi',
+      created_at: 1,
+      backup_confirmed_at: null,
+      homeserver_account: null,
+      key_generation: 1,
+    };
+    const config = {
+      schema: 'pubchi-config',
+      version: 1,
+      bot: BOT,
+      owner: OWNER,
+      updated_at: 1,
+      display_name: 'Pubchi',
+      tier: 'read-only',
+      language: 'en',
+      summary: { length: 'short', include_sources: true, include_disagreement: true },
+      interests: { topics: [], excluded_topics: [] },
+      proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
+      follower_history_opt_in: false,
+      brain: { ...PHASE0_BRAIN, send_public_graph_context: true, send_public_web_context: false },
+    };
+    const save = async (stored: Record<string, unknown> | undefined, change: PubchiConfigChange) => {
+      let file = stored;
+      const request = vi.mocked(HomeserverService.request);
+      request.mockImplementation(async ({ method, url, bodyJson }) => {
+        if (url.endsWith('/config.json')) {
+          if (method === HttpMethod.PUT) file = bodyJson;
+          if (!file) throw notFoundError();
+          return file;
+        }
+        if (method === HttpMethod.GET && url.endsWith('/bot.json')) return bot;
+        throw notFoundError();
+      });
+      await PubchiApplication.savePubchiConfig(OWNER, change);
+      // The save renews this browser's permission in the background. That has to end before the mocks are restored.
+      await vi.waitFor(() => expect(request.mock.calls.some(([{ url }]) => url.includes('/devices/'))).toBe(true), {
+        timeout: 5_000,
+      });
+      return file;
+    };
+
+    it('keeps the fields of a group that another device or a newer version wrote', async () => {
+      const stored = {
+        ...config,
+        summary: { ...config.summary, include_sources: false, tone: 'dry' },
+        proactive: { ...config.proactive, enabled: true, channel: 'push' },
+        brain: { ...config.brain, temperature: 0.2 },
+        ext: { badge: 'orange' },
+      };
+
+      await expect(
+        save(stored, {
+          summary: { length: 'long' },
+          proactive: { max_suggestions_per_day: 1 },
+          ext: { quiet_hours_local: { start: 21, end: 6 } },
+        }),
+      ).resolves.toMatchObject({
+        summary: { length: 'long', include_sources: false, tone: 'dry' },
+        proactive: { enabled: true, channel: 'push', quiet_hours_utc: config.proactive.quiet_hours_utc },
+        brain: { temperature: 0.2 },
+        ext: { badge: 'orange', quiet_hours_local: { start: 21, end: 6 } },
+      });
+    });
+
+    it('starts a new Pubchi with quiet hours at night on the clock of the user', async () => {
+      await expect(save(undefined, { proactive: { enabled: true } })).resolves.toMatchObject({
+        proactive: { enabled: true, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
+        ext: { quiet_hours_local: { start: 22, end: 7 } },
+      });
+    });
+  });
 
   it('does not put when the initial config get fails', async () => {
     const request = vi.mocked(HomeserverService.request);

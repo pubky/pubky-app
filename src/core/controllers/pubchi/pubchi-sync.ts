@@ -5,7 +5,7 @@ export const PUBCHI_SYNC_CHANNEL = 'pubchi';
 export const PUBCHI_SYNC_MAX_AGE_MS = 15_000;
 export const PUBCHI_SYNC_DEBOUNCE_MS = 100;
 
-export type PubchiSyncKind = 'created' | 'config-saved' | 'removed' | 'devices-changed' | 'signed-out';
+export type PubchiSyncKind = 'created' | 'config-saved' | 'removed' | 'devices-changed';
 
 export type PubchiSyncMessage = {
   owner: Pubky;
@@ -19,16 +19,12 @@ export type PubchiSyncMessage = {
 /**
  * A BroadcastChannel also delivers to other channels of the same tab. The store of this tab already has the change,
  * except for the list of browsers, which the panel and Settings each keep for themselves.
+ *
+ * Every App page loads this module, and `crypto.randomUUID` is missing on plain HTTP outside localhost.
  */
-const TAB_ID = crypto.randomUUID();
+const TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-const PUBCHI_SYNC_KINDS = new Set<PubchiSyncKind>([
-  'created',
-  'config-saved',
-  'removed',
-  'devices-changed',
-  'signed-out',
-]);
+const PUBCHI_SYNC_KINDS = new Set<PubchiSyncKind>(['created', 'config-saved', 'removed', 'devices-changed']);
 const subscribers = new Set<(message: PubchiSyncMessage) => void>();
 let subscriptionChannel: BroadcastChannel | undefined;
 

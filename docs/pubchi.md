@@ -81,15 +81,18 @@ requires `PUBCHI_ALLOW_LOOPBACK_AUDIENCE=1`.
 | App-open proactive suggestions      | `POST /v1/query` | Optional foreground request, once a day per account, with quiet hours.  |
 
 The proactive path is disabled by default and runs while the App is open. It is not a
-hosted scheduler. Unsupported purpose/endpoint pairs are rejected before a request.
+hosted scheduler. Quiet hours are hours on the clock of the device that asks. They are stored
+as `ext.quiet_hours_local` in the public configuration, without a time zone, because a zone
+would tell where the user lives. The contract still requires `proactive.quiet_hours_utc`: the
+App writes its default there and reads it only when the local hours are missing. Unsupported purpose/endpoint pairs are rejected before a request.
 
 ## User flows and write approvals
 
 The feature includes `/pubchi`, `/pubchi/brain`, and `/settings/pubchi`, a flyout from
-App navigation, and contextual entry points in post/profile menus. Settings cover
-creation or enrollment, backup confirmation, preferences, model configuration, device
-delegations, removal, and the brain context editor. There is no export, import, or
-guided move.
+App navigation, and contextual entry points in post/profile menus. The flyout's code is
+fetched when it is first opened, not with every page. Settings cover creation or
+enrollment, backup confirmation, preferences, model configuration, device delegations,
+removal, and the brain context editor. There is no export, import, or guided move.
 
 The brain editor saves the user's about text and instructions under the owner's
 private `/priv/app.pubchi/v1/context.json`. Signed requests that write text for the
@@ -98,8 +101,10 @@ For questions the App adds one line to the instructions for each saved answer
 preference that differs from the default (language, length, disagreement), because the
 service does not read those fields itself. A question asked before this text has
 loaded waits for it. The App reads it again when it is older than 15 seconds or when
-another tab changed it, so a question does not carry deleted text. The App refuses to save a recovery phrase or key in either field,
-by the same rules as the service.
+another tab changed it, so a question does not carry deleted text. The App refuses to save a recovery phrase or key in either field.
+Its check covers the service's rules and goes further: it also finds a phrase that is numbered
+or joined with dashes or dots, a phrase in a language with accents, and a 64-digit hex key. The
+service does not look for those yet.
 
 Ordinary conversation turns are temporary browser-memory state, bounded to eight
 turns. A follow-up sends at most 600 Unicode code points of each prior answer. The current answer remains visible in full. Operation
@@ -107,7 +112,8 @@ receipts are separate from conversation history.
 
 Thread summaries keep the selected Social v1 URI outside the visible prompt.
 The App includes it in the signed question for the thread planner. Tag suggestions
-use the exact tag prompt and a separate signed post or profile target. Only
+use the exact tag prompt and a separate signed post or profile target. A typed tag
+question is sent as that prompt, and only with a selected post or profile or a post link in the text. Only
 the user can approve an assisted write.
 
 "What did I miss?" starts at a saved cursor and uses UTC timestamps. The App advances the
@@ -128,10 +134,16 @@ from a clock that runs fast can still move the place too far when it is the last
 listed; a position from the service would remove that risk. Tags beyond the listed ten are
 only counted in the text.
 
-Public graph/web context settings are visible in configuration; web context is off
-by default. Interests, excluded topics, follower history, and the daily suggestion
-limit stay in the configuration document, but Settings does not show them: nothing
-reads them yet.
+The configuration document also holds public graph context (on by default), public web
+context (off by default), interests, excluded topics, and follower history. Settings does
+not show them: nothing reads them yet. It does not show the daily suggestion limit either,
+where only zero has an effect: it turns the daily catch-up off.
+
+The App keeps fields it does not know in the configuration and in each of its groups, so a
+newer version can add one without locking out tabs and devices that still run an older one.
+The service is stricter and refuses an unknown field inside a group. A new setting therefore
+goes into `ext` until the service accepts it. A save merges its changes into the stored
+groups, so it does not undo what another device changed there.
 
 New Synonym-hosted configurations use `kimi-k3.1-pro`. Existing configurations can
 keep `kimi-k3`. Reverting a model change restores the owner's previous selection.
@@ -209,7 +221,13 @@ The isolated `pubchi` IndexedDB contains owner-scoped bindings, device keys, tag
 application records, and draft post records. It is **durable local feature state**,
 not part of the disposable App cache. An App `DB_VERSION` mismatch can recreate the
 main cache without destroying an offline device key or an unfinished write receipt.
-Pubchi keeps its own additive version history and does not change `NEXT_PUBLIC_DB_VERSION`.
+The database has its own version number, separate from `NEXT_PUBLIC_DB_VERSION`, and one
+released version so far: 6, because development builds used the lower numbers. Later changes
+must be additive and keep the rows.
+
+Stored draft and tag answers are deleted 7 days after their last change, when the Pubchi is
+opened or another answer is stored. One whose outcome is still unknown stays, and so does
+one stored since the page was loaded, because it can still be on screen.
 
 Durability is bounded by the user's account lifecycle. Logout and account replacement
 clear the outgoing owner's records, local cursors, and proactive state; they must not
@@ -219,8 +237,9 @@ recorded before keys are removed. The signed-out record is stored first, so clos
 tab during that cleanup does not undo the sign-out. A routine main-cache reset is not a logout and must
 preserve Pubchi state. Disabling the feature is also not a data deletion operation.
 
-Homeserver records hold configuration and bindings in the public Pubchi folder, and
-the brain context, suggestions, provenance, and receipts in the private one. See
+Homeserver records hold configuration, bindings, and browser permissions in the public
+Pubchi folder, and the brain context, catch-up cursor, suggestions, provenance, and
+receipts in the private one. See
 [ADR 0032](adr/0032-pubchi-assisted-integration.md) for storage and layer boundaries.
 
 ## Scope and verification

@@ -12,7 +12,12 @@ const topicLabel = z
   .max(40)
   .refine((value) => !/^\S+(?:\s+\S+){11}$/.test(value), { message: 'SCHEMA_INVALID' });
 
-const topicSchema = z.object({ label: topicLabel, weight: z.number().int().min(1).max(5) }).strict();
+/**
+ * Every group keeps fields this version does not know, as the document itself does. Tabs and devices run different
+ * versions of the App, and one that refused a newer field could neither ask nor save. The service still refuses
+ * unknown fields inside a group, so a new one goes into `ext` until the service accepts it.
+ */
+const topicSchema = z.object({ label: topicLabel, weight: z.number().int().min(1).max(5) }).catchall(z.unknown());
 
 const brainSchema = z
   .object({
@@ -24,7 +29,7 @@ const brainSchema = z
     send_public_graph_context: z.boolean(),
     send_public_web_context: z.boolean(),
   })
-  .strict()
+  .catchall(z.unknown())
   .superRefine((brain, context) => {
     if (brain.endpoint !== null) {
       const endpoint = new URL(brain.endpoint);
@@ -60,22 +65,22 @@ export const PubchiConfigV1Schema = z
         include_sources: z.boolean(),
         include_disagreement: z.boolean(),
       })
-      .strict(),
+      .catchall(z.unknown()),
     interests: z
       .object({
         topics: z.array(topicSchema).max(20),
         excluded_topics: z.array(topicLabel).max(20),
       })
-      .strict(),
+      .catchall(z.unknown()),
     proactive: z
       .object({
         enabled: z.boolean(),
         max_suggestions_per_day: z.number().int().min(0).max(10),
         quiet_hours_utc: z
           .object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) })
-          .strict(),
+          .catchall(z.unknown()),
       })
-      .strict(),
+      .catchall(z.unknown()),
     follower_history_opt_in: z.boolean(),
     brain: brainSchema,
     ext: z.record(z.string(), z.unknown()).optional(),

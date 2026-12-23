@@ -54,13 +54,16 @@ import {
 import {
   claimProactiveDay,
   decideProactiveAsk,
+  DEFAULT_PROACTIVE,
+  DEFAULT_QUIET_HOURS,
   hasProactiveDayClaim,
   isAppForeground,
   isProactiveEnabled,
   PROACTIVE_PURPOSE,
   PROACTIVE_QUESTION,
-  proactiveFromConfig,
   proactiveSuggestionId,
+  quietHoursConfig,
+  quietHoursFromConfig,
   visibleProactiveSuggestions,
   withProactiveDayLock,
 } from '@/libs/pubchi/proactive';
@@ -129,16 +132,20 @@ import type {
   PubchiAskBody,
   PubchiBindingRecordResult,
   PubchiBindingWriteParams,
+  PubchiConfigChange,
   PubchiQueryApplicationParams,
   PubchiQuerySuccess,
 } from './pubchi.types';
 
+// exported for tests
 export const PUBCHI_DELEGATION_DELETE_TIMEOUT_MS = 4_000;
 /** The recovery words wait for these steps, so neither may take long. */
 const CREATION_FINISH_WAIT_MS = 10_000;
 const LEFTOVER_BINDINGS_WAIT_MS = 4_000;
 /** A record is only useful while its answer can be approved or undone. It also holds the user's question. */
 const RECORD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** Records are aged from here. An answer on screen is newer, so its Undo keeps working in a tab that stays open for weeks. */
+const PAGE_LOADED_AT = Date.now();
 /** Suggestions live for seven days, so the newest eight daily files hold every current one. */
 const CURRENT_SUGGESTION_FILES = 8;
 
@@ -375,6 +382,8 @@ export class PubchiApplication {
   ): Promise<OpenedPubchi> {
     const operationFence = HomeserverService.createWriteFence({ guardFirstPass: true });
     if (!isPubchiEnabled()) return { pubchi: undefined, ready: false };
+    // Otherwise the last draft or tag answer stays until another one is stored. Not awaited: the opening does not need it.
+    void this.dropOldRecords(owner);
     await wipeLocalStateFromOtherIdentities(owner);
     const pointer = await readBotIfPresent(owner);
     if (!pointer) return { pubchi: undefined, ready: false };
@@ -423,7 +432,7 @@ export class PubchiApplication {
   /** `shownBot` is the Pubchi this tab shows. The local binding is shared by all tabs and can already name a newer one. */
   static async savePubchiConfig(
     owner: string,
-    partial: Partial<PubchiConfigV1>,
+    partial: PubchiConfigChange,
     shownBot?: string,
   ): Promise<PubchiConfigV1> {
     // Taken before the wait for the lock, so a save that waited across a session change writes nothing.
@@ -447,8 +456,10 @@ export class PubchiApplication {
         const requestedDisplayName = partial.display_name?.trim();
         const displayName = requestedDisplayName ?? currentBot.display_name;
         const candidate = {
-          ...(existing ? configForBot(existing, currentBot.bot) : defaultPubchiConfig(owner, currentBot.bot, now)),
-          ...partial,
+          ...withConfigChange(
+            existing ? configForBot(existing, currentBot.bot) : defaultPubchiConfig(owner, currentBot.bot, now),
+            partial,
+          ),
           owner,
           bot: currentBot.bot,
           display_name: displayName,
@@ -550,7 +561,7 @@ export class PubchiApplication {
     if (!isCurrent()) return [];
     const suggestionId = proactiveSuggestionId(nowMs);
     const gate = decideProactiveAsk({
-      quietHoursUtc: proactiveFromConfig(config).quiet_hours_utc,
+      quietHours: quietHoursFromConfig(config, nowMs),
       nowMs,
       visible,
       askedToday: hasProactiveDayClaim(owner, nowMs),
@@ -2332,8 +2343,10 @@ export class PubchiApplication {
   }
 
   private static async dropOldRecords(owner: string): Promise<void> {
-    // Cleanup only. A failure must not cost the user the answer that was just stored.
-    await LocalPubchiRecordService.deleteSettledBefore(owner, Date.now() - RECORD_RETENTION_MS).catch(() => undefined);
+    // Cleanup only. A failure must not cost the user the answer that was just stored, or the opening.
+    await LocalPubchiRecordService.deleteSettledBefore(owner, PAGE_LOADED_AT - RECORD_RETENTION_MS).catch(
+      () => undefined,
+    );
   }
 
   private static async persistDraftPostQuery(
@@ -2789,10 +2802,12 @@ function responseSchema(response: unknown): string | undefined {
   return typeof schema === 'string' ? schema : undefined;
 }
 
+// exported for tests
 export function assertRequestSignerIsStoredDevice(signer: string | undefined, storedSigner: string): void {
   if (signer !== storedSigner) throw pubchiValidationError('DELEGATION_INVALID', 'query');
 }
 
+// exported for tests
 export function assertDeviceSignerIsPubkyId(signer: string, operation: string): void {
   if (!isPubkyId(signer)) throw pubchiValidationError('DELEGATION_INVALID', operation);
 }
@@ -2868,14 +2883,26 @@ function defaultPubchiConfig(owner: string, bot: string, now: number): PubchiCon
     language: 'en',
     summary: { length: 'short', include_sources: true, include_disagreement: true },
     interests: { topics: [], excluded_topics: [] },
-    proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
+    proactive: { ...DEFAULT_PROACTIVE, ...quietHoursConfig(DEFAULT_QUIET_HOURS).proactive },
     follower_history_opt_in: false,
     brain: {
       ...PHASE0_BRAIN,
       send_public_graph_context: true,
       send_public_web_context: DEFAULT_SEND_PUBLIC_WEB_CONTEXT,
     },
+    ext: quietHoursConfig(DEFAULT_QUIET_HOURS).ext,
   };
+}
+
+const CONFIG_GROUPS = ['summary', 'proactive', 'brain', 'ext'] as const;
+
+/** A group is merged field by field into what is stored now, so it keeps what this tab did not change or know. */
+function withConfigChange(stored: PubchiConfigV1, change: PubchiConfigChange) {
+  const groups = CONFIG_GROUPS.filter((group) => change[group]).map((group) => [
+    group,
+    { ...stored[group], ...change[group] },
+  ]);
+  return { ...stored, ...change, ...Object.fromEntries(groups) };
 }
 
 const SERVED_DELEGATION_PURPOSES = ['ask', 'who-tagged-me', 'build-feed'] as const;
@@ -2960,6 +2987,7 @@ async function forgetPendingRevocation(owner: string, signer: string): Promise<v
   );
 }
 
+// exported for tests
 export async function refreshPublishedDelegation(owner: string): Promise<void> {
   if (!sessionCanWritePubchi(owner) || isBrowserRevoked(owner)) return;
   const binding = await LocalPubchiBindingService.readActive(owner);
@@ -3092,6 +3120,7 @@ function isAuthDenied(error: unknown): boolean {
   );
 }
 
+// exported for tests
 export async function deleteDelegationRecord(item: PendingDelegationDelete): Promise<void> {
   if (!isPubkyId(item.owner) || !isPubkyId(item.signer)) {
     throw Err.validation(ValidationErrorCode.FORMAT_ERROR, 'INVALID_PUBKY', {
@@ -3129,6 +3158,7 @@ async function liveDeviceSigners(
   }
 }
 
+// exported for tests
 export async function listKnownDelegations(
   owner: string,
 ): Promise<{ kind: 'ok'; items: PendingDelegationDelete[] } | { kind: 'defer' }> {

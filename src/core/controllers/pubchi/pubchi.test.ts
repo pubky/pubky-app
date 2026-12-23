@@ -190,7 +190,7 @@ describe('PubchiController', () => {
         owner: OWNER,
         kind,
         at: expect.any(Number),
-        source: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        source: expect.stringMatching(/^\w+-\w+$/),
       })),
     );
   });

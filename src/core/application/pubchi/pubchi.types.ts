@@ -8,6 +8,13 @@ import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import type { OwnerBindingV1 } from '@/libs/pubchi/schemas/tenant';
 import type { Pubky } from '@/models/models.types';
 
+type ConfigGroup = 'summary' | 'proactive' | 'brain' | 'ext';
+
+/** What a save changes. A group holds only its changed fields. */
+export type PubchiConfigChange = {
+  [Key in keyof PubchiConfigV1]?: Key extends ConfigGroup ? Partial<PubchiConfigV1[Key]> : PubchiConfigV1[Key];
+};
+
 export type PubchiAskBody = {
   question: string;
   conversation?: Conversation;

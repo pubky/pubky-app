@@ -151,6 +151,8 @@ describe('PubchiApplication app-open proactive', () => {
   const documents = new Map<string, string>();
 
   beforeEach(() => {
+    // The clock hours of the cases below. Quiet hours follow the clock of the device.
+    vi.stubEnv('TZ', 'UTC');
     sessionIdentity.pubky = OWNER;
     sessionIdentity.capabilities = ['/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'];
     setPubchiEnv();
@@ -182,6 +184,7 @@ describe('PubchiApplication app-open proactive', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled];
     delete process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiApiUrl];
     resetRuntimeConfigForTests();

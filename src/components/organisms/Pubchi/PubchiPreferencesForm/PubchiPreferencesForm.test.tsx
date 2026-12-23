@@ -7,7 +7,6 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { PubchiPreferencesForm } from './PubchiPreferencesForm';
-import { quietHourOptions } from './PubchiPreferencesForm.utils';
 
 const OWNER = 'a'.repeat(52);
 const config: PubchiConfigV1 = {
@@ -36,11 +35,6 @@ const config: PubchiConfigV1 = {
 
 vi.mock('@/controllers/pubchi/pubchi', () => ({ PubchiController: { savePubchiConfig: vi.fn() } }));
 vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
-
-function stubTimeZone(timeZone: string) {
-  const options = new Intl.DateTimeFormat().resolvedOptions();
-  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ ...options, timeZone });
-}
 
 describe('PubchiPreferencesForm', () => {
   beforeEach(() => {
@@ -114,18 +108,20 @@ describe('PubchiPreferencesForm', () => {
     }
   });
 
-  it('shows the saved UTC quiet hours in local time', () => {
-    stubTimeZone('Asia/Kolkata');
+  it('offers every hour of the clock once and shows the saved ones', async () => {
+    Element.prototype.hasPointerCapture = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+    const user = userEvent.setup();
+    usePubchiStore.getState().setConfig({ ...config, ext: { quiet_hours_local: { start: 23, end: 6 } } }, OWNER);
     render(<PubchiPreferencesForm />);
-    expect(screen.getByRole('combobox', { name: 'Quiet hours start' })).toHaveTextContent('3:30 AM');
-    expect(screen.getByRole('combobox', { name: 'Quiet hours end' })).toHaveTextContent('12:30 PM');
-  });
-});
+    const start = screen.getByRole('combobox', { name: 'Quiet hours start' });
+    expect(start).toHaveTextContent('11:00 PM');
+    expect(screen.getByRole('combobox', { name: 'Quiet hours end' })).toHaveTextContent('6:00 AM');
 
-describe('quietHourOptions', () => {
-  it('offers every UTC hour once, in the order of the local clock', () => {
-    const options = quietHourOptions('America/New_York', new Date('2026-12-22T12:00:00Z'));
-    expect(options.map((option) => option.utcHour).slice(0, 3)).toEqual([5, 6, 7]);
-    expect(new Set(options.map((option) => option.utcHour)).size).toBe(24);
+    await user.click(start);
+    const options = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options).toHaveLength(24);
+    expect(options.slice(0, 3)).toEqual(['12:00 AM', '1:00 AM', '2:00 AM']);
+    expect(new Set(options).size).toBe(24);
   });
 });

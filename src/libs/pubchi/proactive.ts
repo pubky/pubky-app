@@ -6,6 +6,7 @@
  * one the user types.
  */
 
+import { z } from 'zod';
 import type { PubchiConfigV1 } from './schemas/config';
 
 export const PROACTIVE_QUESTION = 'What did I miss?';
@@ -15,15 +16,20 @@ export const DEFAULT_PROACTIVE = {
   max_suggestions_per_day: 1,
   quiet_hours_utc: { start: 22, end: 7 },
 } as const;
+/** Hours on the user's own clock. */
+export const DEFAULT_QUIET_HOURS: QuietHours = { start: 22, end: 7 };
 
 export const PROACTIVE_DISMISS_PREFIX = 'pubchi-proactive-dismiss:';
 export const PROACTIVE_CLAIM_PREFIX = 'pubchi-proactive-claim:';
 export const PROACTIVE_LOCK_PREFIX = 'pubchi-proactive-';
 
-export type QuietHoursUtc = { start: number; end: number };
+export type QuietHours = { start: number; end: number };
+
+const dayHour = z.number().int().min(0).max(23);
+const quietHoursSchema = z.object({ start: dayHour, end: dayHour });
 
 export type ProactiveGateInput = {
-  quietHoursUtc: QuietHoursUtc;
+  quietHours: QuietHours;
   nowMs: number;
   visible: boolean;
   askedToday: boolean;
@@ -32,8 +38,8 @@ export type ProactiveGateInput = {
 
 export type ProactiveSkipReason = 'hidden' | 'quiet-hours' | 'asked-today' | 'deduped';
 
-export function utcHour(nowMs: number): number {
-  return new Date(nowMs).getUTCHours();
+export function localHour(nowMs: number): number {
+  return new Date(nowMs).getHours();
 }
 
 export function utcDayKey(nowMs: number): string {
@@ -111,17 +117,17 @@ export async function withProactiveDayLock<T>(
 }
 
 /** Inclusive of `start`, exclusive of `end`. Wrap-around (22→7) is quiet. */
-export function isQuietHour(hourUtc: number, quiet: QuietHoursUtc): boolean {
+export function isQuietHour(hour: number, quiet: QuietHours): boolean {
   if (quiet.start === quiet.end) return false;
-  if (quiet.start < quiet.end) return hourUtc >= quiet.start && hourUtc < quiet.end;
-  return hourUtc >= quiet.start || hourUtc < quiet.end;
+  if (quiet.start < quiet.end) return hour >= quiet.start && hour < quiet.end;
+  return hour >= quiet.start || hour < quiet.end;
 }
 
 export function decideProactiveAsk(
   input: ProactiveGateInput,
 ): { ok: true } | { ok: false; reason: ProactiveSkipReason } {
   if (!input.visible) return { ok: false, reason: 'hidden' };
-  if (isQuietHour(utcHour(input.nowMs), input.quietHoursUtc)) return { ok: false, reason: 'quiet-hours' };
+  if (isQuietHour(localHour(input.nowMs), input.quietHours)) return { ok: false, reason: 'quiet-hours' };
   if (input.existingSuggestionId) return { ok: false, reason: 'deduped' };
   if (input.askedToday) return { ok: false, reason: 'asked-today' };
   return { ok: true };
@@ -129,6 +135,32 @@ export function decideProactiveAsk(
 
 export function proactiveFromConfig(config: PubchiConfigV1 | null | undefined): PubchiConfigV1['proactive'] {
   return config?.proactive ?? { ...DEFAULT_PROACTIVE };
+}
+
+/**
+ * The part of the config that holds the quiet hours. Only the App checks them, on the user's own device, so they are
+ * plain clock hours: they stay the same when the clock changes, and the public file does not tell the time zone.
+ * The UTC hours are a required field of the contract. They go back to the default, or both together would tell it.
+ */
+export function quietHoursConfig(quiet: QuietHours) {
+  return {
+    proactive: { quiet_hours_utc: { ...DEFAULT_PROACTIVE.quiet_hours_utc } },
+    ext: { quiet_hours_local: { start: quiet.start, end: quiet.end } },
+  };
+}
+
+/**
+ * A config from before the clock hours has only UTC hours, which are read with today's offset. The default there was
+ * nobody's choice, so it means the default hours of the clock.
+ */
+export function quietHoursFromConfig(config: PubchiConfigV1 | null | undefined, nowMs = Date.now()): QuietHours {
+  if (!config) return DEFAULT_QUIET_HOURS;
+  const local = quietHoursSchema.safeParse(config.ext?.quiet_hours_local);
+  if (local.success) return local.data;
+  const { start, end } = config.proactive.quiet_hours_utc;
+  const { quiet_hours_utc: untouched } = DEFAULT_PROACTIVE;
+  if (start === untouched.start && end === untouched.end) return DEFAULT_QUIET_HOURS;
+  return { start: localHour(utcAtHour(nowMs, start)), end: localHour(utcAtHour(nowMs, end)) };
 }
 
 /** The stored daily number is older than the on/off switch. Zero still means off, any other number means one. */
@@ -185,15 +217,20 @@ function utcAtHour(nowMs: number, hour: number, dayOffset = 0): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + dayOffset, hour, 0, 0, 0);
 }
 
-/** Next UTC instant that is outside quiet hours. Receiver clock. */
-export function nextEligibleWindowMs(nowMs: number, quiet: QuietHoursUtc): number {
-  if (!isQuietHour(utcHour(nowMs), quiet)) return nowMs;
-  const endToday = utcAtHour(nowMs, quiet.end);
-  return endToday > nowMs ? endToday : utcAtHour(nowMs, quiet.end, 1);
+function localAtHour(nowMs: number, hour: number, dayOffset = 0): number {
+  const date = new Date(nowMs);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + dayOffset, hour).getTime();
 }
 
-/** Once today's question is used, wait until the next UTC day that is outside quiet hours. */
-export function nextCapResetMs(nowMs: number, quiet: QuietHoursUtc): number {
+/** The next moment that is outside quiet hours, by this device's clock. */
+export function nextEligibleWindowMs(nowMs: number, quiet: QuietHours): number {
+  if (!isQuietHour(localHour(nowMs), quiet)) return nowMs;
+  const endToday = localAtHour(nowMs, quiet.end);
+  return endToday > nowMs ? endToday : localAtHour(nowMs, quiet.end, 1);
+}
+
+/** Once today's question is used, wait for the next UTC day and the end of quiet hours in it. */
+export function nextCapResetMs(nowMs: number, quiet: QuietHours): number {
   return nextEligibleWindowMs(utcAtHour(nowMs, 0, 1), quiet);
 }
 

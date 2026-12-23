@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { type Control, Controller } from 'react-hook-form';
 import { Button } from '@/atoms/Button/Button';
@@ -18,7 +17,6 @@ import {
   type PubchiPreferencesFormData,
 } from '@/hooks/usePubchiPreferences/usePubchiPreferences.types';
 import { ControlledInputField } from '@/molecules/ControlledInputField/ControlledInputField';
-import { quietHourOptions } from './PubchiPreferencesForm.utils';
 
 export const PUBCHI_PREFERENCES_SURFACE = 'pubchi-preferences';
 
@@ -40,13 +38,10 @@ export function PubchiPreferencesForm({ lockedReason }: PubchiPreferencesFormPro
     pt: ui('portuguese'),
   };
   const lengthLabels = { short: ui('short'), medium: ui('medium'), long: ui('long') };
-  const [{ timeZone, hours }] = useState(() => {
-    const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return { timeZone: localZone, hours: quietHourOptions(localZone, new Date()) };
-  });
-  const hourOptions = hours.map(({ utcHour, date }) => ({
-    value: String(utcHour),
-    label: format.dateTime(date, { hour: 'numeric', minute: '2-digit', timeZone }),
+  // Clock hours without a day, so they are formatted in the zone they are written in.
+  const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
+    value: String(hour),
+    label: format.dateTime(Date.UTC(2026, 0, 1, hour), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }),
   }));
 
   return (

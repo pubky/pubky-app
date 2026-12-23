@@ -66,6 +66,19 @@ describe('Pubchi sync subscriptions', () => {
   });
 });
 
+describe('Pubchi sync on plain HTTP', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('loads without crypto.randomUUID, which browsers offer only on HTTPS and localhost', async () => {
+    vi.resetModules();
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(import('./pubchi-sync')).resolves.toHaveProperty('publishPubchiSync');
+  });
+});
+
 describe('Pubchi sync between tabs', () => {
   // The browser's own channel: it delivers a message to every other channel, those of the same tab included.
   it('does not tell a tab about its own change, but tells it about a change in another tab', async () => {

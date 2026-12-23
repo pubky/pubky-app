@@ -5,6 +5,7 @@ import {
   clearProactiveLocalState,
   decideProactiveAsk,
   DEFAULT_PROACTIVE,
+  DEFAULT_QUIET_HOURS,
   hasProactiveDayClaim,
   isProactiveEnabled,
   isQuietHour,
@@ -15,6 +16,8 @@ import {
   PROACTIVE_DISMISS_PREFIX,
   proactiveLockName,
   proactiveSuggestionId,
+  quietHoursConfig,
+  quietHoursFromConfig,
   setProactiveLocksForTests,
   utcDayKey,
   visibleProactiveSuggestions,
@@ -26,7 +29,7 @@ const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 const noon = Date.UTC(2026, 8, 21, 12, 0, 0);
 const quietHour = Date.UTC(2026, 8, 21, 23, 0, 0);
 const baseGate = {
-  quietHoursUtc: DEFAULT_PROACTIVE.quiet_hours_utc,
+  quietHours: DEFAULT_QUIET_HOURS,
   nowMs: noon,
   visible: true,
   askedToday: false,
@@ -35,16 +38,18 @@ const baseGate = {
 
 describe('pubchi app-open proactive coordinator helpers', () => {
   beforeEach(() => {
+    vi.stubEnv('TZ', 'UTC');
     localStorage.clear();
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     localStorage.clear();
     setProactiveLocksForTests(undefined);
   });
 
-  it('treats wrap-around quiet hours 22–7 UTC as quiet and 12:00 as eligible', () => {
-    const quiet = DEFAULT_PROACTIVE.quiet_hours_utc;
+  it('treats wrap-around quiet hours 22–7 as quiet and 12:00 as eligible', () => {
+    const quiet = DEFAULT_QUIET_HOURS;
     expect(isQuietHour(22, quiet)).toBe(true);
     expect(isQuietHour(6, quiet)).toBe(true);
     expect(isQuietHour(7, quiet)).toBe(false);
@@ -54,6 +59,35 @@ describe('pubchi app-open proactive coordinator helpers', () => {
     expect(decideProactiveAsk(baseGate)).toEqual({ ok: true });
     expect(nextEligibleWindowMs(quietHour, quiet)).toBe(Date.UTC(2026, 8, 22, 7, 0, 0));
     expect(nextCapResetMs(noon, quiet)).toBe(Date.UTC(2026, 8, 22, 7, 0, 0));
+  });
+
+  it('keeps quiet hours at the same clock time on both sides of a clock change', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    const quiet = quietHoursFromConfig(asOpaque<PubchiConfigV1>(quietHoursConfig({ start: 22, end: 7 })));
+    const at = (nowMs: number) => decideProactiveAsk({ ...baseGate, quietHours: quiet, nowMs }).ok;
+    // 22:30 and 21:30 in New York, first in winter (UTC-5), then in summer (UTC-4).
+    expect([at(Date.UTC(2026, 0, 16, 3, 30)), at(Date.UTC(2026, 0, 16, 2, 30))]).toEqual([false, true]);
+    expect([at(Date.UTC(2026, 6, 16, 2, 30)), at(Date.UTC(2026, 6, 16, 1, 30))]).toEqual([false, true]);
+    // The clock goes forward in the night of 8 March, so 07:00 is one hour closer.
+    expect(nextEligibleWindowMs(Date.UTC(2026, 2, 8, 3, 30), quiet)).toBe(Date.UTC(2026, 2, 8, 11));
+  });
+
+  it.each([
+    ['America/Los_Angeles', { start: 19, end: 4 }],
+    ['Asia/Kolkata', { start: 8, end: 17 }],
+    ['UTC', { start: 3, end: 12 }],
+  ])('reads UTC hours saved before with the offset of %s', (timeZone, expected) => {
+    vi.stubEnv('TZ', timeZone);
+    const proactive = { ...DEFAULT_PROACTIVE, quiet_hours_utc: { start: 3, end: 12 } };
+    const read = (ext?: Record<string, unknown>) =>
+      quietHoursFromConfig(asOpaque<PubchiConfigV1>({ proactive, ext }), Date.UTC(2026, 11, 23, 12));
+    expect(read()).toEqual(expected);
+    // A value this version cannot read counts as missing.
+    expect(read({ quiet_hours_local: { start: 25, end: 7 } })).toEqual(expected);
+    // Nobody chose the default hours, so they are not converted.
+    const untouched = asOpaque<PubchiConfigV1>({ proactive: DEFAULT_PROACTIVE });
+    expect(quietHoursFromConfig(untouched)).toEqual(DEFAULT_QUIET_HOURS);
+    expect(quietHoursFromConfig(null)).toEqual(DEFAULT_QUIET_HOURS);
   });
 
   it('asks once per UTC day and dedupes an existing suggestion_id before a query', () => {

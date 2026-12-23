@@ -137,7 +137,7 @@ function normalizeSecretScan(raw: string): string {
  * Same rule as the service: a text made only of recovery words, or a valid recovery phrase anywhere inside it.
  * Counting words is not enough. It refused ordinary twelve-word sentences and missed phrases inside longer text.
  */
-function containsRecoveryPhrase(normalized: string): boolean {
+export function containsRecoveryPhrase(normalized: string): boolean {
   const tokens = normalized
     .toLowerCase()
     .split(/[\s,;:|/]+/)

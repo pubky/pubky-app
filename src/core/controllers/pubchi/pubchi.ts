@@ -6,6 +6,7 @@ import type {
   LoadedPubchi,
   OpenedPubchi,
   PubchiBindingRecordResult,
+  PubchiConfigChange,
   PubchiQuerySuccess,
 } from '@/application/pubchi/pubchi.types';
 import { PUBCHI_CAPABILITIES } from '@/config/auth';
@@ -767,7 +768,7 @@ export class PubchiController {
     return context;
   }
 
-  static async savePubchiConfig(partial: Partial<PubchiConfigV1>): Promise<PubchiConfigV1> {
+  static async savePubchiConfig(partial: PubchiConfigChange): Promise<PubchiConfigV1> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
     const { ownerPubky, pubchi } = usePubchiStore.getState();
     const shownBot = ownerPubky === ownerAtStart ? pubchi?.bot : undefined;

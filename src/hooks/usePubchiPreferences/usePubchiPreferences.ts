@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { PubchiConfigChange } from '@/application/pubchi/pubchi.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { usePubchiStoredForm } from '@/hooks/usePubchiStoredForm/usePubchiStoredForm';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { quietHoursConfig, quietHoursFromConfig } from '@/libs/pubchi/proactive';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -68,6 +70,7 @@ export function usePubchiPreferences() {
 function toFormValues(config: PubchiConfigV1 | null, displayName: string | undefined): PubchiPreferencesFormData {
   const defaults = pubchiPreferencesFormDefaults;
   if (!config) return { ...defaults, display_name: displayName ?? defaults.display_name };
+  const quiet = quietHoursFromConfig(config);
   return {
     display_name: config.display_name,
     language: PUBCHI_LANGUAGES.find((language) => language === config.language) ?? defaults.language,
@@ -75,38 +78,42 @@ function toFormValues(config: PubchiConfigV1 | null, displayName: string | undef
     include_sources: config.summary.include_sources,
     include_disagreement: config.summary.include_disagreement,
     proactive_enabled: config.proactive.enabled && config.proactive.max_suggestions_per_day > 0,
-    quiet_hours_start: config.proactive.quiet_hours_utc.start,
-    quiet_hours_end: config.proactive.quiet_hours_utc.end,
+    quiet_hours_start: quiet.start,
+    quiet_hours_end: quiet.end,
   };
 }
 
 /**
- * Only what the user edited, so a default on the screen never replaces a stored value. The saved config is merged
- * by group: a group has to be complete, and it keeps the values this form does not show.
+ * Only what the user edited, so a value on the screen never replaces one that another device changed meanwhile. The
+ * two quiet hours belong together.
  */
 function changedConfig(
   values: PubchiPreferencesFormData,
   edited: EditedFields,
   config: PubchiConfigV1 | null,
-): Partial<PubchiConfigV1> {
-  const changes: Partial<PubchiConfigV1> = {};
+): PubchiConfigChange {
+  const changes: PubchiConfigChange = {};
   if (edited.display_name) changes.display_name = values.display_name;
   if (edited.language) changes.language = values.language;
-  if (edited.summary_length || edited.include_sources || edited.include_disagreement) {
-    changes.summary = {
-      length: values.summary_length,
-      include_sources: values.include_sources,
-      include_disagreement: values.include_disagreement,
-    };
-  }
-  if (edited.proactive_enabled || edited.quiet_hours_start || edited.quiet_hours_end) {
-    const storedLimit = config?.proactive.max_suggestions_per_day ?? 1;
+  const summary: PubchiConfigChange['summary'] = {
+    ...(edited.summary_length ? { length: values.summary_length } : {}),
+    ...(edited.include_sources ? { include_sources: values.include_sources } : {}),
+    ...(edited.include_disagreement ? { include_disagreement: values.include_disagreement } : {}),
+  };
+  if (Object.keys(summary).length > 0) changes.summary = summary;
+  if (edited.proactive_enabled) {
     changes.proactive = {
       enabled: values.proactive_enabled,
       // A stored limit of 0 would keep the switch from doing anything.
-      max_suggestions_per_day: values.proactive_enabled ? Math.max(1, storedLimit) : storedLimit,
-      quiet_hours_utc: { start: values.quiet_hours_start, end: values.quiet_hours_end },
+      ...(values.proactive_enabled && config?.proactive.max_suggestions_per_day === 0
+        ? { max_suggestions_per_day: 1 }
+        : {}),
     };
+  }
+  if (edited.quiet_hours_start || edited.quiet_hours_end) {
+    const quiet = quietHoursConfig({ start: values.quiet_hours_start, end: values.quiet_hours_end });
+    changes.proactive = { ...changes.proactive, ...quiet.proactive };
+    changes.ext = quiet.ext;
   }
   return changes;
 }

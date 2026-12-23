@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { toast } from '@/molecules/Toaster/toast';
@@ -39,7 +39,11 @@ vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 
 type Hook = { current: ReturnType<typeof usePubchiPreferences> };
 
-function edit(hook: Hook, field: 'language' | 'include_disagreement' | 'proactive_enabled', value: string | boolean) {
+function edit(
+  hook: Hook,
+  field: 'language' | 'include_disagreement' | 'proactive_enabled' | 'quiet_hours_start',
+  value: string | boolean | number,
+) {
   act(() => hook.current.form.setValue(field, value as never, { shouldDirty: true }));
 }
 
@@ -50,6 +54,10 @@ describe('usePubchiPreferences', () => {
     usePubchiStore.getState().clear();
     usePubchiStore.getState().setConfig(config, OWNER);
     vi.mocked(PubchiController.savePubchiConfig).mockResolvedValue(config);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it('sends only the edited preference', async () => {
@@ -67,7 +75,7 @@ describe('usePubchiPreferences', () => {
     expect(result.current.form.getValues('language')).toBe('es');
   });
 
-  it('keeps the values this form does not show when it saves their group', async () => {
+  it('sends only the edited fields of a group, because another device can have changed the rest', async () => {
     const { result } = renderHook(() => usePubchiPreferences());
     edit(result, 'proactive_enabled', true);
     edit(result, 'include_disagreement', false);
@@ -76,9 +84,29 @@ describe('usePubchiPreferences', () => {
       await result.current.submit();
     });
 
-    expect(PubchiController.savePubchiConfig).toHaveBeenCalledWith({
-      summary: { length: 'short', include_sources: true, include_disagreement: false },
-      proactive: { enabled: true, max_suggestions_per_day: 4, quiet_hours_utc: { start: 22, end: 7 } },
+    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({
+      summary: { include_disagreement: false },
+      proactive: { enabled: true },
+    });
+  });
+
+  it('saves quiet hours as hours on the clock, and nothing that tells the time zone', async () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    const { result } = renderHook(() => usePubchiPreferences());
+    // A config from before: 3 and 12 are UTC hours, 22 and 7 in New York in December.
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12), toFake: ['Date'] });
+    const proactive = { ...config.proactive, quiet_hours_utc: { start: 3, end: 12 } };
+    act(() => usePubchiStore.getState().setConfig({ ...config, proactive }, OWNER));
+    expect(result.current.form.getValues()).toMatchObject({ quiet_hours_start: 22, quiet_hours_end: 7 });
+    edit(result, 'quiet_hours_start', 21);
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(PubchiController.savePubchiConfig).toHaveBeenCalledExactlyOnceWith({
+      proactive: { quiet_hours_utc: { start: 22, end: 7 } },
+      ext: { quiet_hours_local: { start: 21, end: 7 } },
     });
   });
 
@@ -94,7 +122,7 @@ describe('usePubchiPreferences', () => {
     });
 
     expect(PubchiController.savePubchiConfig).toHaveBeenCalledWith({
-      proactive: expect.objectContaining({ enabled: true, max_suggestions_per_day: 1 }),
+      proactive: { enabled: true, max_suggestions_per_day: 1 },
     });
   });
 

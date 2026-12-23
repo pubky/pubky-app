@@ -84,6 +84,28 @@ describe('PubchiConfigV1Schema', () => {
     });
   });
 
+  it('keeps a field that a newer version added inside a group', () => {
+    const newer = {
+      ...valid,
+      summary: { ...valid.summary, tone: 'dry' },
+      interests: { topics: [{ label: 'rust', weight: 2, since: 1 }], excluded_topics: [], muted: [] },
+      proactive: {
+        ...valid.proactive,
+        channel: 'push',
+        quiet_hours_utc: { ...valid.proactive.quiet_hours_utc, days: ['sat'] },
+      },
+      brain: { ...valid.brain, temperature: 0.2 },
+    };
+    expect(parsePubchiConfigV1(newer)).toEqual({ ok: true, value: newer });
+  });
+
+  it.each([
+    ['summary', { ...valid.summary, api_key: 'x' }],
+    ['brain', { ...valid.brain, note: 'sk-abcdefghijklmnopqrstuvwxyz' }],
+  ])('still refuses a secret in an unknown field of %s', (group, value) => {
+    expect(parsePubchiConfigV1({ ...valid, [group]: value })).toMatchObject({ ok: false, code: 'FORBIDDEN_SECRET' });
+  });
+
   it('rejects a forbidden-shaped value inside ext', () => {
     expect(parsePubchiConfigV1({ ...valid, ext: { credential: 'sk-abcdefghijklmnopqrstuvwxyz' } })).toMatchObject({
       ok: false,

@@ -1,5 +1,5 @@
 import { Keypair } from '@synonymdev/pubky';
-import { generateMnemonic } from 'bip39';
+import { generateMnemonic, wordlists } from 'bip39';
 import { describe, expect, it } from 'vitest';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { buildRequestContext, PRIVATE_CONTEXT_MAX_LENGTH, privateContextProblem } from './owner-context';
@@ -14,6 +14,12 @@ function config(overrides: Partial<PubchiConfigV1> = {}): PubchiConfigV1 {
     ...overrides,
   } as PubchiConfigV1;
 }
+
+const numbered = (phrase: string) =>
+  phrase
+    .split(' ')
+    .map((word, index) => `${index + 1}. ${word}`)
+    .join(' ');
 
 describe('privateContextProblem', () => {
   it.each([
@@ -35,6 +41,45 @@ describe('privateContextProblem', () => {
     },
   ])('finds $problem in $name', ({ text, problem }) => {
     expect(privateContextProblem(text)).toBe(problem);
+  });
+
+  const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+  const english = generateMnemonic().split(' ');
+  it.each([
+    ['numbered', numbered(english.join(' '))],
+    ['numbered without spaces', english.map((word, index) => `${index + 1}.${word}`).join('\n')],
+    ['joined with dashes', english.join('-')],
+    ['with a dot after each word', `Backup: ${english.join('. ')}. Keep it.`],
+    [
+      'in capital letters with brackets',
+      english.map((word, index) => `(${index + 1}) ${word.toUpperCase()}`).join(' '),
+    ],
+    ['with invisible characters inside the words', english.map((word) => `${word[0]}\u200b${word.slice(1)}`).join('-')],
+    ['in French', generateMnemonic(128, undefined, wordlists.french)],
+    ['in Spanish, numbered', numbered(generateMnemonic(128, undefined, wordlists.spanish))],
+    ['in Japanese', generateMnemonic(128, undefined, wordlists.japanese)],
+    ['in Korean', generateMnemonic(128, undefined, wordlists.korean)],
+    ['as a hex key', `my key is ${'0f'.repeat(32)}.`],
+    ['as a hex key with a prefix, in capitals', `0x${'AB'.repeat(32)}`],
+  ])('refuses a recovery phrase or key %s', (_name, about) => {
+    expect(privateContextProblem({ about })).toBe('secret');
+    expect(privateContextProblem({ instructions: about })).toBe('secret');
+  });
+
+  it.each([
+    ['a numbered list', '1. Answer briefly. 2. Name your sources. 3. Say when you are not sure. 4. Skip price talk.'],
+    ['words of the list that are no phrase', `I collect ${phrase.join(', ')} and other old words.`],
+    [
+      'a bulleted list of twelve words that all are in the list',
+      'art music travel science nature food energy history family market school space'
+        .split(' ')
+        .map((word) => `- ${word}`)
+        .join('\n'),
+    ],
+    ['a short commit hash', 'My project is at 9fcf2f1fb0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5.'],
+    ['a longer hex text', `The signature is ${'ab'.repeat(64)}.`],
+  ])('accepts %s', (_name, about) => {
+    expect(privateContextProblem({ about })).toBeNull();
   });
 
   it('counts a character outside the basic plane once, as the service does', () => {
