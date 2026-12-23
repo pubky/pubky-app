@@ -23,7 +23,7 @@ import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceCont
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
-import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { PinakesStatus, type TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import type { GenericResourcePreviewProps } from './GenericResourcePreview';
 import { useSlowRead } from './useSlowRead';
 
@@ -32,7 +32,7 @@ import { useSlowRead } from './useSlowRead';
  * `error` card without a name shows the link's preview instead. A `missing` or `unreachable` card
  * is still shown, since it tells the viewer something about the link.
  */
-function hasNothingToShow(card: TPinakesResourceDetail): boolean {
+function hasNothingToShow(card: TPinakesCardView): boolean {
   const status = getResourceStatus(card.status);
   return !card.name && (status === PinakesStatus.PENDING || status === PinakesStatus.ERROR);
 }
@@ -56,6 +56,7 @@ export function ResourcePreview(props: GenericResourcePreviewProps & { isOnScree
 
 function ResourcePreviewCard({
   url,
+  card: givenCard,
   isComposing = false,
   keepActions = false,
   isOnScreen,
@@ -78,6 +79,7 @@ function ResourcePreviewCard({
     isLoading,
     isResolving,
   } = usePinakesCard(url, {
+    ...(givenCard !== undefined ? { card: givenCard, isOnScreen } : {}),
     recheck: isOnScreen && !isComposing,
     recent: isRecent,
     resolve: isComposing,

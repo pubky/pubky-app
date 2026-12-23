@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -59,6 +59,12 @@ interface TimelineFeedContentProps {
   visualHiddenItemsNotice?: TimelineFeedVisualHiddenItemsNotice;
   /** Complete local collection membership in collection order; undefined while its local read resolves. */
   membershipPostIds?: string[];
+  /**
+   * What the feed lists in place of its stream's posts (Home's External resources). The feed's frame
+   * stays as it is, so `children` (the composer) keeps its place and its state across the switch; the
+   * stream is not read, polled or refreshed meanwhile.
+   */
+  list?: ReactNode;
 }
 
 interface TimelineFeedWithStreamProps {
@@ -74,6 +80,7 @@ interface TimelineFeedWithStreamProps {
   trailingSlot?: TimelineFeedTrailingSlot;
   visualHiddenItemsNotice?: TimelineFeedVisualHiddenItemsNotice;
   membershipPostIds?: TimelineFeedContentProps['membershipPostIds'];
+  list?: TimelineFeedContentProps['list'];
 }
 
 /**
@@ -95,6 +102,7 @@ export function TimelineFeedWithStream({
   trailingSlot,
   visualHiddenItemsNotice,
   membershipPostIds,
+  list,
 }: TimelineFeedWithStreamProps) {
   if (!streamId) {
     return <TimelineLoading />;
@@ -113,6 +121,7 @@ export function TimelineFeedWithStream({
       persistentHeader={persistentHeader}
       visualHiddenItemsNotice={visualHiddenItemsNotice}
       membershipPostIds={membershipPostIds}
+      list={list}
     >
       {children}
     </TimelineFeedContent>
@@ -145,6 +154,7 @@ function TimelineFeedContent({
   trailingSlot,
   visualHiddenItemsNotice,
   membershipPostIds,
+  list,
 }: TimelineFeedContentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const refreshContainerRef = pullToRefreshContainerRef ?? containerRef;
@@ -154,8 +164,10 @@ function TimelineFeedContent({
   const isCardsActive = layoutResolution?.isCardsActive ?? false;
   const isCollectionFeed = variant === TIMELINE_FEED_VARIANT.COLLECTION;
   const { mutedUserIdSet, isLoading: mutedUsersLoading } = useMutedUsers();
+  const hasOwnList = list !== undefined;
   const stream = useStreamPagination({
-    streamId,
+    // Inert while another list stands in for the posts
+    streamId: hasOwnList ? undefined : streamId,
     // Collections are finite (≤100 items per envelope spec) — fetch at the
     // Nexus max page size so the eager full load below takes ≤2 requests.
     ...(isCollectionFeed ? { limit: NEXUS_STREAM_MAX_LIMIT } : {}),
@@ -256,7 +268,7 @@ function TimelineFeedContent({
   const { state: pullState, pullDistance } = usePullToRefresh({
     containerRef: refreshContainerRef,
     onRefresh: refresh,
-    disabled: !enablePullToRefresh,
+    disabled: !enablePullToRefresh || hasOwnList,
   });
 
   useEffect(() => {
@@ -321,16 +333,20 @@ function TimelineFeedContent({
           {enablePullToRefresh && <PullToRefreshIndicator state={pullState} pullDistance={pullDistance} />}
           {shouldRenderChildren ? children : null}
           {persistentHeader}
-          <NewPostsSection
-            streamId={streamId}
-            variant={variant}
-            postIds={postIds}
-            mutedUserIdSet={mutedUserIdSet}
-            mutedUsersLoading={mutedUsersLoading}
-            loading={displayLoading}
-            prependPosts={prependPosts}
-          />
-          {isCardsActive ? (
+          {!hasOwnList && (
+            <NewPostsSection
+              streamId={streamId}
+              variant={variant}
+              postIds={postIds}
+              mutedUserIdSet={mutedUserIdSet}
+              mutedUsersLoading={mutedUsersLoading}
+              loading={displayLoading}
+              prependPosts={prependPosts}
+            />
+          )}
+          {hasOwnList ? (
+            list
+          ) : isCardsActive ? (
             <TimelineCardsPosts
               postIds={postIds}
               loading={displayLoading}

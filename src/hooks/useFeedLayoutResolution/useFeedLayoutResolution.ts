@@ -62,6 +62,18 @@ export function resolveFeedLayout({
   };
 }
 
+/** Home layout resolution without reading custom-feed route params (`useCustomFeed`). */
+export function useHomeFeedLayoutResolution(requestedLayoutOverride?: LayoutType): FeedLayoutResolution {
+  const homeLayout = useHomeStore((state) => state.layout);
+  const isPhoneViewport = useIsMobile({ breakpoint: 'md' });
+
+  return resolveFeedLayout({
+    requestedLayout: requestedLayoutOverride ?? homeLayout,
+    variant: TIMELINE_FEED_VARIANT.HOME,
+    isPhoneViewport,
+  });
+}
+
 export function useFeedLayoutResolution(
   variant: TimelineFeedVariant,
   requestedLayoutOverride?: LayoutType,

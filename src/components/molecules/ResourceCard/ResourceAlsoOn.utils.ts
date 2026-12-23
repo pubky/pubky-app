@@ -1,4 +1,4 @@
-import type { TPinakesAlsoOn, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesAlsoOn, TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import {
   getAlsoOnLink,
   getAlsoOnName,
@@ -177,7 +177,7 @@ export function pickAlsoOn(alsoOn: TPinakesAlsoOn[], own: TOwnService): TPinakes
  * The ⋯ menu's Also on: the card's other services, one row each, without its own service (the
  * card's header opens it), or `null` when that leaves none.
  */
-export function getMenuAlsoOn(card: TPinakesResourceDetail, url: string): TPinakesResourceDetail['also_on'] | null {
+export function getMenuAlsoOn(card: TPinakesCardView, url: string): TPinakesCardView['also_on'] | null {
   const { sourceUri, siteName } = getResourceLinks(card, url);
   const alsoOn = pickAlsoOn(card.also_on, { site: siteName, uris: [card.uri, url, sourceUri] });
   return alsoOn.length > 0 ? alsoOn : null;

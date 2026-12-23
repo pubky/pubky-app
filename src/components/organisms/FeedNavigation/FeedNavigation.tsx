@@ -18,6 +18,7 @@ import {
 } from '@/config/layoutClasses';
 import { FeedController } from '@/controllers/feed/feed';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { useHomeFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
@@ -28,8 +29,10 @@ import { cn } from '@/libs/utils/utils';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { REACH_FILTER_META } from '@/molecules/Filters/FilterReach/FilterReach';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { useHomeStore } from '@/stores/home/home.store';
 import { REACH } from '@/stores/home/home.types';
 import { CustomFeedDialog } from '../CustomFeedDialog/CustomFeedDialog';
+import { isHomeResourcesContent } from '../Timeline/Feed/TimelineFeed/TimelineFeedVisual.helpers';
 
 // Below lg the strip is a sticky tab bar under the compact mobile header:
 // the selected tab shows icon + label, the rest collapse to icon-only cells.
@@ -162,10 +165,14 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
     };
   };
 
-  // The first tab mirrors the reach selection the sidebar filter shows. The
-  // fallback covers a persisted reach outside the known set (corrupted or
-  // rolled-back storage) — better an All tab than a crashed feed page.
-  const selectedReach = useSelectedReachFilter();
+  // The first tab mirrors the reach selection the sidebar filter shows: for
+  // Home's External resources, the reach they are listed in. The fallback
+  // covers a persisted reach outside the known set (corrupted or rolled-back
+  // storage) — better an All tab than a crashed feed page.
+  const content = useHomeStore((state) => state.content);
+  const { isVisualActive } = useHomeFeedLayoutResolution();
+  const isHomeResources = isHomeResourcesContent(content, isVisualActive);
+  const selectedReach = useSelectedReachFilter({ resources: isHomeResources });
   const { labelKey: reachKey, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
   const reachLabel = reachText(reachKey);
   const isHomeActive = pathname === APP_ROUTES.HOME;

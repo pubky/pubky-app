@@ -94,4 +94,27 @@ describe('useOgMetadata', () => {
     await waitFor(() => expect(result.current).toEqual({ metadata: null, isLoading: false, error: null }));
     expect(requests).toHaveLength(0);
   });
+
+  it.each([
+    'https://alice@example.invalid/og-a',
+    'https://alice:secret@example.invalid/og-b',
+    'https://alice%40home:s%3Acret@example.invalid/og-c',
+    '<https://alice@example.invalid/og-d>',
+    'https://ali\tce:secret@example.invalid/og-f',
+    'https://example.invalid/og-g?u=https://alice:secret@other.invalid/',
+  ])('never sends %s, a link with a username or password', (url) => {
+    const { result } = renderHook(() => useOgMetadata(url));
+
+    expect(requests).toHaveLength(0);
+    expect(result.current).toEqual({ metadata: null, isLoading: false, error: null });
+  });
+
+  it('reads an ordinary link, @ in its path included', async () => {
+    const url = 'https://example.invalid/@alice/og-e';
+    const { result } = renderHook(() => useOgMetadata(url));
+    await requests[0].answer(preview('Title'));
+
+    expect(result.current.metadata?.title).toBe('Title');
+    expect(requests.map(({ address }) => address)).toEqual([`/api/og-metadata?url=${encodeURIComponent(url)}`]);
+  });
 });

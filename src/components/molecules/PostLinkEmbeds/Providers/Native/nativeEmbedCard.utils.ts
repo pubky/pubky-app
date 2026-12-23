@@ -1,5 +1,5 @@
 import { getResourcePost, hasNetworkLook } from '@/molecules/ResourceCard/ResourcePost';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { getNamedNativeEmbedCard } from './nativeEmbed.utils';
 
 /**
@@ -9,7 +9,7 @@ import { getNamedNativeEmbedCard } from './nativeEmbed.utils';
  * `nativeEmbed.utils` because it reads the post looks' code (`ResourcePost`), which only a card's own code loads:
  * `EmbedOnPress` tells a card it may show by `getNativeEmbedCandidate`, and its card (`EmbedOnPressCard`) by this.
  */
-export function getNativeEmbedCard(card: TPinakesResourceDetail | null | undefined): TPinakesResourceDetail | null {
+export function getNativeEmbedCard<T extends TPinakesCardView>(card: T | null | undefined): T | null {
   if (card && !card.name?.trim()) return hasNetworkLook(getResourcePost(card)) ? card : null;
   return getNamedNativeEmbedCard(card);
 }

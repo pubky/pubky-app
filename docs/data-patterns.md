@@ -560,8 +560,17 @@ the composer reads too). A platform's link loads `EmbedOnPress` (the link's own 
 or, as a post's embed with Pinakes, `NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once
 Pinakes has one, told without the post looks' code (`getNativeEmbedCandidate`: a named card, or a settled post with no
 name that carries `post`; the card's code keeps the latter only when its look draws it, `getNativeEmbedCard`, else shows
-the link's own card). The four networks' looks (`ResourcePostLooks`) load for a post of one of them only.
-`PlayerHost` stays in the root layout (ADR-0033): its frames must be there before a press. A unit
+the link's own card). The four networks' looks (`ResourcePostLooks`) load for a post of one of them only. A feed of
+external resources (`SearchResourceResults`: Home's, Search's External resources tab, a search of filters alone under
+Visual) loads when it is first picked, the timeline's loading rows holding its place; what a feed puts above its list
+(the composer) is mounted once, outside the split (in the feed's own frame, `TimelineFeedWithStream`), so what is typed there stays
+when the list arrives. Each settled card returned in `/v1/search` (`items`) is passed through `ResourceController.fetchSearchPage`, `useResourceSearch` and `ResourceItem` into `usePinakesCard` (`card`), so non-event search and Home External resources rows render directly with zero per-row `by-uri` reads (an owner rate-limit trade-off for Pinakes' per-minute budget: list rows omit `Details`-only fields such as place street addresses and book/recording `facts` lines, while `/resource?uri=` and selected map pins still read full `Details`). Settled `Event` search rows that omit `tz` and `all_day` render immediately with the search card as placeholder and read `by-uri` once on screen (`isOnScreen`) so dates and timezones render accurately instead of falling back to UTC (`pending` cards also settle by `by-uri`). A calendar's date in a search carries its calendar's `refs` and `collections`: with a link of its own (a Meetup date's page) it is a row of its own on that link, without them, so saving or removing the date never touches the saved calendar; with none (a holiday calendar's date) the row is the calendar, which reads its own card (`getResourceSearchRow`). A row whose card is not as specified (`type_path: null`) reads its link's own card too, and a malformed optional field of a resource read (`aliases: {}`) is left out of the row's card. Search's External resources section on the All tab (`SearchResources`) loads with the first
+search that renders it, with nothing in its place meanwhile (it shows only with rows to list); that is also without
+Pinakes, where a tag search lists the stream's resources. A search of a link or an identifier alone loads the list under
+every Content, never the section. The filter panel's External resources sections (`SearchResourceFilters`) load only
+with Pinakes configured, once External resources is picked or a link or an identifier is searched. So a feed of posts,
+`/search` without a search and a tag or text search of another Content fetch none of this. `PlayerHost` stays in the
+root layout (ADR-0033): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
 While the four looks load, the post's own footprint holds a look's place (`ResourcePostSkeleton`, drawn from what the
@@ -865,6 +874,82 @@ app's own audio player and its title opens the episode's own page; an episode's 
 the rows of a page read as one `by_ids` batch. When the show's feed lists older episodes than Pinakes keeps
 (`truncated`), the list ends with a row that opens the show on its own service (`getOlderEpisodesLink`: Apple Podcasts
 or Spotify first, the card's own link before its Also on, never a match by metadata).
+
+**External resources in feeds and search.** External resources is a Content filter of Home (`CONTENT.RESOURCES`,
+`useHomeResourceFeed`: every resource in the Home reach, defaulting Reach = All to Popular `activity` instead of Home's post-timeline `timeline` so unreferenced catalogue items appear, and keeping the Home sort for narrower reaches) and a tab of `/search` (`SearchResourceResults`; the
+All tab previews it, `SearchResources`), both listed by `ResourceTimelineFeed` from `useResourceSearch` →
+`ResourceController.fetchSearchPage`. Home lists them inside the feed's own frame, in place of its posts
+(`TimelineFeedWithStream`'s `list`): the composer above keeps its place, so a draft survives a switch between a post
+type and External resources, and no post stream is read, polled or refreshed meanwhile. A link or an identifier no post search takes (`useSearchCriteria`'s `resource`
+mode) searches external resources only, so `/search` shows the tab's list for it under every Content (`Search`): the
+link's card with what is related to it, and the list's own empty, failed and not-available states, where the preview,
+which hides with nothing to list, would leave the page blank. What is related waits for the read of the link's card
+(`useSearchResourceQuery`'s `card`): when that read fails, the list says so under the link with Try again, which reads
+the card again for every reader of it on the page (the list, the card on top and the filter panel's kinds: the count
+is the search store's `linkCardRetries`, session-only). Try again on a failed list likewise reads again every resource
+search of the page that Pinakes did not answer, so the filter panel's kinds and services come back with the list
+(`useResourceSearch`, the store's `resourceSearchRetries`; equal reads are one request); without Pinakes it says search is not available, with no
+retry. Pinakes ranks and filters (`PinakesService.search`,
+`buildResourceSearchParams`). When it fails on a first page, Nexus' resource stream
+(`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry
+(`isNexusRepresentable`: every resource or any of some tags, Recent, everyone, no other filter), and Search says so;
+any other query keeps the failure, never an unfiltered list. The All tab's preview is an optional section whose order
+nobody picked: when Pinakes fails it lists the stream's latest for the same tags where the stream can carry the rest
+of the search (`latestOnFailure`: any of some tags, everyone), and otherwise is not there, with no toast (its error is
+reported where it is thrown); the tab keeps its own failed state with Try again. The filters live in the URL
+(`useResourceSearchFilters`), so a shared link opens the tab and leaving it drops them (`useResourceFiltersTab`). The
+Visual layout has no such tab and its feed turns it into All: that is not leaving, so the filters stay, `/search`
+lists the search's external resources in columns with its filter panel (`Search`, `SearchFeedFilters`), Home shows
+its posts, and the tab opens again in another layout; a post type picked under Visual drops them. `/search` mounts no
+feed under that list, so the Content stays External resources there: the list and its panel stay when the last filter
+is reset, as the tab does in another layout, until another Content is picked, another search starts or the page is
+left. One condition decides it for the page and its panel (`useVisualResourceSearch`): the URL carries the filters, or
+the search is still the one they came with (kept for the session in the search store, never stored, and forgotten when
+`/search` unmounts) and the Content is still External resources. A stored External resources Content alone lists
+nothing: under Visual a search with no filter shows its posts, also the same search opened again from a post's tag, and
+the feed turns the Content into All. The kinds of a search (`useSearchResourceQuery`) are read with a catalogue-including order (`Relevance` for text, `Popular` otherwise, `Trending` with its `window` when Trending is picked, or `Recent` when Recent is picked) so unreferenced catalogue items stay counted in Kind facets; the kinds query omits `boost`, requests `facet=type` only, and is skipped completely (sharing the main query's `typeFacets`) when the main query itself reads the unfiltered set in that order. On `SearchResourceFilters`, unpicked service counts share the main query's `hostFacets`, and picked services read `limit=1` `facet=host` with no `boost`. A
+kind stands for schema.org types (`RESOURCE_KINDS`, sent as `type=`, subtypes included). A type's chip says the plural
+of the word its card says, both from one table (`RESOURCE_TYPE_WORDS` in `pipes/resource/resource.labels.ts`: the card
+reads `one` through `getResourceTypeWords`, the chip `many` through `getResourceTypePluralWords`; Song / Songs, Movie /
+Movies, `CafeOrCoffeeShop` Café / Cafés; a type not in the table reads as its schema.org name in words on both). The
+Service rows (music, videos, podcasts: `getResourceServices`) name a service as every service is named
+(`getServiceName`: the host facet's `site`, else the host without `www.`, for a listed host and for a picked one the
+search does not list), one row per name with all its hosts: `www.netflix.com` and `netflix.com` without a `site` are
+one row "netflix.com" that turns both hosts on, each sent as it is (`host=`). A row's icon is its first host's, from
+`/api/favicon` (`ResourceSourceIcon`: the host as the facet gives it, then its parent domain's, then a globe), unless
+the host has a listed or bundled icon, as on a card (`FAVICON_OVERRIDES`, `BRAND_ICONS`). Reach is All, Following or
+Friends, and My network (`wot_2`) only where `isPinakesReachSetServed` (`toResourceSearchReach`). On Home, a reach
+they are not searched in (Tagged as, whatever reach is under it, Me, My network without reach sets, every reach but All
+without Pinakes: `getResourceHiddenReaches`) is All for the search, the filter and the Home tab alike, from one hook
+(`useSelectedReachFilter` with `resources`); the store keeps the selection, so the posts are in it again. A page has
+`PINAKES_SEARCH_PAGE_SIZE` rows and is answered from the cache for `PINAKES_SEARCH_STALE_MS`. A link with a username
+or password is never sent (`hasCredentialLink`, `isResolvableLink`: the hooks that build a search check it, and so
+do `PinakesService.search` for its text parameters and `isNexusRepresentable` for the stream's tags, whoever calls),
+and the search bar refuses it with a toast before it reaches the recent searches or the URL (`SearchInput`,
+`useTagSearch`). An input that is one address is read as the browser's URL parser reads it, so a space belongs to its
+username or password (`https://alice:p w@host`). In a longer text, a link whose username or password a space splits
+is caught before the text is split into words (`hasSpacedCredentials`). A link starts at `scheme://`, or at `http:` /
+`https:` with no, one or back slashes, as a browser reads them; its address ends at a `/`, `?`, `#` or `\`. The stretch
+from there to an `@` in that address is refused where its first word holds a `:` (`listen https://alice:p w@host`, a
+port: `https://host:8080 thanks @alice`), or, checked at every `@` that ends a word, where a `:` comes before that `@`
+(`go https://a b: p@host`, username `a%20b`, password `%20p`, also with a mention after it:
+`go https://a b: p@host thanks @alice`) or the link starts the text (`https://my user@host`). An `@` after a space is
+always read as a mention, so an ordinary mention after a link is searched (`https://host thanks @alice`,
+`https://host at 10:30 @alice`, `link https://host re: @alice`, and so `go https://a b: p @host` too); the rest of the
+text is read word by word.
+Two entry points open a search of filters alone:
+a profile's menu, "Links shared by <name>" (`useProfileMenuActions` → `getResourceSearchUrl({ author })`,
+`/search?by=`), and a collection that holds links, "Search its links" (`CollectionHero` →
+`getResourceSearchUrl({ inCollection })`, `/search?in=`). Without Pinakes (`isPinakesConfigured`) the stream is the
+only source, so the search is what it carries (`useSearchResourceQuery`): Home's External resources and a tag search
+list the latest tagged from everyone, the filter panel is not shown (`SearchResourceFilters`), Reach lists All alone,
+a filter a URL still carries is neither applied nor opens the tab, and neither entry point is offered; a text, a link,
+an identifier, or `?by=`/`?in=` with a text or tags has no source there, and the list says search is not available; a
+`?by=`/`?in=` URL alone is no search there, and `/search` shows its empty state, as without them (`Search`,
+`SearchFeedFilters`). A card's tag bar
+offers its catalogue's `labels` as suggested tags (`getSuggestedTags`, `PostTag`'s `suggested` variant, the `Tag`
+atom's "+"): a press adds the viewer's tag. The pressed chip goes with it, so a focus it held moves to the suggestion
+that took its place, else the one before it, else the added tag's chip.
 
 ## Quick Checklist
 

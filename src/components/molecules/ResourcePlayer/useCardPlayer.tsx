@@ -5,7 +5,7 @@ import { pauseMedia, tellsWhenPlaying } from '@/libs/utils/mediaPlayback';
 import { getResourceStatus, playsInCard } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getResourcePost, hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
-import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { PinakesStatus, type TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { CARD_PLAYER, getCategoryPlayers } from './playerCategories';
 import { usePlayerHost, usePlaysElsewhere } from './PlayerHost';
@@ -115,7 +115,7 @@ export interface CardPlayerOptions {
  * @param surface - What the action row sits on (`ResourceActions`' `surface`): `default` on the resource page
  */
 export function useCardPlayer(
-  card: TPinakesResourceDetail | null,
+  card: TPinakesCardView | null,
   href?: string | null,
   surface?: PostActionSurface,
   { preview = false, previewImage = null }: CardPlayerOptions = {},

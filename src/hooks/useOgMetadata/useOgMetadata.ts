@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { hasCredentialLink } from '@/pipes/resource/resource.search';
 
 export interface OgMetadata {
   url: string;
@@ -58,13 +59,15 @@ function fetchMetadata(apiUrl: string): Promise<OgMetadata> {
  * - Loading and error states, each of the current `url` only: a link replaced by another is loading
  *   from its first render, and what the old one's request answers later is cached, never shown for it
  *
- * @param url - The URL to fetch metadata for
+ * @param givenUrl - The URL to fetch metadata for
  * @returns Metadata, loading state, and error
  *
  * @example
  * const { metadata, isLoading, error } = useOgMetadata('https://example.com');
  */
-export function useOgMetadata(url: string | null) {
+export function useOgMetadata(givenUrl: string | null) {
+  // A link that carries credentials (`user:password@`) is never sent to be read.
+  const url = givenUrl && !hasCredentialLink(givenUrl) ? givenUrl : null;
   // What the last read answered, for the link it was asked for only: another link has none of it.
   const [read, setRead] = useState<{ url: string; metadata: OgMetadata | null; error: Error | null } | null>(null);
 

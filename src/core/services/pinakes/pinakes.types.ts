@@ -1,12 +1,12 @@
 /**
  * Pinakes API shapes, hand-written from `GET <pinakes>/v1/openapi.json` (components `Card`,
  * `ResourceDetail` = `Card` + `Details`, `AlsoOn`, `OpenIn`, `GroupRef`, `GroupDetail`,
- * `SearchResponse`, `Facets`, `TypeFacet`, `Point`, `VenueRef`).
+ * `SearchResponse`, `Facets`, `TypeFacet`, `Point`, `VenueRef`, `OccurrenceKey`).
  *
  * `Card.credits` (`Credit`) is optional: not every Pinakes deployment sends it yet.
  *
  * Only the fields the app reads are typed; the API carries more (`bbox`, `from`, `maybe_same`,
- * `occurrence`, ...). Fields the schema lists as required are required here; every other field is
+ * ...). Fields the schema lists as required are required here; every other field is
  * optional and nullable, as the schema declares it ("Absent values are null").
  * The captured responses in `./fixtures` are checked against these types in `pinakes.test.ts`.
  */
@@ -220,6 +220,25 @@ export interface TPinakesBecause {
   taggers: string[];
 }
 
+/**
+ * `OccurrenceKey`: which instance of a calendar feed an occurrence's card is. Every occurrence of a
+ * feed carries the feed's `id`, `uri` and `refs`: `uid` (with `recurrence_id` for one date of a
+ * repeating event) and the card's `start` tell the instances apart.
+ */
+export interface TPinakesOccurrenceKey {
+  feed_id: string;
+  /** The feed's link: the one people tagged. */
+  feed_uri: string;
+  uid: string;
+  /** The date of a repeating event this instance is; `null` for a one-off one. */
+  recurrence_id?: string | null;
+  /**
+   * The instance's lifecycle: `scheduled`, `cancelled`, `postponed`, `rescheduled` or
+   * `moved_online`. The card's own `status` is the feed's read health.
+   */
+  status: string;
+}
+
 /** Who wrote a social post (`TPinakesPost.author`). */
 export interface TPinakesPostAuthor {
   name?: string | null;
@@ -300,7 +319,7 @@ export interface TPinakesPost {
   sensitive?: boolean | null;
 }
 
-/** `Card`: the one card every route returns for a resource. */
+/** `Card`: the one card every route returns for a resource or a calendar occurrence. */
 export interface TPinakesCard {
   /** Pinakes's own resource ID (32 lowercase hex). Join with Nexus by URI, never by this ID. */
   id: string;
@@ -341,8 +360,16 @@ export interface TPinakesCard {
    */
   post?: TPinakesPost | null;
   open_in: TPinakesOpenIn[];
+  /** On a calendar occurrence only: which feed instance the card is. */
+  occurrence?: TPinakesOccurrenceKey | null;
   /** On a `related` search row only (absent elsewhere and on older instances): why it is listed. */
   because?: TPinakesBecause | null;
+  /**
+   * The labels the card's catalogue gives it, valid tag labels kept apart from people's tags (a
+   * catalogue card nobody shared, a link built from one; `[]` on other search rows): offered as
+   * suggested tags. Absent on other cards and from an older Pinakes.
+   */
+  labels?: string[] | null;
   /** The referenced links that resolve to this card, most referenced first (at most 5). */
   refs: string[];
   /** How many public collection posts hold the card's link. */
@@ -375,6 +402,18 @@ export interface TPinakesRelated {
   /** RFC 3339. */
   at?: string | null;
 }
+
+/**
+ * A card returned by `/v1/search` (`TPinakesCard`) or a full detail read (`TPinakesResourceDetail`):
+ * `/v1/search` omits `Details`-only fields (`aliases`, `keys`, `facts`, `address`, `tz`, `all_day`,
+ * `venue`, `organizer`, `attendance`, `event_status`, `category`, `episodes`, `related`). Non-event
+ * search and Home list rows render immediately from `TPinakesCard` without per-row `by-uri` reads
+ * to stay within Pinakes' per-minute budget (trading `Details`-only fields like place street
+ * addresses and book/recording `facts` lines for 1-request page loads), while settled `Event` rows
+ * missing `tz`/`all_day` enrich via `by-uri` once on screen and `/resource?uri=` and selected map
+ * pins read full `Details`.
+ */
+export type TPinakesCardView = TPinakesCard & Partial<TPinakesResourceDetail>;
 
 /** `ResourceDetail`: a resource read (`by-uri`, `resources/{id}`), the card plus `Details`. */
 export interface TPinakesResourceDetail extends TPinakesCard {
@@ -432,12 +471,35 @@ export interface TPinakesTypeFacet {
   count: number;
 }
 
+/** `TagFacet`: one tag label and how many resources of the search carry it. */
+export interface TPinakesTagFacet {
+  label: string;
+  count: number;
+}
+
+/** `HostFacet`: one service (as `host=` takes it), the name cards show for it, and its links. */
+export interface TPinakesHostFacet {
+  host: string;
+  site: string;
+  count: number;
+}
+
+/** `CategoryFacet`: one category (as `category=` takes it: OpenStreetMap's `amenity/cafe`) and its links. */
+export interface TPinakesCategoryFacet {
+  category: string;
+  count: number;
+}
+
 /** `SearchResponse`: `GET /v1/search` (without `cluster`). */
 export interface TPinakesSearchResponse {
   items: TPinakesCard[];
   cursor?: string | null;
   reach_truncated: boolean;
+  /** Counts over the whole filtered set, with `facet=type,tags` (and `host`, `category`). */
   facets?: {
     type?: TPinakesTypeFacet[] | null;
+    tags?: TPinakesTagFacet[] | null;
+    host?: TPinakesHostFacet[] | null;
+    category?: TPinakesCategoryFacet[] | null;
   } | null;
 }
