@@ -110,5 +110,10 @@ describe('XPostVideo: picture-in-picture and the media session', () => {
     const long = getPostVideoSession({ ...post, text: 'x'.repeat(300) }, null, 'X', ui).title;
     expect(long.length).toBe(120);
     expect(long.endsWith('…')).toBe(true);
+    // An emoji at the cut stays whole, also one of several characters
+    const family = '👨‍👩‍👧';
+    const title = (text: string) => getPostVideoSession({ ...post, text }, null, 'X', ui).title;
+    expect(title(`${'x'.repeat(118)}${family}${'x'.repeat(5)}`)).toBe(`${'x'.repeat(118)}${family}…`);
+    expect(title(`${'x'.repeat(119)}${family}`)).toBe(`${'x'.repeat(119)}${family}`);
   });
 });

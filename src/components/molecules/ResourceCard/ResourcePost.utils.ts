@@ -1,6 +1,7 @@
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import { getLinkRanges } from '@/libs/post/postLinkUrl';
 import type { MediaSessionInfo } from '@/libs/utils/mediaSession';
+import { sliceGraphemes } from '@/libs/utils/truncate';
 import type { TPinakesCard, TPinakesPost, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import type { ResourcePost } from '../../../../messages/en-US.json';
 import { getHttpUrl, getLinkHost } from './ResourceCard.utils';
@@ -334,7 +335,7 @@ export function getAuthorUrl(
   }
 }
 
-/** How long a post's text may be as its video's title in the browser's media session. */
+/** How many characters, as read (an emoji is one), a post's text may have as its video's title in the media session. */
 const SESSION_TITLE_MAX = 120;
 
 /** The translator of a post's own words (`useTranslations('ResourcePost')`). */
@@ -352,7 +353,9 @@ export function getPostVideoSession(
   ui: TResourcePostTranslator,
 ): MediaSessionInfo {
   const text = post?.text?.replace(/\s+/g, ' ').trim() ?? '';
-  const title = text.length > SESSION_TITLE_MAX ? `${text.slice(0, SESSION_TITLE_MAX - 1).trimEnd()}…` : text;
+  const title = sliceGraphemes(text, SESSION_TITLE_MAX).truncated
+    ? `${sliceGraphemes(text, SESSION_TITLE_MAX - 1).text.trimEnd()}…`
+    : text;
   const author = [post?.authorName?.trim(), post?.handle ? `@${post.handle}` : null].filter(Boolean).join(' ');
   return { title: title || ui('video'), artist: author || null, album: siteName, artwork: [still, post?.avatar] };
 }
