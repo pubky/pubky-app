@@ -1410,6 +1410,67 @@ describe('PubchiApplication lifecycle', () => {
       expect(requests(HttpMethod.DELETE).slice(-2)).toEqual([ownerBindingUri(OWNER, bot), botUri(OWNER)]);
     });
 
+    it('deletes nothing when another device has replaced the Pubchi this tab shows', async () => {
+      const first = await create();
+      await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot: first.bot });
+      const second = await create();
+      await PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' });
+      const before = structuredClone([...documents.entries()]);
+      vi.mocked(HomeserverService.request).mockClear();
+
+      await expect(PubchiApplication.commitDeleteBinding({ owner: OWNER, bot: first.bot })).rejects.toThrow(
+        'BOT_MISMATCH',
+      );
+
+      expect(requests(HttpMethod.DELETE)).toEqual([]);
+      expect([...documents.entries()]).toEqual(before);
+      await expect(PubchiApplication.getActiveBinding(OWNER)).resolves.toMatchObject({ bot: second.bot });
+    });
+
+    it('changes no settings when this tab still shows a Pubchi that another tab has replaced', async () => {
+      const first = await create();
+      await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot: first.bot });
+      const second = await create();
+      const before = structuredClone([...documents.entries()]);
+
+      await expect(PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' }, first.bot)).rejects.toThrow(
+        'BOT_MISMATCH',
+      );
+      expect([...documents.entries()]).toEqual(before);
+
+      await expect(PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' }, second.bot)).resolves.toMatchObject({
+        bot: second.bot,
+        tier: 'assisted',
+      });
+    });
+
+    it('leaves a Pubchi that another device made while the files were being deleted', async () => {
+      const { bot } = await create();
+      const newer = { ...(documents.get(botUri(OWNER)) as object), bot: Keypair.random().publicKey.z32() };
+      const request = vi.mocked(HomeserverService.request).getMockImplementation()!;
+      vi.mocked(HomeserverService.request).mockImplementation(async (params) => {
+        const answer = await request(params);
+        if (params.method === HttpMethod.DELETE && params.url === ownerBindingUri(OWNER, bot)) {
+          documents.set(botUri(OWNER), newer);
+        }
+        return answer;
+      });
+
+      await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot });
+
+      expect(documents.get(botUri(OWNER))).toEqual(newer);
+      expect(documents.has(ownerBindingUri(OWNER, bot))).toBe(false);
+    });
+
+    it('finishes a removal that stopped after the pointer was gone', async () => {
+      const { bot } = await create();
+      documents.delete(botUri(OWNER));
+
+      await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot });
+
+      expect([...documents.keys()]).toEqual([]);
+    });
+
     it('keeps the bot pointer when the settings cannot be removed, so removal can be retried', async () => {
       const { bot } = await create();
       await PubchiApplication.savePubchiConfig(OWNER, { tier: 'assisted' });

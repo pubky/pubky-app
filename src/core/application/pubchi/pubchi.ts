@@ -420,13 +420,20 @@ export class PubchiApplication {
     return config;
   }
 
-  static async savePubchiConfig(owner: string, partial: Partial<PubchiConfigV1>): Promise<PubchiConfigV1> {
+  /** `shownBot` is the Pubchi this tab shows. The local binding is shared by all tabs and can already name a newer one. */
+  static async savePubchiConfig(
+    owner: string,
+    partial: Partial<PubchiConfigV1>,
+    shownBot?: string,
+  ): Promise<PubchiConfigV1> {
     // Taken before the wait for the lock, so a save that waited across a session change writes nothing.
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
     assertPubchiCapability(owner);
     // Also read before the wait: it names the bot whose settings the user changed.
     const binding = await LocalPubchiBindingService.readActive(owner);
-    if (!binding) throw pubchiValidationError('BOT_MISMATCH', 'savePubchiConfig');
+    if (!binding || (shownBot !== undefined && shownBot !== binding.bot)) {
+      throw pubchiValidationError('BOT_MISMATCH', 'savePubchiConfig');
+    }
     const url = pubchiConfigUri(owner);
     const saved = await withSyncLock(pubchiConfigLock(owner), 'exclusive', () =>
       retryHomeserverWriteAfterReread(fence, async () => {
@@ -995,12 +1002,15 @@ export class PubchiApplication {
       throw pubchiValidationError('PATH_FORBIDDEN', 'commitDeleteBinding');
     }
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
+    const { bot } = params;
     const pointer = await readBotIfPresent(params.owner);
-    const bot = pointer?.bot ?? params.bot;
+    // A tab opened before the Pubchi was replaced still shows the old one. It must not remove its successor.
+    if (pointer && pointer.bot !== bot) throw pubchiValidationError('BOT_MISMATCH', 'commitDeleteBinding');
     // The binding and the pointer go last, so an interrupted removal can be retried. A config left behind would
     // name the old bot, and the service refuses a new one until the two match.
-    const identity = [ownerBindingUri(params.owner, bot), botUri(params.owner)];
-    const files = (await listPubchiFiles(params.owner)).filter((url) => !identity.includes(url));
+    const bindingUrl = ownerBindingUri(params.owner, bot);
+    const pointerUrl = botUri(params.owner);
+    const files = (await listPubchiFiles(params.owner)).filter((url) => url !== bindingUrl && url !== pointerUrl);
     for (const url of files) {
       // Each file gets its own attempts, so one refused request in a long list does not stop the removal.
       await retryHomeserverWriteAfterReread(fence, () =>
@@ -1008,7 +1018,10 @@ export class PubchiApplication {
       );
     }
     fence.assertCurrent();
-    for (const url of identity) await deleteAndVerifyMissing(url, 'commitDeleteBinding');
+    await deleteAndVerifyMissing(bindingUrl, 'commitDeleteBinding');
+    // Another device can have made a new Pubchi while the files were deleted one by one.
+    const current = await readBotIfPresent(params.owner);
+    if (!current || current.bot === bot) await deleteAndVerifyMissing(pointerUrl, 'commitDeleteBinding');
     replacePendingDelegationDeletesForOwner(params.owner, []);
     clearLocalCursors(params.owner);
     await LocalPubchiRecordService.clearOwnerData(params.owner);

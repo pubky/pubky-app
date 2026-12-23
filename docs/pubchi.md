@@ -188,7 +188,9 @@ listed.
 
 Removing a Pubchi asks for confirmation, then deletes every file in both Pubchi folders
 and this browser's records, with the binding and `bot.json` last. An interrupted removal
-can be repeated. Deleting the account or downloading its data covers these folders only
+can be repeated. A tab removes, and changes the settings of, only the Pubchi it shows: when
+another tab or device has replaced it, nothing changes and the page loads the new one.
+Deleting the account or downloading its data covers these folders only
 when the session has the Pubchi grant; the delete dialog says so when it does not.
 
 Requests use a signed v2 envelope with audience, body digest, nonce, and expiry. These

@@ -3190,6 +3190,7 @@
     "couldNotCreate": "Pubchi tidak dapat dibuat. Coba lagi.",
     "removed": "Pubchi dihapus",
     "couldNotRemove": "Pubchi tidak dapat dihapus. Coba lagi.",
+    "replacedElsewhere": "Tidak ada yang dihapus. Pubchi Anda telah diganti di tab atau perangkat lain.",
     "wordsCleared": "Kata pemulihan dihapus setelah {minutes, number} menit",
     "wordsUnavailable": "Kata pemulihan tidak lagi tersedia",
     "backupConfirmed": "Kata pemulihan dikonfirmasi",

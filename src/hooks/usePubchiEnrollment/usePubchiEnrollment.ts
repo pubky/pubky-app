@@ -120,7 +120,7 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
   );
   const [backupOpen, setBackupOpen] = useState(false);
   // The recovery phrase lives only in memory, from creation until it is confirmed, dismissed or timed out.
-  const [backupAvailable, setBackupAvailable] = useState(false);
+  const [backupBot, setBackupBot] = useState<string>();
   const [backupPositions, setBackupPositions] = useState<number[]>([]);
   const [backupMinutesLeft, setBackupMinutesLeft] = useState(RECOVERY_PHRASE_TTL_MINUTES);
   const [backupController] = useState(() => new BotPhraseRevealController());
@@ -188,13 +188,13 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
     phraseTimerRef.current = undefined;
     backupController.clear();
     backupForm.reset(backupConfirmationDefaults);
-    setBackupAvailable(false);
+    setBackupBot(undefined);
     setBackupOpen(false);
   };
 
   const keepPhrase = ({ bot, phrase, expiresAt }: Pick<WaitingWords, 'bot' | 'phrase' | 'expiresAt'>): void => {
     backupController.set(phrase);
-    setBackupAvailable(true);
+    setBackupBot(bot);
     phraseBotRef.current = bot;
     phraseExpiresAtRef.current = expiresAt;
     if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
@@ -591,11 +591,12 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
     return ok;
   };
 
-  const remove = async (): Promise<boolean> => {
+  /** `bot` is the Pubchi on the screen when the user confirmed. Returns whether the question is settled. */
+  const remove = async (bot: string): Promise<boolean> => {
     if (!owner || !isCurrentOwner(owner)) return false;
     setLoading(true);
     try {
-      await PubchiController.commitDeleteBinding({ bot: browser.binding?.bot });
+      await PubchiController.commitDeleteBinding({ bot });
       if (!isCurrentOwner(owner)) return false;
       usePubchiStore.getState().clear();
       setBrowser(EMPTY_BROWSER_STATE);
@@ -603,7 +604,12 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
       dropWaitingWords();
       toast({ variant: 'default', title: t('removed'), dismissButton: true });
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof AppError && error.message === 'BOT_MISMATCH') {
+        // The controller has asked every open page to load the new one.
+        if (isCurrentOwner(owner)) toast({ variant: 'warning', title: t('replacedElsewhere'), dismissButton: true });
+        return true;
+      }
       toast({ variant: 'error', title: t('couldNotRemove'), dismissButton: true });
       return false;
     } finally {
@@ -806,7 +812,8 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
     saveConfig,
     creating: owner !== null && creatingOwner === owner,
     backupOpen,
-    backupAvailable,
+    // Words of a Pubchi that was replaced meanwhile would not open the one on the screen.
+    backupAvailable: backupBot !== undefined && backupBot === ownBot,
     backupPositions,
     backupMinutesLeft,
     backupController,

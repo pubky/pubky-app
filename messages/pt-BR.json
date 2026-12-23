@@ -3190,6 +3190,7 @@
     "couldNotCreate": "Não foi possível criar o Pubchi. Tente novamente.",
     "removed": "Pubchi removido",
     "couldNotRemove": "Não foi possível remover o Pubchi. Tente novamente.",
+    "replacedElsewhere": "Nada foi removido. Seu Pubchi foi substituído em outra aba ou em outro dispositivo.",
     "wordsCleared": "As palavras de recuperação foram apagadas após {minutes, number} minutos",
     "wordsUnavailable": "As palavras de recuperação não estão mais disponíveis",
     "backupConfirmed": "Palavras de recuperação confirmadas",

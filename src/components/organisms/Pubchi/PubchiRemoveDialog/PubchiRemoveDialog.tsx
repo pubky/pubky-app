@@ -33,8 +33,8 @@ export function PubchiRemoveDialog({ open, loading, onOpenChange, onConfirm }: P
             data-testid="pubchi-remove-confirm"
             disabled={loading}
             onClick={() =>
-              void onConfirm().then((removed) => {
-                if (removed) onOpenChange(false);
+              void onConfirm().then((settled) => {
+                if (settled) onOpenChange(false);
               })
             }
           >

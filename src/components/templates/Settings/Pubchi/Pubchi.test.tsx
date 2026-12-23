@@ -127,6 +127,8 @@ describe('PubchiSettings', () => {
     hookState.browserReady = true;
     hookState.creating = false;
     hookState.pubchi = undefined;
+    hookState.binding = undefined;
+    hookState.remove.mockReset().mockResolvedValue(true);
   });
 
   it('mounts the production settings surface', () => {
@@ -319,6 +321,38 @@ describe('PubchiSettings', () => {
     hookState.creating = false;
     rerender(<PubchiSettings />);
     expect(screen.getByTestId('pubchi-remove-bot')).toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'its own Pubchi', state: { pubchi: PUBCHI } },
+    { name: 'a shared one from the beta', state: { binding: { bot: PUBCHI.bot } } },
+  ])('removes $name, the one the user was asked about', async ({ state }) => {
+    Object.assign(hookState, state);
+    render(<PubchiSettings />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Pubchi' }));
+    fireEvent.click(screen.getByTestId('pubchi-remove-confirm'));
+
+    await waitFor(() => expect(screen.queryByTestId('pubchi-remove-dialog')).not.toBeInTheDocument());
+    expect(hookState.remove).toHaveBeenCalledExactlyOnceWith(PUBCHI.bot);
+  });
+
+  it('withdraws the question when another tab replaces the Pubchi it was about', async () => {
+    hookState.pubchi = PUBCHI;
+    const { rerender } = render(<PubchiSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Pubchi' }));
+    expect(screen.getByTestId('pubchi-remove-dialog')).toBeInTheDocument();
+
+    hookState.pubchi = { ...PUBCHI, bot: 'e'.repeat(52) };
+    rerender(<PubchiSettings />);
+
+    await waitFor(() => expect(screen.queryByTestId('pubchi-remove-dialog')).not.toBeInTheDocument());
+    expect(hookState.remove).not.toHaveBeenCalled();
+
+    // A failed reading can hide a Pubchi for a while. The old question must not come back with it.
+    hookState.pubchi = PUBCHI;
+    rerender(<PubchiSettings />);
+    expect(screen.queryByTestId('pubchi-remove-dialog')).not.toBeInTheDocument();
   });
 
   it('reads the browsers again on focus and can bring the user back without a page load', () => {

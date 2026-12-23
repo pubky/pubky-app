@@ -160,39 +160,24 @@ export class PubchiController {
     return pubchi;
   }
 
-  static async commitDeleteBinding(params: { bot?: string } = {}): Promise<void> {
+  /** `bot` is the Pubchi the user saw when they confirmed, so a replaced one is not removed in its place. */
+  static async commitDeleteBinding({ bot }: { bot: string }): Promise<void> {
     if (!isPubchiEnabled()) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
         service: ErrorService.Pubchi,
         operation: 'commitDeleteBinding',
       });
     }
-    const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
-    if (params.bot !== undefined && !isPubkyId(params.bot.trim())) {
+    const owner = useAuthStore.getState().selectCurrentUserPubky();
+    if (!isPubkyId(bot)) {
       throw Err.validation(ValidationErrorCode.FORMAT_ERROR, 'INVALID_PUBKY', {
         service: ErrorService.Pubchi,
         operation: 'commitDeleteBinding',
       });
     }
-    const requestedBot = params.bot?.trim();
-    if (requestedBot) {
-      await PubchiApplication.commitDeleteBinding({ owner: ownerAtStart, bot: requestedBot });
-      if (useAuthStore.getState().currentUserPubky === ownerAtStart) usePubchiStore.getState().clear();
-      publishPubchiSync(ownerAtStart, 'removed', requestedBot);
-      return;
-    }
-    const binding = await PubchiApplication.getActiveBinding(ownerAtStart);
-    const remote = await PubchiApplication.loadPubchi(ownerAtStart);
-    const bot = remote?.bot ?? binding?.bot;
-    if (!bot) {
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_NOT_FOUND', {
-        service: ErrorService.Pubchi,
-        operation: 'commitDeleteBinding',
-      });
-    }
-    await PubchiApplication.commitDeleteBinding({ owner: ownerAtStart, bot });
-    if (useAuthStore.getState().currentUserPubky === ownerAtStart) usePubchiStore.getState().clear();
-    publishPubchiSync(ownerAtStart, 'removed', bot);
+    await this.reloadWhenReplaced(owner, () => PubchiApplication.commitDeleteBinding({ owner, bot }));
+    if (useAuthStore.getState().currentUserPubky === owner) usePubchiStore.getState().clear();
+    publishPubchiSync(owner, 'removed', bot);
   }
 
   /**
@@ -760,6 +745,16 @@ export class PubchiController {
     }
   }
 
+  /** The Pubchi was replaced in another tab or on another device: every open page has to read it again. */
+  private static async reloadWhenReplaced<T>(owner: string, write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (isAppError(error) && error.message === 'BOT_MISMATCH') publishPubchiSync(owner, 'devices-changed');
+      throw error;
+    }
+  }
+
   static async savePubchiContext(
     partial: Pick<PubchiOwnerContextV1, 'about' | 'instructions'>,
   ): Promise<PubchiOwnerContextV1> {
@@ -774,12 +769,10 @@ export class PubchiController {
 
   static async savePubchiConfig(partial: Partial<PubchiConfigV1>): Promise<PubchiConfigV1> {
     const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
-    const config = await this.trackSave(() => PubchiApplication.savePubchiConfig(ownerAtStart, partial)).catch(
-      (error: unknown) => {
-        // The Pubchi was replaced on another device. Every open page has to read it again before a save can work.
-        if (isAppError(error) && error.message === 'BOT_MISMATCH') publishPubchiSync(ownerAtStart, 'devices-changed');
-        throw error;
-      },
+    const { ownerPubky, pubchi } = usePubchiStore.getState();
+    const shownBot = ownerPubky === ownerAtStart ? pubchi?.bot : undefined;
+    const config = await this.reloadWhenReplaced(ownerAtStart, () =>
+      this.trackSave(() => PubchiApplication.savePubchiConfig(ownerAtStart, partial, shownBot)),
     );
     const store = usePubchiStore.getState();
     if (useAuthStore.getState().currentUserPubky === ownerAtStart) {

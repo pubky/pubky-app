@@ -110,7 +110,7 @@ describe('PubchiController', () => {
     await expect(PubchiController.loadPubchi()).resolves.toBeUndefined();
     await expect(PubchiController.getCurrentDeviceSigner()).resolves.toBeUndefined();
     await expect(PubchiController.createPubchi({ displayName: 'Bot' })).rejects.toThrow('PUBCHI_DISABLED');
-    await expect(PubchiController.commitDeleteBinding()).rejects.toThrow('PUBCHI_DISABLED');
+    await expect(PubchiController.commitDeleteBinding({ bot: BOT })).rejects.toThrow('PUBCHI_DISABLED');
     await expect(
       PubchiController.fetchPubchiQuery({
         question: 'who tagged me?',
@@ -260,6 +260,17 @@ describe('PubchiController', () => {
     expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'devices-changed' }]);
   });
 
+  it('saves settings for the Pubchi this tab shows', async () => {
+    setPubchiEnv('true', 'https://pubchi.example.com');
+    const save = vi.spyOn(PubchiApplication, 'savePubchiConfig').mockResolvedValue({ display_name: 'New' } as never);
+    const shown = { bot: BOT, displayName: 'Old', createdAt: 1, backupConfirmedAt: null, verified: true };
+    usePubchiStore.getState().setPubchi(shown, OWNER);
+
+    await PubchiController.savePubchiConfig({ tier: 'assisted' });
+
+    expect(save).toHaveBeenCalledExactlyOnceWith(OWNER, { tier: 'assisted' }, BOT);
+  });
+
   it('keeps the saved settings when an opening that read them before the save ends later', async () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     const pass = Promise.withResolvers<Awaited<ReturnType<typeof PubchiApplication.openPubchi>>>();
@@ -313,28 +324,33 @@ describe('PubchiController', () => {
     expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'devices-changed' }]);
   });
 
-  it('passes an explicitly discovered binding bot to the application', async () => {
+  it('removes the Pubchi it was asked to remove and tells the other tabs which one', async () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     const deleteSpy = vi.spyOn(PubchiApplication, 'commitDeleteBinding').mockResolvedValue(undefined);
-    const activeSpy = vi.spyOn(PubchiApplication, 'getActiveBinding');
-    const loadSpy = vi.spyOn(PubchiApplication, 'loadPubchi');
 
     await PubchiController.commitDeleteBinding({ bot: BOT });
 
     expect(deleteSpy).toHaveBeenCalledWith({ owner: OWNER, bot: BOT });
     expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'removed', bot: BOT }]);
-    expect(activeSpy).not.toHaveBeenCalled();
-    expect(loadSpy).not.toHaveBeenCalled();
   });
 
-  it('throws instead of silently succeeding when no binding bot is resolvable', async () => {
+  it('refuses to remove something that is not a Pubky ID', async () => {
     setPubchiEnv('true', 'https://pubchi.example.com');
-    vi.spyOn(PubchiApplication, 'getActiveBinding').mockResolvedValue(undefined);
-    vi.spyOn(PubchiApplication, 'loadPubchi').mockResolvedValue(undefined);
     const deleteSpy = vi.spyOn(PubchiApplication, 'commitDeleteBinding');
 
-    await expect(PubchiController.commitDeleteBinding()).rejects.toThrow('PUBCHI_NOT_FOUND');
+    await expect(PubchiController.commitDeleteBinding({ bot: '../other' })).rejects.toThrow('INVALID_PUBKY');
     expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps the loaded Pubchi and has every open page read again when a removal was meant for a replaced one', async () => {
+    setPubchiEnv('true', 'https://pubchi.example.com');
+    vi.spyOn(PubchiApplication, 'commitDeleteBinding').mockRejectedValue(pubchiValidationError('BOT_MISMATCH', 'test'));
+    const clear = vi.spyOn(usePubchiStore.getState(), 'clear');
+
+    await expect(PubchiController.commitDeleteBinding({ bot: BOT })).rejects.toThrow('BOT_MISMATCH');
+
+    expect(clear).not.toHaveBeenCalled();
+    expect(RecordingBroadcastChannel.messages).toMatchObject([{ owner: OWNER, kind: 'devices-changed' }]);
   });
 
   it('fetchPubchiQuery delegates to the application when the panel is enabled', async () => {

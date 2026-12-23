@@ -42,7 +42,7 @@ export function PubchiSettings() {
   const router = useRouter();
   const [previousBrain, setPreviousBrain] = useState<PubchiBrainChoice | undefined>();
   const [approvalOpen, setApprovalOpen] = useState(false);
-  const [removeOpen, setRemoveOpen] = useState(false);
+  const [botToRemove, setBotToRemove] = useState<string>();
   const {
     form,
     backupForm,
@@ -84,6 +84,9 @@ export function PubchiSettings() {
     enabled,
   } = usePubchiEnrollment({ browsers: true, returnToSettings: () => router.push(SETTINGS_ROUTES.PUBCHI) });
   const loaded = loadState === 'ready';
+  const shownBot = pubchi?.bot ?? binding?.bot;
+  // The question was about a Pubchi that is no longer on the screen.
+  if (botToRemove !== undefined && botToRemove !== shownBot) setBotToRemove(undefined);
 
   // The sections appear only after the load, too late for the browser's own jump to `#tier` and the others.
   useEffect(() => {
@@ -175,7 +178,7 @@ export function PubchiSettings() {
                 tier={tier}
                 brainLabel={brain.execution === 'self-hosted' ? ui('ownEndpoint') : hostedModelName(brain.model_id)}
                 onBackup={backupAvailable && !needsReapproval ? openBackup : undefined}
-                onRemove={!needsReapproval ? () => setRemoveOpen(true) : undefined}
+                onRemove={!needsReapproval ? () => setBotToRemove(pubchi.bot) : undefined}
               />
               {loaded && !creating && !browserReady && !needsReapproval && pubchi.verified ? (
                 <Notice
@@ -255,7 +258,7 @@ export function PubchiSettings() {
                 className="self-start"
                 data-testid="pubchi-remove-bot"
                 disabled={locked}
-                onClick={() => setRemoveOpen(true)}
+                onClick={() => setBotToRemove(binding.bot)}
               >
                 {ui('remove')}
               </Button>
@@ -296,7 +299,12 @@ export function PubchiSettings() {
         onConfirm={confirmBackup}
         onLater={closeBackup}
       />
-      <PubchiRemoveDialog open={removeOpen} loading={loading} onOpenChange={setRemoveOpen} onConfirm={remove} />
+      <PubchiRemoveDialog
+        open={botToRemove !== undefined}
+        loading={loading}
+        onOpenChange={(open) => !open && setBotToRemove(undefined)}
+        onConfirm={async () => botToRemove !== undefined && remove(botToRemove)}
+      />
       <RingApprovalDialog open={approvalOpen} onOpenChange={setApprovalOpen} onApproved={reapprove} />
     </div>
   );

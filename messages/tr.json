@@ -3190,6 +3190,7 @@
     "couldNotCreate": "Pubchi oluşturulamadı. Tekrar deneyin.",
     "removed": "Pubchi kaldırıldı",
     "couldNotRemove": "Pubchi kaldırılamadı. Tekrar deneyin.",
+    "replacedElsewhere": "Hiçbir şey kaldırılmadı. Pubchi’niz başka bir sekmede veya cihazda yenisiyle değiştirildi.",
     "wordsCleared": "Kurtarma kelimeleri {minutes, number} dakika sonra silindi",
     "wordsUnavailable": "Kurtarma kelimeleri artık gösterilemiyor",
     "backupConfirmed": "Kurtarma kelimeleri doğrulandı",

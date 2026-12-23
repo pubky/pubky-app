@@ -933,32 +933,48 @@ describe('usePubchiEnrollment', () => {
     expect(usePubchiStore.getState().pubchi).toBeUndefined();
   });
 
-  it('passes the discovered binding bot through remove before showing success', async () => {
-    mocks.reconcile.mockResolvedValue(ACTIVE);
+  it('removes the Pubchi that was on the screen before showing success', async () => {
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.binding).toEqual(ACTIVE));
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
 
     await act(async () => {
-      await result.current.remove();
+      await result.current.remove(OWNER);
     });
 
     expect(mocks.remove).toHaveBeenCalledWith({ bot: OWNER });
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pubchi removed', variant: 'default' }));
   });
 
-  it('does not show removal success when no bot can be resolved', async () => {
-    mocks.reconcile.mockResolvedValue(undefined);
+  it('says that nothing was removed when the Pubchi was replaced, and settles the question', async () => {
+    mocks.load.mockResolvedValue(PUBCHI);
     mocks.remove.mockRejectedValue(
-      Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_NOT_FOUND', {
+      Err.validation(ValidationErrorCode.INVALID_INPUT, 'BOT_MISMATCH', {
         service: ErrorService.Pubchi,
         operation: 'commitDeleteBinding',
       }),
     );
     const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(result.current.binding).toBeUndefined());
+    await waitFor(() => expect(result.current.pubchi).toEqual(PUBCHI));
+
+    let settled: boolean | undefined;
+    await act(async () => {
+      settled = await result.current.remove(PUBCHI.bot);
+    });
+
+    expect(settled).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(mocks.toast.mock.calls.map(([notice]) => notice.title)).toEqual([
+      'Nothing was removed. Your Pubchi was replaced in another tab or on another device.',
+    ]);
+  });
+
+  it('does not show removal success when the removal fails', async () => {
+    mocks.remove.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
+    await waitFor(() => expect(result.current.loadState).toBe('ready'));
 
     await act(async () => {
-      await result.current.remove();
+      await result.current.remove(OWNER);
     });
 
     expect(mocks.toast).toHaveBeenCalledWith(
@@ -1089,6 +1105,12 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.backupOpen).toBe(false);
     expect(result.current.backupAvailable).toBe(true);
     expect(result.current.backupController.words()).toEqual([]);
+
+    // The words of one Pubchi are not offered for another that replaced it, and are not lost either.
+    act(() => usePubchiStore.getState().setPubchi({ ...PUBCHI, bot: 'e'.repeat(52) }, OWNER));
+    expect(result.current.backupAvailable).toBe(false);
+    act(() => usePubchiStore.getState().setPubchi(PUBCHI, OWNER));
+    expect(result.current.backupAvailable).toBe(true);
 
     act(() => result.current.openBackup());
     expect(result.current.backupController.words()).toHaveLength(12);
