@@ -29,12 +29,13 @@ export class TagController {
     params: TTagEventParams,
     onBeforeWrite?: (tagDocumentSha256: string) => Promise<void>,
   ) {
-    return TagApplication.commitCreate({
+    const results = await TagApplication.commitCreate({
       tagList: [TagNormalizer.from(params)],
       isCurrent: captureViewerSession(),
       preserveExisting: true,
       onBeforeWrite,
     });
+    return results?.[0];
   }
 
   static async materializeForDelete(params: TTagEventParams): Promise<void> {

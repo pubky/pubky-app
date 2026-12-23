@@ -3060,7 +3060,7 @@
     "timeout": "Pubchi terlalu lama menjawab. Coba lagi dalam satu menit.",
     "unavailable": "Pubchi sedang tidak tersedia. Coba lagi dalam satu menit.",
     "unfinished": "Pubchi tidak dapat menyelesaikan jawaban ini. Coba lagi dalam satu menit.",
-    "homeserver": "Data Anda tidak dapat dibaca dari homeserver Anda. Coba lagi dalam satu menit.",
+    "homeserver": "Homeserver Anda tidak merespons seperti yang diharapkan. Coba lagi dalam satu menit.",
     "readOnly": "Pubchi Anda berada di tingkat Hanya baca, jadi tidak dapat mengubah apa pun. Beralihlah ke tingkat Dibantu untuk menyetujui ini.",
     "expired": "Saran ini sudah kedaluwarsa. Tanyakan lagi untuk mendapatkan saran baru.",
     "targetChanged": "Postingan atau profil berubah setelah saran ini dibuat. Tanyakan lagi.",

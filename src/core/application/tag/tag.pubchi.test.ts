@@ -63,11 +63,9 @@ describe('Pubchi tag adoption', () => {
   it('preserves existing bytes, including extensions and their original formatting, without a PUT', async () => {
     const remote = encoded({ ...tagObject, created_at: 10, extension: { author: 'other-client' } });
     vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(remote);
-    await expect(commit()).resolves.toEqual({
-      tagUrl: tag.tagUrl,
-      alreadyExisted: true,
-      tagDocumentSha256: await sha256Hex(remote),
-    });
+    await expect(commit()).resolves.toEqual([
+      { tagUrl: tag.tagUrl, alreadyExisted: true, tagDocumentSha256: await sha256Hex(remote) },
+    ]);
     expect(HomeserverService.getFreshBytes).toHaveBeenCalledWith(tag.tagUrl, { notFoundAsNull: true });
     expect(HomeserverService.putBlob).not.toHaveBeenCalled();
     expect(LocalPostTagService.delete).not.toHaveBeenCalled();
@@ -83,7 +81,9 @@ describe('Pubchi tag adoption', () => {
         context: { statusCode: 503 },
       }),
     );
-    await expect(commit()).resolves.toMatchObject({ alreadyExisted: true, tagDocumentSha256: await sha256Hex(remote) });
+    await expect(commit()).resolves.toMatchObject([
+      { alreadyExisted: true, tagDocumentSha256: await sha256Hex(remote) },
+    ]);
     expect(retrySleep).toHaveBeenCalledOnce();
     expect(HomeserverService.getFreshBytes).toHaveBeenCalledTimes(2);
     expect(HomeserverService.putBlob).toHaveBeenCalledExactlyOnceWith({
@@ -137,17 +137,15 @@ describe('Pubchi tag adoption', () => {
       }),
     );
 
-    await expect(commit()).resolves.toEqual({
-      tagUrl: tag.tagUrl,
-      alreadyExisted: false,
-      tagDocumentSha256: await sha256Hex(tag.tagBody),
-    });
+    await expect(commit()).resolves.toEqual([
+      { tagUrl: tag.tagUrl, alreadyExisted: false, tagDocumentSha256: await sha256Hex(tag.tagBody) },
+    ]);
     expect(HomeserverService.putBlob).toHaveBeenCalledOnce();
   });
 
   it('does not claim identical bytes it never sent', async () => {
     vi.mocked(HomeserverService.getFreshBytes).mockResolvedValue(tag.tagBody);
-    await expect(commit()).resolves.toMatchObject({ alreadyExisted: true });
+    await expect(commit()).resolves.toMatchObject([{ alreadyExisted: true }]);
   });
 
   it('does not retry or write after the session changes during backoff', async () => {
@@ -180,10 +178,9 @@ describe('Pubchi tag adoption', () => {
   });
 
   it('writes the built bytes and hashes them only when the tag is absent', async () => {
-    await expect(commit()).resolves.toMatchObject({
-      alreadyExisted: false,
-      tagDocumentSha256: await sha256Hex(tag.tagBody),
-    });
+    await expect(commit()).resolves.toMatchObject([
+      { alreadyExisted: false, tagDocumentSha256: await sha256Hex(tag.tagBody) },
+    ]);
     expect(HomeserverService.putBlob).toHaveBeenCalledExactlyOnceWith({
       url: tag.tagUrl,
       blob: tag.tagBody,

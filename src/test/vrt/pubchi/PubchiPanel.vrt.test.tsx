@@ -50,7 +50,7 @@ vi.mock('@/hooks/usePubchiQuery/usePubchiQuery', () => ({
       result: mockQuery.answer ? ANSWER : undefined,
       errorCode: mockQuery.errorCode,
       loading: mockQuery.loading,
-      elapsedMs: mockQuery.elapsedMs,
+      waitingSince: mockQuery.loading ? Date.now() - mockQuery.elapsedMs : undefined,
       enabled: true,
       pubchiAvailable: true,
       signingAvailable: mockQuery.signingAvailable,

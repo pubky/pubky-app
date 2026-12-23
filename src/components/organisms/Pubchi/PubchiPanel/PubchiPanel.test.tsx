@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { buildUri } from 'pubky-social-specs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
 import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
@@ -63,7 +63,7 @@ const hookState = {
   result: undefined as PubchiQuerySuccess | undefined,
   errorCode: undefined as string | undefined,
   loading: false,
-  elapsedMs: 0,
+  waitingSince: undefined as number | undefined,
   enabled: true,
   pubchiAvailable: true as boolean | undefined,
   signingAvailable: true,
@@ -206,6 +206,10 @@ const ANSWER = {
 };
 
 describe('PubchiPanel', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     enrollmentState.syncStatus = 'idle';
     enrollmentState.loadState = 'ready';
@@ -225,7 +229,7 @@ describe('PubchiPanel', () => {
     hookState.pubchiAvailable = true;
     hookState.setupLoading = false;
     hookState.loading = false;
-    hookState.elapsedMs = 0;
+    hookState.waitingSince = undefined;
     hookState.result = undefined;
     hookState.errorCode = undefined;
     hookState.form.setValue.mockReset();
@@ -359,18 +363,21 @@ describe('PubchiPanel', () => {
     expect(region).toHaveAttribute('role', 'status');
     expect(region).toBeEmptyDOMElement();
 
+    vi.useFakeTimers();
     hookState.loading = true;
-    hookState.elapsedMs = 2_450;
+    hookState.waitingSince = Date.now();
     view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+    act(() => vi.advanceTimersByTime(14_900));
     expect(region).toHaveTextContent('Working on your answer…');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
     expect(cancel).toHaveBeenCalledOnce();
 
-    hookState.elapsedMs = 15_000;
-    view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+    act(() => vi.advanceTimersByTime(100));
     expect(region).toHaveTextContent('Still working on your answer…');
+    expect(screen.getByTestId('pubchi-answer-loading')).toHaveTextContent('Still working on your answer… 15 s');
 
     hookState.loading = false;
+    hookState.waitingSince = undefined;
     hookState.result = ANSWER;
     view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
     expect(screen.getByTestId('pubchi-live-region')).toBe(region);
@@ -1075,12 +1082,16 @@ describe('PubchiPanel', () => {
   });
 
   it('shows a skeleton and elapsed seconds while an answer is loading, then replaces it', () => {
+    vi.useFakeTimers();
     hookState.loading = true;
-    hookState.elapsedMs = 2450;
+    // The panel can be opened again in the middle of a wait.
+    hookState.waitingSince = Date.now() - 2_450;
     const view = render(<PubchiPanel open onOpenChange={() => {}} />);
 
     expect(screen.getByTestId('pubchi-answer-loading')).toBeInTheDocument();
     expect(screen.getByTestId('pubchi-answer-loading')).toHaveTextContent('Working on your answer… 2 s');
+    act(() => vi.advanceTimersByTime(750));
+    expect(screen.getByTestId('pubchi-answer-loading')).toHaveTextContent('Working on your answer… 3 s');
     expect(screen.queryByTestId('pubchi-answer')).not.toBeInTheDocument();
 
     hookState.loading = false;

@@ -33,7 +33,13 @@ export class TagApplication {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
   }
 
-  static async commitCreate({ tagList, isCurrent, preserveExisting = false, onBeforeWrite }: TCreateTagListInput) {
+  /** One result per tag, or `undefined` when the session changed before all of them were written. */
+  static async commitCreate({
+    tagList,
+    isCurrent,
+    preserveExisting = false,
+    onBeforeWrite,
+  }: TCreateTagListInput): Promise<TCreateTagResult[] | undefined> {
     const results: TCreateTagResult[] = [];
     // Sequential: a failed entry leaves no hidden in-flight writes for later tags.
     for (const { taggerId, taggedId, label, tagUrl, tagBody, taggedKind } of tagList) {
@@ -90,7 +96,7 @@ export class TagApplication {
           { mutationId: write.mutationId, isCurrent },
         );
     }
-    return results.length === 1 ? results[0] : results;
+    return results;
   }
 
   static async materializeForDelete({

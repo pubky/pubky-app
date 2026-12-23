@@ -1,7 +1,6 @@
 import { DatabaseErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import { Logger } from '@/libs/logger/logger';
 import { LocalPubchiRecordService } from '@/services/local/pubchi/records';
 import { rememberPendingDelegationDeletes } from './pending-delegation-deletes';
 import { bytesToHex } from './schemas/canonical';
@@ -10,7 +9,6 @@ const SPKI_PREFIX_LENGTH = 12;
 const Z32_ALPHABET = 'ybndrfg8ejkmcpqxot1uwisza345h769';
 export const DEVICE_DELEGATION_MAX_SECONDS = 7 * 24 * 60 * 60;
 export const DEVICE_DELEGATION_REFRESH_SECONDS = 2 * 24 * 60 * 60;
-const LEGACY_CURRENT_DEVICE_SIGNER_KEY = 'pubchi.deviceSigner';
 const DEVICE_MINT_LOCK = 'pubchi-device-mint';
 const deviceMintLocks = new Map<string, Promise<StoredDeviceKey>>();
 
@@ -64,18 +62,7 @@ export async function getLastDeviceKey(
   const keys = await getDeviceKeys(owner);
   assertCurrent?.();
   if (typeof localStorage === 'undefined') return undefined;
-  const ownerKey = `pubchi.deviceSigner:${owner}`;
-  let signer = localStorage.getItem(ownerKey);
-  const legacySigner = localStorage.getItem(LEGACY_CURRENT_DEVICE_SIGNER_KEY);
-  if (!signer && legacySigner && keys.some((key) => key.signer === legacySigner)) {
-    try {
-      localStorage.setItem(ownerKey, legacySigner);
-      localStorage.removeItem(LEGACY_CURRENT_DEVICE_SIGNER_KEY);
-    } catch (error) {
-      Logger.warn('Pubchi device signer migration persist failed', { owner, error });
-    }
-    signer = legacySigner;
-  }
+  const signer = localStorage.getItem(`pubchi.deviceSigner:${owner}`);
   return keys.find((key) => key.signer === signer);
 }
 
@@ -165,7 +152,6 @@ async function mintDeviceKeyWithoutLock(
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(`pubchi.deviceSigner:${owner}`, record.signer);
-      localStorage.removeItem(LEGACY_CURRENT_DEVICE_SIGNER_KEY);
     } catch (cause) {
       // Without the pointer the key is unreachable, and three such keys would block setup for a week.
       await LocalPubchiRecordService.deleteDeviceKeys([record.id]);

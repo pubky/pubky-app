@@ -188,6 +188,40 @@ describe('usePubchiQuery', () => {
     expect(mocks.openPubchi).toHaveBeenCalledOnce();
   });
 
+  it('says when the wait began and does not render again while it lasts', async () => {
+    const response = Promise.withResolvers<PubchiQuerySuccess>();
+    mocks.fetchPubchiQuery.mockReturnValueOnce(response.promise);
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return usePubchiQuery();
+    });
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+    expect(result.current.waitingSince).toBeUndefined();
+
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      let pending!: Promise<boolean>;
+      await act(async () => {
+        pending = result.current.submit('ask', { question: 'What changed?' });
+      });
+      expect(result.current.waitingSince).toBe(startedAt);
+      const before = renders;
+      act(() => vi.advanceTimersByTime(2_000));
+      expect(renders).toBe(before);
+      expect(result.current.waitingSince).toBe(startedAt);
+
+      await act(async () => {
+        response.resolve(FEED_SUCCESS);
+        await pending;
+      });
+      expect(result.current.waitingSince).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('passes an explicit purpose through to the controller', async () => {
     const { result } = renderHook(() => usePubchiQuery());
     await waitFor(() => expect(result.current.signingAvailable).toBe(true));
@@ -679,7 +713,7 @@ describe('usePubchiQuery', () => {
     ],
     [
       'HOMESERVER_UNAVAILABLE',
-      "Couldn't read your data from your homeserver. Try again in a minute.",
+      "Your homeserver didn't respond as expected. Try again in a minute.",
       new AppError({
         category: ErrorCategory.Server,
         code: ServerErrorCode.SERVICE_UNAVAILABLE,

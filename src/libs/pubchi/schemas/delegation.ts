@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PUBCHI_HOMESERVER_DIRECTORY } from '@/libs/pubchi/capabilities';
 import { signWithDeviceKey } from '@/libs/pubchi/device-key';
 import { canonicalJson, hexToBytes } from './canonical';
 import { err, ok, type ParseResult } from './codes';
@@ -29,7 +30,7 @@ export type UnsignedDeviceDelegationV1 = z.infer<typeof UnsignedDeviceDelegation
 export type DeviceDelegationV1 = z.infer<typeof DeviceDelegationV1Schema>;
 
 export function delegationPath(signer: string): string {
-  return `/pub/app.pubchi/v1/devices/${signer}.json`;
+  return `${PUBCHI_HOMESERVER_DIRECTORY}devices/${signer}.json`;
 }
 
 export function delegationUri(owner: string, signer: string): string {

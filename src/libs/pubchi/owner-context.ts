@@ -2,6 +2,7 @@ import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
 import { containsRecoveryPhrase, scanForbiddenPublicState } from '@/libs/pubchi/schemas/forbidden';
 import { isPubkyId } from '@/libs/pubchi/schemas/pubky';
+import { getCharacterCount } from '@/libs/utils/utils';
 
 /** The service renders both private fields into one block and cuts the end. Longer text would lose the last rules. */
 export const PRIVATE_CONTEXT_MAX_LENGTH = 2_100;
@@ -10,7 +11,6 @@ const INSTRUCTIONS_MAX_LENGTH = 1_000;
 export type PrivateContextProblem = 'secret' | 'pubky-id' | 'too-long';
 type PrivateText = { about?: string; instructions?: string };
 
-const codePoints = (value: string) => Array.from(value).length;
 const oneLine = (value: string | undefined) => value?.replace(/\s+/g, ' ').trim() ?? '';
 
 /** 32 bytes in hex, the usual form of a private key. A public key or a hash looks the same and is refused too. */
@@ -40,7 +40,7 @@ export function privateContextProblem({ about = '', instructions = '' }: Private
   if (containsSecret(about) || containsSecret(instructions)) return 'secret';
   const words = `${about} ${instructions}`.split(/\s+/);
   if (words.some((word) => isPubkyId(word.replace(/[.,!?;:()[\]{}<>"'`]/g, '')))) return 'pubky-id';
-  if (codePoints(about) + codePoints(instructions) > PRIVATE_CONTEXT_MAX_LENGTH) return 'too-long';
+  if (getCharacterCount(about) + getCharacterCount(instructions) > PRIVATE_CONTEXT_MAX_LENGTH) return 'too-long';
   return null;
 }
 
@@ -76,8 +76,8 @@ export function buildRequestContext(
   const preferences = preferenceLine(config);
   const combined = [preferences, own].filter(Boolean).join(' ');
   const fits =
-    codePoints(combined) <= INSTRUCTIONS_MAX_LENGTH &&
-    codePoints(combined) + codePoints(about) <= PRIVATE_CONTEXT_MAX_LENGTH;
+    getCharacterCount(combined) <= INSTRUCTIONS_MAX_LENGTH &&
+    getCharacterCount(combined) + getCharacterCount(about) <= PRIVATE_CONTEXT_MAX_LENGTH;
   const instructions = fits ? combined : own;
   if (!about && !instructions) return undefined;
   return { ...(about ? { about } : {}), ...(instructions ? { instructions } : {}) };

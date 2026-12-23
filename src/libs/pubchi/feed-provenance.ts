@@ -3,6 +3,7 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { hasHttpStatus } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
+import { PUBCHI_PRIVATE_DIRECTORY } from '@/libs/pubchi/capabilities';
 import { canonicalJson, sha256Hex } from '@/libs/pubchi/schemas/canonical';
 import { parsePubchiDocumentText, validatePubchiDocumentSize } from '@/libs/pubchi/schemas/document';
 import { type FeedProposalV1, type FeedProposalV2, pubchiFeedIdSchema } from '@/libs/pubchi/schemas/feed';
@@ -138,7 +139,7 @@ export async function listPubchiFeedProvenance(owner: string): Promise<PubchiFee
   const files = await HomeserverService.listAll({ baseDirectory: provenanceDirectory(owner) });
   const results = await Promise.allSettled(
     files.map(async (url) => {
-      const match = url.match(/\/app\.pubchi\/v1\/feeds\/([^/]+)\.json$/);
+      const match = url.match(/\/feeds\/([^/]+)\.json$/);
       if (!match) return undefined;
       const parsed = parsePubchiDocumentText(await HomeserverService.requestRawText(url), parsePubchiFeedProvenanceV1);
       if (!parsed.ok || parsed.value.feed_id !== match[1]) return undefined;
@@ -159,5 +160,5 @@ export function provenanceUri(owner: string, feedId: string): string {
 }
 
 export function provenanceDirectory(owner: string): string {
-  return `pubky://${owner}/priv/app.pubchi/v1/feeds/`;
+  return `pubky://${owner}${PUBCHI_PRIVATE_DIRECTORY}feeds/`;
 }

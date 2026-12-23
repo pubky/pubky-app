@@ -133,13 +133,15 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   // Read before anything can skip it: the form checks itself on mount only when somebody reads this.
   const { isValid } = form.formState;
   const { control } = form;
-  const values = useWatch({ control });
+  // Only for a caller that asks. Otherwise every key typed into the name would render the whole dialog.
+  const values = useWatch({ control, disabled: !onValuesChange });
   const lastValuesRef = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (!onValuesChange) return;
     const serialized = JSON.stringify(values);
     if (serialized === lastValuesRef.current) return;
     lastValuesRef.current = serialized;
-    onValuesChange?.(values as CustomFeedFormData);
+    onValuesChange(values as CustomFeedFormData);
   }, [onValuesChange, values]);
   const layout = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.LAYOUT });
   const content = useWatch({ control, name: CUSTOM_FEED_FORM_FIELDS.CONTENT });

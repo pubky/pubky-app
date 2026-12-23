@@ -30,6 +30,7 @@ export function capabilitiesCoverPubchi(capabilities: readonly string[]): boolea
   return [PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY].every((path) => sessionCovers(capabilities, path));
 }
 
+/** Not `hasCapabilities`: that one refuses the whole list, and so the user, when one entry is malformed. */
 export function sessionCovers(capabilities: readonly string[], path: string): boolean {
   const directory = path.endsWith('/') ? path : `${path}/`;
   return capabilities.some((entry) => {

@@ -766,15 +766,14 @@ describe('PubchiApplication', () => {
   });
 
   it('marks the local row revoked when the homeserver binding is absent', async () => {
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(false);
+    vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(null as never);
     const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
     await expect(PubchiApplication.reconcileActiveBinding(OWNER)).resolves.toBeUndefined();
     expect(upsertSpy).toHaveBeenCalledWith(expect.objectContaining({ status: 'revoked', owner: OWNER, bot: BOT }));
   });
 
-  it('keeps the local row when a 200 body fails parseOwnerBindingV1', async () => {
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
-    vi.spyOn(HomeserverService, 'request').mockResolvedValue('<html>proxy error</html>');
+  it.each(['<html>proxy error</html>', 'null'])('keeps the local row when the binding file holds %s', async (body) => {
+    vi.spyOn(HomeserverService, 'requestRawText').mockResolvedValue(body);
     const upsertSpy = vi.spyOn(LocalPubchiBindingService, 'upsert');
     await expect(PubchiApplication.reconcileActiveBinding(OWNER)).resolves.toEqual(ACTIVE_BINDING);
     expect(upsertSpy).not.toHaveBeenCalled();
@@ -782,7 +781,6 @@ describe('PubchiApplication', () => {
 
   it('does not upsert a mismatched remote bot from reconcile', async () => {
     const otherBot = Keypair.random().publicKey.z32();
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
     vi.spyOn(HomeserverService, 'request').mockResolvedValue({
       schema: 'pubchi-owner-binding',
       version: 1,
@@ -1153,7 +1151,6 @@ describe('PubchiApplication', () => {
       if (input.method === 'DELETE') return undefined;
       return ACTIVE_BINDING;
     });
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
 
     await PubchiApplication.reconcileActiveBinding(OWNER);
     expect(requestSpy).toHaveBeenCalledWith(
@@ -1170,10 +1167,12 @@ describe('PubchiApplication', () => {
     rememberPendingDelegationDeletes([{ owner: OWNER, signer }]);
     localStorage.setItem(
       PENDING_DELEGATION_DELETES_KEY,
-      JSON.stringify([
-        { owner: OWNER, signer: '../../foo' },
-        { owner: OWNER, signer },
-      ]),
+      JSON.stringify({
+        [OWNER]: [
+          { owner: OWNER, signer: '../../foo' },
+          { owner: OWNER, signer },
+        ],
+      }),
     );
     const requestSpy = vi.spyOn(HomeserverService, 'request').mockResolvedValue(undefined);
 
@@ -1223,7 +1222,6 @@ describe('PubchiApplication', () => {
     ]);
     const wipeSpy = vi.spyOn(LocalPubchiRecordService, 'clearOwnerData').mockResolvedValue(undefined);
     const requestSpy = vi.spyOn(HomeserverService, 'request').mockResolvedValue(undefined);
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
 
     await PubchiApplication.reconcileActiveBinding(OWNER);
     expect(wipeSpy).toHaveBeenCalledWith(previousOwner, expect.any(Function));
@@ -1258,7 +1256,6 @@ describe('PubchiApplication', () => {
       return undefined;
     });
     vi.spyOn(PubchiApplication, 'unpublishKnownDelegations').mockResolvedValue({ failed: [] });
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
 
     await PubchiApplication.reconcileActiveBinding(OWNER);
 
@@ -1292,7 +1289,6 @@ describe('PubchiApplication', () => {
     ]);
     vi.spyOn(LocalPubchiRecordService, 'clearOwnerData').mockResolvedValue(undefined);
     vi.spyOn(PubchiApplication, 'unpublishKnownDelegations').mockResolvedValue({ failed: [] });
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
 
     await PubchiApplication.reconcileActiveBinding(OWNER);
 
@@ -1318,7 +1314,6 @@ describe('PubchiApplication', () => {
       if (input.method === 'DELETE') return undefined;
       return ACTIVE_BINDING;
     });
-    vi.spyOn(HomeserverService, 'exists').mockResolvedValue(true);
 
     await PubchiApplication.reconcileActiveBinding(OWNER);
 

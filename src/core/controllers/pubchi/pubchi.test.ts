@@ -738,7 +738,7 @@ describe('PubchiController', () => {
 
   it('rejects a foreign or superseded approval without mutating the active session', async () => {
     const pending = [{ owner: OWNER, signer: OWNER }];
-    localStorage.setItem(PENDING_DELEGATION_DELETES_KEY, JSON.stringify(pending));
+    localStorage.setItem(PENDING_DELEGATION_DELETES_KEY, JSON.stringify({ [OWNER]: pending }));
     for (const session of [sessionFor(OTHER), sessionFor(OWNER)]) {
       await expect(PubchiController.adoptCapabilityApproval(session)).rejects.toMatchObject({
         code: AuthErrorCode.FORBIDDEN,

@@ -5,7 +5,7 @@ import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/e
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import type { PubchiErrorCode } from '@/libs/pubchi/errors';
-import { isEnglishMnemonic } from './english-mnemonic';
+import { isEnglishMnemonic, isEnglishMnemonicWord } from './english-mnemonic';
 import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
@@ -47,18 +47,22 @@ function scrubSensitiveString(value: string): string {
 
 function scrubMnemonicPhrases(value: string): string {
   const words = [...value.matchAll(/[a-z]+/gi)];
+  if (words.length < 12) return value;
+  // How many recovery words stand in a row up to each word, with only spaces between them. Ordinary text rarely gets
+  // to 12, so long texts need no further check.
+  let inARow = 0;
+  const wordsInARow = words.map((word, index) => {
+    const previous = words[index - 1];
+    const joined = previous && /^\s+$/.test(value.slice(previous.index! + previous[0].length, word.index!));
+    if (!isEnglishMnemonicWord(word[0].toLowerCase())) inARow = 0;
+    else inARow = joined ? inARow + 1 : 1;
+    return inARow;
+  });
   const ranges: Array<{ start: number; end: number }> = [];
   for (const wordCount of [24, 12]) {
     for (let index = 0; index + wordCount <= words.length; index++) {
+      if (wordsInARow[index + wordCount - 1]! < wordCount) continue;
       const window = words.slice(index, index + wordCount);
-      if (
-        window.slice(1).some((word, offset) => {
-          const previous = window[offset]!;
-          return !/^\s+$/.test(value.slice(previous.index! + previous[0].length, word.index!));
-        })
-      ) {
-        continue;
-      }
       const candidate = window.map((word) => word[0].toLowerCase()).join(' ');
       if (isEnglishMnemonic(candidate)) {
         ranges.push({ start: window[0]!.index!, end: window.at(-1)!.index! + window.at(-1)![0].length });

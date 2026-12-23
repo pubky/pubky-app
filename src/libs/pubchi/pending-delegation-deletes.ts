@@ -46,13 +46,6 @@ function readStore(): Map<string, PendingDelegationDelete[]> {
   if (!raw) return new Map();
   const parsed: unknown = JSON.parse(raw);
   const store = new Map<string, PendingDelegationDelete[]>();
-  if (Array.isArray(parsed)) {
-    for (const item of parsed) {
-      const entry = parsePendingEntry(item);
-      if (entry) store.set(entry.owner, [...(store.get(entry.owner) ?? []), entry]);
-    }
-    return store;
-  }
   if (parsed === null || typeof parsed !== 'object') return store;
   for (const [owner, items] of Object.entries(parsed)) {
     if (!Array.isArray(items)) continue;
@@ -68,11 +61,7 @@ function readStore(): Map<string, PendingDelegationDelete[]> {
 export function readPendingDelegationDeletes(owner?: string): PendingDelegationDelete[] {
   if (!canUseLocalStorage()) return [];
   try {
-    const raw = localStorage.getItem(PENDING_DELEGATION_DELETES_KEY);
     const store = readStore();
-    if (raw?.trimStart().startsWith('[')) {
-      localStorage.setItem(PENDING_DELEGATION_DELETES_KEY, JSON.stringify(Object.fromEntries(store)));
-    }
     return owner ? [...(store.get(owner) ?? [])] : [...store.values()].flat();
   } catch {
     return [];

@@ -1,6 +1,6 @@
 'use client';
 
-import { type ComponentProps, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bot } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -27,6 +27,7 @@ import { DialogRingApproval } from '@/organisms/DialogRingApproval/DialogRingApp
 import { DialogPubchiBackup } from '@/organisms/Pubchi/DialogPubchiBackup/DialogPubchiBackup';
 import { DialogPubchiRemove } from '@/organisms/Pubchi/DialogPubchiRemove/DialogPubchiRemove';
 import { PubchiBrainPanel } from '@/organisms/Pubchi/PubchiBrainPanel/PubchiBrainPanel';
+import { PubchiNotice } from '@/organisms/Pubchi/PubchiPanel/PubchiNotice';
 import { PubchiPreferencesForm } from '@/organisms/Pubchi/PubchiPreferencesForm/PubchiPreferencesForm';
 import { PubchiProfileCard } from '@/organisms/Pubchi/PubchiProfileCard/PubchiProfileCard';
 import { PubchiTierPanel } from '@/organisms/Pubchi/PubchiTierPanel/PubchiTierPanel';
@@ -125,37 +126,43 @@ export function PubchiSettings() {
       <SettingsSectionCard icon={Bot} title={ui('title')} description={ui('description')} wrapChildren={false}>
         <div className="flex w-full min-w-0 flex-col gap-4">
           {syncStatus === 'error' || syncStatus === 'rate-limited' ? (
-            <Notice
+            <PubchiNotice
+              layout="column"
               role="status"
-              action={syncStatus === 'error' ? { label: ui('retrySync'), run: retrySync } : undefined}
-            >
-              {syncStatus === 'error' ? ui('syncFailed') : ui('syncPaused')}
-            </Notice>
+              text={syncStatus === 'error' ? ui('syncFailed') : ui('syncPaused')}
+              action={syncStatus === 'error' ? ui('retrySync') : undefined}
+              onAction={retrySync}
+            />
           ) : null}
           {loadState === 'error' ? (
-            <Notice role="alert" testId="pubchi-load-error" action={{ label: ui('retryLoad'), run: retryLoad }}>
-              {ui('loadFailed')}
-            </Notice>
+            <PubchiNotice
+              layout="column"
+              role="alert"
+              testId="pubchi-load-error"
+              text={ui('loadFailed')}
+              action={ui('retryLoad')}
+              onAction={retryLoad}
+            />
           ) : null}
           {needsReapproval ? (
-            <Notice
+            <PubchiNotice
+              layout="column"
               testId="pubchi-degraded-session"
-              action={{ label: ui('approve'), run: () => setApprovalOpen(true), disabled: loading }}
-            >
-              {ui('needsApproval')}
-            </Notice>
+              text={ui('needsApproval')}
+              action={ui('approve')}
+              disabled={loading}
+              onAction={() => setApprovalOpen(true)}
+            />
           ) : null}
           {pendingRevocations.length ? (
-            <Notice
+            <PubchiNotice
+              layout="column"
               testId="pubchi-pending-revocations"
-              action={{
-                label: ui('finishRevoking'),
-                run: () => (needsReapproval ? setApprovalOpen(true) : void finishRevoking()),
-                disabled: loading,
-              }}
-            >
-              {ui('revocationsPending', { count: pendingRevocations.length })}
-            </Notice>
+              text={ui('revocationsPending', { count: pendingRevocations.length })}
+              action={ui('finishRevoking')}
+              disabled={loading}
+              onAction={() => (needsReapproval ? setApprovalOpen(true) : void finishRevoking())}
+            />
           ) : null}
           {creating && !pubchi ? (
             <div className="flex flex-col gap-1" role="status" data-testid="pubchi-create-progress">
@@ -182,12 +189,14 @@ export function PubchiSettings() {
                 onRemove={!needsReapproval ? () => setBotToRemove(pubchi.bot) : undefined}
               />
               {loaded && !creating && !browserReady && !needsReapproval && pubchi.verified ? (
-                <Notice
+                <PubchiNotice
+                  layout="column"
                   testId="pubchi-browser-not-set-up"
-                  action={{ label: ui('setUpBrowser'), run: () => void setUpBrowser(), disabled: loading }}
-                >
-                  {ui('browserNotSetUp')}
-                </Notice>
+                  text={ui('browserNotSetUp')}
+                  action={ui('setUpBrowser')}
+                  disabled={loading}
+                  onAction={() => void setUpBrowser()}
+                />
               ) : null}
               <section id="tier" className={ANCHOR_CLASS}>
                 <PubchiTierPanel
@@ -307,31 +316,6 @@ export function PubchiSettings() {
         onConfirm={async () => botToRemove !== undefined && remove(botToRemove)}
       />
       <DialogRingApproval open={approvalOpen} onOpenChange={setApprovalOpen} onApproved={reapprove} />
-    </div>
-  );
-}
-
-function Notice({
-  children,
-  action,
-  role,
-  testId,
-}: {
-  children: ComponentProps<typeof Typography>['children'];
-  action?: { label: string; run: () => void; disabled?: boolean };
-  role?: 'status' | 'alert';
-  testId?: string;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-3 rounded-md border border-border p-4" data-testid={testId}>
-      <Typography role={role} size="sm">
-        {children}
-      </Typography>
-      {action ? (
-        <Button type="button" variant="outline" disabled={action.disabled} onClick={action.run}>
-          {action.label}
-        </Button>
-      ) : null}
     </div>
   );
 }

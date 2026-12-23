@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { getCharacterCount } from '@/libs/utils/utils';
 
 const atMost = (limit: number, message: string) =>
-  z.string().refine((value) => Array.from(value).length <= limit, message);
+  z.string().refine((value) => getCharacterCount(value) <= limit, message);
 
 export const CONTEXT_FORM_FIELDS = {
   ABOUT: 'about',

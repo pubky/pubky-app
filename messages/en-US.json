@@ -3060,7 +3060,7 @@
     "timeout": "Pubchi took too long to answer. Try again in a minute.",
     "unavailable": "Pubchi is unavailable right now. Try again in a minute.",
     "unfinished": "Pubchi couldn't finish this answer. Try again in a minute.",
-    "homeserver": "Couldn't read your data from your homeserver. Try again in a minute.",
+    "homeserver": "Your homeserver didn't respond as expected. Try again in a minute.",
     "readOnly": "Your Pubchi is Read-only, so it can't change anything. Switch to Assisted to approve this.",
     "expired": "This suggestion has expired. Ask again to get a new one.",
     "targetChanged": "The post or profile changed after this suggestion. Ask again.",

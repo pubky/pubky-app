@@ -7,6 +7,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import * as deviceKeys from '@/libs/pubchi/device-key';
 import {
+  claimProactiveDay,
   persistDismissedId,
   PROACTIVE_CLAIM_PREFIX,
   PROACTIVE_QUESTION,
@@ -150,7 +151,7 @@ function setPubchiEnv() {
 describe('PubchiApplication app-open proactive', () => {
   const documents = new Map<string, string>();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     // The clock hours of the cases below. Quiet hours follow the clock of the device.
     vi.stubEnv('TZ', 'UTC');
     sessionIdentity.pubky = OWNER;
@@ -158,6 +159,8 @@ describe('PubchiApplication app-open proactive', () => {
     setPubchiEnv();
     documents.clear();
     localStorage.clear();
+    // Drops what the page kept from the case before.
+    await PubchiApplication.clearOwnerData(OWNER);
     vi.spyOn(LocalPubchiBindingService, 'readActive').mockResolvedValue(ACTIVE_BINDING);
     vi.spyOn(HomeserverService, 'list').mockImplementation(async ({ baseDirectory, reverse, limit }) => {
       const files = [...documents.keys()].filter((url) => url.startsWith(baseDirectory)).sort();
@@ -321,6 +324,85 @@ describe('PubchiApplication app-open proactive', () => {
 
     expect(HomeserverService.list).not.toHaveBeenCalled();
     expect(vi.mocked(HomeserverService.requestRawText).mock.calls.map(([url]) => url)).toEqual([configUrl]);
+  });
+
+  describe('once the page has read the answer of today', () => {
+    const hour = 60 * 60 * 1000;
+    const run = (nowMs: number) => PubchiApplication.runAppOpenProactive(OWNER, () => true, nowMs, true);
+    const earlier: PubchiSuggestionV1 = {
+      ...expectedSuggestion(),
+      suggestion_id: proactiveSuggestionId(noon - 6 * 24 * hour),
+      expires_at: Math.floor((noon + 2 * hour) / 1000),
+    };
+
+    beforeEach(async () => {
+      documents.set(configUrl, JSON.stringify(config(true)));
+      documents.set(`${directory}${earlier.suggestion_id}.json`, JSON.stringify(earlier));
+      vi.spyOn(PubchiApplication, 'query').mockResolvedValue({ kind: 'answer', result: answer() });
+      await expect(run(noon)).resolves.toEqual([earlier, expectedSuggestion()]);
+      vi.mocked(HomeserverService.list).mockClear();
+      vi.mocked(HomeserverService.requestRawText).mockClear();
+    });
+
+    it('reads only the settings, and still drops expired and dismissed suggestions', async () => {
+      await expect(run(noon + hour)).resolves.toEqual([earlier, expectedSuggestion()]);
+      await expect(run(noon + 3 * hour)).resolves.toEqual([expectedSuggestion()]);
+      // Another tab writes the same local storage.
+      persistDismissedId(OWNER, suggestionId);
+      await expect(run(noon + 3 * hour)).resolves.toEqual([]);
+
+      expect(HomeserverService.list).not.toHaveBeenCalled();
+      expect(vi.mocked(HomeserverService.requestRawText).mock.calls.map(([url]) => url)).toEqual(
+        Array(3).fill(configUrl),
+      );
+    });
+
+    it('reads the files again on the next day', async () => {
+      await run(noon + 24 * hour);
+
+      expect(HomeserverService.list).toHaveBeenCalled();
+    });
+
+    it('reads the files again after signing out', async () => {
+      await PubchiApplication.clearOwnerData(OWNER);
+      documents.delete(`${directory}${earlier.suggestion_id}.json`);
+
+      await expect(run(noon)).resolves.toEqual([expectedSuggestion()]);
+    });
+
+    it('reads the files again when another device replaced the Pubchi', async () => {
+      documents.clear();
+      documents.set(configUrl, JSON.stringify({ ...config(true), bot: Keypair.random().publicKey.z32() }));
+
+      await expect(run(noon)).resolves.toEqual([]);
+    });
+  });
+
+  it('shows the answer that another tab was still waiting for', async () => {
+    documents.set(configUrl, JSON.stringify(config(true)));
+    claimProactiveDay(OWNER, noon);
+    await expect(PubchiApplication.runAppOpenProactive(OWNER, () => true, noon, true)).resolves.toEqual([]);
+
+    documents.set(`${directory}${suggestionId}.json`, JSON.stringify(expectedSuggestion()));
+
+    await expect(PubchiApplication.runAppOpenProactive(OWNER, () => true, noon, true)).resolves.toEqual([
+      expectedSuggestion(),
+    ]);
+  });
+
+  it('keeps nothing from a read that ends after signing out', async () => {
+    documents.set(configUrl, JSON.stringify(config(true)));
+    documents.set(`${directory}${suggestionId}.json`, JSON.stringify(expectedSuggestion()));
+    let signedIn = true;
+    vi.mocked(HomeserverService.list).mockImplementationOnce(async () => {
+      signedIn = false;
+      return [`${directory}${suggestionId}.json`];
+    });
+    await expect(PubchiApplication.runAppOpenProactive(OWNER, () => signedIn, noon, true)).resolves.toEqual([]);
+
+    await PubchiApplication.runAppOpenProactive(OWNER, () => true, noon, true);
+
+    expect(HomeserverService.list).toHaveBeenCalledTimes(2);
   });
 
   it('sends nothing with a session that cannot open the private folder', async () => {

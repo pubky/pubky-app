@@ -120,10 +120,17 @@ const SECRET_VALUE_PATTERNS = [
   /^(?:sk|pk|api)[_-][A-Za-z0-9_-]{16,}$/,
 ] as const;
 
-const BIP39_WORDLISTS = Object.values(wordlists).filter(
-  (list): list is string[] => Array.isArray(list) && list.length === 2048,
-);
-const BIP39_WORD_SETS = BIP39_WORDLISTS.map((list) => new Set(list));
+let recoveryLanguages: Array<{ list: string[]; words: Set<string> }> | undefined;
+
+/** Built on first use, because most pages load this module and never scan a text. */
+function getRecoveryLanguages() {
+  // `EN` and `JA` are second names for lists that are here already.
+  recoveryLanguages ??= [...new Set(Object.values(wordlists))]
+    .filter((list): list is string[] => Array.isArray(list) && list.length === 2048)
+    .map((list) => ({ list, words: new Set(list) }));
+  return recoveryLanguages;
+}
+
 const BIP39_LENGTHS = [12, 15, 18, 21, 24];
 
 function normalizeSecretScan(raw: string): string {
@@ -142,8 +149,8 @@ export function containsRecoveryPhrase(normalized: string): boolean {
     .toLowerCase()
     .split(/[\s,;:|/]+/)
     .filter(Boolean);
-  return BIP39_WORDLISTS.some((list, index) => {
-    const words = BIP39_WORD_SETS[index]!;
+  if (tokens.length < 12) return false;
+  return getRecoveryLanguages().some(({ list, words }) => {
     if (BIP39_LENGTHS.includes(tokens.length) && tokens.every((token) => words.has(token))) return true;
     return BIP39_LENGTHS.some((length) =>
       tokens.some((_, start) => {

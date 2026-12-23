@@ -96,7 +96,7 @@ export function usePubchiQuery() {
   const [feedResult, setFeedResult] = useState<FeedSuccess | undefined>(undefined);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [waitingSince, setWaitingSince] = useState<number | undefined>(undefined);
   const [skipping, setSkipping] = useState<PubchiAnswerV1 | undefined>(undefined);
 
   const form = useLocalizedForm<PubchiQueryFormData>(pubchiQueryFormSchema, {
@@ -162,13 +162,7 @@ export function usePubchiQuery() {
   }, [owner, generation, isLoggingOut, setupDevice]);
 
   useEffect(() => {
-    if (!loading) {
-      setElapsedMs(0);
-      return;
-    }
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => setElapsedMs(Date.now() - startedAt), 250);
-    return () => window.clearInterval(timer);
+    setWaitingSince(loading ? Date.now() : undefined);
   }, [loading]);
 
   const cancel = () => {
@@ -421,7 +415,7 @@ export function usePubchiQuery() {
     result: feedResult ?? lastAnswer?.success,
     errorCode,
     loading,
-    elapsedMs,
+    waitingSince,
     enabled: isPubchiPanelEnabled(),
     pubchiAvailable,
     signingAvailable,

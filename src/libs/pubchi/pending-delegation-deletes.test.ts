@@ -25,20 +25,24 @@ describe('pending delegation deletes', () => {
     vi.restoreAllMocks();
   });
 
-  it('drops a planted path-injection signer on read and does not rewrite it', () => {
+  it('drops a planted path-injection signer on read and does not write it back', () => {
     const owner = z32();
     localStorage.setItem(
       PENDING_DELEGATION_DELETES_KEY,
-      JSON.stringify([
-        { owner, signer: '../../foo' },
-        { owner, signer: z32() },
-      ]),
+      JSON.stringify({
+        [owner]: [
+          { owner, signer: '../../foo' },
+          { owner, signer: z32() },
+        ],
+      }),
     );
 
     const read = readPendingDelegationDeletes();
     expect(read.every((item) => item.signer !== '../../foo')).toBe(true);
     expect(read).toHaveLength(1);
     expect(read[0]?.owner).toBe(owner);
+    rememberPendingDelegationDeletes([]);
+    expect(readPendingDelegationDeletes()).toEqual(read);
     expect(localStorage.getItem(PENDING_DELEGATION_DELETES_KEY)).not.toContain('../../foo');
   });
 

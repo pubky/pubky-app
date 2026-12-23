@@ -3060,7 +3060,7 @@
     "timeout": "Pubchi’nin cevap vermesi çok uzun sürdü. Bir dakika sonra tekrar deneyin.",
     "unavailable": "Pubchi şu anda kullanılamıyor. Bir dakika sonra tekrar deneyin.",
     "unfinished": "Pubchi bu cevabı tamamlayamadı. Bir dakika sonra tekrar deneyin.",
-    "homeserver": "Verileriniz ana sunucunuzdan okunamadı. Bir dakika sonra tekrar deneyin.",
+    "homeserver": "Ana sunucunuz beklendiği gibi yanıt vermedi. Bir dakika sonra tekrar deneyin.",
     "readOnly": "Pubchi’niz Salt okunur düzeyinde olduğu için hiçbir şeyi değiştiremez. Bunu onaylamak için Destekli düzeyine geçin.",
     "expired": "Bu önerinin süresi doldu. Yeni bir öneri almak için tekrar sorun.",
     "targetChanged": "Gönderi veya profil bu öneriden sonra değişti. Tekrar sorun.",

@@ -427,6 +427,19 @@ describe('approved Pubchi writes', () => {
       expect(result.current.errors[0]).toBeUndefined();
     });
 
+    it.each([unanswered, serverError])('blames the homeserver when only the receipt is lost', async (error) => {
+      await storeTags('one');
+      const { result } = renderHook(() => useTagSuggestionApplication(TAGS));
+      await waitFor(() => expect(result.current.statuses[0]).toBe('proposed'));
+      failRequests(({ method, url }) => method === HttpMethod.PUT && url.includes('/tag-applications/'), error, 1);
+
+      await act(async () => result.current.approve(0));
+
+      expect(await publicTags()).toHaveLength(1);
+      expect(result.current.statuses[0]).toBe('reconciliation-pending');
+      expect(result.current.errors[0]).toBe('HOMESERVER_UNAVAILABLE');
+    });
+
     it('does not offer Retry for a tag whose write may have landed', async () => {
       await storeTags('one');
       const { result } = renderHook(() => useTagSuggestionApplication(TAGS));
@@ -796,6 +809,18 @@ describe('approved Pubchi writes', () => {
       vi.spyOn(PostApplication, 'getOrFetch').mockResolvedValue(null);
 
       await expect(PubchiController.revertDraftPost(DRAFT)).resolves.toBe('reverted');
+    });
+
+    it.each([unanswered, serverError])('blames the homeserver when only the receipt is lost', async (error) => {
+      await storeDraft();
+      const { result } = renderHook(() => useDraftPostApplication(DRAFT));
+      failRequests(({ method, url }) => method === HttpMethod.PUT && url.includes('/draft-posts/'), error, 1);
+
+      await act(async () => result.current.approve());
+
+      expect(await publicPosts()).toHaveLength(1);
+      expect(result.current.status).toBe('reconciliation-pending');
+      expect(result.current.error).toBe('HOMESERVER_UNAVAILABLE');
     });
 
     it('reports a post the user deleted as reverted, not as one to publish again', async () => {

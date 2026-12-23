@@ -1,5 +1,6 @@
 import type { Capabilities } from '@synonymdev/pubky';
 import { LOCKS_GUARDED_CONTENT_PATH } from '@/config/locks';
+import { PUBCHI_HOMESERVER_DIRECTORY, PUBCHI_PRIVATE_DIRECTORY } from '@/libs/pubchi/capabilities';
 
 export { getAuthClientId } from '@/libs/runtime-config/runtime-config';
 
@@ -22,8 +23,8 @@ export const SOCIAL_V1_APP_CAPABILITIES = [
 
 /** Pubchi upgrades add these namespaces to the existing App grant. */
 export const PUBCHI_CAPABILITIES = [
-  '/pub/app.pubchi/v1/:rw',
-  '/priv/app.pubchi/v1/:rw',
+  `${PUBCHI_HOMESERVER_DIRECTORY}:rw`,
+  `${PUBCHI_PRIVATE_DIRECTORY}:rw`,
 ] as const satisfies readonly Capabilities[];
 
 export const SOCIAL_V1_POSTS_DIRECTORY = '/pub/social/v1/posts/';

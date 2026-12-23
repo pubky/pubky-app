@@ -23,6 +23,7 @@ import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { installHomeserverWriteRetryDependenciesForTests } from '@/services/homeserver/write-retry';
+import { LocalPubchiBindingService } from '@/services/local/pubchi/binding';
 import { createTestWebLocks } from '@/test-utils/web-locks';
 import { PubchiApplication, refreshPublishedDelegation } from './pubchi';
 
@@ -1154,6 +1155,31 @@ describe('PubchiApplication lifecycle', () => {
     });
   });
 
+  describe('checking the binding', () => {
+    it('sends one request for its file', async () => {
+      const { bot } = await create();
+      vi.mocked(HomeserverService.request).mockClear();
+
+      await expect(PubchiApplication.reconcileActiveBinding(OWNER)).resolves.toMatchObject({ bot, status: 'active' });
+
+      expect(HomeserverService.exists).not.toHaveBeenCalled();
+      expect(requests(HttpMethod.GET).filter((url) => url === ownerBindingUri(OWNER, bot))).toHaveLength(1);
+    });
+
+    it('keeps the local one while its file cannot be read, and ends it when the file is gone', async () => {
+      const { bot } = await create();
+      const restore = failRequests(HttpMethod.GET, (url) => url === ownerBindingUri(OWNER, bot), 503);
+
+      await expect(PubchiApplication.reconcileActiveBinding(OWNER)).resolves.toMatchObject({ bot, status: 'active' });
+      await expect(LocalPubchiBindingService.readActive(OWNER)).resolves.toMatchObject({ bot });
+
+      restore();
+      documents.delete(ownerBindingUri(OWNER, bot));
+      await expect(PubchiApplication.reconcileActiveBinding(OWNER)).resolves.toBeUndefined();
+      await expect(LocalPubchiBindingService.readActive(OWNER)).resolves.toBeUndefined();
+    });
+  });
+
   describe('saving the settings', () => {
     const save = (change: Partial<PubchiConfigV1>) => PubchiApplication.savePubchiConfig(OWNER, change);
     const useWebLocks = () =>
@@ -1175,7 +1201,7 @@ describe('PubchiApplication lifecycle', () => {
       await expect(save({ tier: 'assisted' })).rejects.toThrow('BOT_MISMATCH');
       await expect(save({ display_name: 'Scout' })).rejects.toThrow('BOT_MISMATCH');
 
-      await expect(PubchiApplication.getActiveBinding(OWNER)).resolves.toMatchObject({ bot: oldBot });
+      await expect(LocalPubchiBindingService.readActive(OWNER)).resolves.toMatchObject({ bot: oldBot });
       expect([...documents.entries()]).toEqual(before);
     });
 
@@ -1372,7 +1398,7 @@ describe('PubchiApplication lifecycle', () => {
       expect(readPendingDelegationDeletes(other)).toHaveLength(1);
       expect(readLocalCursor(OWNER)).toBeNull();
       expect(readLocalCursor(other)).not.toBeNull();
-      await expect(PubchiApplication.getActiveBinding(OWNER)).resolves.toBeUndefined();
+      await expect(LocalPubchiBindingService.readActive(OWNER)).resolves.toBeUndefined();
       await expect(getDeviceKeys(OWNER)).resolves.toEqual([]);
     });
 
@@ -1424,7 +1450,7 @@ describe('PubchiApplication lifecycle', () => {
 
       expect(requests(HttpMethod.DELETE)).toEqual([]);
       expect([...documents.entries()]).toEqual(before);
-      await expect(PubchiApplication.getActiveBinding(OWNER)).resolves.toMatchObject({ bot: second.bot });
+      await expect(LocalPubchiBindingService.readActive(OWNER)).resolves.toMatchObject({ bot: second.bot });
     });
 
     it('changes no settings when this tab still shows a Pubchi that another tab has replaced', async () => {
@@ -1480,7 +1506,7 @@ describe('PubchiApplication lifecycle', () => {
         code: ClientErrorCode.CONFLICT,
       });
       expect(documents.has(botUri(OWNER))).toBe(true);
-      await expect(PubchiApplication.getActiveBinding(OWNER)).resolves.toMatchObject({ bot });
+      await expect(LocalPubchiBindingService.readActive(OWNER)).resolves.toMatchObject({ bot });
 
       restore();
       await PubchiApplication.commitDeleteBinding({ owner: OWNER, bot });

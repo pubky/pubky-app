@@ -3060,7 +3060,7 @@
     "timeout": "O Pubchi demorou demais para responder. Tente novamente em um minuto.",
     "unavailable": "O Pubchi está indisponível no momento. Tente novamente em um minuto.",
     "unfinished": "O Pubchi não conseguiu concluir esta resposta. Tente novamente em um minuto.",
-    "homeserver": "Não foi possível ler seus dados no homeserver. Tente novamente em um minuto.",
+    "homeserver": "Seu homeserver não respondeu como esperado. Tente novamente em um minuto.",
     "readOnly": "Seu Pubchi está no nível Só leitura, por isso não pode alterar nada. Para aprovar isto, mude para o nível Assistido.",
     "expired": "Esta sugestão expirou. Pergunte novamente para receber outra.",
     "targetChanged": "A publicação ou o perfil mudou depois desta sugestão. Pergunte novamente.",

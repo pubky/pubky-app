@@ -39,7 +39,6 @@ vi.mock('@/hooks/usePubchiQuery/usePubchiQuery', () => ({
     cancel: vi.fn(),
     reset: vi.fn(),
     loading: false,
-    elapsedMs: 0,
     enabled: true,
     pubchiAvailable: true,
     signingAvailable: true,

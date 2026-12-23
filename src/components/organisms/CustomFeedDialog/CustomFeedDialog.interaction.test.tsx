@@ -7,13 +7,18 @@ import { customFeedFormDefaults } from '@/hooks/useCustomFeedForm/useCustomFeedF
 import { CustomFeedDialog } from './CustomFeedDialog';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/home' }));
+// The dialog calls this once in each render.
+const dialogRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/hooks/useCustomFeedForm/useCustomFeedForm', () => ({
-  useCustomFeedForm: () => ({
-    form: useForm({ defaultValues: customFeedFormDefaults }),
-    loading: false,
-    submit: vi.fn(),
-    deleteFeed: vi.fn(),
-  }),
+  useCustomFeedForm: () => {
+    dialogRenders.count += 1;
+    return {
+      form: useForm({ defaultValues: customFeedFormDefaults }),
+      loading: false,
+      submit: vi.fn(),
+      deleteFeed: vi.fn(),
+    };
+  },
 }));
 vi.mock('@/hooks/useTagSuggestions/useTagSuggestions', () => ({
   useTagSuggestions: () => ({ suggestions: [] }),
@@ -51,5 +56,29 @@ describe('CustomFeedDialog layout hint', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     expect(screen.getByRole('dialog')).toBeVisible();
+  });
+});
+
+describe('CustomFeedDialog values', () => {
+  const nameField = () => screen.getByTestId('feed-name-input');
+
+  it('does not render the dialog for every key of the name when nobody asks for the values', async () => {
+    render(<CustomFeedDialog mode="create" open />, { wrapper: TooltipProvider });
+    await userEvent.type(nameField(), 'B');
+    const before = dialogRenders.count;
+
+    await userEvent.type(nameField(), 'uilders');
+
+    expect(nameField()).toHaveValue('Builders');
+    expect(dialogRenders.count).toBe(before);
+  });
+
+  it('reports every change to a caller that asks for the values', async () => {
+    const onValuesChange = vi.fn();
+    render(<CustomFeedDialog mode="create" open onValuesChange={onValuesChange} />, { wrapper: TooltipProvider });
+
+    await userEvent.type(nameField(), 'Bu');
+
+    expect(onValuesChange.mock.calls.map(([values]) => values.name)).toEqual(['', 'B', 'Bu']);
   });
 });

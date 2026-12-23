@@ -313,14 +313,10 @@ export class PubchiController {
     try {
       this.assertSameSession(isCurrent, 'applyTagSuggestion');
       // Recorded before the write, so "Check again" can tell this tag from one the user had already.
-      const result = await TagController.commitCreatePreservingExisting(
-        prepared.tagParams,
-        async (tagDocumentSha256) => {
-          await PubchiApplication.recordTagSuggestionApplyOutcome(recordId, suggestionIndex, false, tagDocumentSha256);
-          sent = true;
-        },
-      );
-      tag = Array.isArray(result) ? result[0] : result;
+      tag = await TagController.commitCreatePreservingExisting(prepared.tagParams, async (tagDocumentSha256) => {
+        await PubchiApplication.recordTagSuggestionApplyOutcome(recordId, suggestionIndex, false, tagDocumentSha256);
+        sent = true;
+      });
       if (!tag) {
         throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'Tag application did not return a result', {
           service: ErrorService.Pubchi,
@@ -369,7 +365,7 @@ export class PubchiController {
     } catch (cause) {
       await PubchiApplication.markTagSuggestionReconciliationPending(recordId, suggestionIndex);
       throw Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Tag was written but receipt needs reconciliation', {
-        service: ErrorService.Pubchi,
+        service: ErrorService.Homeserver,
         operation: 'applyTagSuggestion',
         cause,
       });
@@ -491,7 +487,7 @@ export class PubchiController {
     } catch (cause) {
       await PubchiApplication.markDraftPostReconciliationPending(recordId);
       throw Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Post was written but receipt needs reconciliation', {
-        service: ErrorService.Pubchi,
+        service: ErrorService.Homeserver,
         operation: 'applyDraftPost',
         cause,
       });

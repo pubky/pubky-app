@@ -79,7 +79,7 @@ export function PubchiAnswerSources({
             {ui('lookups', { count: trace.call_count })}
             {trace.truncated ? ` ${ui('truncated')}` : null}
           </Typography>
-          {uris.map((uri) => {
+          {[...new Set(uris)].map((uri) => {
             const href = pubkyUriToAppHref(uri, currentUserPubky);
             return href ? (
               <Link key={uri} href={href} title={uri} className="truncate underline">

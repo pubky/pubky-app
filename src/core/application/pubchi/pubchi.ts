@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash-es';
 import { buildUri, decodeObject } from 'pubky-social-specs';
 import type { TSyncedPost } from '@/application/post/post.types';
 import { TagKind } from '@/application/tag/tag.types';
@@ -247,6 +248,8 @@ export class PubchiApplication {
   private static deviceListingHadFailures = false;
   private static deviceListingUnlistedSigners: string[] = [];
   private static deviceListingUnlistedCount = 0;
+  /** What this page last read from the suggestion files, dismissed ones too. Private, so sign-out and removal drop it. */
+  private static suggestionsRead: PubchiSuggestionV1[] = [];
 
   private constructor() {}
 
@@ -305,6 +308,7 @@ export class PubchiApplication {
   }
 
   static async clearOwnerData(owner: string, isCurrent: () => boolean = () => true): Promise<void> {
+    this.suggestionsRead = [];
     await this.unpublishKnownDelegations(owner, { attemptRemote: false });
     await LocalPubchiRecordService.clearOwnerData(owner, isCurrent);
   }
@@ -478,7 +482,7 @@ export class PubchiApplication {
         }
         await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: parsed.value });
         const readBack = await this.loadPubchiConfig(owner, false);
-        if (!readBack || !deepEqual(readBack, parsed.value)) {
+        if (!readBack || !isEqual(readBack, parsed.value)) {
           throw pubchiValidationError('SCHEMA_INVALID', 'savePubchiConfig');
         }
         return readBack;
@@ -504,6 +508,7 @@ export class PubchiApplication {
   static async listProactiveSuggestions(
     owner: string,
     nowSeconds = Math.floor(Date.now() / 1000),
+    isCurrent: () => boolean = () => true,
   ): Promise<PubchiSuggestionV1[]> {
     // File names carry the date, so the newest ones come first in reverse order.
     const files = await HomeserverService.list({
@@ -519,7 +524,9 @@ export class PubchiApplication {
         return file === pubchiSuggestionUri(owner, parsed.value.suggestion_id) ? [parsed.value] : [];
       }),
     );
-    return visibleProactiveSuggestions(loaded.flat(), owner, nowSeconds);
+    const suggestions = loaded.flat();
+    if (isCurrent()) this.suggestionsRead = suggestions;
+    return visibleProactiveSuggestions(suggestions, owner, nowSeconds);
   }
 
   static async savePubchiSuggestion(owner: string, candidate: PubchiSuggestionV1): Promise<PubchiSuggestionV1> {
@@ -536,7 +543,7 @@ export class PubchiApplication {
       const url = pubchiSuggestionUri(owner, parsed.value.suggestion_id);
       await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: parsed.value });
       const readBack = await this.loadPubchiSuggestion(owner, parsed.value.suggestion_id);
-      if (!readBack || !deepEqual(readBack, parsed.value)) {
+      if (!readBack || !isEqual(readBack, parsed.value)) {
         throw pubchiValidationError('SCHEMA_INVALID', 'savePubchiSuggestion');
       }
       return readBack;
@@ -556,10 +563,16 @@ export class PubchiApplication {
     if (!isCurrent()) return [];
     if (!isProactiveEnabled(config)) return null;
     const nowSeconds = Math.floor(nowMs / 1000);
-    const list = () => this.listProactiveSuggestions(owner, nowSeconds);
+    const suggestionId = proactiveSuggestionId(nowMs);
+    // Today's file is the newest there can be and never changes, so the files read with it are still all of them.
+    // The claim of the day is not enough: another tab can still be waiting for the answer.
+    const read = this.suggestionsRead;
+    if (read.some((item) => item.suggestion_id === suggestionId && item.owner === owner && item.bot === config?.bot)) {
+      return visibleProactiveSuggestions(read, owner, nowSeconds);
+    }
+    const list = () => this.listProactiveSuggestions(owner, nowSeconds, isCurrent);
     const listed = await list();
     if (!isCurrent()) return [];
-    const suggestionId = proactiveSuggestionId(nowMs);
     const gate = decideProactiveAsk({
       quietHours: quietHoursFromConfig(config, nowMs),
       nowMs,
@@ -634,14 +647,7 @@ export class PubchiApplication {
   ): Promise<PubchiOwnerContextV1> {
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
     return retryHomeserverWriteAfterReread(fence, async () => {
-      const session = HomeserverService.getCurrentSessionInfo();
-      if (
-        !session ||
-        session.publicKey.z32() !== owner ||
-        !sessionCovers(session.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY)
-      ) {
-        throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiContext');
-      }
+      if (!sessionCanWritePrivatePubchi(owner)) throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiContext');
       const existing = await this.loadPubchiContext(owner);
       // Text that could not be read must not be replaced.
       if (existing === undefined) throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiContext');
@@ -664,7 +670,7 @@ export class PubchiApplication {
       const url = pubchiContextUri(owner);
       await HomeserverService.request({ fence, method: HttpMethod.PUT, url, bodyJson: parsed.value });
       const readBack = await this.loadPubchiContext(owner);
-      if (!readBack || !deepEqual(readBack, parsed.value)) {
+      if (!readBack || !isEqual(readBack, parsed.value)) {
         throw pubchiValidationError('SCHEMA_INVALID', 'savePubchiContext');
       }
       return readBack;
@@ -672,13 +678,7 @@ export class PubchiApplication {
   }
 
   static async loadPubchiCursor(owner: string): Promise<string | null> {
-    const session = HomeserverService.getCurrentSessionInfo();
-    if (
-      !session ||
-      session.publicKey.z32() !== owner ||
-      !sessionCovers(session.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY)
-    )
-      return null;
+    if (!sessionCanWritePrivatePubchi(owner)) return null;
     try {
       const value = await HomeserverService.request<unknown>({
         method: HttpMethod.GET,
@@ -695,11 +695,7 @@ export class PubchiApplication {
   static async savePubchiCursor(owner: string, cursor: string): Promise<void> {
     const fence = HomeserverService.createWriteFence({ guardFirstPass: true });
     return retryHomeserverWriteAfterReread(fence, async () => {
-      const session = HomeserverService.getCurrentSessionInfo();
-      const sessionPubky = session?.publicKey?.z32?.();
-      if (!session || sessionPubky !== owner || !sessionCovers(session.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY)) {
-        throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiCursor');
-      }
+      if (!sessionCanWritePrivatePubchi(owner)) throw pubchiValidationError('PATH_FORBIDDEN', 'savePubchiCursor');
       if (!parsePubchiCursor(cursor)) return;
       const existing = await this.loadPubchiCursor(owner);
       if (existing !== null && Date.parse(cursor) <= Date.parse(existing)) return;
@@ -710,16 +706,6 @@ export class PubchiApplication {
         bodyJson: { cursor },
       });
     });
-  }
-
-  static async getActiveBinding(owner: string): Promise<PubchiBindingRecordResult | undefined> {
-    if (!isPubchiEnabled()) {
-      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'PUBCHI_DISABLED', {
-        service: ErrorService.Pubchi,
-        operation: 'getActiveBinding',
-      });
-    }
-    return LocalPubchiBindingService.readActive(owner);
   }
 
   /** The browsers that can ask. The service refuses an expired permission, so one is not listed. */
@@ -1037,6 +1023,7 @@ export class PubchiApplication {
     if (!current || current.bot === bot) await deleteAndVerifyMissing(pointerUrl, 'commitDeleteBinding');
     replacePendingDelegationDeletesForOwner(params.owner, []);
     clearLocalCursors(params.owner);
+    this.suggestionsRead = [];
     await LocalPubchiRecordService.clearOwnerData(params.owner);
   }
 
@@ -1159,22 +1146,24 @@ export class PubchiApplication {
     const local = await LocalPubchiBindingService.readActive(owner);
     if (!local) return findLegacyActiveBinding(owner);
 
-    const uri = ownerBindingUri(owner, local.bot);
-    let present: boolean;
+    // Read as text: a file that holds `null` is malformed, not missing. A cached copy would hide a removal.
+    let text: string | null;
     try {
-      present = await HomeserverService.exists(uri);
+      text = await HomeserverService.requestRawText(ownerBindingUri(owner, local.bot), {
+        notFoundAsNull: true,
+        fresh: true,
+      });
     } catch {
       return local;
     }
 
-    if (!present) {
+    if (text === null) {
       await markBindingRevoked(local);
       return undefined;
     }
 
     try {
-      const remote = await HomeserverService.request({ method: HttpMethod.GET, url: uri });
-      const parsed = parseOwnerBindingV1(remote);
+      const parsed = parsePubchiDocumentText(text, parseOwnerBindingV1);
       if (!parsed.ok) {
         return local;
       }
@@ -2224,7 +2213,7 @@ export class PubchiApplication {
     const target = params.target;
     const summarizePost =
       servedPurpose === 'ask' &&
-      question === 'Summarize this thread' &&
+      question === PUBCHI_QUESTIONS.summarizeThread &&
       target?.kind === 'post' &&
       parsePubchiTarget(target) !== null;
     const body: PubchiAskBody = {
@@ -2837,7 +2826,7 @@ function assertPubchiCapability(owner: string): void {
 }
 
 function pubchiConfigUri(owner: string): string {
-  return `pubky://${owner}/pub/app.pubchi/v1/config.json`;
+  return `pubky://${owner}${PUBCHI_HOMESERVER_DIRECTORY}config.json`;
 }
 
 function pubchiSuggestionsDirectory(owner: string): string {
@@ -2862,15 +2851,15 @@ function draftReceiptUri(owner: string, applicationId: string): string {
 }
 
 function pubchiContextUri(owner: string): string {
-  return `pubky://${owner}/priv/app.pubchi/v1/context.json`;
+  return `pubky://${owner}${PUBCHI_PRIVATE_DIRECTORY}context.json`;
 }
 
 function pubchiCursorUri(owner: string): string {
-  return `pubky://${owner}/priv/app.pubchi/v1/cursor.json`;
+  return `pubky://${owner}${PUBCHI_PRIVATE_DIRECTORY}cursor.json`;
 }
 
 function devicesUri(owner: string): string {
-  return `pubky://${owner}/pub/app.pubchi/v1/devices/`;
+  return `pubky://${owner}${PUBCHI_HOMESERVER_DIRECTORY}devices/`;
 }
 
 function defaultPubchiConfig(owner: string, bot: string, now: number): PubchiConfigV1 {
@@ -3077,22 +3066,6 @@ async function publishDeviceDelegation(
   });
 }
 
-function deepEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((value, index) => deepEqual(value, right[index]));
-  }
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
-  const keys = Object.keys(leftRecord);
-  return (
-    keys.length === Object.keys(rightRecord).length &&
-    keys.every((key) => key in rightRecord && deepEqual(leftRecord[key], rightRecord[key]))
-  );
-}
-
 function sessionCanWritePubchi(owner: string): boolean {
   const session = HomeserverService.getCurrentSessionInfo();
   if (!session) return false;
@@ -3103,7 +3076,7 @@ function sessionCanWritePubchi(owner: string): boolean {
 
 function sessionCanWritePrivatePubchi(owner: string): boolean {
   const session = HomeserverService.getCurrentSessionInfo();
-  return session?.publicKey?.z32?.() === owner && sessionCovers(session.capabilities, PUBCHI_PRIVATE_DIRECTORY);
+  return session?.publicKey?.z32?.() === owner && sessionCovers(session.capabilities ?? [], PUBCHI_PRIVATE_DIRECTORY);
 }
 
 function ownerPending(owner: string): PendingDelegationDelete[] {

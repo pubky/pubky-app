@@ -1,5 +1,17 @@
 import englishWords from 'bip39/src/wordlists/english.json';
 
+let positions: Map<string, number> | undefined;
+
+/** Built on first use: the scrubber is in the chunk every visitor downloads, and most of them send no long text. */
+function positionOf(word: string): number | undefined {
+  positions ??= new Map(englishWords.map((listed, position) => [listed, position]));
+  return positions.get(word);
+}
+
+export function isEnglishMnemonicWord(word: string): boolean {
+  return positionOf(word) !== undefined;
+}
+
 /**
  * Same answer as `bip39.validateMnemonic(phrase, wordlists.english)` for the 12 and 24 word phrases the scrubber looks
  * for. The scrubber is in the chunk every visitor downloads, and importing the library adds its ten word lists to it.
@@ -8,9 +20,9 @@ import englishWords from 'bip39/src/wordlists/english.json';
 export function isEnglishMnemonic(phrase: string): boolean {
   let bits = '';
   for (const word of phrase.split(' ')) {
-    const index = englishWords.indexOf(word);
-    if (index === -1) return false;
-    bits += index.toString(2).padStart(11, '0');
+    const position = positionOf(word);
+    if (position === undefined) return false;
+    bits += position.toString(2).padStart(11, '0');
   }
   // 128 or 256 bits of entropy, then one checksum bit for every 32 of them.
   const entropyLength = Math.floor(bits.length / 33) * 32;

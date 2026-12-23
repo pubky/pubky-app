@@ -67,7 +67,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     result,
     errorCode,
     loading,
-    elapsedMs,
+    waitingSince,
     enabled,
     pubchiAvailable,
     signingAvailable,
@@ -98,6 +98,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   const clearConversation = usePubchiStore((state) => state.clearConversation);
   const setQuickQuestionsOpen = usePubchiStore((state) => state.setQuickQuestionsOpen);
   const showDatabaseBlockedNotice = useDatabaseBlockedNotice();
+  const stillWorking = useStillWorking(waitingSince);
   const question = useWatch({ control: form.control, name: QUERY_FORM_FIELDS.QUESTION }) ?? '';
   const questionOverLimit = question.length > PUBCHI_QUESTION_MAX_LENGTH;
   const postReference = parsePostReference(question);
@@ -295,7 +296,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
       : result?.kind === 'feed-unsupported'
         ? errorText(pubchiErrorCopy(result.code).messageKey)
         : queryErrorText;
-  const workingText = ui(elapsedMs >= STILL_WORKING_AFTER_MS ? 'stillWorking' : 'working');
+  const workingText = ui(stillWorking ? 'stillWorking' : 'working');
   // The first check runs by itself and usually succeeds, so ask for help only after it has settled.
   const browserChecked = settingUpBrowser || (!setupLoading && (pubchiAvailable || loadState === 'ready'));
   const browserNotSetUp = browserChecked && !signingAvailable && !needsReapproval && pubchiAvailable !== false;
@@ -370,9 +371,10 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
                   missedCount={proactiveSuggestions.length}
                 />
               ) : null}
-              {showDatabaseBlockedNotice ? <PubchiNotice text={ui('databaseBlocked')} /> : null}
+              {showDatabaseBlockedNotice ? <PubchiNotice role="status" text={ui('databaseBlocked')} /> : null}
               {loadState === 'error' ? (
                 <PubchiNotice
+                  role="status"
                   testId="pubchi-load-error"
                   text={ui('loadFailed')}
                   action={ui('retry')}
@@ -384,6 +386,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
               ) : null}
               {needsReapproval ? (
                 <PubchiNotice
+                  role="status"
                   testId="pubchi-degraded-session"
                   text={ui('approvalNeeded')}
                   action={ui('reapprove')}
@@ -393,6 +396,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
               ) : null}
               {browserNotSetUp ? (
                 <PubchiNotice
+                  role="status"
                   testId="pubchi-signing-unavailable"
                   text={ui('browserNotSetUp')}
                   action={ui(settingUpBrowser ? 'settingUp' : 'setUpBrowser')}
@@ -402,9 +406,9 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
                 />
               ) : null}
               {syncStatus === 'error' ? (
-                <PubchiNotice text={ui('syncFailed')} action={ui('retrySync')} onAction={retrySync} />
+                <PubchiNotice role="status" text={ui('syncFailed')} action={ui('retrySync')} onAction={retrySync} />
               ) : syncStatus === 'rate-limited' ? (
-                <PubchiNotice text={ui('syncPaused')} />
+                <PubchiNotice role="status" text={ui('syncPaused')} />
               ) : null}
             </div>
 
@@ -435,7 +439,9 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
                   onReconcile={(applicationId) => void reconcileDiscoveredSuggestion(applicationId)}
                 />
               ) : null}
-              {loading ? <PubchiAnswerSkeleton status={workingText} elapsedMs={elapsedMs} onCancel={cancel} /> : null}
+              {loading ? (
+                <PubchiAnswerSkeleton status={workingText} waitingSince={waitingSince} onCancel={cancel} />
+              ) : null}
               {queryError ? (
                 <div
                   data-testid="pubchi-error"
@@ -570,6 +576,18 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
       ) : null}
     </>
   );
+}
+
+/** One timer instead of the counter's clock, which would render the whole panel with every tick. */
+function useStillWorking(waitingSince: number | undefined): boolean {
+  const [stillWorking, setStillWorking] = useState(false);
+  useEffect(() => {
+    setStillWorking(false);
+    if (waitingSince === undefined) return;
+    const timer = setTimeout(() => setStillWorking(true), waitingSince + STILL_WORKING_AFTER_MS - Date.now());
+    return () => clearTimeout(timer);
+  }, [waitingSince]);
+  return stillWorking;
 }
 
 /** Another tab can hold the Pubchi database during an upgrade. Short waits are normal and stay silent. */

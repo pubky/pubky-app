@@ -3,6 +3,7 @@
 import { usePubchiStoredForm } from '@/hooks/usePubchiStoredForm/usePubchiStoredForm';
 import { privateContextProblem } from '@/libs/pubchi/owner-context';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
+import { getCharacterCount } from '@/libs/utils/utils';
 import {
   type PubchiContextFormData,
   pubchiContextFormDefaults,
@@ -46,7 +47,7 @@ export function usePubchiContextForm({ context, onSave }: UsePubchiContextFormPa
     form,
     submit,
     problem,
-    length: Array.from(values.about ?? '').length + Array.from(values.instructions ?? '').length,
+    length: getCharacterCount(values.about ?? '') + getCharacterCount(values.instructions ?? ''),
     canSave: Boolean(onSave) && isDirty && isValid && problem === null,
   };
 }
