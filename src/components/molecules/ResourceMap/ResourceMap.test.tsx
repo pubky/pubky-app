@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { ResourceMap } from './ResourceMap';
 
 type TFakeMapOptions = {
@@ -23,10 +24,14 @@ const mocks = vi.hoisted(() => {
     isLight: false,
     /** Every map made, in order. */
     maps: [] as FakeMap[],
+    /** How often the library was asked for a map, made or not. */
+    constructions: 0,
     imports: 0,
     setWorkerUrl: vi.fn(),
     /** Set to make the map's constructor throw, as a browser without WebGL does. */
     constructorError: null as Error | null,
+    /** Whether the browser gives a WebGL2 context. */
+    hasWebGl: true,
     /** Set to make the library itself fail to load. */
     importError: null as Error | null,
     /** Set to make the made map throw while its listeners are set up. */
@@ -41,6 +46,7 @@ const mocks = vi.hoisted(() => {
     /** Each time the canvas was focused: whether its container was still inert, and the options. */
     focused: { inert: boolean; options?: FocusOptions }[] = [];
     constructor(public options: TFakeMapOptions) {
+      state.constructions += 1;
       const focus = this.canvas.focus.bind(this.canvas);
       this.canvas.focus = (focusOptions?: FocusOptions) => {
         this.focused.push({ inert: options.container.hasAttribute('inert'), options: focusOptions });
@@ -113,6 +119,9 @@ vi.mock('@/hooks/useThemePreference/useThemePreference', () => ({
   useThemePreference: () => ({ isLightApplied: mocks.state.isLight }),
 }));
 
+/** The WebGL2 contexts the app itself asked for. */
+const contexts: { loseContext: ReturnType<typeof vi.fn> }[] = [];
+
 const CAFE = { id: 'cafe', point: { lat: 47.3708689, lon: 8.5418241 }, label: 'Conditorei schober' };
 
 const renderMap = (props: Partial<React.ComponentProps<typeof ResourceMap>> = {}) =>
@@ -132,10 +141,23 @@ describe('ResourceMap', () => {
     mocks.state.constructorError = null;
     mocks.state.importError = null;
     mocks.state.setupError = null;
+    mocks.state.hasWebGl = true;
+    mocks.state.constructions = 0;
+    contexts.length = 0;
+    // jsdom draws nothing: each canvas asked for a context is given one, or none
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type: string) => {
+      if (type !== 'webgl2' || !mocks.state.hasWebGl) return null;
+      const loseContext = vi.fn();
+      contexts.push({ loseContext });
+      return asOpaque<RenderingContext>({
+        getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext } : null),
+      });
+    });
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   describe('visibility gate', () => {
@@ -421,6 +443,69 @@ describe('ResourceMap', () => {
       // What the library left in the container before it failed is gone
       expect(screen.getByTestId('resource-map-canvas')).toBeEmptyDOMElement();
       expect(screen.getByTestId('resource-map-canvas')).not.toHaveClass('maplibregl-map');
+    });
+
+    describe('where the browser gives no WebGL2 context', () => {
+      const shown = (isVisible: boolean, mode: 'preview' | 'explore') => {
+        mocks.state.isVisible = isVisible;
+        return <ResourceMap markers={[CAFE]} label="Map of Conditorei schober" mode={mode} />;
+      };
+
+      it.each(['preview', 'explore'] as const)(
+        'never asks the library for a map (%s), however often it comes on screen: a failed one is never freed',
+        async (mode) => {
+          mocks.state.hasWebGl = false;
+          const { rerender } = render(shown(true, mode));
+          for (let entry = 0; entry < 5; entry++) {
+            expect(await screen.findByTestId('resource-map-fallback')).toHaveTextContent('Map unavailable');
+            rerender(shown(false, mode));
+            expect(screen.getByTestId('resource-map')).toHaveAttribute('data-status', 'idle');
+            rerender(shown(true, mode));
+          }
+
+          expect(mocks.state.constructions).toBe(0);
+        },
+      );
+
+      it('makes the map on a later return once the browser gives a context again', async () => {
+        mocks.state.hasWebGl = false;
+        const { rerender } = render(shown(true, 'preview'));
+        await screen.findByTestId('resource-map-fallback');
+
+        mocks.state.hasWebGl = true;
+        rerender(shown(false, 'preview'));
+        rerender(shown(true, 'preview'));
+
+        const map = await madeMap();
+        act(() => map.fire('load'));
+        expect(screen.getByTestId('resource-map')).toHaveAttribute('data-status', 'ready');
+      });
+
+      it('gives back every context it asks for to find out', async () => {
+        const { rerender } = render(shown(true, 'preview'));
+        await madeMap();
+        rerender(shown(false, 'preview'));
+        rerender(shown(true, 'preview'));
+        await waitFor(() => expect(mocks.state.maps).toHaveLength(2));
+
+        expect(contexts).toHaveLength(2);
+        for (const { loseContext } of contexts) expect(loseContext).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('tries again on its return after the library failed to make a map the browser has a context for', async () => {
+      mocks.state.isVisible = true;
+      mocks.state.constructorError = new Error('Failed to initialize WebGL');
+      const { rerender } = renderMap();
+      await screen.findByTestId('resource-map-fallback');
+
+      mocks.state.constructorError = null;
+      mocks.state.isVisible = false;
+      rerender(<ResourceMap markers={[CAFE]} label="Map of Conditorei schober" />);
+      mocks.state.isVisible = true;
+      rerender(<ResourceMap markers={[CAFE]} label="Map of Conditorei schober" />);
+
+      expect((await madeMap()).removed).toBe(false);
     });
 
     it('falls back when setting the made map up throws, and removes the map', async () => {

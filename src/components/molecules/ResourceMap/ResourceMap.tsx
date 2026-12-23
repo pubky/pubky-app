@@ -20,7 +20,7 @@ import {
 } from '@/config/maps';
 import { useThemePreference } from '@/hooks/useThemePreference/useThemePreference';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
-import { loadMapLibrary, toPrivateMapRequest } from '@/libs/maps/maplibre';
+import { canDrawMap, loadMapLibrary, toPrivateMapRequest } from '@/libs/maps/maplibre';
 import { cn } from '@/libs/utils/utils';
 import { getPointsBounds } from '@/pipes/resource/resource.cluster';
 import type { TPinakesPoint } from '@/services/pinakes/pinakes.types';
@@ -156,7 +156,7 @@ export function ResourceMap({
         // After the library has finished telling of the failure: it goes on using the map meanwhile
         queueMicrotask(() => failed.remove());
       } else {
-        // The constructor threw (no WebGL) after marking the container and adding to it
+        // No map was made; a constructor that threw had marked the container and added to it
         container.replaceChildren();
         container.classList.remove('maplibregl-map');
       }
@@ -178,6 +178,11 @@ export function ResourceMap({
         if (cancelled) return;
         const bounds = getPointsBounds(fitPoints);
         if (!bounds) return;
+        // No WebGL2 (an old device, a locked-down browser): the fallback says so
+        if (!canDrawMap()) {
+          fail();
+          return;
+        }
         const isOnePoint = bounds[0] === bounds[2] && bounds[1] === bounds[3];
         try {
           map = new maplibre.Map({
@@ -197,7 +202,6 @@ export function ResourceMap({
             transformRequest: toPrivateMapRequest,
           });
         } catch {
-          // No WebGL (an old device, a locked-down browser): the fallback says so
           fail();
           return;
         }
