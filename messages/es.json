@@ -2434,7 +2434,7 @@
     "redirecting": "Redirigiendo…"
   },
   "ShowMoreReplies": {
-    "remaining": "{count, plural, one {# respuesta más} other {# respuestas más}}"
+    "remaining": "{count, plural, =0 {Más respuestas} one {# respuesta más} other {# respuestas más}}"
   },
   "CollectionCountBadge": {
     "label": "{count, plural, one {publicación} other {publicaciones}}"

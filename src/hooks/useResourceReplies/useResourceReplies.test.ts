@@ -446,6 +446,72 @@ describe('useResourceReplies', () => {
       expect(result.current.hasMore).toBe(false);
     });
 
+    it.each([
+      ['once every reply is shown', true],
+      ['before that', false],
+    ])(
+      'offers a retry where the viewer’s uncounted reply makes up for a link whose read failed, %s',
+      async (_, isExpanded) => {
+        const own = 'me:0000000000009';
+        const answerAll = async ({ resourceId, limit }: { resourceId: string; limit: number }) =>
+          answerOf(resourceId, limit);
+        mocks.fetchReplies.mockImplementation(answerAll);
+        const { result, rerender } = renderHook(() => useResourceReplies(URI, { maxReplies: isExpanded ? 3 : 5 }));
+        await waitFor(() => expect(result.current.replyIds).toHaveLength(isExpanded ? 3 : 5));
+        if (isExpanded) await act(() => result.current.expandAll());
+        act(() => result.current.addReply(own));
+        expect(result.current.hasMore).toBe(false);
+
+        // Nexus counts the other link's reply, not the viewer's: six, as many as are shown
+        const reads = mocks.fetchReplies.mock.calls.length;
+        mocks.fetchReplies.mockImplementation(async (read: { resourceId: string; limit: number }) => {
+          if (read.resourceId === 'r2') throw new Error('nexus down');
+          return answerAll(read);
+        });
+        addSpelling();
+        rerender();
+        await waitFor(() => expect(mocks.fetchReplies.mock.calls.length).toBe(reads + 2));
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        expect(result.current.replyIds).toHaveLength(6);
+        expect(result.current.totalCount).toBe(6);
+
+        // It fails once more: the retry stays
+        await act(() => result.current.expandAll());
+        expect(result.current.hasMore).toBe(true);
+
+        mocks.fetchReplies.mockImplementation(answerAll);
+        await act(() => result.current.expandAll());
+        expect(result.current.replyIds).toEqual([
+          'a:0000000000001',
+          'a:0000000000002',
+          'a:0000000000003',
+          'b:0000000000004',
+          'a:0000000000005',
+          'a:0000000000006',
+          own,
+        ]);
+        expect(result.current.hasMore).toBe(false);
+      },
+    );
+
+    it('offers no retry while the counts say of no reply to read', async () => {
+      mocks.fetchReplies.mockRejectedValue(new Error('nexus down'));
+      const { result, rerender } = renderHook(() => useResourceReplies(URI));
+      await waitFor(() => expect(mocks.fetchReplies).toHaveBeenCalled());
+      await waitFor(() => expect(result.current.hasMore).toBe(true));
+
+      // The counts of a set that grew are being read, then the link whose replies failed is gone
+      mocks.counts = undefined;
+      rerender();
+      expect(result.current.hasMore).toBe(false);
+      mocks.counts = { resourceId: 'r2', replies: 0 };
+      rerender();
+      expect(result.current.hasMore).toBe(false);
+      mocks.counts = { resourceId: 'r1', replies: 5 };
+      rerender();
+      await waitFor(() => expect(result.current.hasMore).toBe(true));
+    });
+
     it('stops waiting for the counts when another link is shown', async () => {
       const held = holdFirstExpand();
       const { result, rerender } = renderHook(({ uri }) => useResourceReplies(uri), { initialProps: { uri: URI } });

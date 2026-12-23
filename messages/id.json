@@ -2434,7 +2434,7 @@
     "redirecting": "Mengalihkan…"
   },
   "ShowMoreReplies": {
-    "remaining": "{count, plural, other {# balasan lagi}}"
+    "remaining": "{count, plural, =0 {Balasan lainnya} other {# balasan lagi}}"
   },
   "CollectionCountBadge": {
     "label": "{count, plural, other {postingan}}"

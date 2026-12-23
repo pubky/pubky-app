@@ -39,7 +39,15 @@ type TPage = { replyIds: string[]; reachedEnd: boolean; isPartial?: boolean };
 /** What Nexus returned for one link and viewer: the replies read so far, newest first. */
 /** `isCapped`: "show all" stopped at `MAX_EXPAND_PAGES` before the list ended. */
 /** `expandedFrom`: the resources "show all" read every page of (a first page read later keeps them). */
-type TLoaded = { key: string; ids: string[]; reachedEnd: boolean; isCapped?: boolean; expandedFrom?: string };
+/** `hasFailedRead`: a read since the last complete one failed, for one of the resources or all. */
+type TLoaded = {
+  key: string;
+  ids: string[];
+  reachedEnd: boolean;
+  isCapped?: boolean;
+  expandedFrom?: string;
+  hasFailedRead?: boolean;
+};
 
 /**
  * The posts replying to an external resource (their `parent` is the link), in the shape the post
@@ -113,6 +121,7 @@ export function useResourceReplies(
             // A link whose read failed is missing from the page: its replies shown before stay.
             ids: page.isPartial && current ? mergeNewestFirst([current.ids, page.replyIds]) : page.replyIds,
             reachedEnd: page.reachedEnd,
+            hasFailedRead: page.isPartial,
             ...(isExpanded && { isCapped: !page.reachedEnd, expandedFrom: resourceKey }),
           }));
           return;
@@ -126,7 +135,13 @@ export function useResourceReplies(
       // The service reported the failure through Err.*: what was shown stays (nothing after a first read),
       // and "more" can ask again.
       () => {
-        if (!cancelled) store((current) => ({ ...(current ?? { key, ids: [] }), reachedEnd: false, isCapped: false }));
+        if (cancelled) return;
+        store((current) => ({
+          ...(current ?? { key, ids: [] }),
+          reachedEnd: false,
+          isCapped: false,
+          hasFailedRead: true,
+        }));
       },
     );
     return () => {
@@ -158,7 +173,10 @@ export function useResourceReplies(
   const isComplete = current?.reachedEnd ?? !hasReplies;
   // After "show all" read every page, the count Nexus gave may still include a deleted reply.
   // Past `MAX_EXPAND_PAGES` the button would read the same pages again: it goes too.
-  const hasMore = replyIds.length < totalCount && !(showAll && (isComplete || current?.isCapped));
+  // After a failed read it stays, whatever the counts: a reply Nexus does not count yet can stand for one not read.
+  const hasMore =
+    (hasReplies && current?.hasFailedRead === true) ||
+    (replyIds.length < totalCount && !(showAll && (isComplete || current?.isCapped)));
 
   async function expandAll() {
     if (!resourceKey || expanding.current === key) return;
@@ -192,7 +210,9 @@ export function useResourceReplies(
       }
     } catch {
       // The service reported the failure through Err.*: what was read stays, and the button to try again.
-      setLoaded((state) => (state?.key === expandKey ? { ...state, reachedEnd: false, isCapped: false } : state));
+      setLoaded((state) =>
+        state?.key === expandKey ? { ...state, reachedEnd: false, isCapped: false, hasFailedRead: true } : state,
+      );
     } finally {
       if (expanding.current === expandKey) expanding.current = null;
       setExpandingKey((value) => (value === expandKey ? null : value));

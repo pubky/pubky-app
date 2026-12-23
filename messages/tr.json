@@ -2434,7 +2434,7 @@
     "redirecting": "Yönlendiriliyor…"
   },
   "ShowMoreReplies": {
-    "remaining": "{count, plural, other {# yanıt daha}}"
+    "remaining": "{count, plural, =0 {Daha fazla yanıt} other {# yanıt daha}}"
   },
   "CollectionCountBadge": {
     "label": "{count, plural, other {gönderi}}"
