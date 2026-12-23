@@ -1,6 +1,6 @@
 import { PinakesApplication } from '@/application/pinakes/pinakes';
 import { getOccurrencesWindowStart, type TEventInstance } from '@/pipes/resource/resource.events';
-import type { TCalendarLinksHold, TPinakesBusy } from '@/services/pinakes/pinakes';
+import type { TPinakesBusy } from '@/services/pinakes/pinakes';
 import type {
   TPinakesCard,
   TPinakesEpisodePage,
@@ -130,12 +130,19 @@ export class PinakesController {
   }
 
   /**
-   * The links any answer (a search, a group, a calendar's dates) names as a calendar's: they stay out of an event's
-   * own on every card of it. Held for one card, which keeps them where the shared answers are dropped (another
-   * account) while it is shown or read (`useNamedCalendarLinks`). Local, nothing is fetched.
+   * The links of an event that any answer so far (a search, a group, a calendar's dates) named as a calendar's: they
+   * stay out of the event's own on every card of it. Local, nothing is fetched.
+   *
+   * @param params.id - The event's Pinakes resource ID (`card.id`), whose own dates do not count; none for a feed's date
+   * @param params.links - The links the event is acted on by
    */
-  static holdCalendarLinks(): TCalendarLinksHold {
-    return PinakesApplication.holdCalendarLinks();
+  static getNamedCalendarLinks({ id, links }: { id?: string; links: readonly string[] }): string[] {
+    return PinakesApplication.getNamedCalendarLinks(id, links);
+  }
+
+  /** Calls `listener` each time an answer names a calendar not known before; returns the unsubscribe. */
+  static subscribeCalendarLinks(listener: () => void): () => void {
+    return PinakesApplication.subscribeCalendarLinks(listener);
   }
 
   /**

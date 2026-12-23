@@ -15,7 +15,8 @@ vi.mock('@/services/pinakes/pinakes', async (importOriginal) => ({
     readCardForImage: mockCard,
     readGroupForImage: vi.fn(),
     readEpisodesForImage: vi.fn(),
-    holdCalendarLinks: () => ({ pick: () => [], subscribe: () => () => {} }),
+    getNamedCalendarLinks: () => [],
+    subscribeCalendarLinks: () => () => {},
   },
 }));
 vi.mock('@/services/nextjs/image/image', () => ({ NextJsImageService: { fetch: mockImageFetch } }));

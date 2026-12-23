@@ -47,12 +47,7 @@ vi.mock('@/config/pinakes', async (importOriginal) => ({
 }));
 vi.mock('@/hooks/useSearchReach/useSearchReach', () => ({ useSearchReach: () => ({ reach: mocks.reach.value }) }));
 vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({ usePinakesCard: mocks.card }));
-vi.mock('@/controllers/pinakes/pinakes', () => ({
-  PinakesController: {
-    fetchCardByUri: mocks.fetchCard,
-    holdCalendarLinks: () => ({ pick: () => [], subscribe: () => () => {} }),
-  },
-}));
+vi.mock('@/controllers/pinakes/pinakes', () => ({ PinakesController: { fetchCardByUri: mocks.fetchCard } }));
 vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({ useResourceSearch: mocks.kinds }));
 vi.mock('@/hooks/useResourceSearchFilters/useResourceSearchFilters', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useResourceSearchFilters/useResourceSearchFilters')>()),

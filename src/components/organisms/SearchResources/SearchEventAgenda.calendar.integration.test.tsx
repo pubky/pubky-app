@@ -16,6 +16,7 @@ import { ResourceTimelineFeed } from '@/organisms/Timeline/Feed/ResourceTimeline
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
 import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
 import meetupSearchFixture from '@/services/pinakes/fixtures/search.meetup.json';
+import { PinakesService } from '@/services/pinakes/pinakes';
 import { pinakesQueryClient } from '@/services/pinakes/pinakes.query-client';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -218,6 +219,7 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pinakesQueryClient.clear();
+    PinakesService.forgetCalendarLinks();
     invalidateResourceBookmarks();
     useAuthStore.setState({ currentUserPubky: 'viewer' });
     vi.stubGlobal('fetch', mocks.fetch);
@@ -700,10 +702,15 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
     );
 
     /** How the date's other links come only after the viewer signed in, and what shows it meanwhile. */
-    const LATE_READS: [string, (link: string) => ReactNode, 'pending' | 'unknown' | 'cut off' | 'read'][] = [
+    const LATE_READS: [
+      string,
+      (link: string) => ReactNode,
+      'pending' | 'unknown' | 'cut off' | 'read' | 'not asked for',
+    ][] = [
       ['a page whose card is pending', (link) => <ResourcePage uri={link} />, 'pending'],
       ['a page Pinakes reads on request', (link) => <ResourcePage uri={link} />, 'unknown'],
       ['a page whose read was cut off, tried again', (link) => <ResourcePage uri={link} />, 'cut off'],
+      ['a page opened only after that', (link) => <ResourcePage uri={link} />, 'not asked for'],
       [
         'a card whose link is pending',
         (link) => <CollectionResourceItems uris={[link]} layout={COLLECTION_LAYOUT.CARDS} />,
@@ -758,12 +765,13 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
           return json(card);
         });
         // A search names the calendar; its view is gone before the date is opened
-        const before = render(<Agenda />);
+        const { rerender } = render(<Agenda />);
         await settle();
-        before.unmount();
+        rerender(null);
         rows = [ABOVE, { ...PAGE, group: WARM }];
         if (first === 'read') pinakesQueryClient.removeQueries({ queryKey: ['pinakes', 'search'] });
-        render(show(link));
+        const open = () => rerender(show(link));
+        if (first !== 'not asked for') open();
         await settle();
         if (first === 'unknown') await act(async () => new Promise((resolve) => setTimeout(resolve, 900)));
 
@@ -774,6 +782,7 @@ describe('the bookmark of a calendar’s date in the agenda', () => {
           invalidateResourceBookmarks();
         });
         isSignedIn = true;
+        if (first === 'not asked for') open();
         await act(async () => answerLate());
         if (first === 'cut off') {
           const retry = await screen.findByTestId('resource-retry');

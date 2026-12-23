@@ -1,4 +1,4 @@
-import { hashKey, type Query } from '@tanstack/react-query';
+import type { Query } from '@tanstack/react-query';
 import {
   getPinakesUrl,
   PINAKES_REQUEST_TIMEOUT_MS,
@@ -13,7 +13,6 @@ import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
 import {
   isWholeGroup,
-  joinNamedCalendars,
   pickCalendarLinks,
   type TNamedCalendarLinks,
   withNamedCalendars,
@@ -268,13 +267,13 @@ export class PinakesService {
       staleTime: fresh ? 0 : PINAKES_SEARCH_STALE_MS,
       // A refused query is answered the same way again: the caller decides (restart, error state)
       retry: false,
-      queryFn: async ({ signal }) => {
+      queryFn: async () => {
         const page = await fetchPinakesOrNull<TPinakesSearchResponse>({
           url: `${base}${SEARCH_PATH}?${query}`,
           endpoint: `${base}${SEARCH_PATH}`,
           operation: 'search',
         });
-        keepCalendarLinks(page?.items, signal);
+        keepCalendarLinks(page?.items);
         return page;
       },
     });
@@ -296,13 +295,13 @@ export class PinakesService {
 
     const response = await pinakesQueryClient.fetchQuery({
       queryKey: ['pinakes', 'related', id, limit],
-      queryFn: async ({ signal }) => {
+      queryFn: async () => {
         const page = await fetchPinakesOrNull<TPinakesSearchResponse>({
           url: `${base}${SEARCH_PATH}?${new URLSearchParams({ related: id, limit: String(limit) })}`,
           endpoint: `${base}${SEARCH_PATH}`,
           operation: 'fetchRelated',
         });
-        keepCalendarLinks(page?.items, signal);
+        keepCalendarLinks(page?.items);
         return page;
       },
     });
@@ -351,13 +350,13 @@ export class PinakesService {
       ...(!fresh && keepUntil !== undefined ? keptUntil<TPinakesOccurrencePage | null>(keepUntil) : {}),
       // A refused cursor is answered the same way again: the caller starts over
       retry: false,
-      queryFn: async ({ signal }) => {
+      queryFn: async () => {
         const page = await fetchPinakesOrNull<TPinakesOccurrencePage>({
           url: `${endpoint}?${query}`,
           endpoint: `${base}${RESOURCES_PATH}/{id}/occurrences`,
           operation: 'fetchOccurrences',
         });
-        keepCalendarLinks(page?.items, signal);
+        keepCalendarLinks(page?.items);
         return page;
       },
     });
@@ -386,14 +385,14 @@ export class PinakesService {
       pinakesQueryClient.fetchQuery({
         queryKey: groupKey(id),
         ...options,
-        queryFn: async ({ signal }) => {
+        queryFn: async () => {
           isAsked = true;
           const group = await fetchPinakesOrNull<TPinakesGroupDetail>({
             url: endpoint,
             endpoint,
             operation: 'fetchGroup',
           });
-          keepCalendarLinks(group?.members, signal);
+          keepCalendarLinks(group?.members);
           return group;
         },
       });
@@ -475,61 +474,42 @@ export class PinakesService {
   }
 
   /**
-   * The links any answer names as a calendar's, whichever event, list or card it was read for, also where a later
-   * answer names them no more: what is known now, and what is named while the caller follows them. The shared list
-   * goes with the cached reads (another account), and a holder made after that knows nothing of it. One made before
-   * keeps what it knew: the card it is for stays shown, or is still read, and its other links may come only then.
+   * The ones among an event's `links` that any answer so far named as a calendar's (`pickCalendarLinks`), whichever
+   * event, list or card it was read for, also where a later answer names them no more. Known until the page is loaded
+   * again, also once the cached reads are dropped (another account): what a link is does not depend on who asks, and an
+   * event on the page, or opened later, would take them for its own.
    */
-  static holdCalendarLinks(): TCalendarLinksHold {
-    let held: TNamedCalendarLinks = {};
-    let last: TNamedCalendarLinks | undefined;
-    const read = () => {
-      const named = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY);
-      if (named && named !== last) held = joinNamedCalendars(held, named);
-      last = named;
-      return held;
-    };
-    read();
-    return {
-      pick: (id, links) => pickCalendarLinks(links, read(), id),
-      // The cache itself, not an observer of the query: that one is gone once the cache is cleared
-      subscribe: (listener) =>
-        pinakesQueryClient.getQueryCache().subscribe(({ query }) => {
-          if (query.queryHash !== CALENDAR_LINKS_HASH) return;
-          read();
-          listener();
-        }),
-    };
+  static getNamedCalendarLinks(id: string | undefined, links: readonly string[]): string[] {
+    return pickCalendarLinks(links, namedCalendarLinks, id);
+  }
+
+  /** Calls `listener` each time an answer names a calendar not known before; returns the unsubscribe. */
+  static subscribeCalendarLinks(listener: () => void): () => void {
+    calendarLinksListeners.add(listener);
+    return () => calendarLinksListeners.delete(listener);
+  }
+
+  /** As a page load does: for tests, which share one. */
+  static forgetCalendarLinks(): void {
+    namedCalendarLinks = {};
   }
 }
 
-/** The calendars' links known to one card (`PinakesService.holdCalendarLinks`). */
-export interface TCalendarLinksHold {
-  /**
-   * The ones among an event's `links` that are a calendar's (`pickCalendarLinks`).
-   *
-   * @param id - The event's Pinakes resource ID, whose own dates do not count; none for a feed's date
-   */
-  pick: (id: string | undefined, links: readonly string[]) => string[];
-  /** Follows the answers, and calls `listener` each time one names a calendar not known before. */
-  subscribe: (listener: () => void) => () => void;
-}
-
-/** The links named as a calendar's by any answer (`TNamedCalendarLinks`). */
-const CALENDAR_LINKS_KEY = ['pinakes', 'calendar-links'] as const;
-const CALENDAR_LINKS_HASH = hashKey(CALENDAR_LINKS_KEY);
+/** The links named as a calendar's by any answer (`TNamedCalendarLinks`). Not among the cached reads, which another account drops. */
+let namedCalendarLinks: TNamedCalendarLinks = {};
+const calendarLinksListeners = new Set<() => void>();
 
 /**
- * Keeps the calendars an answer's rows are dates of; `rows` is what the answer has there, unchecked. Nothing of a read
- * cancelled meanwhile (`signal`): its request goes on, but the answers it belongs to are dropped (another account).
+ * Keeps the calendars an answer's rows are dates of; `rows` is what the answer has there, unchecked. Also of a read
+ * dropped meanwhile (another account): its request goes on, and what it says of a link stays true. Nothing on the
+ * server, where it would outlive the request.
  */
-function keepCalendarLinks(rows: unknown, signal: AbortSignal): void {
-  if (signal.aborted || !Array.isArray(rows)) return;
-  const known = pinakesQueryClient.getQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY) ?? {};
-  const named = withNamedCalendars(known, rows);
-  if (named === known) return;
-  pinakesQueryClient.setQueryDefaults(CALENDAR_LINKS_KEY, { gcTime: Infinity });
-  pinakesQueryClient.setQueryData<TNamedCalendarLinks>(CALENDAR_LINKS_KEY, named);
+function keepCalendarLinks(rows: unknown): void {
+  if (!Array.isArray(rows) || typeof window === 'undefined') return;
+  const named = withNamedCalendars(namedCalendarLinks, rows);
+  if (named === namedCalendarLinks) return;
+  namedCalendarLinks = named;
+  for (const listener of calendarLinksListeners) listener();
 }
 
 /** The configured origin without trailing slashes, so a base with a path prefix keeps it. */

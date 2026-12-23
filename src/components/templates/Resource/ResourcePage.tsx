@@ -34,18 +34,19 @@ interface ResourcePageProps {
  * route sends it to its own page).
  */
 export function ResourcePage({ uri }: ResourcePageProps) {
-  return <ResourcePageRead key={uri} uri={uri} />;
+  // A failed read is not cached: a new attempt remounts the read and asks again.
+  const [attempt, setAttempt] = useState(0);
+
+  return <ResourcePageRead key={`${uri}:${attempt}`} uri={uri} onRetry={() => setAttempt((value) => value + 1)} />;
 }
 
 /** One read of the link's card, for the body and the sidebar cards alike. */
-function ResourcePageRead({ uri }: ResourcePageProps) {
-  // Try again asks again in place: the page keeps what it knows of the link (`useNamedCalendarLinks`).
-  const [attempt, setAttempt] = useState(0);
+function ResourcePageRead({ uri, onRetry }: ResourcePageProps & { onRetry: () => void }) {
   // A link Pinakes does not know yet is read on opening its page (`resolve`); a pending card is read
   // again until it settles (`recheck`). Nothing in pubky.app's own trees is read from Pinakes, which
   // reads none of it: a file's page shows the file (`ResourceDetails`).
   const isPubkyApp = uri !== null && isPubkyAppAddress(uri);
-  const read = usePinakesCard(isPubkyApp ? null : uri, { resolve: true, recheck: true, attempt });
+  const read = usePinakesCard(isPubkyApp ? null : uri, { resolve: true, recheck: true });
   const card = read.data;
   useResourceTitle(card?.name);
   // One read of the replies for the thread under the card and the Participants panel.
@@ -72,7 +73,7 @@ function ResourcePageRead({ uri }: ResourcePageProps) {
       showRightMobileButton={false}
       className={`${MOBILE_FAB_CLEARANCE_CLASS} lg:pb-12`}
     >
-      <ResourceDetails uri={uri} read={read} onRetry={() => setAttempt((value) => value + 1)} replies={replies} />
+      <ResourceDetails uri={uri} read={read} onRetry={onRetry} replies={replies} />
       {(card || threadUri) && (
         <Container overrideDefaults data-testid="resource-sidebar-inline" className="mt-6 lg:hidden">
           {sidebar(false)}

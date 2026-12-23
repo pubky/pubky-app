@@ -10,10 +10,7 @@ import { useEventInstances } from './useEventInstances';
 const mocks = vi.hoisted(() => ({ fetchEventInstances: vi.fn() }));
 
 vi.mock('@/controllers/pinakes/pinakes', () => ({
-  PinakesController: {
-    fetchEventInstances: mocks.fetchEventInstances,
-    holdCalendarLinks: () => ({ pick: () => [], subscribe: () => () => {} }),
-  },
+  PinakesController: { fetchEventInstances: mocks.fetchEventInstances },
 }));
 
 const ROWS: TPinakesCard[] = eventsFixture.items;

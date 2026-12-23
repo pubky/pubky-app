@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { PinakesController } from '@/controllers/pinakes/pinakes';
 import {
-  getCardLinks,
   getDateStatus,
   getResourceInstanceKey,
   isSameEventDate,
   type TEventInstance,
   toEventInstance,
   withDateStatus,
-  withEarlierCalendars,
   withKnownCalendars,
   withoutCalendarLinks,
 } from '@/pipes/resource/resource.events';
@@ -76,17 +74,10 @@ export function useEventInstances(
     if (pending.length === 0) return;
     const ask = {};
     for (const card of pending) asked.current.set(getRowVersion(card), ask);
-    // An event is shown only once it is read: what names its calendars meanwhile is held for it here, as its other
-    // links may come after those answers were dropped (another account)
-    const named = PinakesController.holdCalendarLinks();
-    const unfollow = named.subscribe(() => {});
-    const withNamed = (event: TEventInstance) =>
-      withEarlierCalendars(event, named.pick(event.occurrence ? undefined : event.id, getCardLinks(event)));
     // No cleanup: a next page leaves this read on its way. Its answer counts for the rows still
     // asked in it, and is shown only for the rows the list has now. The answer has one event per
     // row, in the rows' order; a row it has none for, or another row's, shows as the search gave it
     const keep = (instances: readonly TEventInstance[]) => {
-      unfollow();
       const own = pending.flatMap((card, index) => {
         const version = getRowVersion(card);
         if (asked.current.get(version) !== ask) return [];
@@ -95,7 +86,7 @@ export function useEventInstances(
         const isOwn =
           answer !== undefined &&
           (getResourceInstanceKey(answer) === getResourceInstanceKey(card) || isSameEventDate(answer, card));
-        return [[version, withNamed(isOwn ? answer : toEventInstance(card, null))] as const];
+        return [[version, isOwn ? answer : toEventInstance(card, null)] as const];
       });
       if (own.length > 0) setRead((prev) => new Map([...prev, ...own]));
     };

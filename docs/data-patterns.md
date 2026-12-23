@@ -1039,14 +1039,13 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   date's, and until both have what the card says of them the link acted on stays alone: a group that is gone, or has the
   date no more, can no longer say which of the date's links are its calendar's. A calendar's link stays one, also
   when a later read names it no more: every answer that lists a calendar's dates (a search, related links, a group, the
-  calendar's own dates) adds the links it names to one list, kept as long as those reads are
-  (`PinakesController.holdCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
-  whichever card or list the answer was read for. That list goes with the cached reads (another account), and a read
-  cancelled then adds nothing to it any more. What stays on the page through that keeps what it knew
-  (`useNamedCalendarLinks`), as its other links stay with it, or come only then: a card from when its link is first asked
-  for, so also while Pinakes still reads it, and through a page's Try again (`usePinakesCard` gives the card its
-  `known_calendar_links`), and an event of the agenda from when its details are asked for (`useEventInstances`). An
-  event's own dates do not count for it, as a repeating event's page is what they name. Such a link is only left out, never one to write a tag on. A
+  calendar's own dates) adds the links it names to one list, kept until the page is loaded again
+  (`PinakesController.getNamedCalendarLinks`), and every event card shown follows it (`useEventFeed`'s `calendarLinks`),
+  whichever card or list the answer was read for. That list is not among the cached reads, which another account drops: an
+  event stays on the page through a sign-in in another tab, is mounted again, opened later or gets its other links only
+  then, and they would be taken for its own. A read dropped by it still adds what its answer names. After a reload the event's own
+  answers alone tell, until another one names the calendar. An event's own dates do not count, as a repeating event's page
+  is what they name. Such a link is only left out, never one to write a tag on. A
   link held back that the viewer saved is listed in the save picker, to be opened (`getEventUnsureLinks`): it may be the
   date's or a calendar's, so it is neither shown as the date's nor written, and the date is not saved twice unseen; while the groups are read,
   Bookmarks waits, and so does each collection that holds one (`holdsUnsure`). An event no answer names a group or a calendar for has only the form to go by, on its page

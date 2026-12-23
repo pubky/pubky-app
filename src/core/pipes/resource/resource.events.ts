@@ -28,7 +28,7 @@ type TEventDetailField =
  */
 export type TEventInstance = TPinakesCard &
   Partial<Pick<TPinakesResourceDetail, TEventDetailField>> &
-  Pick<TPinakesCardView, 'other_groups' | 'known_calendar_links'>;
+  Pick<TPinakesCardView, 'other_groups'>;
 
 /** The `event_status` of an event going ahead as planned. */
 const SCHEDULED = 'scheduled';
@@ -725,16 +725,6 @@ export function withNamedCalendars(named: TNamedCalendarLinks, rows: readonly un
   return Object.keys(added).length > 0 ? { ...named, ...added } : named;
 }
 
-/** Two such lists as one; `later` itself where it has all `earlier` has. */
-export function joinNamedCalendars(earlier: TNamedCalendarLinks, later: TNamedCalendarLinks): TNamedCalendarLinks {
-  const missing = Object.entries(earlier).flatMap(([link, ids]) => {
-    const known = Object.hasOwn(later, link) ? later[link] : [];
-    const all = [...new Set([...known, ...ids])];
-    return all.length > known.length ? [[link, all] as const] : [];
-  });
-  return missing.length > 0 ? { ...later, ...Object.fromEntries(missing) } : later;
-}
-
 /**
  * The ones among an event's `links` that are a calendar's by any answer so far, whichever event it was about. Not by
  * the dates of the event itself (`id`): a repeating event's page is what its own dates name as their calendar.
@@ -744,24 +734,6 @@ export function pickCalendarLinks(links: readonly string[], named: TNamedCalenda
     const key = normalizeLink(link);
     return Object.hasOwn(named, key) && named[key].some((calendar) => calendar !== id);
   });
-}
-
-/** A card's link and its other ones, to look them up in what answers named; a list that is none counts as empty. */
-export function getCardLinks(card: Pick<TPinakesCardView, 'uri' | 'refs' | 'aliases'>): string[] {
-  return [card.uri, ...[card.refs, card.aliases].flatMap((links) => textList.safeParse(links).data ?? [])];
-}
-
-/**
- * A card with the links an answer named as a calendar's before the card was read (`known_calendar_links`); the same
- * card where it has them already. They are only left out of the event's own, unlike the calendars its rows name.
- */
-export function withEarlierCalendars<T extends Pick<TPinakesCardView, 'known_calendar_links'>>(
-  card: T,
-  links: readonly string[] = [],
-): T {
-  const known = card.known_calendar_links ?? [];
-  const all = [...new Set([...known, ...links])];
-  return all.length === known.length ? card : { ...card, known_calendar_links: all };
 }
 
 /**

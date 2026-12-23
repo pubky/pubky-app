@@ -10,7 +10,7 @@ import { useEventFeed } from './useEventFeed';
 const mocks = vi.hoisted(() => ({
   configured: true,
   fetchGroup: vi.fn(),
-  /** The links the answers so far named as a calendar's (`PinakesController.holdCalendarLinks`). */
+  /** The links the answers so far named as a calendar's (`PinakesController.getNamedCalendarLinks`). */
   named: new Set<string>(),
   listeners: new Set<() => void>(),
 }));
@@ -31,23 +31,10 @@ vi.mock('@/controllers/pinakes/pinakes', () => ({
       nameCalendar(...(group?.members ?? []).flatMap(({ occurrence }) => occurrence?.feed_uri ?? []));
       return group;
     },
-    holdCalendarLinks: () => {
-      const held = new Set<string>();
-      const read = () => mocks.named.forEach((link) => held.add(link));
-      return {
-        pick: (_id: string | undefined, links: readonly string[]) => {
-          read();
-          return links.filter((link) => held.has(link));
-        },
-        subscribe: (listener: () => void) => {
-          const follow = () => {
-            read();
-            listener();
-          };
-          mocks.listeners.add(follow);
-          return () => mocks.listeners.delete(follow);
-        },
-      };
+    getNamedCalendarLinks: ({ links }: { links: readonly string[] }) => links.filter((link) => mocks.named.has(link)),
+    subscribeCalendarLinks: (listener: () => void) => {
+      mocks.listeners.add(listener);
+      return () => mocks.listeners.delete(listener);
     },
   },
 }));
@@ -132,28 +119,6 @@ describe('useEventFeed', () => {
     const later = renderHook(() => useEventFeed({ ...DATE, group: null }, { links }));
     expect(later.result.current.calendarLinks).toEqual([FEED.uri]);
     expect(renderHook(() => useEventFeed(null, { links })).result.current.calendarLinks).toEqual([]);
-  });
-
-  it('leaves out a calendar known here also once the answers that named it are dropped, while the card is shown', async () => {
-    mocks.fetchGroup.mockResolvedValue({ ...GROUP, members: [DATE, { ...DATE, id: 'd'.repeat(32) }] });
-    const { result, rerender } = renderHook((id: string) => useEventFeed({ ...DATE, id }, { links }), {
-      initialProps: DATE.id,
-    });
-    await waitFor(() => expect(result.current.isUnknown).toBe(false));
-    act(() => nameCalendar(FEED.uri));
-    expect(result.current.calendarLinks).toEqual([FEED.uri]);
-
-    // Another account: the shared answers go, the card and its group stay
-    act(() => {
-      mocks.named.clear();
-      for (const listener of mocks.listeners) listener();
-    });
-    rerender(DATE.id);
-    expect(result.current).toMatchObject({ isUnknown: false, calendarLinks: [FEED.uri] });
-
-    // Another card in its place knows nothing of it
-    rerender('d'.repeat(32));
-    expect(result.current.calendarLinks).toEqual([]);
   });
 
   it('keeps nothing of a calendar’s date for the calendar’s own card in its place, which has the same id', () => {

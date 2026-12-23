@@ -31,7 +31,8 @@ vi.mock('@/controllers/pinakes/pinakes', () => ({
     resolveCard: mocks.resolveCard,
     subscribeResolveOnView: mocks.subscribeResolveOnView,
     fetchGroup: vi.fn(async () => null),
-    holdCalendarLinks: () => ({ pick: () => [], subscribe: () => () => {} }),
+    getNamedCalendarLinks: () => [],
+    subscribeCalendarLinks: () => () => {},
   },
 }));
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
