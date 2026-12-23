@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { APP_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
-import { SOCIAL_V1_FEEDS_DIRECTORY } from '@/config/auth';
+import { APP_ROUTES } from '@/app/routes';
 import { isProfileTagReachSupported, TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import type { TFeedCreateParams } from '@/controllers/feed/feed.types';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
@@ -13,7 +12,6 @@ import {
   customFeedFormValuesFromFeed,
 } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
-import { sessionCovers } from '@/libs/pubchi/capabilities';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { feedProposalV2ToCreateParams, type InterpretedFeed } from '@/libs/pubchi/feed-map';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
@@ -104,21 +102,6 @@ export function usePubchiFeedBuilder({
 
   const save = async (data: CustomFeedFormData): Promise<boolean> => {
     if (!owner) return false;
-    const capabilities = useAuthStore.getState().selectSession()?.info.capabilities ?? [];
-    // An old sign-in can cover Pubchi and still lack the folder where feeds are kept.
-    if (!sessionCovers(capabilities, SOCIAL_V1_FEEDS_DIRECTORY)) {
-      toast({
-        variant: 'error',
-        title: toastText('approvalNeeded'),
-        action: {
-          label: toastText('openSettings'),
-          altText: toastText('openSettings'),
-          onClick: () => router.push(SETTINGS_ROUTES.PUBCHI),
-        },
-      });
-      return false;
-    }
-
     let applied: Awaited<ReturnType<typeof PubchiController.commitApplyFeed>>;
     try {
       applied = await PubchiController.commitApplyFeed({

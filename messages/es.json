@@ -3440,8 +3440,6 @@
     "profileTagsReach": "Las etiquetas de perfil no funcionan con este alcance. Elige «{taggedAs}» para conservarlas u otro alcance para quitarlas."
   },
   "usePubchiFeedBuilder": {
-    "approvalNeeded": "Pubchi necesita tu aprobación en Pubky Ring para guardar este feed.",
-    "openSettings": "Abrir Configuración",
     "feedNotSaved": "No se pudo guardar el feed. Inténtalo de nuevo.",
     "recordNotSaved": "Feed guardado, pero no aparecerá entre los feeds de tu Pubchi.",
     "feedCreated": "Feed creado",

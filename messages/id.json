@@ -3440,8 +3440,6 @@
     "profileTagsReach": "Tag profil tidak dapat digunakan dengan jangkauan ini. Pilih “{taggedAs}” untuk mempertahankannya, atau jangkauan lain untuk menghapusnya."
   },
   "usePubchiFeedBuilder": {
-    "approvalNeeded": "Pubchi memerlukan persetujuan Anda di Pubky Ring untuk menyimpan linimasa ini.",
-    "openSettings": "Buka pengaturan",
     "feedNotSaved": "Linimasa tidak dapat disimpan. Coba lagi.",
     "recordNotSaved": "Linimasa disimpan, tetapi tidak akan tercantum di antara linimasa Pubchi Anda.",
     "feedCreated": "Linimasa dibuat",

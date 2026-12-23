@@ -3440,8 +3440,6 @@
     "profileTagsReach": "Profile tags don't work with this reach. Choose {taggedAs} to keep them, or another reach to remove them."
   },
   "usePubchiFeedBuilder": {
-    "approvalNeeded": "Pubchi needs your approval in Pubky Ring to save this feed.",
-    "openSettings": "Open settings",
     "feedNotSaved": "Couldn't save the feed. Try again.",
     "recordNotSaved": "Feed saved, but it won't be listed under your Pubchi's feeds.",
     "feedCreated": "Feed created",

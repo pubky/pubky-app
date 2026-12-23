@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
-import { ValidationErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
@@ -15,11 +15,11 @@ import { mockRingSession } from '@/test-utils/pubky';
 import { PubchiFeedBuilder, type PubchiFeedBuilderProps } from './PubchiFeedBuilder';
 
 const OWNER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
-const navigation = vi.hoisted(() => ({ pathname: '/home', push: vi.fn(), replace: vi.fn() }));
+const navigation = vi.hoisted(() => ({ pathname: '/home', replace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
-  useRouter: () => ({ push: navigation.push, replace: navigation.replace }),
+  useRouter: () => ({ push: vi.fn(), replace: navigation.replace }),
 }));
 vi.mock('@/molecules/Toaster/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
@@ -86,7 +86,6 @@ describe('PubchiFeedBuilder', () => {
 
   beforeEach(() => {
     navigation.pathname = '/home';
-    navigation.push.mockReset();
     navigation.replace.mockReset();
     vi.mocked(toast).mockReset();
     useAuthStore.setState({ currentUserPubky: OWNER, session: mockRingSession(['/:rw'], OWNER) });
@@ -204,17 +203,23 @@ describe('PubchiFeedBuilder', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it('asks for approval when the sign-in does not cover the feeds folder', async () => {
-    useAuthStore.setState({
-      session: mockRingSession(['/pub/pubky.app/:rw', '/pub/app.pubchi/v1/:rw', '/priv/app.pubchi/v1/:rw'], OWNER),
-    });
-    renderBuilder({ proposal });
+  it('stays open and says the feed was not saved when the homeserver refuses the write', async () => {
+    vi.mocked(PubchiController.commitApplyFeed).mockRejectedValue(
+      Err.auth(AuthErrorCode.FORBIDDEN, 'Forbidden', {
+        service: ErrorService.Homeserver,
+        operation: 'putBlob',
+        context: { statusCode: 403 },
+      }),
+    );
+    const { onOpenChange } = renderBuilder({ proposal });
     await save('Apply feed');
-    await waitFor(() => expect(toast).toHaveBeenCalledOnce());
-    const { action } = vi.mocked(toast).mock.calls[0][0];
-    action?.onClick();
-    expect(navigation.push).toHaveBeenCalledWith('/settings/pubchi');
-    expect(PubchiController.commitApplyFeed).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledExactlyOnceWith({
+        variant: 'error',
+        title: "Couldn't save the feed. Try again.",
+      }),
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('shows a Read-only user the proposal without a save button', () => {

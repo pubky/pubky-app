@@ -3440,8 +3440,6 @@
     "profileTagsReach": "Profil etiketleri bu erişim aralığıyla çalışmaz. Etiketleri korumak için “{taggedAs}” seçeneğini, kaldırmak için başka bir erişim aralığını seçin."
   },
   "usePubchiFeedBuilder": {
-    "approvalNeeded": "Pubchi’nin bu akışı kaydetmesi için Pubky Ring’de onayınız gerekiyor.",
-    "openSettings": "Ayarları aç",
     "feedNotSaved": "Akış kaydedilemedi. Tekrar deneyin.",
     "recordNotSaved": "Akış kaydedildi ama Pubchi’nizin akışları arasında listelenmeyecek.",
     "feedCreated": "Akış oluşturuldu",

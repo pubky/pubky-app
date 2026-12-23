@@ -28,7 +28,6 @@ export const PUBCHI_CAPABILITIES = [
 
 export const SOCIAL_V1_POSTS_DIRECTORY = '/pub/social/v1/posts/';
 export const SOCIAL_V1_TAGS_DIRECTORY = '/pub/social/v1/tags/';
-export const SOCIAL_V1_FEEDS_DIRECTORY = '/priv/social/v1/feeds/';
 
 /** Social writes described by the Pubchi bot contract. */
 export const PUBCHI_BOT_WRITE_CAPABILITIES = [
