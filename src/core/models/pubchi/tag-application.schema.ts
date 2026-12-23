@@ -29,4 +29,4 @@ export type PubchiTagSuggestionChange = {
   tagDocumentSha256?: string | null;
 };
 
-export const pubchiTagApplicationTableSchema = 'id, owner, status, updated_at';
+export const pubchiTagApplicationTableSchema = 'id, owner, updated_at';

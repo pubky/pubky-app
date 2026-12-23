@@ -3,7 +3,7 @@ import { isAppError } from '@/libs/error/error';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import { bindingRecordId, type PubchiBindingRecord } from '@/models/pubchi/binding.schema';
+import type { PubchiBindingRecord } from '@/models/pubchi/binding.schema';
 
 export class PubchiBindingModel {
   protected constructor() {}
@@ -25,6 +25,7 @@ export class PubchiBindingModel {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to persist Pubchi binding', {
         service: ErrorService.Pubchi,
         operation: 'upsert',
+        context: { table: 'bindings', id: record.id },
         cause: error,
       });
     }
@@ -39,6 +40,7 @@ export class PubchiBindingModel {
         throw Err.database(DatabaseErrorCode.INTEGRITY_ERROR, 'Multiple active Pubchi bindings found', {
           service: ErrorService.Pubchi,
           operation: 'readActive',
+          context: { table: 'bindings', id: owner },
         });
       }
       return active[0];
@@ -47,6 +49,7 @@ export class PubchiBindingModel {
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, 'Failed to read Pubchi binding', {
         service: ErrorService.Pubchi,
         operation: 'readActive',
+        context: { table: 'bindings', id: owner },
         cause: error,
       });
     }
@@ -76,34 +79,7 @@ export class PubchiBindingModel {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to replace active Pubchi binding', {
         service: ErrorService.Pubchi,
         operation: 'replaceActive',
-        cause: error,
-      });
-    }
-  }
-
-  static async read(owner: string, bot: string): Promise<PubchiBindingRecord | undefined> {
-    try {
-      const db = getPubchiDatabase();
-      return await db.bindings.get(bindingRecordId(owner, bot));
-    } catch (error) {
-      if (isAppError(error)) throw error;
-      throw Err.database(DatabaseErrorCode.QUERY_FAILED, 'Failed to read Pubchi binding', {
-        service: ErrorService.Pubchi,
-        operation: 'read',
-        cause: error,
-      });
-    }
-  }
-
-  static async delete(owner: string, bot: string): Promise<void> {
-    try {
-      const db = getPubchiDatabase();
-      await db.bindings.delete(bindingRecordId(owner, bot));
-    } catch (error) {
-      if (isAppError(error)) throw error;
-      throw Err.database(DatabaseErrorCode.DELETE_FAILED, 'Failed to delete Pubchi binding', {
-        service: ErrorService.Pubchi,
-        operation: 'delete',
+        context: { table: 'bindings', id: record.id },
         cause: error,
       });
     }

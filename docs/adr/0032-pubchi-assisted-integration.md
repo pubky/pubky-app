@@ -45,8 +45,8 @@ expand default sign-in capabilities or install a second session-adoption mechani
 
 Keep the lazily opened `pubchi` IndexedDB separate from the main App database. Its
 owner-scoped tables hold bindings, device keys, tag application records, and draft
-post records. Its declared version history preserves those records through additive
-schema evolution; future destructive changes require explicit review of keys and
+post records. It has one released version so far. Later schema changes must be additive
+and keep the rows; a destructive change requires explicit review of keys and
 unfinished operations. This is a narrow exception to ADR 0019's single-version cache
 policy, not a second cache migration policy for ordinary App domains.
 
@@ -72,6 +72,13 @@ session checks and UI stores; the application owns Pubchi workflows; local servi
 and models own persistent data access. Database blocked/version events reach UI
 state through a controller subscription rather than a database-to-store dependency.
 
+One exception to controllers managing stores: the auth store's actions clear the Pubchi
+store in the same step in which they end the session or change the account. Creating a profile
+sets the account from the application layer, and a controller could clear only before or
+after that write, with a render of the new account and the old Pubchi in between. No action
+runs when `AuthController.syncSessionFromStorage` adopts an account that another tab stored,
+so that method clears the store in the same step itself.
+
 `PubchiApplication` does not call another Application. This decision adds no
 cross-Application orchestration privilege and leaves the [ADR 0009](0009-application-cross-domain-orchestration.md)
 allowlist unchanged. Use concrete schema imports rather than a re-export barrel.
@@ -82,7 +89,7 @@ Homeserver IO continues through `HomeserverService` and its grant/session fences
 - Offline device keys and reconciliation records survive unrelated App cache resets.
 - Logout/account-switch tests must cover owner isolation and stale asynchronous work,
   including cross-tab transitions and a disabled feature.
-- A second IndexedDB requires an explicit schema history and blocked-upgrade handling.
+- A second IndexedDB requires additive schema versions and blocked-upgrade handling.
   It cannot use cache recreation as a generic recovery action.
 - Browser-local custody remains browser-local: clearing storage requires a new device
   signer and possible remote delegation cleanup when its owner next signs in.

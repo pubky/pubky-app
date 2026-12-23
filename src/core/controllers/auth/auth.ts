@@ -583,7 +583,16 @@ export class AuthController {
     const epoch = this.epoch;
     const previousRestore = this.restorePromise;
     this.sessionRestore = null;
-    await useAuthStore.persist.rehydrate();
+    // Cleared in the same step as the account changes. React renders before the code after this `await` runs, and that
+    // render would give the new account the Pubchi of the old one.
+    const stopClearing = useAuthStore.subscribe(({ currentUserPubky }) => {
+      if (!currentUserPubky || currentUserPubky !== previous.currentUserPubky) usePubchiStore.getState().clear();
+    });
+    try {
+      await useAuthStore.persist.rehydrate();
+    } finally {
+      stopClearing();
+    }
     if (epoch !== this.epoch) return;
     if (!incoming) {
       useAuthStore.getState().init({

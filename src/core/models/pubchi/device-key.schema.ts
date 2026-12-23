@@ -8,4 +8,4 @@ export type PubchiDeviceKeyRecord = {
   published_at?: number;
 };
 
-export const pubchiDeviceKeyTableSchema = '&id, owner, signer, expires_at';
+export const pubchiDeviceKeyTableSchema = '&id, owner';

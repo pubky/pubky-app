@@ -3,6 +3,7 @@ import { buildUri } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@/libs/logger/logger';
+import { signWithDeviceKey } from '@/libs/pubchi/device-key';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import { pubchiBindingTableSchema } from '@/models/pubchi/binding.schema';
@@ -33,6 +34,22 @@ async function deviceKey(owner: string, signer: string) {
   return { id: `${owner}:${signer}`, owner, signer, key: privateKey, created_at: 1, expires_at: 2 };
 }
 
+/** What the browser stores, which can differ from what Dexie was told. */
+function readNativeSchema(): Promise<{ version: number; indexes: Record<string, string[]> }> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('pubchi');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const names = [...db.objectStoreNames];
+      const transaction = db.transaction(names);
+      const indexes = Object.fromEntries(names.map((name) => [name, [...transaction.objectStore(name).indexNames]]));
+      db.close();
+      resolve({ version: db.version, indexes });
+    };
+  });
+}
+
 describe('Pubchi database', () => {
   beforeEach(async () => {
     await removeDatabase();
@@ -57,6 +74,83 @@ describe('Pubchi database', () => {
         .tables.map((table) => table.name)
         .sort(),
     ).toEqual(['bindings', 'deviceKeys', 'draftPosts', 'tagApplications']);
+  });
+
+  it('indexes only the fields that a query uses', async () => {
+    await getPubchiDatabase().open();
+
+    await expect(readNativeSchema()).resolves.toEqual({
+      version: 60,
+      indexes: {
+        bindings: ['owner'],
+        deviceKeys: ['owner'],
+        draftPosts: ['owner', 'updated_at'],
+        tagApplications: ['owner', 'updated_at'],
+      },
+    });
+  });
+
+  describe('a version 6 database from before its unused indexes were dropped', () => {
+    const owner = fakeOwner(1);
+    const rows = {
+      bindings: { id: `${owner}:bot`, owner, bot: 'bot', status: 'active', updated_at: 1 },
+      tagApplications: { id: 'tags', owner, statuses: { 0: 'applying' }, updated_at: 1 },
+      draftPosts: { id: 'draft', owner, status: 'applying', updated_at: 1 },
+    };
+    const earlierBuild = () => {
+      const db = new Dexie('pubchi');
+      db.version(6).stores({
+        bindings: '&id, owner, bot, status, updated_at',
+        deviceKeys: '&id, owner, signer, expires_at',
+        tagApplications: 'id, owner, status, updated_at',
+        draftPosts: 'id, owner, status, updated_at',
+      });
+      return db;
+    };
+    const expectEveryRow = async () => {
+      const db = getPubchiDatabase();
+      await expect(db.bindings.toArray()).resolves.toEqual([rows.bindings]);
+      await expect(db.tagApplications.where('owner').equals(owner).toArray()).resolves.toEqual([rows.tagApplications]);
+      await expect(db.draftPosts.where('updated_at').below(2).toArray()).resolves.toEqual([rows.draftPosts]);
+      const [stored, ...others] = await db.deviceKeys.where('owner').equals(owner).toArray();
+      expect(others).toEqual([]);
+      expect(stored!.key.extractable).toBe(false);
+      await expect(signWithDeviceKey(stored!.key, new Uint8Array([1]))).resolves.toMatch(/^[0-9a-f]{128}$/);
+    };
+
+    it('opens without an upgrade and keeps every row and the device key', async () => {
+      const warn = vi.spyOn(console, 'warn');
+      const earlier = earlierBuild();
+      for (const [table, row] of Object.entries(rows)) await earlier.table(table).put(row);
+      await earlier.table('deviceKeys').put(await deviceKey(owner, 'signer'));
+      earlier.close();
+      const before = await readNativeSchema();
+
+      await expectEveryRow();
+
+      getPubchiDatabase().close();
+      // The same version and the same indexes: nothing was rewritten.
+      await expect(readNativeSchema()).resolves.toEqual(before);
+      expect(before.version).toBe(60);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('still opens after a tab of that build has added its indexes to a new database', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'debug').mockImplementation(() => {});
+      await getPubchiDatabase().open();
+      const earlier = earlierBuild();
+      for (const [table, row] of Object.entries(rows)) await earlier.table(table).put(row);
+      await earlier.table('deviceKeys').put(await deviceKey(owner, 'signer'));
+      earlier.close();
+      expect((await readNativeSchema()).version).toBe(61);
+      resetPubchiDatabaseForTests();
+      warn.mockClear();
+
+      await expectEveryRow();
+
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('cannot be opened while the feature is off', () => {

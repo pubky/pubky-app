@@ -1,8 +1,8 @@
-import { deletePubchiDeviceKey, getPubchiDatabase } from '@/database/pubchi/pubchi';
 import { DatabaseErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
+import { LocalPubchiRecordService } from '@/services/local/pubchi/records';
 import { rememberPendingDelegationDeletes } from './pending-delegation-deletes';
 import { bytesToHex } from './schemas/canonical';
 
@@ -52,7 +52,7 @@ export async function generateDeviceKey(): Promise<{ key: CryptoKey; signer: str
 }
 
 export async function getDeviceKeys(owner: string): Promise<StoredDeviceKey[]> {
-  return await getPubchiDatabase().deviceKeys.where('owner').equals(owner).toArray();
+  return LocalPubchiRecordService.getDeviceKeys(owner);
 }
 
 /** The key this browser was last set up with, also when it has expired. */
@@ -140,7 +140,7 @@ async function mintDeviceKeyWithoutLock(
         operation: 'loadOrGenerateDeviceKey',
       });
     }
-    await getPubchiDatabase().deviceKeys.bulkDelete(replaced.map(({ id }) => id));
+    await LocalPubchiRecordService.deleteDeviceKeys(replaced.map(({ id }) => id));
     assertCurrent?.();
   }
   if (live.length >= 3) {
@@ -160,14 +160,7 @@ async function mintDeviceKeyWithoutLock(
     created_at: now,
     expires_at: now + DEVICE_DELEGATION_MAX_SECONDS,
   };
-  const db = getPubchiDatabase();
-  // A queued IDB transaction may start after logout has already cleared this owner.
-  // Recheck inside it, and roll the write back if the session changed during put.
-  await db.transaction('rw', db.deviceKeys, async () => {
-    assertCurrent?.();
-    await db.deviceKeys.put(record);
-    assertCurrent?.();
-  });
+  await LocalPubchiRecordService.putDeviceKey(record, () => assertCurrent?.());
   assertCurrent?.();
   if (typeof localStorage !== 'undefined') {
     try {
@@ -175,7 +168,7 @@ async function mintDeviceKeyWithoutLock(
       localStorage.removeItem(LEGACY_CURRENT_DEVICE_SIGNER_KEY);
     } catch (cause) {
       // Without the pointer the key is unreachable, and three such keys would block setup for a week.
-      await db.deviceKeys.delete(record.id);
+      await LocalPubchiRecordService.deleteDeviceKeys([record.id]);
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Could not record the current Pubchi device', {
         service: ErrorService.Pubchi,
         operation: 'loadOrGenerateDeviceKey',
@@ -198,22 +191,18 @@ export async function signWithDeviceKey(key: CryptoKey, message: Uint8Array): Pr
 }
 
 export async function deleteDeviceKey(owner: string, signer: string): Promise<void> {
-  await deletePubchiDeviceKey(`${owner}:${signer}`);
+  await LocalPubchiRecordService.deleteDeviceKeyForCleanup(`${owner}:${signer}`);
 }
 
 export async function updateDeviceKeyExpiry(owner: string, signer: string, expiresAt: number): Promise<void> {
-  await getPubchiDatabase().deviceKeys.update(`${owner}:${signer}`, { expires_at: expiresAt });
+  await LocalPubchiRecordService.updateDeviceKey(`${owner}:${signer}`, { expires_at: expiresAt });
 }
 
 export async function markDeviceKeyPublished(owner: string, signer: string, publishedAt: number): Promise<void> {
-  await getPubchiDatabase().deviceKeys.update(`${owner}:${signer}`, { published_at: publishedAt });
+  await LocalPubchiRecordService.updateDeviceKey(`${owner}:${signer}`, { published_at: publishedAt });
 }
 
-/**
- * Drop local device keys that do not belong to the signed-in owner.
- * Does not touch homeserver objects: a previous identity's published
- * delegation can only be DELETEd with that identity's live session.
- */
+/** Lists the local device keys of every other account. Deletes nothing: the caller clears those accounts. */
 export async function listDeviceKeysNotOwnedBy(owner: string): Promise<StoredDeviceKey[]> {
-  return (await getPubchiDatabase().deviceKeys.toArray()).filter((row) => row.owner !== owner);
+  return LocalPubchiRecordService.getForeignDeviceKeys(owner);
 }

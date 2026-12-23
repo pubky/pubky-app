@@ -26,4 +26,4 @@ export type PubchiDraftPostRecord = {
   updated_at: number;
 };
 
-export const pubchiDraftPostTableSchema = 'id, owner, status, updated_at';
+export const pubchiDraftPostTableSchema = 'id, owner, updated_at';

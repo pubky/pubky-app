@@ -162,10 +162,8 @@ describe('PubchiApplication', () => {
     sessionIdentity.capabilities = ['/pub/app.pubchi/v1/:rw'];
     setPubchiEnv();
     vi.spyOn(LocalPubchiBindingService, 'readActive').mockResolvedValue(ACTIVE_BINDING);
-    vi.spyOn(LocalPubchiBindingService, 'read').mockResolvedValue(ACTIVE_BINDING);
     vi.spyOn(LocalPubchiBindingService, 'upsert').mockResolvedValue(ACTIVE_BINDING);
     vi.spyOn(LocalPubchiBindingService, 'replaceActive').mockResolvedValue(ACTIVE_BINDING);
-    vi.spyOn(LocalPubchiBindingService, 'delete').mockResolvedValue(undefined);
     vi.spyOn(HomeserverService, 'request').mockResolvedValue(undefined);
     vi.mocked(toast).mockClear();
     localStorage.removeItem(PENDING_DELEGATION_DELETES_KEY);

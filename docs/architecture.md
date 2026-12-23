@@ -116,13 +116,14 @@ Modules are imported directly through the path aliases in `tsconfig.json`. Keep 
 
 - Global UI state via Zustand
 - No business logic
+- One store clears another: the auth store's actions empty the Pubchi store when the session ends or the account changes, because an account change does not always come from a controller and the next account must not render the previous one's data ([ADR 0032](adr/0032-pubchi-assisted-integration.md))
 
 ### Database (`src/core/database/`)
 
 - The main App cache has one Dexie schema version (`DB_VERSION`), with safe initialization and recovery
 - Bounded runtime reconnect and one replay for eligible local reads or fully aborted local transactions, preserving each caller's Dexie scope and lifecycle fences ([ADR-0030](adr/0030-bounded-indexeddb-connection-recovery.md))
 - A version mismatch deletes and recreates the main cache; there is no migration chain (ADR-0019, `docs/data-patterns.md` — _Schema changes_)
-- Proposed with the Pubchi draft integration: the isolated `pubchi` database holds durable device keys and pending write records, preserves its version history, and survives main-cache recreation. Owner-scoped logout cleanup is separate; see [ADR 0032](adr/0032-pubchi-assisted-integration.md). This does not change the main `DB_VERSION` policy.
+- Proposed with the Pubchi draft integration: the isolated `pubchi` database holds durable device keys and pending write records and survives main-cache recreation. It has one released version so far; later changes must be additive and keep the rows. Owner-scoped logout cleanup is separate; see [ADR 0032](adr/0032-pubchi-assisted-integration.md). This does not change the main `DB_VERSION` policy.
 
 ## Allowed Dependencies
 

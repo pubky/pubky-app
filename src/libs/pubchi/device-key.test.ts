@@ -2,7 +2,9 @@ import { Keypair } from '@synonymdev/pubky';
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearPubchiOwnerData, getPubchiDatabase, resetPubchiDatabaseForTests } from '@/database/pubchi/pubchi';
-import { DatabaseErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, DatabaseErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import {
@@ -229,6 +231,45 @@ describe('Pubchi device signer persistence', () => {
       process.off('unhandledRejection', unhandledRejection);
       setItem.mockRestore();
     }
+  });
+
+  it('passes an ended session on unchanged when it ends during the write', async () => {
+    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
+    resetRuntimeConfigForTests();
+    const ended = Err.auth(AuthErrorCode.SESSION_EXPIRED, 'Session ended', {
+      service: ErrorService.Homeserver,
+      operation: 'test',
+    });
+    const table = getPubchiDatabase().deviceKeys;
+    const put = table.put.bind(table);
+    let current = true;
+    vi.spyOn(table, 'put').mockImplementationOnce((record) =>
+      put(record).then((key) => {
+        current = false;
+        return key;
+      }),
+    );
+
+    const thrown = await loadOrGenerateDeviceKey(OWNER, 1_800_000_000, () => {
+      if (!current) throw ended;
+    }).catch((error: unknown) => error);
+
+    expect(thrown).toBe(ended);
+    expect(await table.count()).toBe(0);
+  });
+
+  it('reports a failed read of the keys as a database error', async () => {
+    process.env[PUBKY_RUNTIME_ENV_NAMES.pubchiEnabled] = 'true';
+    resetRuntimeConfigForTests();
+    vi.spyOn(getPubchiDatabase().deviceKeys, 'where').mockImplementation(() => {
+      throw new Error('storage failed');
+    });
+
+    await expect(getCurrentDeviceKey(OWNER)).rejects.toMatchObject({
+      name: 'AppError',
+      code: DatabaseErrorCode.QUERY_FAILED,
+      context: { table: 'deviceKeys', id: OWNER },
+    });
   });
 
   it('rejects a fourth live device signer', async () => {

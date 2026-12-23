@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPubchiDatabase, resetPubchiDatabaseForTests } from '@/database/pubchi/pubchi';
-import { AuthErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -58,4 +58,33 @@ describe('Pubchi binding session fence', () => {
       await expect(db.bindings.get(original.id)).resolves.toMatchObject({ status: 'active' });
     },
   );
+
+  it.each([
+    { operation: 'upsert', run: () => PubchiBindingModel.upsert(original), id: original.id },
+    { operation: 'replaceActive', run: () => PubchiBindingModel.replaceActive(original), id: original.id },
+    { operation: 'readActive', run: () => PubchiBindingModel.readActive('owner'), id: 'owner' },
+  ])('names the table and the record when $operation fails', async ({ operation, run, id }) => {
+    const { bindings } = getPubchiDatabase();
+    vi.spyOn(bindings, 'put').mockRejectedValue(new Error('storage failed'));
+    vi.spyOn(bindings, 'where').mockImplementation(() => {
+      throw new Error('storage failed');
+    });
+
+    const error = await run().then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+
+    expect(error).toMatchObject({ operation });
+    expect(error).toHaveProperty('context', { table: 'bindings', id });
+  });
+
+  it('names the owner when two bindings are active', async () => {
+    await getPubchiDatabase().bindings.bulkPut([original, { ...original, id: 'owner:second', bot: 'second' }]);
+
+    await expect(PubchiBindingModel.readActive('owner')).rejects.toMatchObject({
+      code: DatabaseErrorCode.INTEGRITY_ERROR,
+      context: { table: 'bindings', id: 'owner' },
+    });
+  });
 });

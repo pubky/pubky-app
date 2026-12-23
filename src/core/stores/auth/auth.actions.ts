@@ -10,6 +10,8 @@ const closesSignInDialog = (restoreStatus: SessionRestoreStatus) =>
   restoreStatus === 'ready' || restoreStatus === 'social-migration';
 
 // Actions/Mutators - State modification functions
+// They also clear the Pubchi store, which is a controller's task elsewhere (ADR 0032). Not every account change comes
+// from a controller, and the next account must never render the Pubchi of the previous one.
 export const createAuthActions = (set: ZustandSet<AuthStore>): AuthActions => ({
   init: ({
     session,

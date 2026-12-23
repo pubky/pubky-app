@@ -38,7 +38,8 @@ class PubchiDatabase extends Dexie {
 
   constructor() {
     super('pubchi');
-    // 6 is the first released version. Development builds already opened databases up to it.
+    // 6 is the first released version. Development builds already opened databases up to it, some with indexes that
+    // are gone from this list. Dexie opens those as they are, so nobody loses a device key.
     this.version(6).stores({
       bindings: pubchiBindingTableSchema,
       deviceKeys: pubchiDeviceKeyTableSchema,
