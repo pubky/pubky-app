@@ -340,8 +340,9 @@ describe('PubchiPanel', () => {
 
     fireEvent.click(screen.getByTestId('pubchi-summarize-thread'));
 
-    expect(hookState.form.setValue).toHaveBeenCalledWith('question', 'Summarize this thread', { shouldValidate: true });
-    expect(submit).toHaveBeenCalledWith('ask', { target: { kind: 'post', uri } });
+    expect(submit).toHaveBeenCalledWith('ask', { question: 'Summarize this thread', target: { kind: 'post', uri } });
+    // The link became the selection, so it is no draft any more.
+    expect(watchedQuestion.value).toBe('');
     expect(screen.getByRole('link', { name: 'Selected thread' })).toHaveAttribute(
       'href',
       `/post/${owner}/0035Q0HAH8V00`,
@@ -507,8 +508,8 @@ describe('PubchiPanel', () => {
       hookState.result = cut;
       render(<PubchiPanel open onOpenChange={() => {}} />);
       fireEvent.click(screen.getByTestId('pubchi-show-newer'));
-      expect(watchedQuestion.value).toBe('What did I miss?');
-      expect(submit).toHaveBeenCalledExactlyOnceWith('ask', { since: PLACE });
+      expect(submit).toHaveBeenCalledExactlyOnceWith('ask', { question: 'What did I miss?', since: PLACE });
+      expect(hookState.form.setValue).not.toHaveBeenCalled();
 
       expect(skipToNow).not.toHaveBeenCalled();
       fireEvent.click(screen.getByTestId('pubchi-skip-to-now'));
@@ -626,10 +627,9 @@ describe('PubchiPanel', () => {
     expect(screen.getByTestId('pubchi-summarize-thread')).toBeEnabled();
     fireEvent.click(screen.getByTestId('pubchi-suggest-tags'));
     expect(screen.getByTestId('pubchi-suggest-tags')).toBeInTheDocument();
-    expect(submit).toHaveBeenLastCalledWith('ask', { target });
-    expect(hookState.form.setValue).toHaveBeenCalledWith('question', 'Suggest tags for this post', {
-      shouldValidate: true,
-    });
+    expect(submit).toHaveBeenLastCalledWith('ask', { question: 'Suggest tags for this post', target });
+    // The prepared question gave way to this one.
+    expect(watchedQuestion.value).toBe('');
   });
 
   it('renders target receipts with Revert and Already applied actions', async () => {
@@ -678,7 +678,10 @@ describe('PubchiPanel', () => {
     const button = screen.getByTestId('pubchi-suggest-tags');
     if (action === 'send') fireEvent.submit(button.closest('form')!);
     else fireEvent.click(button);
-    expect(submit).toHaveBeenCalledExactlyOnceWith('ask', { target });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      'ask',
+      action === 'send' ? { target } : { question: prefill.question, target },
+    );
     expect(watchedQuestion.value).toBe(prefill.question);
   });
 
@@ -775,16 +778,18 @@ describe('PubchiPanel', () => {
     });
 
     it('takes over only text the user wrote and has not sent', () => {
+      // A menu filled the field and the request failed, so its text is still there.
+      PubchiController.openFlyout({ question: 'Who tagged me?', source: 'chip', submit: true });
       const view = render(<PubchiPanel open onOpenChange={() => {}} />);
-      // A button filled the field and the request failed, so its text is still there.
-      fireEvent.click(screen.getByTestId('pubchi-daily-question'));
-      view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
+      expect(watchedQuestion.value).toBe('Who tagged me?');
       fireEvent.click(screen.getByTestId('pubchi-build-feed'));
       expect(builderProps.current?.initialDescription).toBe('');
 
       watchedQuestion.value = 'Posts about gardening';
       view.rerender(<PubchiPanel open onOpenChange={() => {}} />);
       fireEvent.click(screen.getByTestId('pubchi-ask'));
+      // A button in between sends its own text and says nothing about the one in the field.
+      fireEvent.click(screen.getByTestId('pubchi-daily-question'));
       fireEvent.click(screen.getByTestId('pubchi-build-feed'));
       expect(builderProps.current?.initialDescription).toBe('');
 

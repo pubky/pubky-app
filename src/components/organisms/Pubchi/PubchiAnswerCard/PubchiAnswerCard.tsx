@@ -60,7 +60,8 @@ export function PubchiAnswerCard({
 }: PubchiAnswerCardProps) {
   const ui = useTranslations('PubchiAnswerCard');
   const basisText = useTranslations('PubchiBasis');
-  // `useUserDetailsFromIds` runs again for every new array, so the list has to keep its identity between renders.
+  // `useUserDetailsFromIds` looks the accounts up again for every new array, and its result renders this again. The
+  // compiler does not cache such a list in every spelling, and an endless lookup must not depend on that.
   const claimantIds = useMemo(
     () => [...new Set(answer.evidence.filter(({ kind }) => kind !== 'user').flatMap(({ claimants }) => claimants))],
     [answer],

@@ -60,6 +60,9 @@ const EXPECTED_KEYS = {
   PROPOSAL_EXPIRED: 'expired',
   TARGET_CHANGED: 'targetChanged',
   TAGS_NOT_ADDED: 'tagsNotAdded',
+  // A question about "this" post or profile without one.
+  TAG_POST_MISSING: 'tagPostMissing',
+  TAG_PROFILE_MISSING: 'tagProfileMissing',
   // Faults the user can do nothing about.
   SCHEMA_INVALID: 'unexpected',
   DOCUMENT_TOO_LARGE: 'unexpected',

@@ -25,15 +25,13 @@ const VISIBLE_CLAIMANTS = 3;
 
 export function PubchiEvidence({ answer, names, currentUserPubky }: PubchiEvidenceProps) {
   const ui = useTranslations('PubchiEvidence');
-  const { evidence, continuation, tool_trace_summary: trace } = answer;
+  const { evidence } = answer;
   if (evidence.length === 0) return null;
 
   const groups = [
     ...SECTIONS.map((id) => ({ id, items: evidence.filter((item) => item.section === id) })),
     ...KINDS.map((id) => ({ id, items: evidence.filter((item) => !item.section && item.kind === id) })),
   ].filter(({ items }) => items.length > 0);
-  // One number for the whole answer, so it is shown once.
-  const skipped = trace.truncated ? (continuation?.skipped ?? 0) : 0;
 
   return (
     <div className="flex flex-col gap-3" data-testid="pubchi-answer-evidence">
@@ -55,11 +53,6 @@ export function PubchiEvidence({ answer, names, currentUserPubky }: PubchiEviden
           </ul>
         </section>
       ))}
-      {skipped > 0 ? (
-        <Typography size="sm" className="text-muted-foreground">
-          {ui('more', { count: skipped })}
-        </Typography>
-      ) : null}
     </div>
   );
 }

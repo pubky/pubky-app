@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PUBCHI_TIER_PANEL_SURFACE, type PubchiTier, PubchiTierPanel } from './PubchiTierPanel';
+import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
+import { PUBCHI_TIER_PANEL_SURFACE, PubchiTierPanel } from './PubchiTierPanel';
 
 const defaultProps = {
-  desiredTier: 'read-only' as PubchiTier,
-  effectiveTier: 'read-only' as PubchiTier,
-  availableTiers: ['read-only', 'assisted'] as PubchiTier[],
+  desiredTier: 'read-only' as EffectiveTier,
+  effectiveTier: 'read-only' as EffectiveTier,
+  availableTiers: ['read-only', 'assisted'] as EffectiveTier[],
   autonomousDisabledReason: 'Not available yet.',
   onChangeDesired: vi.fn(),
 };

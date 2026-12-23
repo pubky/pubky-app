@@ -3077,7 +3077,9 @@
     "appOutdated": "This version of the app is out of date. Reload to update.",
     "siteNotConfigured": "Pubchi isn't set up correctly for this site.",
     "tagsNotAdded": "Published, but some of its tags couldn't be added.",
-    "browserNotSetUp": "This browser isn't set up for your Pubchi yet. Open Settings, then Pubchi, and set it up."
+    "browserNotSetUp": "This browser isn't set up for your Pubchi yet. Open Settings, then Pubchi, and set it up.",
+    "tagPostMissing": "Which post? Add a link to it after your question and ask again.",
+    "tagProfileMissing": "Which profile? Open it, then choose Suggest tags in its menu."
   },
   "PubchiTierPanel": {
     "title": "Permission level",
@@ -3087,7 +3089,6 @@
     "assisted": "Assisted",
     "assistedDescription": "You can also approve the posts, tags and feeds it prepares. Nothing is saved without your approval.",
     "autonomous": "Autonomous",
-    "autonomousDescription": "Acts by itself within the rules you set.",
     "heldBelowChoice": "You chose {chosen}, but Pubchi works as {actual} for now.",
     "technicalDetails": "Technical details",
     "appAccess": "Read-only and Assisted use this app’s access to <code>{capabilities}</code>.",
@@ -3107,8 +3108,8 @@
     "endpointHint": "The Pubchi service opens this address, not your browser. API keys stay on the machine that runs the service.",
     "modelId": "Model ID",
     "save": "Save model",
-    "keepsData": "Changing the model keeps your Pubchi, its settings and your private text. Conversations are not saved.",
-    "usePrevious": "Use the previous model"
+    "usePrevious": "Use the previous model",
+    "whatIsKept": "Changing the model keeps your Pubchi, its settings and your private text. Conversations end when you reload the page. Questions about drafts and tags stay in this browser with their answers for at least 7 days, or until you sign out. What you do with a draft or a tag is also saved in your private Pubchi folder."
   },
   "PubchiBrainEditor": {
     "title": "What your Pubchi knows about you",
@@ -3242,7 +3243,9 @@
     "openSettings": "Open Pubchi settings",
     "supportCode": "Support code: {code}",
     "oldFeedFormat": "Pubchi sent a feed this version of the app can't read. Your settings are unchanged. Edit them yourself, or try again later.",
-    "approvalNeeded": "Pubchi needs one more approval in Pubky Ring. It lets this app read and write two Pubchi folders on your homeserver, one public and one private."
+    "approvalNeeded": "Pubchi needs one more approval in Pubky Ring. It lets this app read and write two Pubchi folders on your homeserver, one public and one private.",
+    "panelFailed": "Pubchi couldn't open. Check your connection, then reload the page.",
+    "reloadPage": "Reload page"
   },
   "PubchiPanelActions": {
     "ask": "Ask",
@@ -3330,7 +3333,6 @@
     "claim": "Evidence",
     "tag": "Tags",
     "user": "People",
-    "more": "And {count, number} more.",
     "inYourNetwork": "In your network",
     "followers": "{count, plural, one {# follower} other {# followers}}",
     "tagsReceived": "{count, plural, one {# tag received} other {# tags received}}",

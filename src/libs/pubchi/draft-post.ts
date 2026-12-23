@@ -8,7 +8,6 @@ import type { PubchiDraftPostRecord } from '@/models/pubchi/draft-post.schema';
 
 export const DRAFT_POST_RECEIPT_MAX_BYTES = 64 * 1024;
 const MAX_APPLICATION_AGE_SECONDS = 600;
-const UNTITLED_ARTICLE_TITLE = 'Untitled';
 
 export type DraftPostBinding = {
   owner: Pubky;
@@ -94,13 +93,13 @@ export function draftPostPreview(draft: Pick<PubchiDraftPost, 'kind' | 'content'
   };
 }
 
-/** The first line becomes the title only when all of it fits. Otherwise the body keeps every word. */
+/** The first line becomes the title. The body repeats it when it had to be cut or when there is nothing else. */
 function splitArticle(content: string): { title: string; body: string } {
   const text = content.replace(/\r\n/g, '\n').trim();
   const newline = text.indexOf('\n');
   const firstLine = (newline === -1 ? text : text.slice(0, newline)).trim();
   if (firstLine.length > ARTICLE_TITLE_MAX_CHARACTER_LENGTH) return { title: excerpt(firstLine), body: text };
-  if (newline === -1) return { title: UNTITLED_ARTICLE_TITLE, body: text };
+  if (newline === -1) return { title: firstLine, body: text };
   return { title: firstLine, body: text.slice(newline).replace(/^\n+/, '') };
 }
 

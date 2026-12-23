@@ -23,7 +23,7 @@ import { pubchiErrorCopy } from '@/libs/pubchi/error-copy';
 import { feedToDraftV2, type InterpretedFeed } from '@/libs/pubchi/feed-map';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { PUBCHI_QUESTION_MAX_LENGTH } from '@/libs/pubchi/limits';
-import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
+import { parseTagQuestion, PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import { isSamePageLinkClick } from '@/libs/pubchi/same-page-link';
 import type { PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
@@ -101,6 +101,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   const question = useWatch({ control: form.control, name: QUERY_FORM_FIELDS.QUESTION }) ?? '';
   const questionOverLimit = question.length > PUBCHI_QUESTION_MAX_LENGTH;
   const postReference = parsePostReference(question);
+  const tagQuestion = parseTagQuestion(question);
   const [suggestionTarget, setSuggestionTarget] = useState<PubchiTarget | undefined>();
   const [prefilledQuestion, setPrefilledQuestion] = useState<string>();
   const [approvalOpen, setApprovalOpen] = useState(false);
@@ -108,9 +109,17 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   const [interpretedFrom, setInterpretedFrom] = useState<InterpretedFeed>();
   const [settingUpBrowser, setSettingUpBrowser] = useState(false);
   const preparedPrefillRef = useRef<{ prefill: typeof prefill; generation: number } | undefined>(undefined);
-  // The last text that was sent or filled in by a button. Only other text is a draft the user wrote.
+  // The last text that was sent or put into the field by a menu. Only other text is a draft the user wrote.
   const usedQuestionRef = useRef('');
   const latestExchangeRef = useRef<HTMLElement>(null);
+
+  const isAboutTarget =
+    suggestionTarget !== undefined &&
+    (tagQuestion
+      ? tagQuestion.kind === suggestionTarget.kind && !tagQuestion.postUri
+      : suggestionTarget.kind === 'post' && question === PUBCHI_QUESTIONS.summarizeThread);
+  // Text about something else sets the target aside, so the panel shows it only while a question would be about it.
+  const activeTarget = prefilledQuestion || isAboutTarget ? suggestionTarget : undefined;
 
   const isOwnPrefill = prefill?.ownerPubky === currentUserPubky;
   const editFeedId = open && isOwnPrefill ? prefill?.feedId : undefined;
@@ -126,7 +135,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     reconcile: reconcileDiscoveredSuggestion,
   } = useDiscoveredTagSuggestions(
     currentUserPubky,
-    suggestionTarget?.uri,
+    activeTarget?.uri,
     open,
     answer?.kind === 'answer' ? answer.binding?.recordId : undefined,
   );
@@ -189,47 +198,50 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
   }, [conversationGeneration, currentUserPubky, form, isOwnPrefill, open, prefill, question, signingAvailable, submit]);
 
   useEffect(() => {
-    const isAboutTarget =
-      suggestionTarget?.kind === 'user'
-        ? question === PUBCHI_QUESTIONS.suggestUserTags
-        : suggestionTarget?.kind === 'post' &&
-          (question === PUBCHI_QUESTIONS.suggestPostTags || question === PUBCHI_QUESTIONS.summarizeThread);
     if (!prefilledQuestion || !question || question === prefilledQuestion || isAboutTarget) return;
-    setSuggestionTarget(undefined);
     setPrefilledQuestion(undefined);
-  }, [prefilledQuestion, question, suggestionTarget]);
+  }, [isAboutTarget, prefilledQuestion, question]);
 
   const actionsDisabled = loading || setupLoading || !signingAvailable || questionOverLimit;
 
-  const fillQuestion = (text: string) => {
-    usedQuestionRef.current = text;
-    form.setValue(QUERY_FORM_FIELDS.QUESTION, text, { shouldValidate: true });
+  const selectTarget = (target: PubchiTarget | undefined, about?: string) => {
+    setSuggestionTarget(target);
+    setPrefilledQuestion(target && about);
   };
-  const sendQuestion = (purpose: Phase0Purpose, target?: PubchiTarget): Promise<boolean> => {
+  const sendQuestion = (...request: Parameters<typeof submit>): Promise<boolean> => {
     PubchiController.consumePrefill(currentUserPubky);
-    return submit(purpose, target ? { target } : undefined);
+    return submit(...request);
   };
   const askTypedQuestion = async () => {
     usedQuestionRef.current = question.trim();
     // The target belongs to the question it was selected for. A selected profile is only for tag suggestions.
-    const keepsTarget = suggestionTarget?.kind === 'post' || question === PUBCHI_QUESTIONS.suggestUserTags;
-    await sendQuestion('ask', keepsTarget ? suggestionTarget : undefined);
+    const selected = activeTarget?.kind === 'post' || tagQuestion?.kind === 'user' ? activeTarget : undefined;
+    const target = tagQuestion?.postUri ? { kind: 'post' as const, uri: tagQuestion.postUri } : selected;
+    // A question about something else ends the selection. A tag question without its target is not sent, so it does not.
+    if (question.trim() && (target || !tagQuestion)) selectTarget(target, question);
+    await sendQuestion('ask', target ? { target } : undefined);
+  };
+  /** The buttons below send their own text. What the user wrote stays in the field. */
+  const askQuickQuestion = (text: string, purpose: Phase0Purpose, since?: string) => {
+    // Text that is still in the field can be about the target.
+    if (!question.trim()) {
+      selectTarget(undefined);
+      usedQuestionRef.current = text;
+    }
+    void sendQuestion(purpose, { question: text, ...(since ? { since } : {}) });
   };
   const askAboutTarget = (target: PubchiTarget, text: string) => {
-    setSuggestionTarget(target);
-    setPrefilledQuestion(text);
-    fillQuestion(text);
-    void sendQuestion('ask', target);
-  };
-  const showNewer = (since: string) => {
-    PubchiController.consumePrefill(currentUserPubky);
-    fillQuestion(PUBCHI_QUESTIONS.missed);
-    void submit('ask', { since });
+    // Not a draft: a prepared question, the link that selected this post, or this same question in other words.
+    const isUsed =
+      question === prefilledQuestion || postReference || (tagQuestion && text !== PUBCHI_QUESTIONS.summarizeThread);
+    if (isUsed || !question.trim()) usedQuestionRef.current = text;
+    if (isUsed && question !== text) form.setValue(QUERY_FORM_FIELDS.QUESTION, '');
+    selectTarget(target, text);
+    void sendQuestion('ask', { question: text, target });
   };
   const startConversation = () => {
     PubchiController.consumePrefill(currentUserPubky);
-    setSuggestionTarget(undefined);
-    setPrefilledQuestion(undefined);
+    selectTarget(undefined);
     usedQuestionRef.current = '';
     form.reset(pubchiQueryFormDefaults);
     reset();
@@ -271,8 +283,8 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
     return null;
   }
 
-  const contextTarget: PubchiTarget | undefined =
-    suggestionTarget ?? (postReference ? { kind: 'post', uri: postReference.uri } : undefined);
+  const linkedPostUri = postReference?.uri ?? tagQuestion?.postUri;
+  const contextTarget: PubchiTarget | undefined = linkedPostUri ? { kind: 'post', uri: linkedPostUri } : activeTarget;
   const contextHref = contextTarget ? pubkyUriToAppHref(contextTarget.uri, currentUserPubky) : null;
   const queryError = errorCode ? pubchiErrorCopy(errorCode) : undefined;
   const queryErrorText = queryError ? errorText(queryError.messageKey) : undefined;
@@ -297,7 +309,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
         catchUp={{
           canAsk: !loading && !setupLoading && signingAvailable,
           skip,
-          onShowNewer: showNewer,
+          onShowNewer: (since) => askQuickQuestion(PUBCHI_QUESTIONS.missed, 'ask', since),
           onSkip: canSkip ? () => void skipToNow() : undefined,
         }}
         visible={open}
@@ -416,7 +428,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
                   {ui('empty')}
                 </Typography>
               )}
-              {suggestionTarget ? (
+              {activeTarget ? (
                 <PubchiAppliedTagSuggestions
                   suggestions={discoveredSuggestions}
                   onRevert={(applicationId) => void revertDiscoveredSuggestion(applicationId)}
@@ -525,10 +537,7 @@ export function PubchiPanel({ open, onOpenChange }: PubchiPanelProps) {
               ) : null}
               <PubchiPanelActions
                 disabled={actionsDisabled}
-                onSelect={(text, purpose) => {
-                  fillQuestion(text);
-                  void sendQuestion(purpose);
-                }}
+                onSelect={askQuickQuestion}
                 quickQuestionsOpen={quickQuestionsOpen}
                 onQuickQuestionsOpenChange={setQuickQuestionsOpen}
                 onBuildFeed={openFeedBuilder}

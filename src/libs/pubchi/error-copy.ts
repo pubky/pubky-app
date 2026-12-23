@@ -11,7 +11,9 @@ type LocalFailure =
   | 'REQUEST_TIMEOUT'
   | 'PUBCHI_UNAVAILABLE'
   | 'HOMESERVER_UNAVAILABLE'
-  | 'TAGS_NOT_ADDED';
+  | 'TAGS_NOT_ADDED'
+  | 'TAG_POST_MISSING'
+  | 'TAG_PROFILE_MISSING';
 export type PubchiFailureCode = PubchiErrorCode | LocalFailure;
 
 /** Keys of the `PubchiErrors` namespace. */
@@ -30,6 +32,8 @@ export type PubchiErrorMessageKey =
   | 'expired'
   | 'targetChanged'
   | 'tagsNotAdded'
+  | 'tagPostMissing'
+  | 'tagProfileMissing'
   | 'feedInvalid'
   | 'feedLikes'
   | 'feedReach'
@@ -73,6 +77,8 @@ const MESSAGE_KEYS: Partial<Record<PubchiFailureCode, PubchiErrorMessageKey>> = 
   PROPOSAL_EXPIRED: 'expired',
   TARGET_CHANGED: 'targetChanged',
   TAGS_NOT_ADDED: 'tagsNotAdded',
+  TAG_POST_MISSING: 'tagPostMissing',
+  TAG_PROFILE_MISSING: 'tagProfileMissing',
   FEED_SPECS_INVALID: 'feedInvalid',
   FEED_UNSUPPORTED_LIKES: 'feedLikes',
   FEED_UNSUPPORTED_REACH: 'feedReach',

@@ -9,23 +9,20 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
 import { Typography } from '@/atoms/Typography/Typography';
 import { PUBCHI_BOT_WRITE_CAPABILITIES, PUBCHI_CAPABILITIES } from '@/config/auth';
+import { type EffectiveTier, tierOrder } from '@/libs/pubchi/effective-tier';
 
 export const PUBCHI_TIER_PANEL_SURFACE = 'pubchi-tier-panel';
 
-export type PubchiTier = 'read-only' | 'assisted' | 'autonomous';
-
 export type PubchiTierPanelProps = {
-  desiredTier: PubchiTier;
-  effectiveTier: PubchiTier;
+  desiredTier: EffectiveTier;
+  effectiveTier: EffectiveTier;
   effectiveReason?: string;
-  availableTiers: PubchiTier[];
+  availableTiers: EffectiveTier[];
   autonomousDisabledReason: string;
   /** Settles when the save ended. The stored level is shown again if it failed. */
-  onChangeDesired: (tier: PubchiTier) => void | Promise<unknown>;
+  onChangeDesired: (tier: EffectiveTier) => void | Promise<unknown>;
   saving?: boolean;
 };
-
-const tierOrder: PubchiTier[] = ['read-only', 'assisted', 'autonomous'];
 
 export function PubchiTierPanel({
   desiredTier,
@@ -37,14 +34,11 @@ export function PubchiTierPanel({
   saving = false,
 }: PubchiTierPanelProps) {
   const ui = useTranslations('PubchiTierPanel');
-  const [pendingTier, setPendingTier] = useState<PubchiTier | null>(null);
-  const details: Record<PubchiTier, { label: string; description: string }> = {
+  const [pendingTier, setPendingTier] = useState<EffectiveTier | null>(null);
+  const details: Record<EffectiveTier, { label: string; description: string }> = {
     'read-only': { label: ui('readOnly'), description: ui('readOnlyDescription') },
     assisted: { label: ui('assisted'), description: ui('assistedDescription') },
-    autonomous: {
-      label: ui('autonomous'),
-      description: availableTiers.includes('autonomous') ? ui('autonomousDescription') : autonomousDisabledReason,
-    },
+    autonomous: { label: ui('autonomous'), description: autonomousDisabledReason },
   };
   const isHeldBelowChoice = tierOrder.indexOf(effectiveTier) < tierOrder.indexOf(desiredTier);
   const code = (chunks: ReactNode) => <code className="break-all">{chunks}</code>;

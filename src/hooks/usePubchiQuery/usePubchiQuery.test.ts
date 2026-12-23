@@ -875,6 +875,49 @@ describe('usePubchiQuery', () => {
     });
   });
 
+  describe('a question from a button', () => {
+    const DRAFT = 'My unfinished question';
+    const KEY = `pubchi-cursor:${'a'.repeat(52)}`;
+
+    it('is the catch-up from the saved place, whatever is in the field', async () => {
+      localStorage.setItem(KEY, '2026-09-10T06:00:00.000Z');
+      mocks.fetchPubchiQuery.mockResolvedValue(answer());
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+      await act(async () => {
+        result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, DRAFT);
+        await expect(result.current.submit('ask', { question: 'What did I miss?' })).resolves.toBe(true);
+      });
+      expect(mocks.fetchPubchiQuery).toHaveBeenCalledExactlyOnceWith({
+        question: 'What did I miss since 2026-09-10T06:00:00.000Z',
+        purpose: 'ask',
+        conversation: { turns: [] },
+        signal: expect.any(AbortSignal),
+      });
+      expect(localStorage.getItem(KEY)).toBe('2026-09-10T07:00:00Z');
+      expect(result.current.form.getValues(QUERY_FORM_FIELDS.QUESTION)).toBe(DRAFT);
+      expect(usePubchiStore.getState().conversation.turns[0]).toEqual({ role: 'user', text: 'What did I miss?' });
+    });
+
+    it('is one request for two presses and another one for the text in the field', async () => {
+      const first = Promise.withResolvers<PubchiQuerySuccess>();
+      mocks.fetchPubchiQuery.mockReturnValueOnce(first.promise).mockResolvedValueOnce(answer());
+      const { result } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+      await act(async () => {
+        result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, DRAFT);
+        void result.current.submit('ask', { question: 'Who should I follow?' });
+        await expect(result.current.submit('ask', { question: 'Who should I follow?' })).resolves.toBe(false);
+      });
+      expect(mocks.fetchPubchiQuery).toHaveBeenCalledOnce();
+      await act(async () => {
+        await expect(result.current.submit('ask')).resolves.toBe(true);
+      });
+      expect(mocks.fetchPubchiQuery.mock.lastCall![0].question).toBe(DRAFT);
+      first.resolve(answer());
+    });
+  });
+
   describe('a catch-up answer that did not fit', () => {
     const KEY = `pubchi-cursor:${'a'.repeat(52)}`;
     const SAVED = '2026-09-10T06:00:00.000Z';
@@ -1207,6 +1250,8 @@ describe('usePubchiQuery', () => {
 
       await ask(result, 'Who tagged me?', 'who-tagged-me');
       expect(result.current.result).toEqual(taggedMe);
+      // Kept to show the reply in the user's language. The service refuses a field it does not know.
+      expect(usePubchiStore.getState().conversation.turns[1].receivedTags).toEqual(taggedMe.result);
       await ask(result, 'Who used the first one?');
 
       const { conversation } = mocks.fetchPubchiQuery.mock.lastCall![0];

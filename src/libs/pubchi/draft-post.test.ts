@@ -18,9 +18,9 @@ describe('draft post content', () => {
     expect(article('Title line\r\n\r\nBody line\n\nMore')).toEqual({ title: 'Title line', body: 'Body line\n\nMore' });
   });
 
-  it('uses Untitled when there is no separate body', () => {
-    expect(article('Just a body')).toEqual({ title: 'Untitled', body: 'Just a body' });
-    expect(article('Just a body\n\n')).toEqual({ title: 'Untitled', body: 'Just a body' });
+  it('uses a single line as the title and as the body', () => {
+    expect(article('Just a body')).toEqual({ title: 'Just a body', body: 'Just a body' });
+    expect(article('Just a body\n\n')).toEqual({ title: 'Just a body', body: 'Just a body' });
   });
 
   it('publishes every word of a first paragraph that is too long for a title', () => {

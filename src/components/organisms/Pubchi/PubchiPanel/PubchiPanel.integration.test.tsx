@@ -738,3 +738,199 @@ describe('PubchiPanel contextual summary readiness', () => {
     );
   });
 });
+
+describe('PubchiPanel question field and selection', () => {
+  const DRAFT = 'Posts about gardening';
+  const field = () => screen.getByLabelText('Question');
+  const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
+  const requests = () => vi.mocked(PubchiController.fetchPubchiQuery).mock.calls.map(([request]) => request);
+  const answered = async (count: number) => {
+    await waitFor(() => expect(PubchiController.fetchPubchiQuery).toHaveBeenCalledTimes(count));
+    await waitFor(() => expect(screen.getByTestId('pubchi-ask')).toBeEnabled());
+  };
+  const openPanel = async (prefill?: Parameters<typeof PubchiController.openFlyout>[0]) => {
+    PubchiController.openFlyout(prefill);
+    render(<PanelHarness />);
+    await waitFor(() => expect(screen.getByTestId('pubchi-ask')).toBeEnabled());
+  };
+
+  beforeEach(() => {
+    vi.spyOn(PubchiController, 'loadPubchiCursor').mockResolvedValue(null);
+    vi.spyOn(PubchiController, 'savePubchiCursor').mockResolvedValue();
+  });
+
+  it.each([
+    ['answers', 'What did I miss?', 'What did I miss?'],
+    ['fails', 'What did I miss?', 'What did I miss?'],
+    ['answers', 'Trending tags', 'What tags are trending this week?'],
+  ])('keeps a draft when the service %s the button "%s"', async (outcome, name, question) => {
+    if (outcome === 'fails') vi.mocked(PubchiController.fetchPubchiQuery).mockRejectedValue(new TypeError('failed'));
+    await openPanel();
+    type(DRAFT);
+    fireEvent.click(screen.getByRole('button', { name: 'Quick questions' }));
+    fireEvent.click(screen.getByRole('button', { name }));
+    await answered(1);
+
+    expect(requests()[0]).toMatchObject({ question, purpose: 'ask' });
+    expect(field()).toHaveValue(DRAFT);
+    expect(usePubchiStore.getState().conversation.turns.map(({ text }) => text)).toEqual(
+      outcome === 'fails' ? [] : [question, 'The thread discusses feeds.'],
+    );
+
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(2);
+    expect(requests()[1].question).toBe(DRAFT);
+    expect(field()).toHaveValue(outcome === 'fails' ? DRAFT : '');
+  });
+
+  it('puts a quick question that failed into the empty field, so Ask can send it again', async () => {
+    vi.mocked(PubchiController.fetchPubchiQuery).mockRejectedValueOnce(new TypeError('failed'));
+    await openPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Quick questions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trending tags' }));
+    await answered(1);
+    const { question } = requests()[0];
+    await waitFor(() => expect(field()).toHaveValue(question));
+
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(2);
+    expect(requests()[1].question).toBe(question);
+    expect(field()).toHaveValue('');
+  });
+
+  it('keeps a draft through Show newer and hands it to the feed builder', async () => {
+    const { result } = answer as Extract<PubchiQuerySuccess, { kind: 'answer' }>;
+    vi.mocked(PubchiController.fetchPubchiQuery).mockResolvedValue({
+      kind: 'answer',
+      result: {
+        ...result,
+        evidence: [
+          {
+            kind: 'post',
+            label: 'Ada',
+            uri: buildUri(OWNER, 'post', '0035Q0HAH8V60'),
+            claimants: [],
+            claimant_count: 0,
+            in_your_graph: true,
+            section: 'followed_posts',
+          },
+        ],
+        tool_trace_summary: { tools: ['what_did_i_miss'], call_count: 1, truncated: true },
+        continuation: { since: '2026-09-15T00:00:00Z', until: '2026-09-16T00:00:00Z', complete: false, skipped: 0 },
+      },
+    });
+    await openPanel();
+    fireEvent.click(screen.getByTestId('pubchi-daily-question'));
+    await answered(1);
+    type(DRAFT);
+    fireEvent.click(screen.getByTestId('pubchi-show-newer'));
+    await answered(2);
+    expect(requests()[1].question).toBe('What did I miss since 2026-09-15T09:27:57.840Z');
+    expect(field()).toHaveValue(DRAFT);
+
+    fireEvent.click(screen.getByTestId('pubchi-build-feed'));
+    expect(await screen.findByTestId('pubchi-feed-interpret-input')).toHaveValue(DRAFT);
+  });
+
+  it.each([
+    ['pubchi-summarize-thread', 'Summarize this thread'],
+    ['pubchi-suggest-tags', 'Suggest tags for this post'],
+  ])('turns a pasted link into the selection of %s', async (testId, question) => {
+    await openPanel();
+    type(`https://pubky.app/post/${OWNER}/0035Q0HAH8V00`);
+    fireEvent.click(screen.getByTestId(testId));
+    await answered(1);
+    expect(requests()[0]).toMatchObject({ question, target: TARGET });
+    expect(field()).toHaveValue('');
+    expect(screen.getByRole('link', { name: 'Selected thread' })).toBeInTheDocument();
+  });
+
+  it('keeps a prepared question and its profile when another button is pressed first', async () => {
+    const target = { kind: 'user' as const, uri: buildUri(OWNER, 'user') };
+    await openPanel({ question: 'Suggest tags for this user', source: 'chip', target });
+    fireEvent.click(screen.getByTestId('pubchi-daily-question'));
+    await answered(1);
+    expect(requests()[0].target).toBeUndefined();
+    expect(field()).toHaveValue('Suggest tags for this user');
+    expect(screen.getByRole('link', { name: 'Selected profile' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(2);
+    expect(requests()[1]).toMatchObject({ question: 'Suggest tags for this user', target });
+    expect(field()).toHaveValue('');
+  });
+
+  it('ends the selection when a button asks about something else', async () => {
+    await openPanel({ question: QUESTION, source: 'post-menu', target: TARGET });
+    await answered(1);
+    expect(screen.getByTestId('pubchi-context')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pubchi-daily-question'));
+    await answered(2);
+    expect(screen.queryByTestId('pubchi-context')).not.toBeInTheDocument();
+  });
+
+  it('asks a typed tag question about the selected post, and nothing else', async () => {
+    await openPanel({ question: QUESTION, source: 'post-menu', target: TARGET });
+    await answered(1);
+    // One character at a time: the selection must outlive text that is no tag question yet.
+    type('S');
+    expect(screen.queryByTestId('pubchi-context')).not.toBeInTheDocument();
+    type('Suggest tags for this post?');
+    expect(screen.getByRole('link', { name: 'Selected thread' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(2);
+    // The fixed text, because an approval compares it with the question in the answer.
+    expect(requests()[1]).toMatchObject({ question: 'Suggest tags for this post', target: TARGET });
+    expect(field()).toHaveValue('');
+    expect(usePubchiStore.getState().conversation.turns.at(-2)?.text).toBe('Suggest tags for this post?');
+    expect(screen.getByRole('link', { name: 'Selected thread' })).toBeInTheDocument();
+
+    type('Who should I follow?');
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(3);
+    expect(requests()[2].target).toBeUndefined();
+
+    type('Suggest tags for this post');
+    expect(screen.queryByTestId('pubchi-context')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Which post?');
+    expect(PubchiController.fetchPubchiQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it('says how to name the post when none is selected, and takes a link added to the question', async () => {
+    await openPanel();
+    type('Suggest tags for this post');
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Which post? Add a link to it after your question and ask again.',
+    );
+    expect(PubchiController.fetchPubchiQuery).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('Suggest tags for this post');
+
+    type(`Suggest tags for this post https://pubky.app/post/${OWNER}/0035Q0HAH8V00`);
+    expect(screen.getByRole('link', { name: 'Selected thread' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(1);
+    expect(requests()[0]).toMatchObject({ question: 'Suggest tags for this post', target: TARGET });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(field()).toHaveValue('');
+  });
+
+  it('does not take the selected post for a profile', async () => {
+    await openPanel({ question: QUESTION, source: 'post-menu', target: TARGET });
+    await answered(1);
+    type('Suggest tags for this user');
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Which profile? Open it, then choose Suggest tags in its menu.',
+    );
+    expect(PubchiController.fetchPubchiQuery).toHaveBeenCalledOnce();
+
+    // Nothing was sent, so the post is still selected for the corrected question.
+    type('Suggest tags for this post');
+    fireEvent.click(screen.getByTestId('pubchi-ask'));
+    await answered(2);
+    expect(requests()[1]).toMatchObject({ target: TARGET });
+  });
+});

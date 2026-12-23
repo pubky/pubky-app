@@ -3077,7 +3077,9 @@
     "appOutdated": "Esta versão da aplicação está desatualizada. Recarregue para atualizar.",
     "siteNotConfigured": "O Pubchi não está configurado corretamente para este site.",
     "tagsNotAdded": "Publicado, mas não foi possível adicionar algumas das etiquetas.",
-    "browserNotSetUp": "Este navegador ainda não está configurado para o seu Pubchi. Abra Definições, depois Pubchi, e configure o navegador."
+    "browserNotSetUp": "Este navegador ainda não está configurado para o seu Pubchi. Abra Definições, depois Pubchi, e configure o navegador.",
+    "tagPostMissing": "Que publicação? Adicione a ligação a seguir à pergunta e volte a perguntar.",
+    "tagProfileMissing": "Que perfil? Abra-o e escolha «Sugerir etiquetas» no respetivo menu."
   },
   "PubchiTierPanel": {
     "title": "Nível de permissão",
@@ -3087,7 +3089,6 @@
     "assisted": "Assistido",
     "assistedDescription": "Também pode aprovar as publicações, as etiquetas e os feeds que o Pubchi prepara. Nada é guardado sem a sua aprovação.",
     "autonomous": "Autónomo",
-    "autonomousDescription": "Age sozinho dentro das regras que definir.",
     "heldBelowChoice": "Escolheu o nível {chosen}, mas, por agora, o Pubchi funciona no nível {actual}.",
     "technicalDetails": "Detalhes técnicos",
     "appAccess": "Os níveis Só leitura e Assistido utilizam o acesso desta aplicação a <code>{capabilities}</code>.",
@@ -3107,8 +3108,8 @@
     "endpointHint": "Quem acede a este endereço é o serviço do Pubchi, não o seu navegador. As chaves de API ficam na máquina que executa o serviço.",
     "modelId": "ID do modelo",
     "save": "Guardar modelo",
-    "keepsData": "Ao mudar de modelo, mantém o seu Pubchi, as respetivas definições e o seu texto privado. As conversas não são guardadas.",
-    "usePrevious": "Utilizar o modelo anterior"
+    "usePrevious": "Utilizar o modelo anterior",
+    "whatIsKept": "Ao mudar de modelo, mantém o seu Pubchi, as respetivas definições e o seu texto privado. As conversas terminam quando recarrega a página. As perguntas sobre rascunhos e etiquetas ficam neste navegador, com as respostas, durante pelo menos 7 dias ou até terminar sessão. O que fizer com um rascunho ou uma etiqueta também é guardado na sua pasta privada do Pubchi."
   },
   "PubchiBrainEditor": {
     "title": "O que o seu Pubchi sabe sobre si",
@@ -3242,7 +3243,9 @@
     "openSettings": "Abrir definições do Pubchi",
     "supportCode": "Código de suporte: {code}",
     "oldFeedFormat": "O Pubchi enviou um feed que esta versão da aplicação não consegue ler. As definições do feed não foram alteradas. Edite-as manualmente ou tente novamente mais tarde.",
-    "approvalNeeded": "O Pubchi precisa de mais uma aprovação no Pubky Ring. Com ela, esta aplicação pode ler e escrever em duas pastas do Pubchi no seu homeserver, uma pública e outra privada."
+    "approvalNeeded": "O Pubchi precisa de mais uma aprovação no Pubky Ring. Com ela, esta aplicação pode ler e escrever em duas pastas do Pubchi no seu homeserver, uma pública e outra privada.",
+    "panelFailed": "Não foi possível abrir o Pubchi. Verifique a ligação e recarregue a página.",
+    "reloadPage": "Recarregar página"
   },
   "PubchiPanelActions": {
     "ask": "Perguntar",
@@ -3330,7 +3333,6 @@
     "claim": "Evidências",
     "tag": "Etiquetas",
     "user": "Pessoas",
-    "more": "E mais {count, number}.",
     "inYourNetwork": "Na sua rede",
     "followers": "{count, plural, one {# seguidor} other {# seguidores}}",
     "tagsReceived": "{count, plural, one {# etiqueta recebida} other {# etiquetas recebidas}}",

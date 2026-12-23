@@ -17,8 +17,8 @@ export function groupReceivedTags(items: QueryResultV1['items']): ReceivedTag[] 
 }
 
 /**
- * The reply kept in the conversation. It is sent with follow-up questions, so it stays English, and it says that the
- * list can be longer: the service returns only some of the tags.
+ * The reply that is sent with follow-up questions. The service reads it, so it stays English and is not shown. It says
+ * that the list can be longer: the service returns only some of the tags.
  */
 export function receivedTagsReply(items: QueryResultV1['items']): string {
   const tags = groupReceivedTags(items);

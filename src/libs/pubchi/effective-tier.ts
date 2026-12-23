@@ -6,7 +6,8 @@ export type EffectiveTierInputs = {
   ceiling: EffectiveTier;
 };
 
-const tierOrder: EffectiveTier[] = ['read-only', 'assisted', 'autonomous'];
+/** From the least to the most that Pubchi may do. */
+export const tierOrder: EffectiveTier[] = ['read-only', 'assisted', 'autonomous'];
 
 export function effectiveTier({ desired, sessionCoversPubchi, ceiling }: EffectiveTierInputs): EffectiveTier {
   const sessionTier = sessionCoversPubchi ? desired : 'read-only';

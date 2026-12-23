@@ -12,14 +12,14 @@ import { MAX_CONVERSATION_TURN_CODE_POINTS } from '@/libs/pubchi/conversation-li
 import { isCutCatchUp, parsePubchiCursor } from '@/libs/pubchi/cursor';
 import { pubchiErrorCopy, pubchiQueryErrorCode } from '@/libs/pubchi/error-copy';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
-import { PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
+import { parseTagQuestion, PUBCHI_QUESTIONS } from '@/libs/pubchi/questions';
 import { isPubchiKnownAnswerBasis, type PubchiAnswerV1 } from '@/libs/pubchi/schemas/answer';
 import type { Conversation, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import { receivedTagsReply } from '@/libs/pubchi/who-tagged-me';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { type PubchiLastAnswer, usePubchiStore } from '@/stores/pubchi/pubchi.store';
+import { type PubchiLastAnswer, type StoredConversationTurn, usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import {
   type PubchiQueryFormData,
   pubchiQueryFormDefaults,
@@ -33,19 +33,20 @@ function isAbortError(error: unknown): boolean {
 
 /**
  * Display answers in full. Follow-up requests accept shorter turns and only known basis values. The cut keeps the
- * start of an answer, because that is where it names its subject.
+ * start of an answer, because that is where it names its subject. The service refuses any other field.
  */
-function conversationForRequest({ turns }: Conversation): Conversation {
+function conversationForRequest(turns: StoredConversationTurn[]): Conversation {
   return {
-    turns: turns.map((turn) => {
-      if (turn.role !== 'assistant') return turn;
-      const { basis, text, ...rest } = turn;
-      return {
-        ...rest,
-        text: Array.from(text).slice(0, MAX_CONVERSATION_TURN_CODE_POINTS).join(''),
-        ...(basis && isPubchiKnownAnswerBasis(basis) ? { basis } : {}),
-      };
-    }),
+    turns: turns.map(({ role, text, basis, citations }) =>
+      role === 'user'
+        ? { role, text }
+        : {
+            role,
+            text: Array.from(text).slice(0, MAX_CONVERSATION_TURN_CODE_POINTS).join(''),
+            ...(basis && isPubchiKnownAnswerBasis(basis) ? { basis } : {}),
+            ...(citations ? { citations } : {}),
+          },
+    ),
   };
 }
 
@@ -195,7 +196,12 @@ export function usePubchiQuery() {
 
   const submit = async (
     purpose: Phase0Purpose,
-    requestOptions: {
+    options: {
+      /**
+       * The text of a button. Without it the question comes from the field. A draft in the field stays there, and an
+       * empty field gets this text when the request fails.
+       */
+      question?: string;
       proposalVersion?: 2;
       targetFeedId?: string;
       currentFeed?: unknown;
@@ -208,7 +214,8 @@ export function usePubchiQuery() {
     const setup = deviceSetupRef.current;
     const auth = useAuthStore.getState();
     if (!setup?.isCurrent() || auth.currentUserPubky !== owner || auth.generation !== generation) return false;
-    const submittedQuestion = form.getValues(QUERY_FORM_FIELDS.QUESTION);
+    const { question: buttonQuestion, ...requestOptions } = options;
+    const submittedQuestion = buttonQuestion ?? form.getValues(QUERY_FORM_FIELDS.QUESTION);
     const requestGeneration = usePubchiStore.getState().conversationGeneration;
     const requestKey = JSON.stringify({
       owner,
@@ -236,99 +243,127 @@ export function usePubchiQuery() {
     setFeedResult(undefined);
     setErrorCode(undefined);
     let ok = false;
-    try {
-      await form.handleSubmit(
-        async (values) => {
+    const fail = (code: string) => {
+      setErrorCode(code);
+      // The quick question that failed is nowhere on screen. In an empty field, Ask can send it again. The next part of
+      // a catch-up has its own button, and without its start it would be another question.
+      const isFieldEmpty = !form.getValues(QUERY_FORM_FIELDS.QUESTION).trim();
+      if (buttonQuestion && !requestOptions.since && isFieldEmpty) {
+        form.setValue(QUERY_FORM_FIELDS.QUESTION, buttonQuestion, { shouldValidate: true });
+      }
+    };
+    const send = async (rawQuestion: string) => {
+      if (!isCurrent()) return;
+      const tagQuestion = purpose === 'ask' ? parseTagQuestion(rawQuestion) : undefined;
+      if (tagQuestion && requestOptions.target?.kind !== tagQuestion.kind) {
+        setErrorCode(tagQuestion.kind === 'post' ? 'TAG_POST_MISSING' : 'TAG_PROFILE_MISSING');
+        return;
+      }
+      try {
+        const ready = setup.pending ? await setup.pending : setup.ready;
+        if (!isCurrent()) return;
+        if (!ready) {
+          fail('BROWSER_NOT_SET_UP');
+          return;
+        }
+        const catchUp = purpose === 'ask' && rawQuestion === PUBCHI_QUESTIONS.missed;
+        const { since, ...bodyOptions } = requestOptions;
+        // Only a catch-up from the saved place may move that place. The next part of it is one too, but the next
+        // part of a typed question is not: that one began later, and nobody saw what came before.
+        const savesPlace =
+          catchUp && (since === undefined || usePubchiStore.getState().lastAnswer?.savesPlace === true);
+        const remoteCursorAvailable = Boolean(owner && savesPlace && savesPlaceRemotely());
+        const requestOwner = owner;
+        const remoteCursor = remoteCursorAvailable
+          ? parsePubchiCursor(await PubchiController.loadPubchiCursor())
+          : null;
+        if (!isCurrent()) return;
+        const savedCursor = remoteCursor ?? (owner && savesPlace ? parsePubchiCursor(readLocalCursor(owner)) : null);
+        const cursor = (catchUp && parsePubchiCursor(since)) || savedCursor;
+        const { turns } = usePubchiStore.getState().conversation;
+        // An approval compares the question with the answer, and the service answers a tag question by its fixed text.
+        const sentQuestion = tagQuestion
+          ? PUBCHI_QUESTIONS[tagQuestion.kind === 'post' ? 'suggestPostTags' : 'suggestUserTags']
+          : rawQuestion;
+        const next = await PubchiController.fetchPubchiQuery({
+          question: cursor ? `What did I miss since ${new Date(cursor).toISOString()}` : sentQuestion,
+          purpose,
+          signal: controller.signal,
+          ...(purpose === 'ask' ? { conversation: conversationForRequest(turns) } : {}),
+          ...(purpose === 'build-feed' ? { proposalVersion: 2 as const } : {}),
+          ...bodyOptions,
+        });
+        if (!isCurrent()) return;
+        if (form.getValues(QUERY_FORM_FIELDS.QUESTION) === submittedQuestion) {
+          form.setValue(QUERY_FORM_FIELDS.QUESTION, '', { shouldDirty: false });
+        }
+        ok = true;
+        if (!isAnswer(next)) {
+          setFeedResult(next);
+          return;
+        }
+        if (!requestOwner) return;
+        addConversationTurn({ role: 'user', text: rawQuestion }, requestOwner);
+        addConversationTurn(
+          next.kind === 'query'
+            ? {
+                role: 'assistant',
+                text: receivedTagsReply(next.result.items),
+                basis: 'graph',
+                receivedTags: next.result,
+              }
+            : {
+                role: 'assistant',
+                text: next.result.summary,
+                ...(next.result.basis ? { basis: next.result.basis } : {}),
+                ...(next.result.citations ? { citations: next.result.citations } : {}),
+              },
+          requestOwner,
+        );
+        setLastAnswer(
+          { success: next, cursorSource: remoteCursor ? 'remote' : savedCursor ? 'device' : 'none', savesPlace },
+          requestOwner,
+        );
+        const nextUntil = next.kind === 'answer' ? parsePubchiCursor(next.result.continuation?.until) : null;
+        if (
+          !savesPlace ||
+          next.kind !== 'answer' ||
+          next.result.owner !== requestOwner ||
+          !next.result.continuation?.complete ||
+          !nextUntil ||
+          (cursor !== null && Date.parse(nextUntil) <= Date.parse(cursor))
+        ) {
+          return;
+        }
+        // The answer is on screen. Saving the position must not look like more waiting.
+        setLoading(false);
+        try {
+          await savePlace(requestOwner, nextUntil, remoteCursorAvailable);
+        } catch (error) {
           if (!isCurrent()) return;
-          try {
-            const ready = setup.pending ? await setup.pending : setup.ready;
-            if (!isCurrent()) return;
-            if (!ready) {
-              setErrorCode('BROWSER_NOT_SET_UP');
-              return;
-            }
-            const rawQuestion = values[QUERY_FORM_FIELDS.QUESTION];
-            const catchUp = purpose === 'ask' && rawQuestion === PUBCHI_QUESTIONS.missed;
-            const { since, ...bodyOptions } = requestOptions;
-            // Only a catch-up from the saved place may move that place. The next part of it is one too, but the next
-            // part of a typed question is not: that one began later, and nobody saw what came before.
-            const savesPlace =
-              catchUp && (since === undefined || usePubchiStore.getState().lastAnswer?.savesPlace === true);
-            const remoteCursorAvailable = Boolean(owner && savesPlace && savesPlaceRemotely());
-            const requestOwner = owner;
-            const remoteCursor = remoteCursorAvailable
-              ? parsePubchiCursor(await PubchiController.loadPubchiCursor())
-              : null;
-            if (!isCurrent()) return;
-            const savedCursor =
-              remoteCursor ?? (owner && savesPlace ? parsePubchiCursor(readLocalCursor(owner)) : null);
-            const cursor = (catchUp && parsePubchiCursor(since)) || savedCursor;
-            const conversation = usePubchiStore.getState().conversation;
-            const next = await PubchiController.fetchPubchiQuery({
-              question: cursor ? `What did I miss since ${new Date(cursor).toISOString()}` : rawQuestion,
-              purpose,
-              signal: controller.signal,
-              ...(purpose === 'ask' ? { conversation: conversationForRequest(conversation) } : {}),
-              ...(purpose === 'build-feed' ? { proposalVersion: 2 as const } : {}),
-              ...bodyOptions,
-            });
-            if (!isCurrent()) return;
-            if (form.getValues(QUERY_FORM_FIELDS.QUESTION) === submittedQuestion) {
-              form.setValue(QUERY_FORM_FIELDS.QUESTION, '', { shouldDirty: false });
-            }
-            ok = true;
-            if (!isAnswer(next)) {
-              setFeedResult(next);
-              return;
-            }
-            if (!requestOwner) return;
-            addConversationTurn({ role: 'user', text: rawQuestion }, requestOwner);
-            addConversationTurn(
-              next.kind === 'query'
-                ? { role: 'assistant', text: receivedTagsReply(next.result.items), basis: 'graph' }
-                : {
-                    role: 'assistant',
-                    text: next.result.summary,
-                    ...(next.result.basis ? { basis: next.result.basis } : {}),
-                    ...(next.result.citations ? { citations: next.result.citations } : {}),
-                  },
-              requestOwner,
-            );
-            setLastAnswer(
-              { success: next, cursorSource: remoteCursor ? 'remote' : savedCursor ? 'device' : 'none', savesPlace },
-              requestOwner,
-            );
-            const nextUntil = next.kind === 'answer' ? parsePubchiCursor(next.result.continuation?.until) : null;
-            if (
-              !savesPlace ||
-              next.kind !== 'answer' ||
-              next.result.owner !== requestOwner ||
-              !next.result.continuation?.complete ||
-              !nextUntil ||
-              (cursor !== null && Date.parse(nextUntil) <= Date.parse(cursor))
-            ) {
-              return;
-            }
-            // The answer is on screen. Saving the position must not look like more waiting.
-            setLoading(false);
-            try {
-              await savePlace(requestOwner, nextUntil, remoteCursorAvailable);
-            } catch (error) {
-              if (!isCurrent()) return;
-              Logger.warn('Failed to save Pubchi catch-up position', { error });
-              toast({ variant: 'warning', title: toastText('positionNotSaved'), dismissButton: true });
-            }
-          } catch (error) {
-            if (!isCurrent() || isAbortError(error)) return;
-            const code = pubchiQueryErrorCode(error);
-            setErrorCode(code);
-            toast({ variant: 'error', title: errorText(pubchiErrorCopy(code).messageKey), dismissButton: true });
-          }
-        },
-        () => {
-          if (isCurrent()) document.getElementById(QUERY_FORM_FIELDS.QUESTION)?.focus();
-        },
-      )();
+          Logger.warn('Failed to save Pubchi catch-up position', { error });
+          toast({ variant: 'warning', title: toastText('positionNotSaved'), dismissButton: true });
+        }
+      } catch (error) {
+        if (!isCurrent() || isAbortError(error)) return;
+        const code = pubchiQueryErrorCode(error);
+        fail(code);
+        toast({ variant: 'error', title: errorText(pubchiErrorCopy(code).messageKey), dismissButton: true });
+      }
+    };
+    try {
+      if (buttonQuestion === undefined) {
+        await form.handleSubmit(
+          (values) => send(values[QUERY_FORM_FIELDS.QUESTION]),
+          () => {
+            if (isCurrent()) document.getElementById(QUERY_FORM_FIELDS.QUESTION)?.focus();
+          },
+        )();
+      } else {
+        // The field takes no part in this request, so an earlier complaint about it goes and none is added.
+        form.clearErrors(QUERY_FORM_FIELDS.QUESTION);
+        await send(buttonQuestion);
+      }
       return ok && isCurrent();
     } finally {
       if (inFlightRequestIdRef.current === requestId) {

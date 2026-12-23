@@ -121,7 +121,7 @@ describe('PubchiAnswerCard', () => {
   });
 
   describe('evidence', () => {
-    it('groups catch-up sections before other evidence and shows the skipped total once', () => {
+    it('groups catch-up sections before other evidence and does not call unreadable events more results', () => {
       render(
         <PubchiAnswerCard
           answer={{
@@ -153,7 +153,7 @@ describe('PubchiAnswerCard', () => {
       expect(screen.getByTestId('pubchi-evidence-section-followed_posts')).toHaveTextContent(
         'Posts from people you follow (1)',
       );
-      expect(screen.getAllByText('And 12 more.')).toHaveLength(1);
+      expect(screen.getByTestId('pubchi-answer-evidence')).not.toHaveTextContent('12');
     });
 
     it.each([
@@ -308,6 +308,17 @@ describe('PubchiAnswerCard', () => {
       expect(screen.getByTestId('pubchi-run-id')).toHaveTextContent('test-answer');
       expect(screen.getByTestId('pubchi-run-id-copy')).toBeInTheDocument();
       expect(trace.textContent).not.toMatch(/rank_tags|nexus|secret/);
+    });
+
+    it.each([
+      ['knowledge', 'Sources: Pubky docs'],
+      ['web', 'Sources: web search'],
+    ] as const)('names the source of a %s citation that came without a lookup', (kind, text) => {
+      const citations = [{ kind, title: 'Pubky feed catalog', url: 'https://github.com/pubky/pubky-social-specs' }];
+      render(<PubchiAnswerCard answer={withTools([], { evidence: [], citations })} />);
+      expect(screen.getByRole('link', { name: 'Pubky feed catalog' })).toBeInTheDocument();
+      expect(screen.getByTestId('pubchi-tool-trace')).toHaveTextContent(text);
+      expect(screen.getByTestId('pubchi-answer')).not.toHaveTextContent('No sources');
     });
 
     it('hides sources and citations when the owner turned them off', () => {

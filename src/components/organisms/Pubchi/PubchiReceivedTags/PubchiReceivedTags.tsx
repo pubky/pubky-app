@@ -23,7 +23,8 @@ const VISIBLE_TAGGERS = 5;
 export function PubchiReceivedTags({ result, currentUserPubky, showSources = true }: PubchiReceivedTagsProps) {
   const ui = useTranslations('PubchiReceivedTags');
   const tags = groupReceivedTags(result.items);
-  // `useUserDetailsFromIds` runs again for every new array, so the list has to keep its identity between renders.
+  // `useUserDetailsFromIds` looks the accounts up again for every new array, and its result renders this again. The
+  // compiler does not cache such a list in every spelling, for example when it is made from `tags`.
   const taggerIds = useMemo(
     () => [...new Set(groupReceivedTags(result.items).flatMap((tag) => tag.taggers.slice(0, VISIBLE_TAGGERS)))],
     [result.items],

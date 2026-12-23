@@ -420,7 +420,6 @@ describe('usePubchiEnrollment', () => {
     expect(result.current.pubchi?.displayName).toBe('Scout III');
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(mocks.load).toHaveBeenCalledTimes(2);
-    expect(usePubchiStore.getState().syncReloadCount).toBe(1);
   });
 
   it('limits a one-second burst of fifty sync messages to five reloads', async () => {
@@ -433,7 +432,6 @@ describe('usePubchiEnrollment', () => {
     }
 
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
-    expect(usePubchiStore.getState().syncReloadCount).toBeLessThanOrEqual(5);
     expect(result.current.pubchi).toBeUndefined();
   });
 
@@ -580,13 +578,13 @@ describe('usePubchiEnrollment', () => {
     expect(mocks.load).toHaveBeenCalledOnce();
   });
 
-  it('does not reload from a foreign-owner sign-out message after signing out', async () => {
+  it('does not reload from the message of another owner after signing out', async () => {
     const { rerender } = renderHook(() => usePubchiEnrollment({ browsers: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 
     mocks.owner = null;
     rerender();
-    act(() => postSyncMessage('a'.repeat(52), 'signed-out'));
+    act(() => postSyncMessage('a'.repeat(52), 'config-saved'));
 
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(mocks.load).toHaveBeenCalledOnce();
@@ -649,20 +647,6 @@ describe('usePubchiEnrollment', () => {
     } finally {
       process.off('unhandledRejection', unhandled);
     }
-  });
-
-  it('clears the receiving tab on a signed-out message', async () => {
-    const { result } = renderHook(() => usePubchiEnrollment({ browsers: true }));
-    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
-    act(() => {
-      usePubchiStore
-        .getState()
-        .setPubchi({ bot: OWNER, displayName: 'Scout', createdAt: 1, backupConfirmedAt: null, verified: true }, OWNER);
-    });
-    postSyncMessage(OWNER, 'signed-out');
-
-    await waitFor(() => expect(result.current.pubchi).toBeUndefined());
-    expect(usePubchiStore.getState().ownerPubky).toBeNull();
   });
 
   it('does not repopulate the store after sign-out during a load', async () => {

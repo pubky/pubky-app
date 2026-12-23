@@ -8,11 +8,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Col
 import { Typography } from '@/atoms/Typography/Typography';
 import { pubchiBasisKey } from '@/libs/pubchi/basis-copy';
 import { pubchiQuestionKey } from '@/libs/pubchi/questions';
-import type { ConversationTurn } from '@/libs/pubchi/schemas/ask-body';
+import type { StoredConversationTurn } from '@/stores/pubchi/pubchi.store';
 import { PubchiAnswerText } from '../PubchiAnswerText/PubchiAnswerText';
+import { PubchiReceivedTags } from '../PubchiReceivedTags/PubchiReceivedTags';
 
 type PubchiConversationProps = {
-  turns: ConversationTurn[];
+  turns: StoredConversationTurn[];
   /** Changes when a new conversation starts, so an opened exchange does not stay open in the next one. */
   generation: number;
   /** The newest answer with its proposal and evidence. Without it the saved text is shown. */
@@ -38,7 +39,7 @@ export function PubchiConversation({
     return key ? questionText(key) : text;
   };
 
-  const exchanges: { question?: ConversationTurn; answers: ConversationTurn[] }[] = [];
+  const exchanges: { question?: StoredConversationTurn; answers: StoredConversationTurn[] }[] = [];
   for (const turn of turns) {
     const current = exchanges.at(-1);
     if (turn.role === 'user') exchanges.push({ question: turn, answers: [] });
@@ -107,14 +108,19 @@ export function PubchiConversation({
   );
 }
 
-function SavedAnswer({ turn, currentUserPubky }: { turn: ConversationTurn; currentUserPubky?: string | null }) {
+function SavedAnswer({ turn, currentUserPubky }: { turn: StoredConversationTurn; currentUserPubky?: string | null }) {
   const basisText = useTranslations('PubchiBasis');
   return (
     <div className="min-w-0">
       <Typography size="xs" className="text-muted-foreground">
         {basisText(pubchiBasisKey(turn.basis))}
       </Typography>
-      <PubchiAnswerText text={turn.text} currentUserPubky={currentUserPubky} />
+      {turn.receivedTags ? (
+        // The saved text is English, and as Markdown it would turn a tag such as "www.example.org" into a link.
+        <PubchiReceivedTags result={turn.receivedTags} currentUserPubky={currentUserPubky} showSources={false} />
+      ) : (
+        <PubchiAnswerText text={turn.text} currentUserPubky={currentUserPubky} />
+      )}
     </div>
   );
 }

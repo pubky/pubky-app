@@ -3077,7 +3077,9 @@
     "appOutdated": "Uygulamanın bu sürümü güncel değil. Güncellemek için sayfayı yenileyin.",
     "siteNotConfigured": "Pubchi bu site için doğru ayarlanmamış.",
     "tagsNotAdded": "Yayımlandı ama bazı etiketleri eklenemedi.",
-    "browserNotSetUp": "Bu tarayıcı Pubchi’niz için henüz ayarlanmadı. Ayarlar’ı açın, Pubchi’ye girin ve tarayıcıyı ayarlayın."
+    "browserNotSetUp": "Bu tarayıcı Pubchi’niz için henüz ayarlanmadı. Ayarlar’ı açın, Pubchi’ye girin ve tarayıcıyı ayarlayın.",
+    "tagPostMissing": "Hangi gönderi? Sorunuzdan sonra bağlantısını ekleyip tekrar sorun.",
+    "tagProfileMissing": "Hangi profil? Profili açın ve menüsünden “Etiket öner” seçeneğini seçin."
   },
   "PubchiTierPanel": {
     "title": "İzin düzeyi",
@@ -3087,7 +3089,6 @@
     "assisted": "Destekli",
     "assistedDescription": "Hazırladığı gönderileri, etiketleri ve akışları da onaylayabilirsiniz. Onayınız olmadan hiçbir şey kaydedilmez.",
     "autonomous": "Otonom",
-    "autonomousDescription": "Belirlediğiniz kurallar içinde kendi başına hareket eder.",
     "heldBelowChoice": "{chosen} düzeyini seçtiniz ama Pubchi şimdilik {actual} düzeyinde çalışıyor.",
     "technicalDetails": "Teknik ayrıntılar",
     "appAccess": "Salt okunur ve Destekli düzeyleri, bu uygulamanın şu erişimini kullanır: <code>{capabilities}</code>.",
@@ -3107,8 +3108,8 @@
     "endpointHint": "Bu adresi tarayıcınız değil, Pubchi hizmeti açar. API anahtarları, hizmetin çalıştığı makinede kalır.",
     "modelId": "Model kimliği",
     "save": "Modeli kaydet",
-    "keepsData": "Modeli değiştirdiğinizde Pubchi’niz, ayarları ve özel metniniz korunur. Sohbetler kaydedilmez.",
-    "usePrevious": "Önceki modeli kullan"
+    "usePrevious": "Önceki modeli kullan",
+    "whatIsKept": "Modeli değiştirdiğinizde Pubchi’niz, ayarları ve özel metniniz korunur. Sohbetler sayfayı yeniden yüklediğinizde sona erer. Taslak ve etiketlerle ilgili sorular, cevaplarıyla birlikte en az 7 gün veya oturumu kapatana kadar bu tarayıcıda kalır. Bir taslak veya etiketle yaptıklarınız özel Pubchi klasörünüze de kaydedilir."
   },
   "PubchiBrainEditor": {
     "title": "Pubchi’nizin hakkınızda bildikleri",
@@ -3242,7 +3243,9 @@
     "openSettings": "Pubchi ayarlarını aç",
     "supportCode": "Destek kodu: {code}",
     "oldFeedFormat": "Pubchi, uygulamanın bu sürümünün okuyamadığı bir akış gönderdi. Ayarlarınız değişmedi. Kendiniz düzenleyin veya daha sonra tekrar deneyin.",
-    "approvalNeeded": "Pubchi için Pubky Ring’de bir onay daha gerekiyor. Bu onay, uygulamanın ana sunucunuzdaki biri herkese açık, diğeri özel iki Pubchi klasörünü okumasına ve bu klasörlere yazmasına izin verir."
+    "approvalNeeded": "Pubchi için Pubky Ring’de bir onay daha gerekiyor. Bu onay, uygulamanın ana sunucunuzdaki biri herkese açık, diğeri özel iki Pubchi klasörünü okumasına ve bu klasörlere yazmasına izin verir.",
+    "panelFailed": "Pubchi açılamadı. Bağlantınızı kontrol edip sayfayı yeniden yükleyin.",
+    "reloadPage": "Sayfayı yeniden yükle"
   },
   "PubchiPanelActions": {
     "ask": "Sor",
@@ -3330,7 +3333,6 @@
     "claim": "Dayanaklar",
     "tag": "Etiketler",
     "user": "Kişiler",
-    "more": "Ve {count, number} tane daha.",
     "inYourNetwork": "Ağınızda",
     "followers": "{count, plural, one {# takipçi} other {# takipçi}}",
     "tagsReceived": "{count, plural, one {# etiket aldı} other {# etiket aldı}}",

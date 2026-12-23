@@ -78,4 +78,23 @@ describe('PubchiPanel query validation', () => {
     expect(screen.getByLabelText('Question')).toHaveFocus();
     expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
   });
+
+  it('asks a quick question while the field is empty and drops the complaint about it', async () => {
+    const user = userEvent.setup();
+    mocks.fetchPubchiQuery.mockReturnValue(new Promise(() => {}));
+    render(<PubchiPanel open onOpenChange={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('pubchi-ask')).not.toBeDisabled());
+    await user.click(screen.getByTestId('pubchi-ask'));
+    expect(await screen.findByText('Enter a question.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Quick questions' }));
+    await user.click(screen.getByRole('button', { name: 'Who tagged me?' }));
+
+    await waitFor(() => expect(mocks.fetchPubchiQuery).toHaveBeenCalledOnce());
+    expect(mocks.fetchPubchiQuery.mock.lastCall![0]).toMatchObject({
+      question: 'Who tagged me?',
+      purpose: 'who-tagged-me',
+    });
+    expect(screen.queryByText('Enter a question.')).not.toBeInTheDocument();
+  });
 });

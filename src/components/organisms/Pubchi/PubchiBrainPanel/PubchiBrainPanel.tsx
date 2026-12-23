@@ -155,7 +155,7 @@ export function PubchiBrainPanel({
         ) : null}
 
         <Typography size="sm" className="text-muted-foreground">
-          {ui('keepsData')}
+          {ui('whatIsKept')}
         </Typography>
 
         {previous && onRollback && JSON.stringify(previous) !== JSON.stringify(value) ? (

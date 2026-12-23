@@ -10,6 +10,7 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipProvider, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
+import type { EffectiveTier } from '@/libs/pubchi/effective-tier';
 import { formatPublicKey } from '@/libs/utils/utils';
 import { FacehashAvatar } from '@/molecules/FacehashAvatar/FacehashAvatar';
 import { initialFromName } from '@/organisms/AvatarWithFallback/AvatarWithFallback.utils';
@@ -22,7 +23,7 @@ export type PubchiProfileCardProps = {
   createdAt: number;
   verified: boolean;
   backupConfirmed: boolean;
-  tier?: 'read-only' | 'assisted' | 'autonomous';
+  tier?: EffectiveTier;
   /** The model that answers. Left out, no model is named. */
   brainLabel?: string;
   onBackup?: () => void;

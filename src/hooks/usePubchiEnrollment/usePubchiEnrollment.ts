@@ -402,7 +402,6 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
       reloadInFlight = true;
       updateSyncStatus('syncing');
       reloadTimestamps.push(now);
-      usePubchiStore.getState().recordSyncReload();
       try {
         const withBrowsers = browsers && (browsersChanged || browserLoadedForRef.current !== owner);
         browsersChanged = false;
@@ -448,11 +447,6 @@ export function usePubchiEnrollment({ browsers = false, returnToSettings }: UseP
     repeatReadRef.current = repeatRead;
     const unsubscribe = subscribeToPubchiSync((message) => {
       if (!isCurrent() || message.owner !== owner) return;
-      if (message.kind === 'signed-out') {
-        updateSyncStatus('idle');
-        usePubchiStore.getState().clear();
-        return;
-      }
       if (message.kind === 'removed') forgetPhraseOf(message.bot);
       scheduleReload(message.kind !== 'config-saved');
     });

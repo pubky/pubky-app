@@ -4,10 +4,11 @@ import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { MAX_CONVERSATION_TURNS } from '@/libs/pubchi/conversation-limits';
-import type { Conversation, ConversationTurn, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
+import type { ConversationTurn, PubchiTarget } from '@/libs/pubchi/schemas/ask-body';
 import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
 import type { FeedProposalV2 } from '@/libs/pubchi/schemas/feed';
+import type { QueryResultV1 } from '@/libs/pubchi/schemas/query';
 import type { Phase0Purpose } from '@/libs/pubchi/schemas/request';
 import type { PubchiSuggestionV1 } from '@/libs/pubchi/schemas/suggestion';
 import type { Pubky } from '@/models/models.types';
@@ -35,6 +36,11 @@ export type PubchiFeedBuilderState = {
   /** Missing while the user fills in the feed by hand. */
   proposal?: FeedProposalV2;
 };
+/** A turn as the panel keeps it. `text` is what the service reads with a follow-up question, so it is in English. */
+export type StoredConversationTurn = ConversationTurn & {
+  /** The answer to "Who tagged me?", to show it in the user's language. It is never sent. */
+  receivedTags?: QueryResultV1;
+};
 /** The newest answer. It outlives the panel, so a draft or a tag can still be approved or reverted after closing it. */
 export type PubchiLastAnswer = {
   success: Extract<PubchiQuerySuccess, { kind: 'answer' | 'query' }>;
@@ -61,12 +67,11 @@ export interface PubchiStore {
   ownerPubky: Pubky | null;
   /** When the bot, its config or the private text were last read or saved. A returning tab reloads when this is old. */
   lastUpdatedAt: number | null;
-  syncReloadCount: number;
   databaseBlocked: boolean;
   flyout: PubchiFlyoutState;
   feedBuilder: PubchiFeedBuilderState;
   quickQuestionsOpen: boolean;
-  conversation: Conversation;
+  conversation: { turns: StoredConversationTurn[] };
   conversationGeneration: number;
   lastAnswer: PubchiLastAnswer | undefined;
   proactiveSuggestions: PubchiSuggestionV1[];
@@ -81,11 +86,10 @@ export interface PubchiStore {
   openFeedBuilder: (proposal?: FeedProposalV2) => void;
   closeFeedBuilder: () => void;
   setQuickQuestionsOpen: (open: boolean) => void;
-  addConversationTurn: (turn: ConversationTurn, ownerPubky: Pubky) => void;
+  addConversationTurn: (turn: StoredConversationTurn, ownerPubky: Pubky) => void;
   setLastAnswer: (answer: PubchiLastAnswer, ownerPubky: Pubky) => void;
   clearConversation: () => void;
   consumePrefill: (ownerPubky?: Pubky | null) => PubchiFlyoutPrefill | undefined;
-  recordSyncReload: () => void;
   setDatabaseBlocked: (blocked: boolean) => void;
   clear: () => void;
 }
@@ -99,7 +103,6 @@ const initialState = {
   saveRevision: 0,
   ownerPubky: null,
   lastUpdatedAt: null,
-  syncReloadCount: 0,
   databaseBlocked: false,
   flyout: { open: false },
   feedBuilder: { open: false },
@@ -199,7 +202,6 @@ export const usePubchiStore = create<PubchiStore>((set, get) => ({
       lastAnswer: undefined,
       conversationGeneration: state.conversationGeneration + 1,
     })),
-  recordSyncReload: () => set((state) => ({ syncReloadCount: state.syncReloadCount + 1 })),
   setDatabaseBlocked: (databaseBlocked) => set({ databaseBlocked }),
   consumePrefill: (ownerPubky): PubchiFlyoutPrefill | undefined => {
     const prefill = get().flyout.prefill;

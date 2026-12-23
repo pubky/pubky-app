@@ -3077,7 +3077,9 @@
     "appOutdated": "Versi aplikasi ini sudah usang. Muat ulang untuk memperbarui.",
     "siteNotConfigured": "Pubchi tidak dikonfigurasi dengan benar untuk situs ini.",
     "tagsNotAdded": "Sudah diterbitkan, tetapi beberapa tagnya tidak dapat ditambahkan.",
-    "browserNotSetUp": "Browser ini belum disiapkan untuk Pubchi Anda. Buka Pengaturan, lalu Pubchi, dan siapkan browser ini."
+    "browserNotSetUp": "Browser ini belum disiapkan untuk Pubchi Anda. Buka Pengaturan, lalu Pubchi, dan siapkan browser ini.",
+    "tagPostMissing": "Postingan yang mana? Tambahkan tautannya setelah pertanyaan Anda, lalu tanyakan lagi.",
+    "tagProfileMissing": "Profil yang mana? Buka profilnya, lalu pilih “Sarankan tag” di menunya."
   },
   "PubchiTierPanel": {
     "title": "Tingkat izin",
@@ -3087,7 +3089,6 @@
     "assisted": "Dibantu",
     "assistedDescription": "Anda juga dapat menyetujui postingan, tag, dan linimasa yang disiapkannya. Tidak ada yang disimpan tanpa persetujuan Anda.",
     "autonomous": "Otonom",
-    "autonomousDescription": "Bertindak sendiri sesuai aturan yang Anda tetapkan.",
     "heldBelowChoice": "Anda memilih {chosen}, tetapi untuk saat ini Pubchi bekerja di tingkat {actual}.",
     "technicalDetails": "Detail teknis",
     "appAccess": "Tingkat Hanya baca dan Dibantu menggunakan akses aplikasi ini ke <code>{capabilities}</code>.",
@@ -3107,8 +3108,8 @@
     "endpointHint": "Alamat ini dibuka oleh layanan Pubchi, bukan oleh browser Anda. Kunci API tetap berada di mesin yang menjalankan layanan tersebut.",
     "modelId": "ID model",
     "save": "Simpan model",
-    "keepsData": "Jika model diganti, Pubchi Anda, pengaturannya, dan teks privat Anda tetap tersimpan. Percakapan tidak disimpan.",
-    "usePrevious": "Gunakan model sebelumnya"
+    "usePrevious": "Gunakan model sebelumnya",
+    "whatIsKept": "Jika model diganti, Pubchi Anda, pengaturannya, dan teks privat Anda tetap tersimpan. Percakapan berakhir saat halaman dimuat ulang. Pertanyaan tentang draf dan tag beserta jawabannya tetap ada di browser ini setidaknya selama 7 hari, atau hingga Anda keluar. Tindakan Anda pada draf atau tag juga disimpan di folder Pubchi privat Anda."
   },
   "PubchiBrainEditor": {
     "title": "Yang diketahui Pubchi tentang Anda",
@@ -3242,7 +3243,9 @@
     "openSettings": "Buka pengaturan Pubchi",
     "supportCode": "Kode dukungan: {code}",
     "oldFeedFormat": "Pubchi mengirim linimasa yang tidak dapat dibaca oleh versi aplikasi ini. Pengaturan linimasa Anda tidak berubah. Ubah sendiri atau coba lagi nanti.",
-    "approvalNeeded": "Pubchi memerlukan satu persetujuan lagi di Pubky Ring. Persetujuan ini mengizinkan aplikasi ini membaca dan menulis data di dua folder Pubchi pada homeserver Anda, satu publik dan satu privat."
+    "approvalNeeded": "Pubchi memerlukan satu persetujuan lagi di Pubky Ring. Persetujuan ini mengizinkan aplikasi ini membaca dan menulis data di dua folder Pubchi pada homeserver Anda, satu publik dan satu privat.",
+    "panelFailed": "Pubchi tidak dapat dibuka. Periksa koneksi Anda, lalu muat ulang halaman.",
+    "reloadPage": "Muat ulang halaman"
   },
   "PubchiPanelActions": {
     "ask": "Tanya",
@@ -3330,7 +3333,6 @@
     "claim": "Bukti",
     "tag": "Tag",
     "user": "Orang",
-    "more": "Dan {count, number} lainnya.",
     "inYourNetwork": "Di jaringan Anda",
     "followers": "{count, number} pengikut",
     "tagsReceived": "{count, number} tag diterima",

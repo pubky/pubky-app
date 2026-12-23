@@ -34,7 +34,9 @@ export function PubchiAnswerSources({
   const format = useFormatter();
   const { copyToClipboard } = useCopyToClipboard();
   const { dialogOpen, setDialogOpen, clickedLink, handleLinkClick } = useLinkConfirmation();
-  const names = pubchiSourceKeys(trace.tools).map((key) => ui(key));
+  // An answer from the feed catalog has a citation and no tool. The kinds of a citation are also names of tools.
+  const tools = trace.tools.length > 0 ? trace.tools : citations.map(({ kind }) => kind);
+  const names = pubchiSourceKeys(tools).map((key) => ui(key));
 
   return (
     <div className="flex flex-col gap-2 border-t pt-2">
