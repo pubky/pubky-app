@@ -1671,6 +1671,115 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         },
       );
 
+      /** The original with `others` as its other links, as its page shows it: the card of its own link. */
+      const original = (others: string[]) => (
+        <ResourceModerationScope uri={URI} spellings={others} spellingsByUri own={null}>
+          <ResourceMediaGate>
+            <Media />
+          </ResourceMediaGate>
+        </ResourceModerationScope>
+      );
+      /** Another reader finds the share link's label beside the original's, then the next one the original's gone. */
+      const endElsewhere = async () => {
+        for (const own of [['nudity'], []]) {
+          const openElsewhere = await openTab();
+          expectReads();
+          const elsewhere = openElsewhere(ALIAS, [URI]);
+          await answer[ALIAS](['nudity']);
+          await answer[URI](own);
+          await settle();
+          elsewhere.unmount();
+        }
+        for (const resource of LINKS) {
+          expect(await storedFor(resource)).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+        }
+        // The first of them has shown it
+        onMedia.mockClear();
+      };
+      const expectHeld = () => {
+        expect(media()).toBeNull();
+        expect(overlay()).toBeInTheDocument();
+      };
+
+      it('ends what the original’s tap shows for the share link’s label, on a card that never lists that link', async () => {
+        reload();
+        const page = render(original([]));
+        await answer[URI](['nudity']);
+        await tap();
+        expect(media()).toBeInTheDocument();
+
+        await endElsewhere();
+        expectHeld();
+        page.rerender(original([]));
+        await settle();
+        expectHeld();
+        expect(onMedia).not.toHaveBeenCalled();
+
+        await tap();
+        expect(media()).toBeInTheDocument();
+      });
+
+      it.each([
+        ['', false],
+        [' and the stored records cannot be read then', true],
+      ])(
+        'mounts nothing again where the card lists that link no more%s, until it is gone',
+        async (_name, isUnreadable) => {
+          reload();
+          const page = render(original([ALIAS]));
+          await answer[URI](['nudity']);
+          await answer[ALIAS]([]);
+          await tap();
+          expectReads();
+          void NexusResourceService.fetchTagsByUri({ uri: ALIAS, fresh: true }).catch(() => {});
+          await settle();
+          await answer[ALIAS](['nudity']);
+          expect(media()).toBeInTheDocument();
+          await endElsewhere();
+          expectHeld();
+
+          const reads = vi.spyOn(ModerationController, 'getResourceRecords');
+          if (isUnreadable) reads.mockRejectedValue(new Error('closed'));
+          page.rerender(original([]));
+          await settle();
+          expect(reads).toHaveBeenCalled();
+          expectHeld();
+          expect(onMedia).not.toHaveBeenCalled();
+          reads.mockRestore();
+          if (isUnreadable) return;
+
+          await act(() => ModerationController.endResourceLabels([{ link: ALIAS, answeredAt: Date.now() }]));
+          await settle();
+          expect(media()).toBeInTheDocument();
+        },
+      );
+
+      it('stores a label found beside the one tapped once that one ends, where it could not be stored before', async () => {
+        reload();
+        const first = open(ALIAS, [URI]);
+        await answer[ALIAS](['nudity']);
+        await answer[URI]([]);
+        await tap();
+        const writes = vi.spyOn(ModerationController, 'syncResource').mockRejectedValue(new Error('full'));
+        expectReads();
+        for (const uri of LINKS) void NexusResourceService.fetchTagsByUri({ uri, fresh: true }).catch(() => {});
+        await settle();
+        for (const uri of LINKS) await answer[uri](['nudity']);
+        expect(writes).toHaveBeenCalled();
+        expect(await storedFor(URI)).not.toMatchObject({ labelled: [URI] });
+        writes.mockRestore();
+
+        const openElsewhere = await openTab();
+        expectReads();
+        const second = openElsewhere(ALIAS);
+        await answer[ALIAS]([]);
+        await settle();
+        expect(within(first.container).queryByTestId('media')).toBeNull();
+        expect(await storedFor(URI)).toMatchObject({ is_blurred: true, labelled: [URI] });
+        expect(within(second.container).queryByTestId('media')).toBeNull();
+        second.unmount();
+      });
+
       it('comes to an end too where the other tab’s answer with the label is the older one', async () => {
         await visit(ALIAS, [URI], ALIAS, tap);
         reload();

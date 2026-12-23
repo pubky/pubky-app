@@ -29,10 +29,12 @@ const parseLinks = (key: string): string[] => JSON.parse(key) as string[];
 
 /**
  * A tap on the card of `uri`. `links`: the ones whose label it reveals, `isStored` once the stored reveal was read back,
- * `readAt` when the link gave the answer the reveal is of. `along`: the card's other links as they were then. A label
- * found on one of them is shown too while one it reveals is still there: what plays is not taken away for it.
+ * `isEnded` once it was then read to be gone (another reader ended it), `readAt` when the link gave the answer the reveal
+ * is of. `along`: the card's other links as they were then. A label found on one of them is shown too while one it
+ * reveals is still there: what plays is not taken away for it.
  */
-type TTap = { uri: string; links: Readonly<Record<string, { isStored: boolean; readAt?: number }>>; along: string[] };
+type TTap = { uri: string; links: Readonly<Record<string, TTapReveal>>; along: string[] };
+type TTapReveal = { isStored: boolean; isEnded?: boolean; readAt?: number };
 
 /** What was read for a card: `records` is `null` where they could not be read. */
 type TStored = { uri: string | null; resourcesKey: string; linksKey: string; records: ModerationModelSchema[] | null };
@@ -109,8 +111,12 @@ function getTapLeft(
       isStoredRead &&
       (label ? !label.isRevealed : isOver && (!labelled.includes(link) || readAt !== reveal.readAt));
     if (isGone(link) || isRemoved) return [];
-    const isSame = !label?.isRevealed || (reveal.isStored && reveal.readAt === readAt);
-    return [[link, isSame ? reveal : { isStored: true, readAt }] as const];
+    const isOwn = label?.isRevealed === true && !label.isShownAlong;
+    const isEnded = !isOwn && (reveal.isEnded === true || (reveal.isStored && isStoredRead));
+    const next: TTapReveal = label?.isRevealed ? { isStored: true, isEnded, readAt } : { ...reveal, isEnded };
+    const isSame =
+      next.isStored === reveal.isStored && isEnded === (reveal.isEnded ?? false) && next.readAt === reveal.readAt;
+    return [[link, isSame ? reveal : next] as const];
   });
   if (left.length === 0 && (tapped.length > 0 || isDecided)) return null;
   // Of no known label until now: the first ones found are what it reveals
@@ -243,16 +249,16 @@ export function useResourceModeration(
   if (tap !== revealed) setRevealed(tap);
   const isTapped = (link: string) => tap !== null && Object.hasOwn(tap.links, link);
   /** By a tap, on this card or before; not only shown with another label. */
-  const isOwnReveal = (link: string) => isTapped(link) || isRevealStored(link);
+  const isOwnReveal = (link: string) =>
+    isRevealStored(link) || (isTapped(link) && !(records === null && tap?.links[link].isEnded));
   const isRevealStored = (link: string) => {
     const label = labels.get(link);
     return label?.isRevealed === true && !label.isShownAlong;
   };
-  // What lets another label be shown along is the reveal as stored, or a tap where the store does not tell (not read
-  // back yet, or not readable now): once another reader has ended it, a tap still holds for its own link's unchanged
+  // What lets another label be shown along is the reveal as stored, or a tap not known to have ended (not read back yet,
+  // or the store cannot be read): once another reader has ended it, a tap still holds for its own link's unchanged
   // answer, and for no other.
-  const isSupport = (link: string) =>
-    isRevealStored(link) || (isTapped(link) && (records === null || !tap?.links[link].isStored));
+  const isSupport = (link: string) => isRevealStored(link) || (isTapped(link) && !tap?.links[link].isEnded);
   const isTapAlong = (link: string) => tap?.along.includes(link) === true && Object.keys(tap.links).some(isSupport);
   // The links this card has read the label on, less the ones it is gone from: a later read that fails or is cut does not
   // take away what plays.
@@ -264,9 +270,11 @@ export function useResourceModeration(
     isOwnReveal(link) ||
     (labels.get(link)?.isRevealed === true && (isOver ? seen : [...links, ...seen]).some(isOwnReveal));
   const isRevealed = (link: string) => isAnswered(link) || isTapAlong(link);
+  /** Shown by a reveal that still stands, its own or the one it is shown along with; not by a tap that has ended. */
+  const isStanding = (link: string) => isSupport(link) || (labels.get(link)?.isRevealed === true && isAnswered(link));
   /** Of a label not revealed itself: whether another's reveal answers it, or may until the read is over. */
   const isCovered = (link: string) => {
-    if (!links.includes(link) && link !== ownLink) return links.some((other) => isAnswered(other) && !isGone(other));
+    if (!links.includes(link) && link !== ownLink) return links.some((other) => isStanding(other) && !isGone(other));
     if (labels.has(link)) return false;
     return (isOver ? labelled : [...labels.keys()]).some(isSupport);
   };
