@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { TPinakesCard, TPinakesCardView } from '@/services/pinakes/pinakes.types';
 import type { EventLifecycle } from '../../../../messages/en-US.json';
-import { getResourceSearchRowUri } from './resource.search';
+import { getResourceSearchRowUri, isResourceSearchRowUri } from './resource.search';
 
 /** The `event_status` of an event going ahead as planned. */
 const SCHEDULED = 'scheduled';
@@ -245,6 +245,14 @@ export interface TResourceSearchRow {
 }
 
 /**
+ * What tells a calendar's date (`getEventDateLinks`), apart from the fields it is shown by: a row whose card is not as
+ * specified is still the date its link and its calendar's say.
+ */
+const dateIdentity = searchCard
+  .pick({ uri: true, refs: true })
+  .extend({ occurrence: z.object({ feed_id: text, feed_uri: text }) });
+
+/**
  * The link a list shows for a search row (`getResourceSearchRowUri`) and the card it shows there. A
  * calendar's date is kept apart from its calendar, whose `refs` and `collections` it carries: a date
  * with a link of its own (a Meetup date's page) is a row on that link, without them, so what is done
@@ -254,11 +262,17 @@ export interface TResourceSearchRow {
  * calendar's, so it never shows as the date.
  *
  * A card that is not as specified (`searchCard`: a type path that is no list, a name that is no text)
- * is not shown either: one such row neither breaks the list nor fails the page.
+ * is not shown either: one such row neither breaks the list nor fails the page. A date's stays on the date's own
+ * link, whose card is read.
  */
 export function getResourceSearchRow(row: TPinakesCard): TResourceSearchRow {
   const read = searchCard.safeParse(row);
-  if (!read.success) return { uri: getResourceSearchRowUri(row), card: null };
+  if (!read.success) {
+    const date = dateIdentity.safeParse(row).data as TPinakesCard | undefined;
+    const calendar = date && isResourceSearchRowUri(date.uri) && getEventFeed(date, null);
+    const isOwnLink = calendar && getEventDateLinks([date.uri], calendar, date).length > 0;
+    return { uri: isOwnLink ? date.uri : getResourceSearchRowUri(row), card: null };
+  }
   const card = read.data as TPinakesCard;
   const feed = getEventFeed(card, null);
   if (!feed) return { uri: getResourceSearchRowUri(card), card };

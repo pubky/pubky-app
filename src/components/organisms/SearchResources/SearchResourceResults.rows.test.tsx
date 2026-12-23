@@ -224,6 +224,59 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
       expect(screen.queryByText(/Cancelled/)).not.toBeInTheDocument();
     });
 
+    describe('whose card is not as specified', () => {
+      const requested = () =>
+        mocks.fetch.mock.calls
+          .map(([url]) => new URL(String(url)))
+          .filter((url) => url.pathname !== '/v1/search')
+          .map((url) => url.searchParams.get('uri'));
+
+      it.each([
+        ['a type path that is null', { type_path: null }],
+        ['a status that is no text', { occurrence: { ...MEETUP_ROWS[0].occurrence, status: 5 } }],
+      ])('reads each date’s own page, never the calendar, for %s', async (_, fields) => {
+        const pages = new Map(
+          MEETUP_ROWS.map((row, index) => [
+            row.uri,
+            { ...row, occurrence: null, id: `page-${index}`, name: `Date ${index}`, refs: [], aliases: [], keys: [] },
+          ]),
+        );
+        answer(
+          MEETUP_ROWS.map((row) => ({ ...row, ...fields })),
+          async (uri) => json(pages.get(uri) ?? { error: 'link not known' }, pages.has(uri) ? 200 : 404),
+        );
+        renderHomeEvents();
+
+        expect(await screen.findByText('Date 0')).toBeInTheDocument();
+        expect(await screen.findByText('Date 1')).toBeInTheDocument();
+        expect(new Set(requested())).toEqual(new Set([NOV_25, DEC_23]));
+        expect(screen.getAllByTestId('resource-bookmark').map((row) => row.dataset.uri)).toEqual([NOV_25, DEC_23]);
+      });
+
+      it.each([
+        ['the calendar’s', CALENDAR],
+        ['empty', ''],
+      ])('reads the calendar once for dates with no link of their own: theirs is %s', async (_, uri) => {
+        const calendar = {
+          ...MEETUP_ROWS[0],
+          uri: CALENDAR,
+          name: 'The calendar',
+          occurrence: null,
+          aliases: [],
+          keys: [],
+        };
+        answer(
+          MEETUP_ROWS.map((row) => ({ ...row, uri, type_path: null })),
+          async () => json(calendar),
+        );
+        renderHomeEvents();
+
+        expect(await screen.findByText('The calendar')).toBeInTheDocument();
+        expect(new Set(requested())).toEqual(new Set([CALENDAR]));
+        expect(screen.getAllByTestId('resource-bookmark').map((row) => row.dataset.uri)).toEqual([CALENDAR]);
+      });
+    });
+
     it('shows a date with no link of its own as its calendar, never as the date with the calendar’s bookmark', async () => {
       // Google writes the calendar's `@` as `%40` in the feed's link, not in its dates'
       const feed =
