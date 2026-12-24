@@ -28,9 +28,10 @@ import { stripPubkyPrefix } from '@/libs/utils/utils';
 const POST_ID_PATTERN = /^[0-9a-tv-z]{13}$/i;
 
 /**
- * The user ids Nexus accepts: 52 characters of the z-base-32 alphabet, lower case. The looser
- * `isPubkyIdentifier` (any lowercase alphanumeric) lets ids with `l`, `v`, `0` or `2` through, and
- * Nexus answers 400 to them (PUBKY-APP-PG).
+ * A length and alphabet check on user ids: 52 characters of the z-base-32 alphabet, lower case. The
+ * looser `isPubkyIdentifier` (any lowercase alphanumeric) lets ids with `l`, `v`, `0` or `2` through,
+ * and Nexus answers 400 to them (PUBKY-APP-PG). Nexus also requires the last character to be `y` or
+ * `o`; that is not checked here, so an id ending in another z-base-32 letter still reaches the fetch.
  */
 const PUBKY_ID_PATTERN = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/;
 

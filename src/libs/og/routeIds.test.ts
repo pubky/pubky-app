@@ -56,7 +56,9 @@ describe('normalizeProfileId', () => {
   it('rejects a 52-character id with characters outside z-base-32', () => {
     // `l`, `v`, `0` and `2` are not in the z-base-32 alphabet; Nexus answers 400 (PUBKY-APP-PG).
     for (const char of ['l', 'v', '0', '2']) {
+      // Trailing, as reported, and interior with the valid final `y` intact.
       expect(normalizeProfileId(`${VALID_PUBKY.slice(0, 51)}${char}`)).toBeNull();
+      expect(normalizeProfileId(`${VALID_PUBKY.slice(0, 20)}${char}${VALID_PUBKY.slice(21)}`)).toBeNull();
     }
   });
 
@@ -110,6 +112,7 @@ describe('normalizePostIds', () => {
 
   it('rejects an author id with characters outside z-base-32', () => {
     expect(normalizePostIds(`${VALID_PUBKY.slice(0, 51)}l`, POST_ID)).toBeNull();
+    expect(normalizePostIds(`${VALID_PUBKY.slice(0, 20)}l${VALID_PUBKY.slice(21)}`, POST_ID)).toBeNull();
   });
 
   it('rejects malformed percent-encoding in either segment', () => {
