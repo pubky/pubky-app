@@ -29,6 +29,7 @@ import { PostHeaderUserInfo } from '@/molecules/PostHeaderUserInfo/PostHeaderUse
 import { PostText } from '@/molecules/PostText/PostText';
 import { truncateAtWordBoundary } from '@/molecules/PostText/PostText.utils';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { TimelineEndMessage } from '@/molecules/Timeline/TimelineEndMessage';
 import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
@@ -45,6 +46,7 @@ import {
   VISUAL_TILE_COLUMN_SPANS,
 } from './TimelineFeedVisual.helpers';
 import { useVisualFeedTiles } from './useVisualFeedTiles';
+import { useVisualLinkModeration } from './useVisualLinkModeration';
 import { VisualTimelinePostsSkeleton } from './VisualTimelinePosts.skeleton';
 import type {
   VisualTileImageProps,
@@ -227,22 +229,41 @@ function VisualTileLinkVideoFile({ tile, onMediaError }: VisualTileLinkVideoFile
  * Media for a post whose video is a link: the fallback card first, then the
  * YouTube thumbnail or the video file on top of it. Vimeo has no thumbnail
  * without an API request, so it keeps the card.
+ *
+ * The thumbnail or file is the link's media, so it waits for the link's moderation, read as the List and
+ * Cards layouts read it (`useVisualLinkModeration`): while the tags are read the card stays and nothing is
+ * asked for (no thumbnail from the image route, no preview of the file, no file); a link the moderator
+ * tagged shows blurred as a moderated post's tile does, the whole tile and no hover overlay, and a tap
+ * reveals it (never opening the post), on its cards too. Revealed from there, the focus moves to the tile
+ * (`focusTarget`), the control the media is part of: Enter opens the post, and after a keyboard reveal
+ * (not a pointer or touch tap) its ring shows.
  */
-function VisualTileLinkVideo({ tile, linkVideo }: VisualTileLinkVideoProps) {
+function VisualTileLinkVideo({ tile, linkVideo, isOnScreen, overlay, focusTarget }: VisualTileLinkVideoProps) {
   const [hasMediaFailed, setHasMediaFailed] = React.useState(false);
+  const { status, reveal } = useResourceMediaReveal(
+    useVisualLinkModeration(tile.mainSrc ? linkVideo : null, isOnScreen),
+    focusTarget,
+  );
 
   const handleMediaFailed = () => {
     setHasMediaFailed(true);
   };
 
+  if (status === 'blurred') {
+    return (
+      <ResourceMediaBlurred status={status} onReveal={reveal} className="absolute inset-0 size-full rounded-none" />
+    );
+  }
+
   return (
     <>
       <VisualTileLinkVideoFallback hostLabel={linkVideo.hostLabel} />
-      {hasMediaFailed || !tile.mainSrc ? null : linkVideo.provider === 'youtube' ? (
+      {status !== 'clear' || hasMediaFailed || !tile.mainSrc ? null : linkVideo.provider === 'youtube' ? (
         <VisualTileYouTubeThumbnail tile={tile} onUnavailable={handleMediaFailed} />
       ) : (
         <VisualTileLinkVideoFile tile={tile} onMediaError={handleMediaFailed} />
       )}
+      {overlay}
     </>
   );
 }
@@ -347,9 +368,20 @@ function VisualTimelineTileOverlay({ tile, size, onReplyClick, onRepostClick }: 
 
 function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps) {
   const ui = useTranslations('VisualTimelinePosts');
-  const { ref } = useTtlSubscription({ type: 'post', id: tile.postId });
+  const { ref, isVisible } = useTtlSubscription({ type: 'post', id: tile.postId });
+  // The tile itself: where the focus goes after a reveal from its link's blurred place.
+  const tileRef = React.useRef<HTMLElement | null>(null);
   const isTouchDevice = useIsTouchDevice();
   const { openReplyDialog, openRepostDialog, dialogs } = usePostReplyRepostDialogs(tile.postId);
+  // The post's text and actions on hover; a link video tile leaves it out while its link is blurred.
+  const overlay = isTouchDevice ? null : (
+    <VisualTimelineTileOverlay
+      tile={tile}
+      size={size}
+      onReplyClick={openReplyDialog}
+      onRepostClick={openRepostDialog}
+    />
+  );
 
   const handleNavigate = () => {
     onNavigate(tile.postId);
@@ -357,6 +389,8 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
+    // A key still held from the reveal that moved the focus here opens nothing.
+    if (event.repeat) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       handleNavigate();
@@ -366,7 +400,10 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
   return (
     <>
       <Container
-        ref={ref}
+        ref={(node) => {
+          ref(node);
+          tileRef.current = node;
+        }}
         overrideDefaults
         role="button"
         tabIndex={0}
@@ -380,21 +417,19 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
         {tile.isBlurred ? (
           <PostContentBlurred postId={tile.postId} className="h-full rounded-none" />
         ) : tile.linkVideo ? (
-          <VisualTileLinkVideo tile={tile} linkVideo={tile.linkVideo} />
-        ) : tile.mediaKind === 'video' ? (
-          <VisualTileVideo tile={tile} />
-        ) : (
-          <VisualTileImage tile={tile} />
-        )}
-
-        {!isTouchDevice && !tile.isBlurred ? (
-          <VisualTimelineTileOverlay
+          <VisualTileLinkVideo
             tile={tile}
-            size={size}
-            onReplyClick={openReplyDialog}
-            onRepostClick={openRepostDialog}
+            linkVideo={tile.linkVideo}
+            isOnScreen={isVisible}
+            overlay={overlay}
+            focusTarget={tileRef}
           />
-        ) : null}
+        ) : (
+          <>
+            {tile.mediaKind === 'video' ? <VisualTileVideo tile={tile} /> : <VisualTileImage tile={tile} />}
+            {overlay}
+          </>
+        )}
       </Container>
 
       {dialogs}

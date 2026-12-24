@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as moderationConfig from '@/config/moderation';
 import { AppError } from '@/libs/error/error';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { LocalModerationService } from '@/services/local/moderation/moderation';
 import { NexusResourceService } from '@/services/nexus/resource/resource';
 import { TagApplication } from './tag';
 
@@ -14,6 +16,9 @@ vi.mock('@/services/nexus/resource/resource', () => ({
     fetchBatchedTags: vi.fn(),
     applyViewerTag: vi.fn(),
     getCachedTags: vi.fn(),
+    getTagsReadAt: vi.fn(),
+    hasCurrentTags: vi.fn(),
+    hasCutTags: vi.fn(),
     subscribeTags: vi.fn(),
     hasUnconfirmedTags: vi.fn(),
     isByIdsServed: vi.fn(),
@@ -60,6 +65,172 @@ describe('TagApplication, external resources', () => {
         [],
       );
       expect(NexusResourceService.fetchTagsByUri).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the moderator’s label gone from a link', () => {
+    const key = { uri: URI, viewerId: VIEWER };
+    const label = { label: 'nudity', taggers: ['moderator'], taggers_count: 1, relationship: false };
+
+    beforeEach(() => {
+      vi.spyOn(moderationConfig, 'getModerationId').mockReturnValue('moderator');
+      vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
+      vi.spyOn(LocalModerationService, 'endResourceLabels').mockResolvedValue(undefined);
+      vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(true);
+      vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(false);
+      vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([]);
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReturnValueOnce(3).mockReturnValue(7);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each([
+      ['its own read', {}],
+      ['a batch', { byIdsOnly: true }],
+    ])('is noted by %s as it answers', async (_name, how) => {
+      vi.mocked(NexusResourceService.fetchBatchedTags).mockResolvedValue([]);
+      await TagApplication.fetchResourceTags({ ...key, ...how });
+      expect(LocalModerationService.endResourceLabels).toHaveBeenCalledExactlyOnceWith([
+        { link: URI, answeredAt: 7, isReading: true },
+      ]);
+    });
+
+    it.each<[string, () => void]>([
+      ['the newest answer has it', () => vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([label])],
+      [
+        'it may be the moderator’s, not listed',
+        () =>
+          vi
+            .mocked(NexusResourceService.getCachedTags)
+            .mockReturnValue([{ ...label, taggers: ['a'], taggers_count: 2 }]),
+      ],
+      [
+        'the answer is the one there was',
+        () => vi.mocked(NexusResourceService.getTagsReadAt).mockReset().mockReturnValue(7),
+      ],
+      ['the answer was cut', () => vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(true)],
+      ['the link is read again', () => vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(false)],
+      ['nothing is moderated here', () => vi.mocked(moderationConfig.getModerationId).mockReturnValue('')],
+    ])('is not noted where %s', async (_name, given) => {
+      given();
+      await TagApplication.fetchResourceTags(key);
+      expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['its own read', {}, false],
+      ['a batch', { byIdsOnly: true }, false],
+      ['an answer that was cut', {}, true],
+    ])('is noted as found by %s as it answers, tried twice', async (_name, how, isCut) => {
+      const keep = vi.spyOn(LocalModerationService, 'keepLabelsFound').mockRejectedValue(new Error('full'));
+      vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([label]);
+      vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(isCut);
+      vi.mocked(NexusResourceService.fetchBatchedTags).mockResolvedValue([label]);
+      await TagApplication.fetchResourceTags({ ...key, ...how });
+      await vi.waitFor(() => expect(keep.mock.calls).toEqual(Array(2).fill([[{ link: URI, answeredAt: 7 }]])));
+      expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
+    });
+
+    it('is noted for the resource of a card left while the link is read, also where a later answer takes the note’s place', async () => {
+      const found: unknown[] = [];
+      let go = () => {};
+      const held = new Promise<void>((resolve) => (go = resolve));
+      vi.spyOn(LocalModerationService, 'keepLabelsFound').mockImplementation(async (answers) => {
+        found.push(...answers);
+        if (found.length === 1) await held;
+      });
+      let now = 0;
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReset();
+      vi.mocked(NexusResourceService.getTagsReadAt).mockImplementation(() => now);
+      vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([label]);
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async () => {
+        await Promise.resolve();
+        now += 1;
+        return [label];
+      });
+      const left = { links: [`${URI}/a`, `${URI}/b`], resources: [`${URI}/b`], viewerId: null };
+      // Nothing of it is read: not kept
+      TagApplication.keepResourceRead(left);
+      await TagApplication.fetchResourceTags({ uri: `${URI}/held` });
+      const read = TagApplication.fetchResourceTags({ uri: `${URI}/a` });
+      TagApplication.keepResourceRead({ ...left, viewerId: 'someone-else' });
+      TagApplication.keepResourceRead(left);
+      await read;
+      // Read again, with nothing of that card's under way any more
+      await TagApplication.fetchResourceTags({ uri: `${URI}/a` });
+      go();
+      await vi.waitFor(() => expect(found).toHaveLength(2));
+      expect(found).toEqual([
+        { link: `${URI}/held`, answeredAt: 1 },
+        { link: `${URI}/a`, answeredAt: 3, left: [left] },
+      ]);
+    });
+
+    it('is noted in the order of the answers, one with it never in the place of the one without it before', async () => {
+      const written: string[] = [];
+      let go = () => {};
+      const note = (kind: string) => async (answers: { link: string; answeredAt?: number }[]) => {
+        written.push(...answers.map(({ link, answeredAt }) => `${kind} ${link.slice(URI.length)}@${answeredAt}`));
+        if (written.length === 1) await new Promise<void>((resolve) => (go = resolve));
+      };
+      vi.spyOn(LocalModerationService, 'keepLabelsFound').mockImplementation(note('found'));
+      vi.mocked(LocalModerationService.endResourceLabels).mockImplementation(note('gone'));
+      let now = 0;
+      let isLabelled = false;
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReset();
+      vi.mocked(NexusResourceService.getTagsReadAt).mockImplementation(() => now);
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(() => (isLabelled ? [label] : []));
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async () => {
+        await Promise.resolve();
+        now += 1;
+        return [];
+      });
+      for (const [name, has] of [
+        ['/held', false],
+        ['/a', true],
+        ['/a', false],
+        ['/b', false],
+        ['/a', true],
+      ] as const) {
+        isLabelled = has;
+        await TagApplication.fetchResourceTags({ uri: `${URI}${name}` });
+      }
+      expect(written).toEqual(['gone /held@1']);
+      go();
+      await vi.waitFor(() => expect(written.slice(1)).toEqual(['gone /a@3', 'gone /b@4', 'found /a@5']));
+    });
+
+    it('is noted once for the links and readers that answer while a note is written, the newest answer of each', async () => {
+      let written = () => {};
+      vi.mocked(LocalModerationService.endResourceLabels).mockReturnValueOnce(
+        new Promise<void>((resolve) => (written = resolve)),
+      );
+      const times: Record<string, number> = {};
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReset();
+      vi.mocked(NexusResourceService.getTagsReadAt).mockImplementation(({ uri }) => times[uri]);
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async ({ uri }) => {
+        await Promise.resolve();
+        times[uri] = (times[uri] ?? 0) + 7;
+        return [];
+      });
+      const links = ['a', 'b', 'c'].map((name) => `${URI}/${name}`);
+      await TagApplication.fetchResourceTags({ uri: URI });
+      for (const uri of [...links, ...links]) await TagApplication.fetchResourceTags({ uri });
+      expect(LocalModerationService.endResourceLabels).toHaveBeenCalledTimes(1);
+
+      written();
+      await vi.waitFor(() => expect(LocalModerationService.endResourceLabels).toHaveBeenCalledTimes(2));
+      expect(LocalModerationService.endResourceLabels).toHaveBeenLastCalledWith(
+        links.map((link) => ({ link, answeredAt: 14, isReading: true })),
+      );
+    });
+
+    it('is noted by a second try, and the read left as it is where that fails too', async () => {
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockResolvedValue([]);
+      vi.mocked(LocalModerationService.endResourceLabels).mockRejectedValue(new Error('full'));
+      await expect(TagApplication.fetchResourceTags(key)).resolves.toEqual([]);
+      await vi.waitFor(() => expect(LocalModerationService.endResourceLabels).toHaveBeenCalledTimes(2));
     });
   });
 
@@ -174,6 +345,59 @@ describe('TagApplication, external resources', () => {
       ]);
       stop();
       expect(unsubscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('merges what is known of the spellings it does not ask for on a Nexus without `by_ids`', async () => {
+      vi.mocked(NexusResourceService.isByIdsServed).mockReturnValue(false);
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async ({ uri }) => answers[uri]);
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => answers[uri]);
+
+      const tags = await TagApplication.fetchResourceTags({ uri: URI, spellings: [SHARE] });
+
+      expect(NexusResourceService.fetchTagsByUri).toHaveBeenCalledTimes(1);
+      expect(tags.map((entry) => entry.label)).toEqual(['punk', 'rock']);
+    });
+
+    it('merges the newest answer of each link, not the one its own read got', async () => {
+      const newest: Record<string, ReturnType<typeof tag>[]> = { ...answers, [URI]: [tag('newer', ['c'])] };
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async ({ uri }) => answers[uri]);
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(({ uri }) => newest[uri]);
+
+      const tags = await TagApplication.fetchResourceTags({ uri: URI, spellings: [SHARE], spellingsByUri: true });
+
+      expect(tags.map((entry) => [entry.label, entry.taggers])).toEqual([
+        ['newer', ['c']],
+        ['punk', ['b']],
+        ['rock', [VIEWER]],
+      ]);
+    });
+
+    it('has an unread link while any spelling is without its last read’s answer', () => {
+      const current = new Set([URI]);
+      vi.mocked(NexusResourceService.hasCurrentTags).mockImplementation(({ uri }) => current.has(uri));
+
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(true);
+      current.add(SHARE);
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(false);
+    });
+
+    it('has an unread link while the answer of one was cut', () => {
+      vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(true);
+      vi.mocked(NexusResourceService.hasCutTags).mockImplementation(({ uri }) => uri === SHARE);
+
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER, spellings: [SHARE] })).toBe(true);
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER })).toBe(false);
+      vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(false);
+    });
+
+    it('has an unread link where the spellings are not asked for, unless they are read by link', () => {
+      vi.mocked(NexusResourceService.isByIdsServed).mockReturnValue(false);
+      vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(true);
+      const read = { uri: URI, viewerId: VIEWER, spellings: [SHARE] };
+
+      expect(TagApplication.hasUnreadResourceTags(read)).toBe(true);
+      expect(TagApplication.hasUnreadResourceTags({ ...read, spellingsByUri: true })).toBe(false);
+      expect(TagApplication.hasUnreadResourceTags({ uri: URI, viewerId: VIEWER })).toBe(false);
     });
 
     it('names the spellings the viewer’s tag is on, with their files', () => {

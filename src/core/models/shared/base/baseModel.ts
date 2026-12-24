@@ -4,10 +4,27 @@ import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 
+/** The model an error is about: its table, and whether its ids must stay out of the error. */
+type ErrorSource = { table: { name: string }; hasPrivateIds?: boolean };
+
+/** An error's context for one record: the table and the record's id, or the table alone (`hasPrivateIds`). */
+const toRecordContext = ({ table, hasPrivateIds }: ErrorSource, id: unknown) =>
+  hasPrivateIds ? { table: table.name } : { table: table.name, id };
+
+/** One record as an error's message names it: `table: id`, or the table alone (`hasPrivateIds`). */
+const toRecordName = ({ table, hasPrivateIds }: ErrorSource, id: unknown) =>
+  hasPrivateIds ? table.name : `${table.name}: ${String(id)}`;
+
 /**
  * Shared base class for Dexie-backed models exposing common CRUD/query helpers.
  */
 export abstract class ModelBase<Id, Schema extends { id: Id }> {
+  /**
+   * Set by a model whose ids are user data (a link someone wrote): its errors, which are reported when they
+   * are built (`docs/sentry.md`), then name the table and never the id.
+   */
+  static hasPrivateIds?: boolean;
+
   id: Id;
 
   protected constructor(data: Schema) {
@@ -17,14 +34,17 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
   /**
    * Create a new record (strict insert). Fails if the key already exists.
    */
-  static async create<TId, TSchema extends { id: TId }>(this: { table: Table<TSchema> }, data: TSchema): Promise<TId> {
+  static async create<TId, TSchema extends { id: TId }>(
+    this: { table: Table<TSchema>; hasPrivateIds?: boolean },
+    data: TSchema,
+  ): Promise<TId> {
     try {
       return await this.table.add(data);
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, `Failed to create record in ${this.table.name}`, {
         service: ErrorService.Local,
         operation: 'create',
-        context: { table: this.table.name, id: data.id },
+        context: toRecordContext(this, data.id),
         cause: error,
       });
     }
@@ -33,14 +53,17 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
   /**
    * Insert or replace a record (upsert). Replaces the record entirely if it exists.
    */
-  static async upsert<TId, TSchema extends { id: TId }>(this: { table: Table<TSchema> }, data: TSchema) {
+  static async upsert<TId, TSchema extends { id: TId }>(
+    this: { table: Table<TSchema>; hasPrivateIds?: boolean },
+    data: TSchema,
+  ) {
     try {
       await this.table.put(data);
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, `Failed to upsert record in ${this.table.name}`, {
         service: ErrorService.Local,
         operation: 'upsert',
-        context: { table: this.table.name, id: data.id },
+        context: toRecordContext(this, data.id),
         cause: error,
       });
     }
@@ -50,23 +73,19 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
    * Partially update a record by id. Returns the number of modified rows (0 if none).
    */
   static async update<TId, TSchema extends { id: TId }>(
-    this: { table: Table<TSchema> },
+    this: { table: Table<TSchema>; hasPrivateIds?: boolean },
     id: TId,
     changes: UpdateSpec<TSchema>,
   ): Promise<number> {
     try {
       return await this.table.update(id, changes);
     } catch (error) {
-      throw Err.database(
-        DatabaseErrorCode.WRITE_FAILED,
-        `Failed to update record in ${this.table.name}: ${String(id)}`,
-        {
-          service: ErrorService.Local,
-          operation: 'update',
-          context: { table: this.table.name, id },
-          cause: error,
-        },
-      );
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, `Failed to update record in ${toRecordName(this, id)}`, {
+        service: ErrorService.Local,
+        operation: 'update',
+        context: toRecordContext(this, id),
+        cause: error,
+      });
     }
   }
 
@@ -78,7 +97,7 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
    * behavior (methods, derived accessors, invariants), not just raw data.
    */
   static async findById<TId, TSchema extends { id: TId }, TModel extends ModelBase<TId, TSchema>>(
-    this: { table: Table<TSchema>; new (data: TSchema): TModel },
+    this: { table: Table<TSchema>; hasPrivateIds?: boolean; new (data: TSchema): TModel },
     id: TId,
   ): Promise<TModel | null> {
     try {
@@ -88,10 +107,10 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
       }
       return new this(record);
     } catch (error) {
-      throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to find record in ${this.table.name}: ${String(id)}`, {
+      throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to find record in ${toRecordName(this, id)}`, {
         service: ErrorService.Local,
         operation: 'findById',
-        context: { table: this.table.name, id },
+        context: toRecordContext(this, id),
         cause: error,
       });
     }
@@ -152,7 +171,10 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
   /**
    * Check if a record exists by id.
    */
-  static async exists<TId, TSchema extends { id: TId }>(this: { table: Table<TSchema> }, id: TId) {
+  static async exists<TId, TSchema extends { id: TId }>(
+    this: { table: Table<TSchema>; hasPrivateIds?: boolean },
+    id: TId,
+  ) {
     try {
       return (
         (await withIndexedDbRecovery(this.table.db, () =>
@@ -166,7 +188,7 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to check if record exists in ${this.table.name}`, {
         service: ErrorService.Local,
         operation: 'exists',
-        context: { table: this.table.name, id },
+        context: toRecordContext(this, id),
         cause: error,
       });
     }
@@ -175,20 +197,19 @@ export abstract class ModelBase<Id, Schema extends { id: Id }> {
   /**
    * Delete a record by id.
    */
-  static async deleteById<TId, TSchema extends { id: TId }>(this: { table: Table<TSchema> }, id: TId): Promise<void> {
+  static async deleteById<TId, TSchema extends { id: TId }>(
+    this: { table: Table<TSchema>; hasPrivateIds?: boolean },
+    id: TId,
+  ): Promise<void> {
     try {
       await this.table.delete(id);
     } catch (error) {
-      throw Err.database(
-        DatabaseErrorCode.DELETE_FAILED,
-        `Failed to delete record in ${this.table.name}: ${String(id)}`,
-        {
-          service: ErrorService.Local,
-          operation: 'deleteById',
-          context: { table: this.table.name, id },
-          cause: error,
-        },
-      );
+      throw Err.database(DatabaseErrorCode.DELETE_FAILED, `Failed to delete record in ${toRecordName(this, id)}`, {
+        service: ErrorService.Local,
+        operation: 'deleteById',
+        context: toRecordContext(this, id),
+        cause: error,
+      });
     }
   }
 

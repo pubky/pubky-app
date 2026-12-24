@@ -1,7 +1,7 @@
 'use client';
 
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, LinkIcon, Play } from 'lucide-react';
+import { Check, ChevronDown, EyeOff, LinkIcon, Play } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -15,9 +15,11 @@ import {
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { KEEP_PLAYING_ATTRIBUTE } from '@/hooks/usePauseMediaOutsideViewport/usePauseMediaOutsideViewport';
+import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { cn } from '@/libs/utils/utils';
 import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
+import { useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { postActionsButtonVariants } from '@/organisms/PostActionsBar/PostActionsBar.variants';
 import { DOCK_CLASS, DOCK_SLOT_CLASS, DockBar, DockSlotBack, PlayerSlot, usePlayerHost } from './PlayerHost';
@@ -200,6 +202,37 @@ export function PlayOnPillPlaceholder({ uri, surface }: { uri: string; surface?:
 }
 
 /**
+ * A `PlayOnPill` held by its resource's moderation (`useResourceMediaModeration`): while the resource's
+ * tags are read, its placeholder (the header does not move when they settle); moderated, the same pill
+ * named "Show moderated content", the eye in ▶'s place, that only reveals the media, nothing asked from the site, so a card
+ * with no image of its own still has something to tap. Once revealed it is the pill itself, the same
+ * button, so the focus stays on it for the press.
+ */
+export function ModeratedPlayOnPill({
+  moderation,
+  ...props
+}: ComponentProps<typeof PlayOnPill> & { moderation: UseResourceModerationResult }) {
+  const blurredText = useTranslations('ResourceMediaBlurred');
+  // A pill already there stays while links that arrived later are read: it may close what it opened.
+  const { status } = useResourceMediaReveal(moderation);
+  if (status === 'pending') return <PlayOnPillPlaceholder uri={props.uri} surface={props.surface} />;
+  if (status === 'blurred') {
+    return (
+      <PlayOnPill
+        uri={props.uri}
+        isOpen={false}
+        label={blurredText('showModeratedContent')}
+        surface={props.surface}
+        onClick={moderation.reveal}
+        revealsMedia
+        data-testid="reveal-embed"
+      />
+    );
+  }
+  return <PlayOnPill {...props} />;
+}
+
+/**
  * A player that is not loaded yet, as one row: the action row's Play button (`label` its name and
  * tooltip) beside the title and a line under it. Without `onPlay` (its player open under it) only
  * the title and line. `useCardPlayer`'s stand-in before a press, a show's episode
@@ -209,6 +242,8 @@ export function PlayOnPillPlaceholder({ uri, surface }: { uri: string; surface?:
  * title wrap (a show's newest episode); `hideTitle` leaves it to screen readers (a card whose heading
  * names it). Without `onPlay`, `icon` stands where Play would, in the same pill, as part of the row
  * (a press on it opens `href`): a link out of the list, such as a show's older episodes on its service.
+ * With `revealsMedia` (a moderated resource: the press only shows its media) the moderation's eye stands
+ * in ▶'s place.
  */
 export function PlayStandIn({
   title,
@@ -222,6 +257,8 @@ export function PlayStandIn({
   titleLines = 1,
   hideTitle = false,
   icon,
+  playDisabled = false,
+  revealsMedia = false,
   className,
   ...props
 }: {
@@ -238,6 +275,10 @@ export function PlayStandIn({
   hideTitle?: boolean;
   /** Decorative, in Play's place when there is no `onPlay` (a service's icon). */
   icon?: ReactNode;
+  /** Play does nothing yet (its resource's tags are read): `aria-disabled`, dimmed, still focusable. */
+  playDisabled?: boolean;
+  /** The press reveals moderated media and plays nothing: the eye glyph, not ▶. */
+  revealsMedia?: boolean;
 } & Omit<ComponentProps<typeof Container>, 'title' | 'children'>) {
   const titleClass = cn(
     'font-bold text-foreground',
@@ -256,10 +297,15 @@ export function PlayStandIn({
           size="sm"
           aria-label={label}
           title={label}
+          aria-disabled={playDisabled || undefined}
           onClick={onPlay}
-          className={cn(postActionsButtonVariants({ surface }), href && 'relative z-10')}
+          className={cn(
+            postActionsButtonVariants({ surface }),
+            'aria-disabled:cursor-default aria-disabled:opacity-50',
+            href && 'relative z-10',
+          )}
         >
-          <Play aria-hidden="true" className="fill-current" />
+          {revealsMedia ? <EyeOff aria-hidden="true" /> : <Play aria-hidden="true" className="fill-current" />}
         </Button>
       )}
       {!onPlay && icon && (
@@ -309,6 +355,8 @@ export function PlayStandIn({
 export interface PagePlayer {
   owner: string;
   resource: string;
+  /** The resource whose moderation the card reads, when it is not `resource` (`PlayerSlot`). */
+  moderatedBy?: string;
 }
 
 /**

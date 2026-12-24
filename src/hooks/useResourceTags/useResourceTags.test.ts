@@ -21,6 +21,8 @@ vi.mock('@/controllers/tag/tag', () => ({
     commitCreateResource: vi.fn(),
     commitDeleteResource: vi.fn(),
     hasUnconfirmedResourceTags: vi.fn(),
+    hasUnreadResourceTags: vi.fn(),
+    getCachedResourceTags: vi.fn(),
   },
 }));
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
@@ -49,6 +51,7 @@ describe('useResourceTags', () => {
     vi.mocked(TagController.commitCreateResource).mockResolvedValue({ label: 'travel', tagUri: 'pubky://new' });
     vi.mocked(TagController.commitDeleteResource).mockResolvedValue(undefined);
     vi.mocked(TagController.hasUnconfirmedResourceTags).mockReturnValue(false);
+    vi.mocked(TagController.hasUnreadResourceTags).mockReturnValue(false);
   });
 
   it('reads the link’s tags for the viewer', async () => {
@@ -68,6 +71,7 @@ describe('useResourceTags', () => {
     expect(TagController.subscribeResourceTags).toHaveBeenCalledWith(
       { uri: URI, viewerId: VIEWER, spellings },
       expect.any(Function),
+      expect.any(Function),
     );
     // A new array of the same spellings reads nothing again.
     expect(TagController.fetchResourceTags).toHaveBeenCalledTimes(1);
@@ -79,6 +83,33 @@ describe('useResourceTags', () => {
       label: 'city',
       tagUri: OWN_TAG_URI,
       spellings,
+    });
+  });
+
+  it('says its tags are only some while a spelling is read, and after its read failed, until it answers', async () => {
+    const spellings = [`${URI}/`];
+    let finish: (tags: NexusTag[]) => void = () => {};
+    vi.mocked(TagController.fetchResourceTags).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    vi.mocked(TagController.hasUnreadResourceTags).mockReturnValue(true);
+    const { result } = renderHook(() => useResourceTags(URI, { spellings }));
+
+    // The link's own answer: its tags show, the spelling's are still to come.
+    act(() => mocks.publish(TAGS));
+    expect(result.current).toMatchObject({ tags: TAGS, isLoading: false, partial: 'reading' });
+
+    // The spelling's read failed: the read is over, still without its answer.
+    await act(async () => finish(TAGS));
+    expect(result.current).toMatchObject({ tags: TAGS, partial: 'settled' });
+
+    // Another card's read of the spelling answers it.
+    vi.mocked(TagController.hasUnreadResourceTags).mockReturnValue(false);
+    act(() => mocks.publish([...TAGS]));
+    expect(result.current.partial).toBeUndefined();
+    expect(TagController.hasUnreadResourceTags).toHaveBeenCalledWith({
+      uri: URI,
+      viewerId: VIEWER,
+      spellings,
+      spellingsByUri: false,
     });
   });
 
@@ -136,6 +167,7 @@ describe('useResourceTags', () => {
     await waitFor(() => expect(result.current.tags).toEqual(TAGS));
     expect(TagController.subscribeResourceTags).toHaveBeenCalledWith(
       { uri: URI, viewerId: VIEWER },
+      expect.any(Function),
       expect.any(Function),
     );
 

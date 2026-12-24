@@ -10,6 +10,8 @@ export interface VisualLinkVideo {
   provider: VideoUrlMatch['provider'];
   /** Host of the link, shown on the fallback card; empty when it cannot be read. */
   hostLabel: string;
+  /** The link as the post wrote it: its tags are read on it for the tile's moderation (`useVisualLinkModeration`). */
+  link: string;
 }
 
 export interface VisualTile {
@@ -28,7 +30,8 @@ export interface VisualTile {
    * probed. The renderer draws a fallback card (play icon, host) under the media:
    * the YouTube thumbnail (`previewSrc` hq720, `mainSrc` mqdefault), the video
    * file itself (both are the link; played once the server's preview reports a
-   * video), or nothing for Vimeo (both empty).
+   * video), or nothing for Vimeo (both empty). The thumbnail or file is the link's
+   * media: it waits for the link's moderation, as its card does in List and Cards.
    */
   linkVideo?: VisualLinkVideo;
   attachmentId: string;

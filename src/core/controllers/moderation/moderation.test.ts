@@ -12,6 +12,10 @@ import { ModerationController } from './moderation';
 vi.mock('@/application/moderation/moderation', () => ({
   ModerationApplication: {
     setUnBlur: vi.fn(),
+    syncResource: vi.fn(),
+    revealResource: vi.fn(),
+    endResourceLabels: vi.fn(),
+    getResourceRecords: vi.fn(),
     enrichPostsWithModeration: vi.fn(),
     enrichUsersWithModeration: vi.fn(),
     getModerationStatus: vi.fn(),
@@ -41,6 +45,46 @@ describe('ModerationController', () => {
 
       expect(spy).toHaveBeenCalledWith('author:post1');
       expect(spy).toHaveBeenCalledWith('pk:user1');
+    });
+  });
+
+  describe('a resource', () => {
+    const links = ['https://example.com/a.jpg', 'https://example.com/a'];
+
+    it('should read what is stored for it', async () => {
+      const records = [{ id: 'a', type: ModerationType.RESOURCE, link: links[0], is_blurred: true, created_at: 1 }];
+      const spy = vi.spyOn(ModerationApplication, 'getResourceRecords').mockResolvedValue(records);
+
+      await expect(ModerationController.getResourceRecords([links[0]], links)).resolves.toBe(records);
+
+      expect(spy).toHaveBeenCalledWith([links[0]], links);
+    });
+
+    it('should pass on the links the label is found on', async () => {
+      const spy = vi.spyOn(ModerationApplication, 'syncResource').mockResolvedValue(undefined);
+      const found = [{ link: links[0], foundAt: 1, isRevealed: true }];
+
+      await ModerationController.syncResource([links[0]], links, found);
+
+      expect(spy).toHaveBeenCalledWith([links[0]], links, found);
+    });
+
+    it('should pass on the labels the viewer revealed', async () => {
+      const spy = vi.spyOn(ModerationApplication, 'revealResource').mockResolvedValue(undefined);
+      const labels = [{ link: links[0], isStoredOnly: true }];
+
+      await ModerationController.revealResource(links, labels);
+
+      expect(spy).toHaveBeenCalledWith(links, labels);
+    });
+
+    it('should pass on the links the label is gone from', async () => {
+      const spy = vi.spyOn(ModerationApplication, 'endResourceLabels').mockResolvedValue(undefined);
+      const answers = [{ link: links[0], answeredAt: 1 }];
+
+      await ModerationController.endResourceLabels(answers);
+
+      expect(spy).toHaveBeenCalledWith(answers);
     });
   });
 

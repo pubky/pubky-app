@@ -24,6 +24,13 @@ import {
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import {
+  ResourceMediaBlurred,
+  useForgetPressOnBlur,
+  useResourceMediaReveal,
+} from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
+import { PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
 import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
 import { useSlowRead } from './useSlowRead';
@@ -65,21 +72,37 @@ function ImageFileCard({ url, isOnScreen, actions }: { url: string; isOnScreen: 
   // A settled card's image: the route serves no image of a card Pinakes is still reading.
   const image = data && getResourceStatus(data.status) !== PinakesStatus.PENDING ? getHttpUrl(data.image) : null;
   const routeImage = data && image && isFileImage(image, url, data.uri) ? getResourceImageUrl(data.uri, image) : null;
+  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration(), undefined, routeImage);
   // A list's item keeps its footer while the card is read, as while the link's preview was.
   if (isReading && !isSlow)
     return actions ? <ResourceCardSkeleton link={url} actions={actions} /> : <GenericPreviewSkeleton />;
+  // The link card holds its own image back (`ResourceMediaGate`), and the image its press shows.
   if (!routeImage || failures > 1) return <ImageFileLinkCard url={url} actions={actions} />;
-  const shown = (
-    <Link overrideDefaults href={url}>
-      <Image
-        src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
-        alt={previewText('imagePreview')}
-        data-testid="image-file-preview"
-        onError={() => setFailures((count) => count + 1)}
-        className="w-full rounded-md object-contain"
+  // A moderated image waits for a tap at the preview's width, with nothing asked from the image route; while
+  // its tags are read the skeleton stays, as while its card was read, so its place does not close and open.
+  if (moderation.status === 'pending') {
+    return actions ? <ResourceCardSkeleton link={url} actions={actions} /> : <GenericPreviewSkeleton />;
+  }
+  const shown =
+    moderation.status === 'blurred' ? (
+      <ResourceMediaBlurred
+        status={moderation.status}
+        onReveal={moderation.reveal}
+        className="aspect-video w-full"
+        data-testid="image-file-blurred"
       />
-    </Link>
-  );
+    ) : (
+      <Link overrideDefaults href={url}>
+        <Image
+          src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
+          alt={previewText('imagePreview')}
+          data-testid="image-file-preview"
+          {...moderation.mediaProps}
+          onError={() => setFailures((count) => count + 1)}
+          className="w-full rounded-md object-contain outline-none"
+        />
+      </Link>
+    );
   if (!actions) return shown;
   return (
     <ResourceLinkCard
@@ -114,6 +137,8 @@ function ImageFileLinkCard({ url, actions }: { url: string; actions?: ReactNode 
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
+  const { status } = useResourceMediaReveal(useResourceMediaModeration());
+  useForgetPressOnBlur(status, () => setIsOpen(false));
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const card = (
@@ -124,16 +149,22 @@ function ImageFileLinkCard({ url, actions }: { url: string; actions?: ReactNode 
       keepFrame
       actions={actions}
       headerControl={
-        <PlayOnPill
-          uri={url}
-          isOpen={isOpen}
-          label={isOpen ? ui('closeName', { name }) : ui('showNameFromSite', { name, site })}
-          text={ui('show')}
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen(!isOpen)}
-          data-testid="show-image"
-        />
+        status === 'pending' ? (
+          <PlayOnPillPlaceholder uri={url} />
+        ) : status === 'clear' ? (
+          <PlayOnPill
+            uri={url}
+            isOpen={isOpen}
+            label={isOpen ? ui('closeName', { name }) : ui('showNameFromSite', { name, site })}
+            text={ui('show')}
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen(!isOpen)}
+            data-testid="show-image"
+          />
+        ) : undefined
       }
+      // The reveal from the blurred place shows the image there, as Show would.
+      onRevealPlayer={() => setIsOpen(true)}
       player={
         isOpen ? (
           <Image
@@ -147,6 +178,9 @@ function ImageFileLinkCard({ url, actions }: { url: string; actions?: ReactNode 
             }}
             className="w-full rounded-md object-contain"
           />
+        ) : status === 'blurred' ? (
+          // Moderated: its blurred place stands where the image will show (the card's `ResourceMediaGate`).
+          <Container overrideDefaults className="min-w-0" />
         ) : undefined
       }
     />
@@ -171,11 +205,17 @@ function getFileName(url: string): string {
  * A video or audio file the link is: the link as a finished card from the app's origin
  * (`ResourceLinkCard`: the file's kind, site and name) with Play in its header; nothing is asked
  * from the file's site until that press, which loads the player inside the card, started by it. The
- * same pill closes it, back to the card. With `actions` (a list's item) they close the card.
+ * same pill closes it, back to the card. With `actions` (a list's item) they close the card. While the
+ * file's tags are read, Play's place is held (the header does not move). A moderated file has no Play: its
+ * player's place shows blurred (`ResourceLinkCard`'s gate), and a tap there is the press, the player loading
+ * in that place once it is revealed, the focus moving to it.
  */
 export function MediaPreview({ url, type, actions }: { url: string; type: 'video' | 'audio'; actions?: ReactNode }) {
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
+  const { status } = useResourceMediaReveal(useResourceMediaModeration());
+  // That tap is the press of this card alone: any made before the blur, here or on another card of the file, is forgotten.
+  useForgetPressOnBlur(status, () => setIsOpen(false));
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const player =
@@ -193,20 +233,27 @@ export function MediaPreview({ url, type, actions }: { url: string; type: 'video
         keepFrame
         actions={actions}
         headerControl={
-          <PlayOnPill
-            uri={url}
-            isOpen={isOpen}
-            label={isOpen ? ui('closeName', { name }) : ui('playNameOnSite', { name, site })}
-            text={ui('play')}
-            aria-expanded={isOpen}
-            onClick={() => setIsOpen(!isOpen)}
-            data-testid="show-embed"
-          />
+          status === 'pending' ? (
+            <PlayOnPillPlaceholder uri={url} />
+          ) : status === 'clear' ? (
+            <PlayOnPill
+              uri={url}
+              isOpen={isOpen}
+              label={isOpen ? ui('closeName', { name }) : ui('playNameOnSite', { name, site })}
+              text={ui('play')}
+              aria-expanded={isOpen}
+              onClick={() => setIsOpen(!isOpen)}
+              data-testid="show-embed"
+            />
+          ) : undefined
         }
+        isAudioPlayer={type === 'audio'}
+        // The reveal from the blurred place opens the player there, as Play would.
+        onRevealPlayer={() => setIsOpen(true)}
         player={
-          isOpen ? (
+          isOpen || status === 'blurred' ? (
             <Container overrideDefaults data-testid="media-preview-player" className="min-w-0">
-              {player}
+              {isOpen && player}
             </Container>
           ) : undefined
         }

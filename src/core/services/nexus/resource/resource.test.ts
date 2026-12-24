@@ -185,6 +185,64 @@ describe('NexusResourceService', () => {
     unsubscribeOther();
   });
 
+  it('tells a subscriber that the link was read again when the answer is the same', async () => {
+    fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    await NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: VIEWER });
+    const card = vi.fn();
+    const unsubscribe = NexusResourceService.subscribeTags({ uri: URI, viewerId: VIEWER }, card);
+
+    await NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: VIEWER, fresh: true });
+
+    await vi.waitFor(() => expect(card).toHaveBeenCalledTimes(1));
+    expect(card).toHaveBeenLastCalledWith(BY_URI_RESPONSE.tags);
+    unsubscribe();
+  });
+
+  it('counts an answer as current only after a read, never after a write on an older one', async () => {
+    const key = { uri: URI, viewerId: VIEWER };
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+    fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    expect(NexusResourceService.getTagsReadAt(key)).toBeUndefined();
+    await NexusResourceService.fetchTagsByUri(key);
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(true);
+    const readAt = NexusResourceService.getTagsReadAt(key);
+    expect(readAt).toEqual(expect.any(Number));
+
+    fetchSpy.mockImplementation(async () => new Response('', { status: 500 }));
+    const failed = NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+    await failed.catch(() => {});
+    NexusResourceService.applyViewerTag({ uri: URI, label: 'city', viewerId: VIEWER }, true);
+    expect(NexusResourceService.getCachedTags(key)?.map((tag) => tag.label)).toEqual(['berlin', 'travel', 'city']);
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(false);
+    expect(NexusResourceService.getTagsReadAt(key)).toBe(readAt);
+
+    fetchSpy.mockImplementation(async () => jsonResponse(BY_URI_RESPONSE));
+    await NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
+    expect(NexusResourceService.hasCurrentTags(key)).toBe(true);
+  });
+
+  it('remembers that an answer was cut after the viewer’s write made it shorter', async () => {
+    const key = { uri: URI, viewerId: VIEWER };
+    const labels = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        label: `tag${index}`,
+        taggers: [VIEWER],
+        taggers_count: 1,
+        relationship: true,
+        tag_uri: 'pubky://x',
+      }));
+    fetchSpy.mockImplementation(async () => jsonResponse({ ...BY_URI_RESPONSE, tags: labels(RESOURCE_TAGS_LIMIT) }));
+    await NexusResourceService.fetchTagsByUri(key);
+    NexusResourceService.applyViewerTag({ uri: URI, label: 'tag0', viewerId: VIEWER }, false);
+    expect(NexusResourceService.getCachedTags(key)).toHaveLength(RESOURCE_TAGS_LIMIT - 1);
+    expect(NexusResourceService.hasCutTags(key)).toBe(true);
+
+    fetchSpy.mockImplementation(async () => jsonResponse({ ...BY_URI_RESPONSE, tags: labels(3) }));
+    await NexusResourceService.fetchTagsByUri({ ...key, fresh: true });
+    expect(NexusResourceService.hasCutTags(key)).toBe(false);
+  });
+
   it('never fetches for a subscriber', async () => {
     const unsubscribe = NexusResourceService.subscribeTags({ uri: URI, viewerId: VIEWER }, vi.fn());
 
@@ -210,6 +268,25 @@ describe('NexusResourceService', () => {
     );
     expect(NexusResourceService.hasUnconfirmedTags({ uri: URI, viewerId: VIEWER })).toBe(true);
     unsubscribe();
+  });
+
+  it('says when the viewer last added one of the labels asked for, while Nexus does not show it', () => {
+    const key = { uri: `${URI}/labels`, viewerId: VIEWER };
+    const now = vi.spyOn(Date, 'now');
+    const write = (label: string, at: number, isAdded = true) => {
+      now.mockReturnValue(at);
+      NexusResourceService.applyViewerTag({ ...key, label, tagUri: 'pubky://x' }, isAdded);
+    };
+    const get = (...labels: string[]) => NexusResourceService.getUnconfirmedAddAt(key, labels);
+    write('nudity', 5);
+    write('gore', 7);
+    write('music', 9);
+    expect(get('nudity', 'gore')).toBe(7);
+    expect(get('nudity')).toBe(5);
+    write('nudity', 11, false);
+    expect(get('nudity')).toBeUndefined();
+    expect(get()).toBeUndefined();
+    now.mockRestore();
   });
 
   it('forgets the write once Nexus’ answer shows it', async () => {
@@ -881,6 +958,64 @@ describe('NexusResourceService batched tag reads (POST /v1/stream/resources/by_i
       expect(await read(YOUTUBE)).toEqual(YOUTUBE_VIEW.tags);
       expect(byIdsCalls()).toHaveLength(3);
       expect(byUriCalls()).toHaveLength(0);
+    });
+
+    describe('for who waits for the link to be read', () => {
+      const key = { uri: YOUTUBE, viewerId: VIEWER };
+      let answer: (response: Response) => void;
+      const listener = vi.fn();
+      const onUnanswered = vi.fn();
+      let unsubscribe: () => void;
+      beforeEach(async () => {
+        listener.mockClear();
+        onUnanswered.mockClear();
+        fetchSpy.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)));
+        // Asked to tell whether it is still read as it is told
+        unsubscribe = NexusResourceService.subscribeTags(
+          key,
+          () => listener(NexusResourceService.isReadingTags(key)),
+          () => onUnanswered(NexusResourceService.isReadingTags(key)),
+        );
+        expect(NexusResourceService.isReadingTags(key)).toBe(false);
+      });
+      afterEach(() => unsubscribe());
+
+      it('is being read until the batch has answered', async () => {
+        const reading = inBatch(YOUTUBE);
+        expect(NexusResourceService.isReadingTags(key)).toBe(true);
+        expect(NexusResourceService.isReadingTags({ ...key, viewerId: null })).toBe(false);
+        await vi.waitFor(() => expect(byIdsCalls()).toHaveLength(1));
+        answer(jsonResponse([YOUTUBE_VIEW]));
+        await reading;
+        expect(NexusResourceService.isReadingTags(key)).toBe(false);
+        await vi.waitFor(() => expect(listener).toHaveBeenCalledExactlyOnceWith(false));
+        expect(onUnanswered).not.toHaveBeenCalled();
+      });
+
+      it('is told once that the batch did not answer it, unless unsubscribed', async () => {
+        for (const calls of [1, 2]) {
+          const reading = inBatch(YOUTUBE);
+          await vi.waitFor(() => expect(byIdsCalls()).toHaveLength(calls));
+          answer(jsonResponse([view('https://elsewhere.example/x', [])]));
+          await reading;
+          expect(onUnanswered.mock.calls).toEqual([[false]]);
+          unsubscribe();
+        }
+        expect(listener).not.toHaveBeenCalled();
+      });
+
+      it('is told only at the end of a read of its own that goes on after the batch', async () => {
+        const reading = inBatch(YOUTUBE);
+        const own = read(YOUTUBE).catch(() => 'failed');
+        await vi.waitFor(() => expect(byIdsCalls()).toHaveLength(1));
+        fetchSpy.mockResolvedValue(new Response('', { status: 400 }));
+        answer(jsonResponse([view('https://elsewhere.example/x', [])]));
+        await reading;
+        expect(onUnanswered).not.toHaveBeenCalled();
+        expect(NexusResourceService.isReadingTags(key)).toBe(true);
+        expect(await own).toBe('failed');
+        await vi.waitFor(() => expect(onUnanswered.mock.calls).toEqual([[false]]));
+      });
     });
 
     it('shares a read of the link already made or under way, asking nothing more', async () => {

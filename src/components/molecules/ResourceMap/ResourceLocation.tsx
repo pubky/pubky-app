@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { MAP_DETAIL_ZOOM, MAP_PREVIEW_ZOOM } from '@/config/maps';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { useResourceLocationVariant } from './ResourceLocationContext';
 import { ResourceMap } from './ResourceMap';
 import { formatCoordinates, type TMapsDestination } from './ResourceMap.utils';
@@ -32,17 +34,29 @@ export function isLocationRow(destination: TMapsDestination, variant: 'map' | 'r
 /**
  * Where a place or an event is, on its card: a map of its point with "Open in Maps" on the corner
  * (`ResourceMap`, a preview until tapped), or, without a point or where a map beside the card
- * already shows it (`ResourceLocationProvider` `row`), one line ending in the same "Open in Maps".
+ * already shows it (`ResourceLocationProvider` `row`), one line ending in the same "Open in Maps". A
+ * moderated resource's map (`useResourceMediaModeration`) waits for a tap in the map's place, blurred,
+ * with no style or tile asked for.
  */
 export function ResourceLocation({ id, destination, size = 'default' }: ResourceLocationProps) {
   const ui = useTranslations('ResourceLocation');
   const variant = useResourceLocationVariant();
   const { point, label } = destination;
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), undefined, point && formatCoordinates(point));
   const menu = <ResourceMapsMenu destination={destination} />;
 
   if (point && !isLocationRow(destination, variant)) {
+    if (moderation.status !== 'clear') {
+      return (
+        <ResourceMediaBlurred
+          status={moderation.status}
+          onReveal={moderation.reveal}
+          className={size === 'large' ? 'h-64 w-full sm:h-80' : 'h-36 w-full'}
+        />
+      );
+    }
     const name = label ?? formatCoordinates(point);
-    return (
+    const map = (
       <ResourceMap
         markers={[{ id, point, label: name }]}
         label={ui('mapOfName', { name })}
@@ -50,6 +64,13 @@ export function ResourceLocation({ id, destination, size = 'default' }: Resource
         zoom={size === 'large' ? MAP_DETAIL_ZOOM : MAP_PREVIEW_ZOOM}
         corner={menu}
       />
+    );
+    // Revealed from its blurred place: in a box the focus moves to.
+    if (moderation.mediaProps.tabIndex === undefined) return map;
+    return (
+      <Container overrideDefaults {...moderation.mediaProps} className="min-w-0 outline-none">
+        {map}
+      </Container>
     );
   }
   return (

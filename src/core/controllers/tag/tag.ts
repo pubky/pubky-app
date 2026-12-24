@@ -77,9 +77,29 @@ export class TagController {
     });
   }
 
+  /** Whether a read of the link lacks an answer for it or a spelling, so its merged tags may be only some of them. */
+  static hasUnreadResourceTags({ uri, viewerId, spellings, spellingsByUri }: TFetchResourceTagsParams) {
+    return TagApplication.hasUnreadResourceTags({ uri, viewerId, spellings, spellingsByUri });
+  }
+
+  /** Whether the link is being read, by any reader, also where no answer of it is kept. */
+  static isReadingResourceTags({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.isReadingResourceTags({ uri, viewerId });
+  }
+
+  /** Has the reads under way store the labels they find for the resource of a card that is left. */
+  static keepResourceRead(read: Parameters<typeof TagApplication.keepResourceRead>[0]) {
+    TagApplication.keepResourceRead(read);
+  }
+
   /** Whether a tag write of the viewer's on the link (or its spellings) is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings }: TFetchResourceTagsParams) {
     return TagApplication.hasUnconfirmedResourceTags({ uri, viewerId, spellings });
+  }
+
+  /** When the viewer, being the moderation account, set the moderator's label, not shown by Nexus' answers yet. */
+  static getOwnModerationTagAt({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.getOwnModerationTagAt({ uri, viewerId });
   }
 
   /**
@@ -87,13 +107,15 @@ export class TagController {
    * gets the shared answer each time it changes (another card's read or tag write). Network state
    * only, nothing is fetched.
    *
+   * @param onUnanswered - Called when a read of one of the links ended with no answer, and none is kept of it
    * @returns The unsubscribe
    */
   static subscribeResourceTags(
     { uri, viewerId, spellings }: TFetchResourceTagsParams,
     listener: (tags: NexusTag[]) => void,
+    onUnanswered?: () => void,
   ) {
-    return TagApplication.subscribeResourceTags({ uri, viewerId, spellings }, listener);
+    return TagApplication.subscribeResourceTags({ uri, viewerId, spellings }, listener, onUnanswered);
   }
 
   /**
@@ -102,6 +124,11 @@ export class TagController {
    */
   static getCachedResourceTags({ uri, viewerId }: TFetchResourceTagsParams) {
     return TagApplication.getCachedResourceTags({ uri, viewerId });
+  }
+
+  /** When Nexus gave that answer (epoch milliseconds); `undefined` when the link was not read for this viewer. */
+  static getResourceTagsReadAt({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.getResourceTagsReadAt({ uri, viewerId });
   }
 
   /**

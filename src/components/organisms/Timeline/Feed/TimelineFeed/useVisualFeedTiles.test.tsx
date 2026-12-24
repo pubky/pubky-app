@@ -985,7 +985,7 @@ describe('useVisualFeedTiles', () => {
 
       const [tile] = result.current.tiles;
       expect(tile.id).toBe(`author:post-youtube:link:${YOUTUBE_URL}`);
-      expect(tile.linkVideo).toEqual({ provider: 'youtube', hostLabel: 'youtu.be' });
+      expect(tile.linkVideo).toEqual({ provider: 'youtube', hostLabel: 'youtu.be', link: YOUTUBE_URL });
       expect(tile.previewSrc).toBe(getVisualYouTubeThumbnailUrl('dQw4w9WgXcQ', 'hq720'));
       expect(tile.mainSrc).toBe(getVisualYouTubeThumbnailUrl('dQw4w9WgXcQ', 'mqdefault'));
       expect(tile.probeState).toBe('ready');
@@ -1011,7 +1011,11 @@ describe('useVisualFeedTiles', () => {
       });
 
       const [tile] = result.current.tiles;
-      expect(tile.linkVideo).toEqual({ provider: 'vimeo', hostLabel: 'vimeo.com' });
+      expect(tile.linkVideo).toEqual({
+        provider: 'vimeo',
+        hostLabel: 'vimeo.com',
+        link: 'https://vimeo.com/123456789',
+      });
       expect(tile.previewSrc).toBe('');
       expect(tile.mainSrc).toBe('');
       expect(tile.probeState).toBe('ready');
@@ -1031,7 +1035,7 @@ describe('useVisualFeedTiles', () => {
       });
 
       const [tile] = result.current.tiles;
-      expect(tile.linkVideo).toEqual({ provider: 'file', hostLabel: 'cdn.example.com' });
+      expect(tile.linkVideo).toEqual({ provider: 'file', hostLabel: 'cdn.example.com', link: fileUrl });
       expect(tile.mediaKind).toBe('video');
       expect(tile.previewSrc).toBe(fileUrl);
       expect(tile.mainSrc).toBe(fileUrl);

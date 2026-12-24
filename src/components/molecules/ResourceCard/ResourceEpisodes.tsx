@@ -5,13 +5,20 @@ import { useLocale, useTranslations } from 'next-intl';
 import { getResourceRoute } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
+import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import {
+  ResourceModerationProvider,
+  useHasResourceModerationScope,
+  useResourceMediaModeration,
+} from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { ResourceAudioPlayer } from '@/molecules/ResourcePlayer/ResourceAudioPlayer';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { IMAGE_EPISODE_MAX_LENGTH } from '@/pipes/image/image.validators';
 import type { TPinakesEpisode } from '@/services/pinakes/pinakes.types';
-import { EPISODES_ANCHOR, getHttpUrl, type TPlayableEpisode } from './ResourceCard.utils';
+import { EPISODES_ANCHOR, getHttpUrl, getResourceTarget, type TPlayableEpisode } from './ResourceCard.utils';
 import { formatDuration, formatFactDate } from './ResourceFacts.utils';
 
 /** How many of a show's latest episodes its card lists: the newest, then two more. */
@@ -46,32 +53,88 @@ interface ResourceEpisodeRowProps {
   show: TEpisodeShow;
   featured?: boolean;
   surface?: PostActionSurface;
+  /** As its card's: the episode's own tags are read once the card is first on screen. Defaults to `true`. */
+  isOnScreen?: boolean;
+}
+
+/**
+ * The moderation of an episode's row: its show's (the scope around the row) and the episode's own, on
+ * its link folded as every resource's with its aliases read along (`getResourceTarget`, as the full
+ * list's `EpisodeTags` reads them: the one shared read per link). `blurred` while either is (a blur
+ * either one settled shows at once), else `pending` while either is read, `clear` once both are; a
+ * reveal shows each one that is blurred. Outside
+ * any moderation scope nothing is moderated, as for every media (`useResourceMediaModeration`), and
+ * nothing is read for it. `isOwnBlurred`: the episode's own label is what blurs it, or one of the two.
+ */
+function useEpisodeModeration(
+  episode: TPinakesEpisode,
+  isOnScreen: boolean,
+): { moderation: UseResourceModerationResult; isOwnBlurred: boolean } {
+  const show = useResourceMediaModeration();
+  const target = episode.uri
+    ? getResourceTarget({ uri: episode.uri, refs: [], aliases: episode.aliases }, episode.uri)
+    : null;
+  const isModerated = useHasResourceModerationScope();
+  const own = useResourceLinkModeration(isModerated ? (target?.uri ?? null) : null, {
+    spellings: target?.spellings,
+    isOnScreen,
+  });
+  const statuses = [show.status, own.status];
+  // What the row shows stays only where each one still read may keep it
+  const pending = [show, own].filter(({ status }) => status === 'pending');
+  const keepsLoaded = pending.length > 0 && pending.every((moderation) => moderation.keepsLoaded);
+  return {
+    moderation: {
+      status: statuses.includes('blurred') ? 'blurred' : statuses.includes('pending') ? 'pending' : 'clear',
+      ...(keepsLoaded && { keepsLoaded }),
+      reveal: () => {
+        if (show.status === 'blurred') show.reveal();
+        if (own.status === 'blurred') own.reveal();
+      },
+    },
+    isOwnBlurred: own.status === 'blurred',
+  };
 }
 
 /**
  * One of a show's episodes as a row (`ResourceAudioPlayer`): Play, its title (opening the episode's
  * own resource page, as does a press anywhere on the row but Play; in a new tab where links may not
- * navigate), its date and length. Play plays it in place, in the app's player, as the show's.
+ * navigate), its date and length. Play plays it in place, in the app's player, as the show's. Its art
+ * and its audio wait for both the show's moderation and the episode's own (`useEpisodeModeration`).
  */
-export function ResourceEpisodeRow({ episode, audioUrl, show, featured = false, surface }: ResourceEpisodeRowProps) {
+export function ResourceEpisodeRow({
+  episode,
+  audioUrl,
+  show,
+  featured = false,
+  surface,
+  isOnScreen = true,
+}: ResourceEpisodeRowProps) {
   const ui = useTranslations('ResourceEpisodes');
   const locale = useLocale();
   const navigable = useIsPostPreviewNavigable();
+  const { moderation, isOwnBlurred } = useEpisodeModeration(episode, isOnScreen);
   return (
-    <ResourceAudioPlayer
-      src={audioUrl}
-      resource={episode.uri || audioUrl}
-      title={episode.name?.trim() || ui('episode')}
-      date={formatFactDate(episode.published, locale)}
-      length={formatDuration(episode.stream?.duration_s)}
-      href={episode.uri ? getResourceRoute(episode.uri) : null}
-      linkTarget={navigable ? undefined : '_blank'}
-      from={show.name?.trim() || null}
-      image={getEpisodeArtUrl(episode, show)}
-      featured={featured}
-      surface={surface}
-      data-testid="resource-card-episode-audio"
-    />
+    <ResourceModerationProvider value={moderation}>
+      <ResourceAudioPlayer
+        src={audioUrl}
+        resource={episode.uri || audioUrl}
+        // What a row its show blurs closes elsewhere is what the show's moderation let play
+        // (`useCloseElsewhere`); one the episode's own label blurs closes the episode, whichever card started it.
+        moderatedBy={show.uri}
+        blurredBy={isOwnBlurred ? episode.uri : undefined}
+        title={episode.name?.trim() || ui('episode')}
+        date={formatFactDate(episode.published, locale)}
+        length={formatDuration(episode.stream?.duration_s)}
+        href={episode.uri ? getResourceRoute(episode.uri) : null}
+        linkTarget={navigable ? undefined : '_blank'}
+        from={show.name?.trim() || null}
+        image={getEpisodeArtUrl(episode, show)}
+        featured={featured}
+        surface={surface}
+        data-testid="resource-card-episode-audio"
+      />
+    </ResourceModerationProvider>
   );
 }
 
@@ -85,11 +148,14 @@ export function ResourceEpisodes({
   episodes,
   show,
   surface,
+  isOnScreen = true,
 }: {
   episodes: TPlayableEpisode[];
   show: TEpisodeShow;
   /** What the Play buttons sit on (`ResourceActions`' `surface`). */
   surface?: PostActionSurface;
+  /** As the card's: the episodes' own tags are read once it is first on screen. Defaults to `true`. */
+  isOnScreen?: boolean;
 }) {
   const ui = useTranslations('ResourceEpisodes');
   const navigable = useIsPostPreviewNavigable();
@@ -111,6 +177,7 @@ export function ResourceEpisodes({
               show={show}
               featured={index === 0}
               surface={surface}
+              isOnScreen={isOnScreen}
             />
           </li>
         ))}

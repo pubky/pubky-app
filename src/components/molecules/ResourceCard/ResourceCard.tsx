@@ -27,6 +27,7 @@ import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPrevi
 import { getLocationRowText, isLocationRow, ResourceLocation } from '@/molecules/ResourceMap/ResourceLocation';
 import { useResourceLocationVariant } from '@/molecules/ResourceMap/ResourceLocationContext';
 import { getMapsDestination } from '@/molecules/ResourceMap/ResourceMap.utils';
+import { ResourceMediaGate } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { ResourceAudioPlayer } from '@/molecules/ResourcePlayer/ResourceAudioPlayer';
 import { showsEmbedImage } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { getKnownGroups } from '@/pipes/resource/resource.events';
@@ -586,15 +587,23 @@ export function ResourceCard({
             />
           </Container>
         )}
-        {/* A recording's public preview: the browser's own player, marked as a preview. */}
+        {/* A recording's public preview: the browser's own player, marked as a preview. A moderated
+            recording's waits for a tap in the bar's place, no audio element (nor its address) before. */}
         {streamUrl && card.stream?.preview && (
           <Container overrideDefaults data-resource-controls className="flex flex-col gap-1">
-            <Audio
-              src={streamUrl}
-              preload="none"
-              data-testid="resource-card-audio"
-              aria-label={ui('playTitle', { title })}
-            />
+            <ResourceMediaGate
+              compact
+              media={streamUrl}
+              className="h-14 w-full"
+              data-testid="resource-card-preview-blurred"
+            >
+              <Audio
+                src={streamUrl}
+                preload="none"
+                data-testid="resource-card-audio"
+                aria-label={ui('playTitle', { title })}
+              />
+            </ResourceMediaGate>
             <Typography size="xs" className="font-normal text-muted-foreground">
               {ui('preview')}
             </Typography>
@@ -606,6 +615,7 @@ export function ResourceCard({
             episodes={episodes}
             show={{ uri: card.uri, name: card.name, image: getHttpUrl(card.image) }}
             surface={isLarge || onCard ? 'default' : 'muted'}
+            isOnScreen={isOnScreen}
           />
         )}
         {isLarge && chain && !isBodyReplaced && <ResourceChainBody view={chain} target={titleTarget} />}

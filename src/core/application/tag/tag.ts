@@ -1,3 +1,9 @@
+import { isCancelledError } from '@tanstack/react-query';
+import {
+  detectModerationFromTags,
+  isModerationConfigured,
+  isModerationUnlisted,
+} from '@/application/moderation/moderation.utils';
 import {
   TagKind,
   type TCreateResourceTagInput,
@@ -6,6 +12,7 @@ import {
   type TDeleteTagInput,
 } from '@/application/tag/tag.types';
 import { createTagMutationId } from '@/application/tag/tag.utils';
+import { getModeratedTags, getModerationId } from '@/config/moderation';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
 import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -14,9 +21,11 @@ import { isAppError } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { canonicalizeTagLabel } from '@/libs/utils/utils';
+import type { TResourceReadLeft } from '@/models/moderation/moderation.helpers';
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { mergeResourceTags, type TResourceViewerTag } from '@/pipes/tag/tag.resource';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { LocalModerationService } from '@/services/local/moderation/moderation';
 import { LocalPostTagService } from '@/services/local/tag/post/tag.post';
 import type { TLocalTagParams, TViewerTagMutationsParams } from '@/services/local/tag/tag.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
@@ -29,10 +38,32 @@ import { NexusUserService } from '@/services/nexus/user/user';
 type TLocalTagService = typeof LocalPostTagService | typeof LocalUserTagService;
 /** An external resource's tags for the viewer, with the other spellings of its link read along. */
 type TResourceTagsRead = { uri: string; viewerId?: string | null; spellings?: readonly string[] };
+type TResourceTagsFetch = TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean };
 type TTagWrite = Pick<TLocalTagParams, 'taggerId' | 'taggedId' | 'label' | 'mutationId' | 'tagUri'>;
+
+/**
+ * Whether a read of a link asks Nexus for its spellings too: in a `by_ids` batch, or one `by-uri` each where the
+ * caller wants that (`spellingsByUri`). Known once the link's own read is over.
+ */
+const areSpellingsAsked = (spellingsByUri: boolean) => spellingsByUri || NexusResourceService.isByIdsServed();
+
+/** What a link answered, with the moderator's label or without; `left`: the resources whose cards were left meanwhile. */
+type TLabelNote = { link: string; answeredAt: number; isLabelled: boolean; left: TResourceReadLeft[] };
+type TReadLeft = TResourceReadLeft & { viewerId: string | null };
 
 /** Optimistic writes and conditional compensation share their operation ID in IndexedDB. */
 export class TagApplication {
+  /**
+   * The links that answered with or without the moderator's label, and when, to be written after the write under way: the
+   * last answer of each kind, as they came, so one with the label never stands in for the one without it before.
+   */
+  private static labelNotes = new Map<string, TLabelNote>();
+  private static isNotingLabels = false;
+  /** The reads under way (`fetchResourceTags`), until what they answered is noted. */
+  private static reads = new Set<{ links: readonly string[]; viewerId: string | null }>();
+  /** The cards that were left while a link of theirs was read, until none is (`keepResourceRead`). */
+  private static readsLeft = new Set<TReadLeft>();
+
   static getViewerMutations({ taggedKind, taggedId, taggerId }: TViewerTagMutationsParams) {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
   }
@@ -118,41 +149,177 @@ export class TagApplication {
    * The tags on an external resource (a web link), `[]` when nobody tagged it. Network only. With
    * `spellings`, the link's other spellings are read in the same `by_ids` batch and their tags
    * merged into its own (`mergeResourceTags`). On a Nexus without `by_ids` they are read (one
-   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. A spelling whose read
-   * failed (the service reported it) counts with its last answer, or is left out without one, and
-   * the read fails only when every read did.
+   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. Each link counts with the
+   * newest answer kept for it, also one another read got meanwhile; a link not read, or whose read failed
+   * (the service reported it), counts with its older one, or is left out without one
+   * (`hasUnreadResourceTags` says so of both), and the read fails only when no link has an answer, or
+   * when one was cancelled (`isCancelledError`: the viewer's data was cleared).
    *
    * With `byIdsOnly` (another link of a card in a feed), the link is read only in the `by_ids` batch,
    * with the links asked at the same moment (`NexusResourceService.fetchBatchedTags`); where the batch
    * cannot answer it (a Nexus without `by_ids`), nothing else is asked and it has no tags.
+   *
+   * Each link's answer without the moderator's label is kept with what is stored of it as it comes
+   * (`withLabelNoted`), whoever is left to show it.
    */
-  static async fetchResourceTags({
+  static async fetchResourceTags(params: TResourceTagsFetch): Promise<NexusTag[]> {
+    const reading = { links: [params.uri, ...(params.spellings ?? [])], viewerId: params.viewerId ?? null };
+    this.reads.add(reading);
+    try {
+      return await this.readResourceTags(params);
+    } finally {
+      this.reads.delete(reading);
+      for (const read of this.readsLeft) {
+        // Only one that was waiting for this read can be done now
+        if (read.links.some((link) => reading.links.includes(link)) && !this.isReadingAny(read)) {
+          this.readsLeft.delete(read);
+        }
+      }
+    }
+  }
+
+  private static async readResourceTags({
     uri,
     viewerId,
     fresh,
     spellings = [],
     spellingsByUri = false,
     byIdsOnly = false,
-  }: TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean }): Promise<NexusTag[]> {
-    if (byIdsOnly) return (await NexusResourceService.fetchBatchedTags({ uri, viewerId })) ?? [];
-    const read = (link: string) =>
-      NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) });
-    const own = read(uri);
-    if (spellings.length === 0) return own;
-    if (!spellingsByUri) {
-      // The link's own read finds out whether Nexus serves `by_ids`.
-      if (!NexusResourceService.isByIdsServed()) await own.catch(() => {});
-      if (!NexusResourceService.isByIdsServed()) return own;
+  }: TResourceTagsFetch): Promise<NexusTag[]> {
+    if (byIdsOnly) {
+      const readBatched = () => NexusResourceService.fetchBatchedTags({ uri, viewerId });
+      return (await this.withLabelNoted({ uri, viewerId }, readBatched)) ?? [];
     }
+    const read = (link: string) =>
+      this.withLabelNoted({ uri: link, viewerId }, () =>
+        NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) }),
+      );
+    const own = read(uri);
+    // The link's own read finds out whether Nexus serves `by_ids`.
+    if (spellings.length > 0 && !spellingsByUri && !NexusResourceService.isByIdsServed()) await own.catch(() => {});
     const links = [uri, ...spellings];
-    const reads = await Promise.allSettled([own, ...spellings.map(read)]);
-    const answers = reads.flatMap((result, index) => {
-      if (result.status === 'fulfilled') return [result.value];
-      const last = NexusResourceService.getCachedTags({ uri: links[index], viewerId });
-      return last ? [last] : [];
+    const isAsked = areSpellingsAsked(spellingsByUri);
+    const reads = await Promise.allSettled([own, ...(isAsked ? spellings.map(read) : [])]);
+    // Dropped with the viewer's data, not answered: the caller reads again.
+    const cancelled = reads.find((result) => result.status === 'rejected' && isCancelledError(result.reason));
+    if (cancelled) throw (cancelled as PromiseRejectedResult).reason;
+    // The newest answer of each link: one may have been read again, or written to, while a slower one was read.
+    const answers = links.flatMap((link, index) => {
+      const newest = NexusResourceService.getCachedTags({ uri: link, viewerId });
+      if (newest) return [newest];
+      const result = reads[index];
+      return result?.status === 'fulfilled' ? [result.value] : [];
     });
     if (answers.length === 0) throw (reads[0] as PromiseRejectedResult).reason;
     return mergeResourceTags(answers);
+  }
+
+  /**
+   * Runs the `read` of a link. Whether a new answer that brings has the moderator's label is kept at once: one with it with
+   * the link, as the page may be left before a card stores the label; a full one without it with what is stored of the
+   * label too, so a reveal of it ends even if the page is left before the resource's other links have answered
+   * (`useResourceModeration` ends the label itself after that).
+   */
+  private static async withLabelNoted<T>(
+    key: { uri: string; viewerId?: string | null },
+    read: () => Promise<T>,
+  ): Promise<T> {
+    const before = NexusResourceService.getTagsReadAt(key);
+    const tags = await read();
+    const answeredAt = NexusResourceService.getTagsReadAt(key);
+    if (answeredAt === undefined || answeredAt === before) return tags;
+    if (!isModerationConfigured()) return tags;
+    const isLabelled = detectModerationFromTags(NexusResourceService.getCachedTags(key));
+    if (!isLabelled && this.hasUnreadResourceTags(key)) return tags;
+    const link = key.uri;
+    const left = [...this.readsLeft].filter(
+      ({ viewerId, links }) => viewerId === (key.viewerId ?? null) && links.includes(link),
+    );
+    this.noteLabel({ link, answeredAt, isLabelled, left: isLabelled ? left : [] });
+    // Not waited for.
+    void this.writeLabelNotes();
+    return tags;
+  }
+
+  private static noteLabel(note: TLabelNote): void {
+    const key = `${note.isLabelled} ${note.link}`;
+    const left = [...(this.labelNotes.get(key)?.left ?? []), ...note.left];
+    this.labelNotes.delete(key);
+    this.labelNotes.set(key, { ...note, left });
+  }
+
+  /**
+   * A card goes while a link of its resource is read: until none is, each label its links answer with is stored for the
+   * resource as it comes, so that the resource's cards which do not know that link find it too. Asks for nothing.
+   */
+  static keepResourceRead(read: TReadLeft): void {
+    if (this.isReadingAny(read)) this.readsLeft.add(read);
+  }
+
+  private static isReadingAny({ links, viewerId }: TReadLeft): boolean {
+    return [...this.reads].some(
+      (read) => read.viewerId === viewerId && links.some((link) => read.links.includes(link)),
+    );
+  }
+
+  /**
+   * Writes the notes, one call at a time: each looks through every record stored, so what a batch of links answers, or
+   * several readers of one link, goes into one. A failure is reported by the service (`Err.*`), and tried once more: no
+   * other card may read the link.
+   */
+  private static async writeLabelNotes(): Promise<void> {
+    if (this.isNotingLabels) return;
+    this.isNotingLabels = true;
+    while (this.labelNotes.size > 0) {
+      const notes = [...this.labelNotes.values()];
+      this.labelNotes.clear();
+      while (notes.length > 0) {
+        const { isLabelled } = notes[0];
+        const next = notes.findIndex((note) => note.isLabelled !== isLabelled);
+        const answers = notes.splice(0, next < 0 ? notes.length : next);
+        const note = () =>
+          isLabelled
+            ? LocalModerationService.keepLabelsFound(
+                answers.map(({ link, answeredAt, left }) => ({ link, answeredAt, ...(left.length > 0 && { left }) })),
+              )
+            : LocalModerationService.endResourceLabels(
+                answers.map(({ link, answeredAt }) => ({ link, answeredAt, isReading: true })),
+              );
+        await note()
+          .catch(note)
+          .catch(() => {});
+      }
+    }
+    this.isNotingLabels = false;
+  }
+
+  /**
+   * Whether a read of the link with its spellings (`fetchResourceTags`, with the same `spellingsByUri`) lacks an
+   * answer for one of them, or a full one: it is being read (again), its last read failed, its labels were cut or
+   * a moderated one has taggers Nexus does not list (asked per link: merged lists can add up to the count), or the
+   * spellings are not asked for (`areSpellingsAsked`). The merged tags may have an older answer of
+   * that link, or none: a label missing from them may be on it.
+   */
+  static hasUnreadResourceTags({
+    uri,
+    viewerId,
+    spellings = [],
+    spellingsByUri = false,
+  }: TResourceTagsRead & { spellingsByUri?: boolean }): boolean {
+    if (spellings.length > 0 && !areSpellingsAsked(spellingsByUri)) return true;
+    return [uri, ...spellings]
+      .map((link) => ({ uri: link, viewerId }))
+      .some(
+        (key) =>
+          !NexusResourceService.hasCurrentTags(key) ||
+          NexusResourceService.hasCutTags(key) ||
+          isModerationUnlisted(NexusResourceService.getCachedTags(key) ?? []),
+      );
+  }
+
+  /** Whether the link is being read, by any reader, whatever is kept of it (`NexusResourceService.isReadingTags`). */
+  static isReadingResourceTags({ uri, viewerId }: { uri: string; viewerId?: string | null }): boolean {
+    return NexusResourceService.isReadingTags({ uri, viewerId });
   }
 
   /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */
@@ -161,15 +328,25 @@ export class TagApplication {
   }
 
   /**
+   * When the viewer, being the moderation account, set the moderator's label on the link, where Nexus' answers do not
+   * show it yet; `undefined` otherwise. It is in the answer kept, which says when the link was read, not of this.
+   */
+  static getOwnModerationTagAt({ uri, viewerId }: { uri: string; viewerId?: string | null }): number | undefined {
+    if (!viewerId || viewerId !== getModerationId()) return undefined;
+    return NexusResourceService.getUnconfirmedAddAt({ uri, viewerId }, getModeratedTags());
+  }
+
+  /**
    * Every later change of the shared answer `fetchResourceTags` reads; returns the unsubscribe. With
    * `spellings`, a change of any spelling's answer, merged with the other answers read (a spelling
-   * whose read failed has none and is left out).
+   * whose read failed has none and is left out). `onUnanswered`: a read of one of them ended with no answer to keep.
    */
   static subscribeResourceTags(
     { uri, viewerId, spellings = [] }: TResourceTagsRead,
     listener: (tags: NexusTag[]) => void,
+    onUnanswered?: () => void,
   ): () => void {
-    if (spellings.length === 0) return NexusResourceService.subscribeTags({ uri, viewerId }, listener);
+    if (spellings.length === 0) return NexusResourceService.subscribeTags({ uri, viewerId }, listener, onUnanswered);
     const links = [uri, ...spellings];
     const onChange = () => {
       const answers = links
@@ -177,7 +354,9 @@ export class TagApplication {
         .filter((tags): tags is NexusTag[] => tags !== undefined);
       listener(mergeResourceTags(answers));
     };
-    const unsubscribes = links.map((link) => NexusResourceService.subscribeTags({ uri: link, viewerId }, onChange));
+    const unsubscribes = links.map((link) =>
+      NexusResourceService.subscribeTags({ uri: link, viewerId }, onChange, onUnanswered),
+    );
     return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
   }
 
@@ -206,6 +385,11 @@ export class TagApplication {
   /** The shared answer `fetchResourceTags` read, without asking Nexus; `undefined` when none was read. */
   static getCachedResourceTags({ uri, viewerId }: { uri: string; viewerId?: string | null }): NexusTag[] | undefined {
     return NexusResourceService.getCachedTags({ uri, viewerId });
+  }
+
+  /** When Nexus gave that answer (`NexusResourceService.getTagsReadAt`). */
+  static getResourceTagsReadAt({ uri, viewerId }: { uri: string; viewerId?: string | null }): number | undefined {
+    return NexusResourceService.getTagsReadAt({ uri, viewerId });
   }
 
   /**

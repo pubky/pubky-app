@@ -1,4 +1,5 @@
 import type { EnrichedPostDetails, EnrichedUserDetails } from '@/application/moderation/moderation.types';
+import type { TResourceLabelFound } from '@/models/moderation/moderation.helpers';
 import { type ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
 import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { UserDetailsModelSchema } from '@/models/user/details/userDetails.schema';
@@ -13,6 +14,29 @@ export class ModerationApplication {
    */
   static async setUnBlur(id: string): Promise<void> {
     return LocalModerationService.setUnBlur(id);
+  }
+
+  /** What is stored of the moderator's tag for a resource (`LocalModerationService.getResourceRecords`). */
+  static async getResourceRecords(resources: string[], links: string[]): Promise<ModerationModelSchema[]> {
+    return LocalModerationService.getResourceRecords(resources, links);
+  }
+
+  /** Stores the tag where a card found it, under each link of the resource (`LocalModerationService.syncResource`). */
+  static async syncResource(resources: string[], links: string[], found?: TResourceLabelFound[]): Promise<void> {
+    return LocalModerationService.syncResource(resources, links, found);
+  }
+
+  /** The viewer's reveal of the tag on each of `labels` (`LocalModerationService.revealResource`). */
+  static async revealResource(
+    resources: string[],
+    labels: (TResourceLabelFound & { isStoredOnly?: boolean })[],
+  ): Promise<void> {
+    return LocalModerationService.revealResource(resources, labels);
+  }
+
+  /** Ends the tag, and its reveals, on links that answered without it (`LocalModerationService.endResourceLabels`). */
+  static async endResourceLabels(answers: { link: string; answeredAt?: number }[]): Promise<void> {
+    return LocalModerationService.endResourceLabels(answers);
   }
 
   /**

@@ -60,6 +60,9 @@ function unconfirmedKey({ uri, viewerId }: TResourceTagsKey) {
   return JSON.stringify([uri, viewerId ?? null]);
 }
 
+/** The links (per viewer) whose last answer had as many labels as Nexus is asked for: there may be more. */
+const cutAnswers = new Set<string>();
+
 /**
  * Nexus' answer with the viewer's writes it does not show yet, for every reader of the shared answer.
  * Forgets the writes the answer shows, and those still missing once `RESOURCE_TAG_UNCONFIRMED_MS`
@@ -67,9 +70,12 @@ function unconfirmedKey({ uri, viewerId }: TResourceTagsKey) {
  */
 function withUnconfirmedWrites(key: TResourceTagsKey, tags: NexusTag[]): NexusTag[] {
   const mapKey = unconfirmedKey(key);
+  // Kept from Nexus' own list: the viewer's writes change its length.
+  const isTruncated = tags.length >= RESOURCE_TAGS_LIMIT;
+  if (isTruncated) cutAnswers.add(mapKey);
+  else cutAnswers.delete(mapKey);
   const writes = unconfirmedWrites.get(mapKey);
   if (!writes) return tags;
-  const isTruncated = tags.length >= RESOURCE_TAGS_LIMIT;
   const now = Date.now();
   let result = tags;
   let unindexed = 0;
@@ -95,6 +101,8 @@ function withUnconfirmedWrites(key: TResourceTagsKey, tags: NexusTag[]): NexusTa
 
 /** The batch-only reads under way (`fetchBatchedTags`), per link and viewer. */
 const batchedReads = new Map<string, Promise<NexusTag[] | undefined>>();
+/** Told when such a read of a link has ended without an answer, which no query of the link shows (`subscribeTags`). */
+const batchedReadEnds = new Map<string, Set<() => void>>();
 
 /** The link's counts do not depend on the viewer: one entry per link. */
 function countsKey(uri: string) {
@@ -168,17 +176,20 @@ export class NexusResourceService {
     if (running) return running;
     const batched = readResourceBatched(uri, viewerId);
     if (!batched) return undefined;
-    const read = batched
-      .then((answer) => {
-        if (answer === undefined) return undefined;
-        // The answer `fetchTagsByUri` would have cached: every reader of the link shares it.
-        nexusQueryClient.setQueryData(countsKey(uri), answer ? toCounts(answer) : null);
-        return nexusQueryClient.setQueryData<NexusTag[]>(
-          key,
-          withUnconfirmedWrites({ uri, viewerId }, answer?.tags ?? []),
-        );
-      })
-      .finally(() => batchedReads.delete(mapKey));
+    const read = batched.then((answer) => {
+      // Over before anyone is told of its answer, or that there is none (`isReadingTags`).
+      batchedReads.delete(mapKey);
+      if (answer === undefined) {
+        batchedReadEnds.get(mapKey)?.forEach((onEnd) => onEnd());
+        return undefined;
+      }
+      // The answer `fetchTagsByUri` would have cached: every reader of the link shares it.
+      nexusQueryClient.setQueryData(countsKey(uri), answer ? toCounts(answer) : null);
+      return nexusQueryClient.setQueryData<NexusTag[]>(
+        key,
+        withUnconfirmedWrites({ uri, viewerId }, answer?.tags ?? []),
+      );
+    });
     batchedReads.set(mapKey, read);
     return read;
   }
@@ -186,6 +197,36 @@ export class NexusResourceService {
   /** The link's tags already read for the viewer, without asking Nexus; `undefined` when none was read. */
   static getCachedTags(key: TResourceTagsKey): NexusTag[] | undefined {
     return nexusQueryClient.getQueryData<NexusTag[]>(queryKey(key));
+  }
+
+  /** When Nexus gave that answer (epoch milliseconds), a write of the viewer's on it no newer one; `undefined` without. */
+  static getTagsReadAt(key: TResourceTagsKey): number | undefined {
+    const state = nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key));
+    return state?.data === undefined ? undefined : state.dataUpdatedAt;
+  }
+
+  /**
+   * Whether the link's tags kept for the viewer are what its last read answered: `false` with none read, and
+   * while an older answer is read again or after that read failed (`getCachedTags` still has the older one).
+   */
+  static hasCurrentTags(key: TResourceTagsKey): boolean {
+    const state = nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key));
+    return state?.data !== undefined && state.fetchStatus === 'idle' && state.status === 'success';
+  }
+
+  /**
+   * Whether the link is being read, by any reader, also with no answer kept (its last read failed, or this is the first)
+   * and also only in a batch (`fetchBatchedTags`). Not a read that is `paused` (offline, or its next try waits while the
+   * tab is hidden): nothing says when it goes on.
+   */
+  static isReadingTags(key: TResourceTagsKey): boolean {
+    if (batchedReads.has(unconfirmedKey(key))) return true;
+    return nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key))?.fetchStatus === 'fetching';
+  }
+
+  /** Whether the link's last answer was cut at Nexus' label limit, also where a write made it shorter since. */
+  static hasCutTags(key: TResourceTagsKey): boolean {
+    return cutAnswers.has(unconfirmedKey(key));
   }
 
   /** Whether the configured Nexus answered a `by_ids` request; `false` while that is not known yet. */
@@ -196,6 +237,13 @@ export class NexusResourceService {
   /** Whether a write of the viewer's on the link is still missing from Nexus' answers. */
   static hasUnconfirmedTags(key: TResourceTagsKey): boolean {
     return (unconfirmedWrites.get(unconfirmedKey(key))?.size ?? 0) > 0;
+  }
+
+  /** When the viewer last added one of `labels` to the link that Nexus' answers do not show yet; `undefined` without. */
+  static getUnconfirmedAddAt(key: TResourceTagsKey, labels: readonly string[]): number | undefined {
+    const writes = [...(unconfirmedWrites.get(unconfirmedKey(key))?.entries() ?? [])];
+    const added = writes.filter(([label, { isAdded }]) => isAdded && labels.includes(label));
+    return added.length > 0 ? Math.max(...added.map(([, { writtenAt }]) => writtenAt)) : undefined;
   }
 
   /**
@@ -309,34 +357,63 @@ export class NexusResourceService {
   }
 
   /**
-   * Calls `listener` with the link's cached tags each time they change after this call: another
-   * reader's answer, a refetch, or a tag write applied by `applyViewerTag`. Never fetches; while
-   * subscribed the cached answer stays in the cache. Returns the unsubscribe.
+   * Calls `listener` with the link's cached tags each time they change after this call (another
+   * reader's answer, a refetch, or a tag write applied by `applyViewerTag`), and when a read ends with the
+   * tags they were, which makes them current (`hasCurrentTags`). Never fetches; while subscribed the
+   * cached answer stays in the cache. `onUnanswered`: a read ended with no answer, and none is kept from before.
+   * Returns the unsubscribe.
    */
-  static subscribeTags(key: TResourceTagsKey, listener: (tags: NexusTag[]) => void): () => void {
+  static subscribeTags(
+    key: TResourceTagsKey,
+    listener: (tags: NexusTag[]) => void,
+    onUnanswered?: () => void,
+  ): () => void {
     const observer = new QueryObserver<NexusTag[]>(nexusQueryClient, { queryKey: queryKey(key), enabled: false });
     let last = observer.getCurrentResult().data;
-    return observer.subscribe(({ data }) => {
-      if (data === undefined || data === last) return;
+    let wasCurrent = this.hasCurrentTags(key);
+    let wasReading = this.isReadingTags(key);
+    const mapKey = unconfirmedKey(key);
+    const ends = batchedReadEnds.get(mapKey) ?? new Set<() => void>();
+    // Where the link's own read goes on after the batch, that one's end is told below.
+    const onBatchedReadEnd = () => {
+      if (!this.isReadingTags(key)) onUnanswered?.();
+    };
+    batchedReadEnds.set(mapKey, ends.add(onBatchedReadEnd));
+    const unsubscribe = observer.subscribe(({ data }) => {
+      const isReading = this.isReadingTags(key);
+      if (wasReading && !isReading && data === undefined) onUnanswered?.();
+      wasReading = isReading;
+      const isCurrent = this.hasCurrentTags(key);
+      const isReadAgain = isCurrent && !wasCurrent;
+      wasCurrent = isCurrent;
+      if (data === undefined || (data === last && !isReadAgain)) return;
       last = data;
       listener(data);
     });
+    return () => {
+      unsubscribe();
+      ends.delete(onBatchedReadEnd);
+      if (ends.size === 0 && batchedReadEnds.get(mapKey) === ends) batchedReadEnds.delete(mapKey);
+    };
   }
 
   /**
    * Applies the viewer's tag write (accepted by the homeserver) to the cached answer for the link,
    * so every reader of the shared query sees it before Nexus indexes the write, and keeps it over
    * Nexus' later answers until one shows it or it is `RESOURCE_TAG_UNCONFIRMED_MS` old. Nothing
-   * cached means nothing to patch: the next read asks Nexus and keeps the write.
+   * cached means nothing to patch: the next read asks Nexus and keeps the write. The answer stays as
+   * old, and as current (`hasCurrentTags`), as it was: a write says nothing of the link's other tags.
    */
   static applyViewerTag({ uri, ...viewerTag }: TResourceViewerTag & { uri: string }, isAdded: boolean): void {
     const mapKey = unconfirmedKey({ uri, viewerId: viewerTag.viewerId });
     const writes = unconfirmedWrites.get(mapKey) ?? new Map<string, TUnconfirmedWrite>();
     writes.set(canonicalizeTagLabel(viewerTag.label), { ...viewerTag, isAdded, writtenAt: Date.now() });
     unconfirmedWrites.set(mapKey, writes);
-    nexusQueryClient.setQueryData<NexusTag[]>(queryKey({ uri, viewerId: viewerTag.viewerId }), (cached) =>
-      cached ? withResourceViewerTag(cached, viewerTag, isAdded) : cached,
-    );
+    const query = nexusQueryClient
+      .getQueryCache()
+      .find<NexusTag[]>({ queryKey: queryKey({ uri, viewerId: viewerTag.viewerId }) });
+    const cached = query?.state.data;
+    if (query && cached) query.setState({ data: withResourceViewerTag(cached, viewerTag, isAdded) });
   }
 }
 

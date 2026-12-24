@@ -33,6 +33,7 @@ import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { ResourceRowContent } from '@/molecules/ResourceCard/ResourceRowContent';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceModerationScope } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { getCategoryPlayers, PlayerCategory } from '@/molecules/ResourcePlayer/playerCategories';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
 import type { TPinakesCardView } from '@/services/pinakes/pinakes.types';
@@ -123,21 +124,29 @@ function ExternalResourceItem({ uri, card: givenCard, 'data-testid': testId }: R
     >
       {plainLink && target ? (
         <ResourceSurfaceProvider surface="card">
-          <ResourceLinkCard
-            url={plainLink}
-            keepActions
-            actions={
-              <ResourceActions
-                uri={target.uri}
-                spellings={target.spellings}
-                postUri={plainLink}
-                tagsLabel={getResourceTagsLabel(null, typeWords, cardText)}
-                linkUrl={plainLink}
-                isOnScreen={isVisible}
-                {...actionProps}
-              />
-            }
-          />
+          {/* Around the card, not only a file's preview in it: a link named as a file may serve a page, whose
+              image waits for a tap as well. Without Pinakes nothing is held, as in a post. */}
+          <ResourceModerationScope
+            uri={isPinakesConfigured() ? target.uri : null}
+            spellings={target.spellings}
+            isOnScreen={isVisible}
+          >
+            <ResourceLinkCard
+              url={plainLink}
+              keepActions
+              actions={
+                <ResourceActions
+                  uri={target.uri}
+                  spellings={target.spellings}
+                  postUri={plainLink}
+                  tagsLabel={getResourceTagsLabel(null, typeWords, cardText)}
+                  linkUrl={plainLink}
+                  isOnScreen={isVisible}
+                  {...actionProps}
+                />
+              }
+            />
+          </ResourceModerationScope>
           {dialogs}
         </ResourceSurfaceProvider>
       ) : cardLink ? (
@@ -219,7 +228,7 @@ function AppFileItem({
   'data-testid': testId,
 }: ResourceItemProps & { ownerId: string; fileUri: string }) {
   const fileText = useTranslations('ResourceFileCard');
-  // The footer reads the file's tags once the item is first on screen, as a card's does.
+  // The footer and the file's media read the file's tags once the item is first on screen, as a card's do.
   const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
   const { file, isLoading } = usePubkyAppFile(fileUri);
   const isRow = !isLoading && !file;
@@ -239,6 +248,7 @@ function AppFileItem({
               uri={uri}
               ownerId={ownerId}
               file={file}
+              isOnScreen={isVisible}
               actions={
                 <ResourceActions
                   uri={uri}

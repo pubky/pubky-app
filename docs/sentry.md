@@ -205,6 +205,9 @@ Pubky App is decentralized social — strict defaults:
   `user`, raw Pubky public keys, `pubky://...` URIs, compact Pubky URLs, and `_pubky.` HTTP hostnames.
 - `captureAppError()` sanitizes `error.context` before attaching it to Sentry. New `Err.*` contexts must avoid raw user
   data unless the key is covered by the scrubber in `src/libs/observability/sentry.utils.ts`.
+- The scrubber leaves web links as they are. A Dexie model whose ids are links sets `hasPrivateIds` (`ModelBase`;
+  `ModerationModel`, looked up while a post is still a draft), so its errors name the table, never the id, and
+  `LocalModerationService`'s own contexts hold the table and counts alone.
 - Pulse events pass through that same scrubber in `beforeSendPulse`; they carry no bodies, no replay, no raw error
   context and no user id — `Pulse.setUser` is never called, so every event is anonymous.
 

@@ -9,6 +9,10 @@ import { ModerationApplication } from './moderation';
 vi.mock('@/services/local/moderation/moderation', () => ({
   LocalModerationService: {
     setUnBlur: vi.fn(),
+    syncResource: vi.fn(),
+    revealResource: vi.fn(),
+    endResourceLabels: vi.fn(),
+    getResourceRecords: vi.fn(),
     getModerationRecords: vi.fn(),
     getModerationRecord: vi.fn(),
   },
@@ -27,6 +31,46 @@ describe('ModerationApplication', () => {
       await ModerationApplication.setUnBlur(id);
 
       expect(spy).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('a resource', () => {
+    const links = ['https://example.com/a.jpg', 'https://example.com/a'];
+
+    it('should read what is stored for it', async () => {
+      const records = [{ id: 'a', type: ModerationType.RESOURCE, link: links[0], is_blurred: true, created_at: 1 }];
+      const spy = vi.spyOn(LocalModerationService, 'getResourceRecords').mockResolvedValue(records);
+
+      await expect(ModerationApplication.getResourceRecords([links[0]], links)).resolves.toBe(records);
+
+      expect(spy).toHaveBeenCalledWith([links[0]], links);
+    });
+
+    it('should pass on the links the label is found on', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'syncResource').mockResolvedValue(undefined);
+      const found = [{ link: links[0], foundAt: 1, isRevealed: true }];
+
+      await ModerationApplication.syncResource([links[0]], links, found);
+
+      expect(spy).toHaveBeenCalledWith([links[0]], links, found);
+    });
+
+    it('should pass on the labels the viewer revealed', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'revealResource').mockResolvedValue(undefined);
+      const labels = [{ link: links[0], isStoredOnly: true }];
+
+      await ModerationApplication.revealResource(links, labels);
+
+      expect(spy).toHaveBeenCalledWith(links, labels);
+    });
+
+    it('should pass on the links the label is gone from', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'endResourceLabels').mockResolvedValue(undefined);
+      const answers = [{ link: links[0], answeredAt: 1 }];
+
+      await ModerationApplication.endResourceLabels(answers);
+
+      expect(spy).toHaveBeenCalledWith(answers);
     });
   });
 

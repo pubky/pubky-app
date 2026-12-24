@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { isCancelledError } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { TagController } from '@/controllers/tag/tag';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -10,7 +11,12 @@ import { withResourceViewerTag } from '@/pipes/tag/tag.resource';
 import type { NexusTag } from '@/services/nexus/nexus.types';
 import { RESOURCE_TAG_REREADS_MS, RESOURCE_TAGS_LIMIT } from '@/services/nexus/resource/resource.constants';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import type { TResourceTagWriteResult, UseResourceTagsOptions, UseResourceTagsResult } from './useResourceTags.types';
+import type {
+  TResourceTagsPartial,
+  TResourceTagWriteResult,
+  UseResourceTagsOptions,
+  UseResourceTagsResult,
+} from './useResourceTags.types';
 
 /** No tags yet, or no link: one list, so the hooks keyed on it are not handed a new one on every render. */
 const NO_TAGS: NexusTag[] = [];
@@ -19,8 +25,15 @@ const NO_TAGS: NexusTag[] = [];
  * `isTruncated`: Nexus answered with as many labels as it is asked for, so the link may have more.
  * Taken from Nexus' answer, never from the list after the viewer's writes: removing a tag from a
  * full answer leaves a lower bound, not an exact count.
+ * `partial`: not every link the tags are read on has answered (`UseResourceTagsResult`).
  */
-type TSettled = { key: string; tags: NexusTag[]; isTruncated: boolean; isError: boolean };
+type TSettled = {
+  key: string;
+  tags: NexusTag[];
+  isTruncated: boolean;
+  isError: boolean;
+  partial?: TResourceTagsPartial;
+};
 
 /**
  * The tags people put on an external resource (a link of any scheme), read from Nexus by the link
@@ -56,6 +69,8 @@ export function useResourceTags(
   const [settled, setSettled] = useState<TSettled | null>(null);
   const pending = useRef(new Set<string>());
   const [reread, setReread] = useState<{ key: string; round: number; writtenAt: number } | null>(null);
+  // Raised when the read was cancelled: the effect subscribes and reads again.
+  const [restarts, setRestarts] = useState(0);
 
   // After a write, read the link again once Nexus has had time to index it (a scheduled read, ADR-0032:
   // `RESOURCE_TAG_REREADS_MS` rounds, cleared on unmount). The answer reaches this
@@ -85,7 +100,9 @@ export function useResourceTags(
           // A write of this card's in flight keeps its optimistic state; the chain goes on regardless,
           // so the writes before it still get their last read.
           if (pending.current.size === 0) {
-            setSettled((state) => (state?.key === key ? { ...state, tags } : state));
+            const isPartial = TagController.hasUnreadResourceTags({ uri, viewerId, ...links, spellingsByUri });
+            const partial = isPartial ? 'settled' : undefined;
+            setSettled((state) => (state?.key === key ? { ...state, tags, partial } : state));
           }
           if (TagController.hasUnconfirmedResourceTags({ uri, viewerId, ...links })) next();
         },
@@ -104,34 +121,65 @@ export function useResourceTags(
     // Set by the cleanup when the link or viewer changes, so a late answer never replaces a newer one.
     let cancelled = false;
     const links = withSpellings(spellingsKey);
+    // The links answer one by one: their tags show as they come, with the older answers of those still to come,
+    // and are all of them only once this card's own read is over.
+    let isReading = true;
+    const getPartial = (): TResourceTagsPartial | undefined => {
+      if (isReading) return 'reading';
+      return TagController.hasUnreadResourceTags({ uri, viewerId, ...links, spellingsByUri }) ? 'settled' : undefined;
+    };
     // Another card of the same link (a post and its repost, the resource page) read or wrote: show
     // it here too. A write of this card's own in flight keeps its optimistic state until it settles.
-    const unsubscribe = TagController.subscribeResourceTags({ uri, viewerId, ...links }, (tags) => {
-      if (cancelled || pending.current.size > 0) return;
-      // A write on another card changed the shared answer; a full answer it came from stays full.
-      setSettled((state) => ({
-        key,
-        tags,
-        isTruncated: tags.length >= RESOURCE_TAGS_LIMIT || (state?.key === key && state.isTruncated),
-        isError: false,
-      }));
-    });
-    TagController.fetchResourceTags({ uri, viewerId, ...links, ...(spellingsByUri ? { spellingsByUri } : {}) }).then(
+    const unsubscribe = TagController.subscribeResourceTags(
+      { uri, viewerId, ...links },
       (tags) => {
-        if (!cancelled) setSettled({ key, tags, isTruncated: tags.length >= RESOURCE_TAGS_LIMIT, isError: false });
+        if (cancelled || pending.current.size > 0) return;
+        const partial = getPartial();
+        // A write on another card changed the shared answer; a full answer it came from stays full.
+        setSettled((state) => ({
+          key,
+          tags,
+          isTruncated: tags.length >= RESOURCE_TAGS_LIMIT || (state?.key === key && state.isTruncated),
+          isError: false,
+          partial,
+        }));
       },
       () => {
+        if (cancelled) return;
+        // Another reader's read of a link ended without an answer: the same tags, but what waited for it goes on.
+        const partial = getPartial();
+        setSettled((state) => (state?.key === key ? { ...state, partial } : state));
+      },
+    );
+    TagController.fetchResourceTags({ uri, viewerId, ...links, ...(spellingsByUri ? { spellingsByUri } : {}) }).then(
+      (tags) => {
+        isReading = false;
+        if (cancelled) return;
+        const isTruncated = tags.length >= RESOURCE_TAGS_LIMIT;
+        setSettled({ key, tags, isTruncated, isError: false, partial: getPartial() });
+      },
+      (error: unknown) => {
+        isReading = false;
+        if (cancelled) return;
+        // Every query was dropped (another tab signed in or out): no failure, and the subscription above follows a
+        // query that is gone. Still loading: subscribe and read again.
+        if (isCancelledError(error)) setRestarts((count) => count + 1);
         // The service already reported the failure through Err.*: the bar shows no tags.
-        if (!cancelled) setSettled({ key, tags: [], isTruncated: false, isError: true });
+        else setSettled({ key, tags: [], isTruncated: false, isError: true });
       },
     );
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, [uri, viewerId, key, enabled, spellingsKey, spellingsByUri]);
+  }, [uri, viewerId, key, enabled, spellingsKey, spellingsByUri, restarts]);
 
   const current = settled?.key === key ? settled : null;
+  // Only until the read answers, from the first render on: a label may be known already.
+  const kept =
+    uri && !current
+      ? [uri, ...spellings].flatMap((link) => TagController.getCachedResourceTags({ uri: link, viewerId }) ?? [])
+      : NO_TAGS;
 
   const update = (label: string, taggerId: string, isAdded: boolean, tagUri?: string | null) =>
     setSettled((state) =>
@@ -197,6 +245,8 @@ export function useResourceTags(
     tags,
     isLoading: Boolean(uri) && !current,
     isAtReadLimit: current?.isTruncated ?? false,
+    partial: current?.partial,
+    kept,
     isError: current?.isError ?? false,
     addTag,
     toggleTag,

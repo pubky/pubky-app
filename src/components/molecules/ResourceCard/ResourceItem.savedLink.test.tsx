@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
 import { ResourceItem } from './ResourceItem';
@@ -12,10 +12,14 @@ const mocks = vi.hoisted(() => ({
   card: null as null | Record<string, unknown>,
   cardLoading: false,
   metadata: vi.fn(),
+  moderation: vi.fn(),
 }));
 
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: mocks.moderation,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/bookmarks' }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
@@ -93,6 +97,7 @@ describe('ResourceItem, a saved web link', () => {
     mocks.configured = false;
     mocks.card = null;
     mocks.cardLoading = false;
+    mocks.moderation.mockReset().mockReturnValue({ status: 'clear', reveal: vi.fn() });
     preview({ url: 'example.com', title: 'A saved page', image: 'https://cdn.example.com/a.png', type: 'website' });
   });
 
@@ -104,6 +109,13 @@ describe('ResourceItem, a saved web link', () => {
       expectManageable(item, LINK);
       expect(within(item).getByTestId('resource-link-card-title')).toHaveTextContent('A saved page');
       expectNothingFromItsSite(container);
+    });
+
+    it('reads no moderation for a file link that serves a page', () => {
+      render(<ResourceItem uri={IMAGE} data-testid="item" />);
+
+      expect(within(screen.getByTestId('item')).getByTestId('resource-link-card-image')).toBeInTheDocument();
+      for (const [uri] of mocks.moderation.mock.calls) expect(uri).toBeNull();
     });
 
     it('keeps the card, named by the link, when its preview cannot be read', () => {
@@ -142,6 +154,40 @@ describe('ResourceItem, a saved web link', () => {
       expect(within(item).getByRole('button', { name: 'Play clip.mp4 on cdn.example.com' })).toBeInTheDocument();
       expect(within(item).queryByTestId('media-preview-player')).not.toBeInTheDocument();
       expectNothingFromItsSite(container);
+    });
+
+    describe('a link named as a file that serves a page with an image', () => {
+      const showsImage = () => within(screen.getByTestId('item')).queryByTestId('resource-link-card-image');
+
+      it('holds the image while the link’s tags are read, and shows it once they are clear', () => {
+        mocks.moderation.mockReturnValue({ status: 'pending', reveal: vi.fn() });
+        const { rerender } = render(<ResourceItem uri={IMAGE} data-testid="item" />);
+
+        expectManageable(screen.getByTestId('item'), IMAGE);
+        expect(showsImage()).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Show moderated content' })).not.toBeInTheDocument();
+        expect(mocks.moderation).toHaveBeenCalledWith(IMAGE, expect.objectContaining({ isOnScreen: true }));
+
+        mocks.moderation.mockReturnValue({ status: 'clear', reveal: vi.fn() });
+        rerender(<ResourceItem uri={IMAGE} data-testid="item" />);
+        expect(showsImage()).toBeInTheDocument();
+      });
+
+      it('shows the image of a moderated link only after a tap', () => {
+        const reveal = vi.fn();
+        mocks.moderation.mockReturnValue({ status: 'blurred', reveal });
+        const { rerender } = render(<ResourceItem uri={IMAGE} data-testid="item" />);
+
+        expectManageable(screen.getByTestId('item'), IMAGE);
+        expect(showsImage()).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Show moderated content' }));
+        expect(reveal).toHaveBeenCalledTimes(1);
+
+        // Revealed
+        mocks.moderation.mockReturnValue({ status: 'clear', reveal });
+        rerender(<ResourceItem uri={IMAGE} data-testid="item" />);
+        expect(showsImage()).toBeInTheDocument();
+      });
     });
 
     it('keeps an image file link’s card and its Show, closed by the footer', () => {
