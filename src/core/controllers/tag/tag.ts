@@ -92,6 +92,11 @@ export class TagController {
     return TagApplication.hasUnconfirmedResourceTags({ uri, viewerId, spellings });
   }
 
+  /** When the viewer, being the moderation account, set the moderator's label, not shown by Nexus' answers yet. */
+  static getOwnModerationTagAt({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.getOwnModerationTagAt({ uri, viewerId });
+  }
+
   /**
    * Follows the tags on an external resource as other readers of the same link see them: `listener`
    * gets the shared answer each time it changes (another card's read or tag write). Network state

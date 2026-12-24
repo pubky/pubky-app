@@ -5,7 +5,7 @@ import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Logger } from '@/libs/logger/logger';
 import * as errorReporting from '@/libs/observability/sentry';
 import { ModerationModel } from '@/models/moderation/moderation';
-import { toGoneRecordId, toResourceRecordId } from '@/models/moderation/moderation.helpers';
+import { toLinkRecordId, toResourceRecordId } from '@/models/moderation/moderation.helpers';
 import { ModerationType } from '@/models/moderation/moderation.schema';
 import { LocalModerationService } from '@/services/local/moderation/moderation';
 
@@ -222,9 +222,9 @@ describe('LocalModerationService', () => {
     const third = 'https://third.example/a';
     const both = [share, own];
     const get = (resource: string, link: string) => ModerationModel.table.get(toResourceRecordId(resource, link));
-    /** Every record but those of links kept as gone. */
-    const count = () => ModerationModel.table.where('type').notEqual(ModerationType.RESOURCE_GONE).count();
-    const getGone = (link: string) => ModerationModel.table.get(toGoneRecordId(link));
+    /** Every record but those of the links themselves. */
+    const count = () => ModerationModel.table.where('type').notEqual(ModerationType.RESOURCE_LINK).count();
+    const getGone = (link: string) => ModerationModel.table.get(toLinkRecordId(link));
     const put = (resource: string, link: string, isBlurred: boolean, foundAt?: number, more: object = {}) =>
       ModerationModel.table.put({
         id: toResourceRecordId(resource, link),
@@ -275,6 +275,57 @@ describe('LocalModerationService', () => {
       expect(await get(own, share)).toMatchObject({ is_blurred: true, found_at: 9, created_at: 1 });
     });
 
+    describe('of a link that only answered with the label, with no card there to store it', () => {
+      beforeEach(() => LocalModerationService.keepLabelsFound([{ link: own, answeredAt: 5 }]));
+
+      it('should be none, but when the link last had it, the latest answer', async () => {
+        await LocalModerationService.keepLabelsFound([
+          { link: own, answeredAt: 4 },
+          { link: share, answeredAt: 6 },
+        ]);
+        expect(await count()).toBe(0);
+        expect(await getGone(own)).toMatchObject({ type: ModerationType.RESOURCE_LINK, link: own, found_at: 5 });
+        expect((await getGone(own))!.gone_at).toBeUndefined();
+        expect(await getGone(share)).toMatchObject({ found_at: 6 });
+      });
+
+      it.each([{}, { isReading: true }])(
+        'should be none by that answer after one without it, nor a tap (%j)',
+        async (how) => {
+          await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 8, ...how }]);
+          expect(await getGone(own)).toMatchObject({ found_at: 5, gone_at: 8 });
+          await LocalModerationService.syncResource(both, both, [{ link: own, foundAt: 5 }]);
+          await LocalModerationService.revealResource(both, [{ link: own, foundAt: 5 }]);
+          expect(await count()).toBe(0);
+          // Found again: stored, and gone again by the next answer without it
+          await LocalModerationService.keepLabelsFound([{ link: own, answeredAt: 10 }]);
+          await LocalModerationService.syncResource([own], [own], [{ link: own, foundAt: 10 }]);
+          expect(await get(own, own)).toMatchObject({ is_blurred: true });
+          await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 12, ...how }]);
+          expect(await getGone(own)).toMatchObject({ found_at: 10, gone_at: 12 });
+        },
+      );
+
+      it('should keep an answer without it from before it too, which says nothing of it, and each kind once', async () => {
+        const upsert = vi.spyOn(ModerationModel, 'upsert');
+        await LocalModerationService.endResourceLabels([{ link: own }]);
+        expect(upsert).not.toHaveBeenCalled();
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 4 }]);
+        await LocalModerationService.syncResource([own], [own], [{ link: own, foundAt: 3 }]);
+        expect(await count()).toBe(0);
+        await LocalModerationService.syncResource([own], [own], [{ link: own, foundAt: 5 }]);
+        expect(await count()).toBe(1);
+        upsert.mockClear();
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 4 }]);
+        expect(upsert).not.toHaveBeenCalled();
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 8 }]);
+        expect(await count()).toBe(0);
+        upsert.mockClear();
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 9 }]);
+        expect(upsert).not.toHaveBeenCalled();
+      });
+    });
+
     describe('of a link whose label was removed with its records', () => {
       beforeEach(async () => {
         await put(own, own, false, 5);
@@ -307,9 +358,12 @@ describe('LocalModerationService', () => {
         },
       );
 
-      it('should store one found in or after that very answer, and its reveal', async () => {
+      it('should store one found after that answer, and its reveal, but none of the very same time', async () => {
         await LocalModerationService.syncResource([own], [own], [{ link: own, foundAt: 10 }]);
-        expect(await get(own, own)).toMatchObject({ is_blurred: true, found_at: 10 });
+        await LocalModerationService.revealResource([own], [{ link: own, foundAt: 10 }]);
+        expect(await count()).toBe(0);
+        await LocalModerationService.syncResource([own], [own], [{ link: own, foundAt: 11 }]);
+        expect(await get(own, own)).toMatchObject({ is_blurred: true, found_at: 11 });
         await LocalModerationService.revealResource([own], [{ link: own, foundAt: 11 }]);
         expect(await get(own, own)).toMatchObject({ is_blurred: false, found_at: 11 });
       });

@@ -6,13 +6,14 @@ import { isAppError } from '@/libs/error/error.utils';
 import { ModerationModel } from '@/models/moderation/moderation';
 import {
   getGoneAt,
+  getLinksGoneSince,
   getMissingResourceRecords,
   getRecordLeft,
   getResourceLabels,
   getShownAlongNoMore,
   isLabelGone,
   mergeResourceLabels,
-  toGoneRecordId,
+  toLinkRecordId,
   type TResourceLabel,
   type TResourceLabelFound,
 } from '@/models/moderation/moderation.helpers';
@@ -147,8 +148,8 @@ export class LocalModerationService {
    * that answer (`isFoundSince`) stays, but not the reveal of the one before (`isRevealOver`): it is shown along from
    * then on, or blurred. An answer given while the resource's other links are still read (`isReading`) removes nothing
    * yet, as the tag may have moved to one of them: it is kept with the record (`gone_at`). Written only where there is one.
-   * Of a removed tag its link keeps when it was gone (`RESOURCE_GONE`, one record per link), as another tab may still show
-   * it by an older answer.
+   * Of a tag its link has had, removed here or only known to have been found (`keepLabelsFound`), the link keeps at once
+   * when it was gone (`RESOURCE_LINK`, one record per link), as another tab may still have it by an older answer.
    */
   static async endResourceLabels(answers: { link: string; answeredAt?: number; isReading?: boolean }[]): Promise<void> {
     try {
@@ -156,16 +157,21 @@ export class LocalModerationService {
         (await ModerationModel.findByType(ModerationType.RESOURCE)).flatMap((record) => {
           const answer = answers.find(({ link }) => link === record.link);
           const left = answer ? getRecordLeft(record, answer) : record;
-          return left === record ? [] : [{ id: record.id, link: record.link, left }];
+          return !answer || left === record ? [] : [{ id: record.id, link: answer.link, left }];
         });
-      if ((await getEnded()).length === 0) return;
+      const latest = new Map<string, number>();
+      for (const { link, answeredAt = 0 } of answers) latest.set(link, Math.max(latest.get(link) ?? 0, answeredAt));
+      const linkIds = [...latest.keys()].map(toLinkRecordId);
+      const getGone = async () => getLinksGoneSince(await ModerationModel.findByIds(linkIds), latest);
+      if ((await getEnded()).length === 0 && (await getGone()).length === 0) return;
       await db.transaction('rw', [ModerationModel.table], async () => {
         const ended = await getEnded();
+        const gone = new Set([...(await getGone()), ...ended.filter(({ left }) => !left).map(({ link }) => link)]);
         for (const { id, left } of ended) {
           if (left) await ModerationModel.upsert(left);
           else await ModerationModel.deleteById(id);
         }
-        await this.keepGone(answers.filter(({ link }) => ended.some((each) => !each.left && each.link === link)));
+        await this.keepLinks([...gone].map((link) => ({ link, gone_at: latest.get(link) })));
         // Where an answer is only kept with a reveal, what plays by it on the card that still reads is left as it is
         await this.blurShownAlongNoMore(ended.filter(({ left }) => left?.gone_at === undefined));
       });
@@ -180,19 +186,43 @@ export class LocalModerationService {
     }
   }
 
-  /** Keeps, by link, the latest of the answers its tag was removed by, in the caller's transaction. */
-  private static async keepGone(answers: { link: string; answeredAt?: number }[]): Promise<void> {
-    for (const { link, answeredAt } of answers) {
-      if (answeredAt === undefined) continue;
-      const id = toGoneRecordId(link);
+  /**
+   * Keeps with each link when it last answered with the moderator's tag, whoever is left to show it: the answer stays in
+   * its tab, whose cards may show it later. So an answer without the tag, another tab's too, has something to end
+   * (`endResourceLabels`), and neither the older one nor a tap on it is stored after that.
+   */
+  static async keepLabelsFound(answers: { link: string; answeredAt: number }[]): Promise<void> {
+    try {
+      await db.transaction('rw', [ModerationModel.table], () =>
+        this.keepLinks(answers.map(({ link, answeredAt }) => ({ link, found_at: answeredAt }))),
+      );
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to keep the labels found on links', {
+        service: ErrorService.Local,
+        operation: 'keepLabelsFound',
+        context: { table: ModerationModel.table.name, count: answers.length },
+        cause: error,
+      });
+    }
+  }
+
+  /** Keeps the latest of these times with each link, in the caller's transaction. */
+  private static async keepLinks(answers: { link: string; found_at?: number; gone_at?: number }[]): Promise<void> {
+    for (const { link, found_at = 0, gone_at = 0 } of answers) {
+      if (found_at === 0 && gone_at === 0) continue;
+      const id = toLinkRecordId(link);
       const before = await ModerationModel.findById(id);
+      const foundAt = Math.max(before?.found_at ?? 0, found_at);
+      const goneAt = Math.max(before?.gone_at ?? 0, gone_at);
       await ModerationModel.upsert({
         id,
-        type: ModerationType.RESOURCE_GONE,
+        type: ModerationType.RESOURCE_LINK,
         link,
         is_blurred: true,
         created_at: before?.created_at ?? Date.now(),
-        gone_at: Math.max(before?.gone_at ?? 0, answeredAt),
+        ...(foundAt > 0 && { found_at: foundAt }),
+        ...(goneAt > 0 && { gone_at: goneAt }),
       });
     }
   }

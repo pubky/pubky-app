@@ -12,6 +12,7 @@ import {
   type TDeleteTagInput,
 } from '@/application/tag/tag.types';
 import { createTagMutationId } from '@/application/tag/tag.utils';
+import { getModeratedTags, getModerationId } from '@/config/moderation';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
 import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -46,9 +47,12 @@ const areSpellingsAsked = (spellingsByUri: boolean) => spellingsByUri || NexusRe
 
 /** Optimistic writes and conditional compensation share their operation ID in IndexedDB. */
 export class TagApplication {
-  /** The links that answered without the moderator's label, and when, to be written once the write under way has ended. */
-  private static goneNotes = new Map<string, number>();
-  private static isNotingGone = false;
+  /**
+   * The links that answered with or without the moderator's label, and when, to be written after the write under way: the
+   * last answer of each kind, as they came, so one with the label never stands in for the one without it before.
+   */
+  private static labelNotes = new Map<string, { link: string; answeredAt: number; isLabelled: boolean }>();
+  private static isNotingLabels = false;
 
   static getViewerMutations({ taggedKind, taggedId, taggerId }: TViewerTagMutationsParams) {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
@@ -146,7 +150,7 @@ export class TagApplication {
    * cannot answer it (a Nexus without `by_ids`), nothing else is asked and it has no tags.
    *
    * Each link's answer without the moderator's label is kept with what is stored of it as it comes
-   * (`withLabelGoneNoted`), whoever is left to show it.
+   * (`withLabelNoted`), whoever is left to show it.
    */
   static async fetchResourceTags({
     uri,
@@ -158,10 +162,10 @@ export class TagApplication {
   }: TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean }): Promise<NexusTag[]> {
     if (byIdsOnly) {
       const readBatched = () => NexusResourceService.fetchBatchedTags({ uri, viewerId });
-      return (await this.withLabelGoneNoted({ uri, viewerId }, readBatched)) ?? [];
+      return (await this.withLabelNoted({ uri, viewerId }, readBatched)) ?? [];
     }
     const read = (link: string) =>
-      this.withLabelGoneNoted({ uri: link, viewerId }, () =>
+      this.withLabelNoted({ uri: link, viewerId }, () =>
         NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) }),
       );
     const own = read(uri);
@@ -185,11 +189,12 @@ export class TagApplication {
   }
 
   /**
-   * Runs the `read` of a link. A new answer that brings, a full one without the moderator's label, is kept at once with what
-   * is stored of the label: a reveal of it ends even if the page is left before the resource's other links have answered
+   * Runs the `read` of a link. Whether a new answer that brings has the moderator's label is kept at once: one with it with
+   * the link, as the page may be left before a card stores the label; a full one without it with what is stored of the
+   * label too, so a reveal of it ends even if the page is left before the resource's other links have answered
    * (`useResourceModeration` ends the label itself after that).
    */
-  private static async withLabelGoneNoted<T>(
+  private static async withLabelNoted<T>(
     key: { uri: string; viewerId?: string | null },
     read: () => Promise<T>,
   ): Promise<T> {
@@ -197,11 +202,14 @@ export class TagApplication {
     const tags = await read();
     const answeredAt = NexusResourceService.getTagsReadAt(key);
     if (answeredAt === undefined || answeredAt === before) return tags;
-    if (!isModerationConfigured() || this.hasUnreadResourceTags(key)) return tags;
-    if (detectModerationFromTags(NexusResourceService.getCachedTags(key))) return tags;
+    if (!isModerationConfigured()) return tags;
+    const isLabelled = detectModerationFromTags(NexusResourceService.getCachedTags(key));
+    if (!isLabelled && this.hasUnreadResourceTags(key)) return tags;
     // Not waited for.
-    this.goneNotes.set(key.uri, answeredAt);
-    void this.writeGoneNotes();
+    const note = `${isLabelled} ${key.uri}`;
+    this.labelNotes.delete(note);
+    this.labelNotes.set(note, { link: key.uri, answeredAt, isLabelled });
+    void this.writeLabelNotes();
     return tags;
   }
 
@@ -210,18 +218,27 @@ export class TagApplication {
    * several readers of one link, goes into one. A failure is reported by the service (`Err.*`), and tried once more: no
    * other card may read the link.
    */
-  private static async writeGoneNotes(): Promise<void> {
-    if (this.isNotingGone) return;
-    this.isNotingGone = true;
-    while (this.goneNotes.size > 0) {
-      const answers = [...this.goneNotes].map(([link, answeredAt]) => ({ link, answeredAt, isReading: true }));
-      this.goneNotes.clear();
-      const note = () => LocalModerationService.endResourceLabels(answers);
-      await note()
-        .catch(note)
-        .catch(() => {});
+  private static async writeLabelNotes(): Promise<void> {
+    if (this.isNotingLabels) return;
+    this.isNotingLabels = true;
+    while (this.labelNotes.size > 0) {
+      const notes = [...this.labelNotes.values()];
+      this.labelNotes.clear();
+      while (notes.length > 0) {
+        const { isLabelled } = notes[0];
+        const next = notes.findIndex((note) => note.isLabelled !== isLabelled);
+        const answers = notes.splice(0, next < 0 ? notes.length : next);
+        const run = answers.map(({ link, answeredAt }) => ({ link, answeredAt }));
+        const note = () =>
+          isLabelled
+            ? LocalModerationService.keepLabelsFound(run)
+            : LocalModerationService.endResourceLabels(run.map((answer) => ({ ...answer, isReading: true })));
+        await note()
+          .catch(note)
+          .catch(() => {});
+      }
     }
-    this.isNotingGone = false;
+    this.isNotingLabels = false;
   }
 
   /**
@@ -256,6 +273,15 @@ export class TagApplication {
   /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings = [] }: TResourceTagsRead): boolean {
     return [uri, ...spellings].some((link) => NexusResourceService.hasUnconfirmedTags({ uri: link, viewerId }));
+  }
+
+  /**
+   * When the viewer, being the moderation account, set the moderator's label on the link, where Nexus' answers do not
+   * show it yet; `undefined` otherwise. It is in the answer kept, which says when the link was read, not of this.
+   */
+  static getOwnModerationTagAt({ uri, viewerId }: { uri: string; viewerId?: string | null }): number | undefined {
+    if (!viewerId || viewerId !== getModerationId()) return undefined;
+    return NexusResourceService.getUnconfirmedAddAt({ uri, viewerId }, getModeratedTags());
   }
 
   /**

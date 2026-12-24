@@ -101,6 +101,8 @@ function withUnconfirmedWrites(key: TResourceTagsKey, tags: NexusTag[]): NexusTa
 
 /** The batch-only reads under way (`fetchBatchedTags`), per link and viewer. */
 const batchedReads = new Map<string, Promise<NexusTag[] | undefined>>();
+/** Told when such a read of a link has ended without an answer, which no query of the link shows (`subscribeTags`). */
+const batchedReadEnds = new Map<string, Set<() => void>>();
 
 /** The link's counts do not depend on the viewer: one entry per link. */
 function countsKey(uri: string) {
@@ -174,17 +176,20 @@ export class NexusResourceService {
     if (running) return running;
     const batched = readResourceBatched(uri, viewerId);
     if (!batched) return undefined;
-    const read = batched
-      .then((answer) => {
-        if (answer === undefined) return undefined;
-        // The answer `fetchTagsByUri` would have cached: every reader of the link shares it.
-        nexusQueryClient.setQueryData(countsKey(uri), answer ? toCounts(answer) : null);
-        return nexusQueryClient.setQueryData<NexusTag[]>(
-          key,
-          withUnconfirmedWrites({ uri, viewerId }, answer?.tags ?? []),
-        );
-      })
-      .finally(() => batchedReads.delete(mapKey));
+    const read = batched.then((answer) => {
+      // Over before anyone is told of its answer, or that there is none (`isReadingTags`).
+      batchedReads.delete(mapKey);
+      if (answer === undefined) {
+        batchedReadEnds.get(mapKey)?.forEach((onEnd) => onEnd());
+        return undefined;
+      }
+      // The answer `fetchTagsByUri` would have cached: every reader of the link shares it.
+      nexusQueryClient.setQueryData(countsKey(uri), answer ? toCounts(answer) : null);
+      return nexusQueryClient.setQueryData<NexusTag[]>(
+        key,
+        withUnconfirmedWrites({ uri, viewerId }, answer?.tags ?? []),
+      );
+    });
     batchedReads.set(mapKey, read);
     return read;
   }
@@ -210,10 +215,12 @@ export class NexusResourceService {
   }
 
   /**
-   * Whether the link is being read, by any reader, also with no answer kept (its last read failed, or this is the first).
-   * Not a read that is `paused` (offline, or its next try waits while the tab is hidden): nothing says when it goes on.
+   * Whether the link is being read, by any reader, also with no answer kept (its last read failed, or this is the first)
+   * and also only in a batch (`fetchBatchedTags`). Not a read that is `paused` (offline, or its next try waits while the
+   * tab is hidden): nothing says when it goes on.
    */
   static isReadingTags(key: TResourceTagsKey): boolean {
+    if (batchedReads.has(unconfirmedKey(key))) return true;
     return nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key))?.fetchStatus === 'fetching';
   }
 
@@ -230,6 +237,13 @@ export class NexusResourceService {
   /** Whether a write of the viewer's on the link is still missing from Nexus' answers. */
   static hasUnconfirmedTags(key: TResourceTagsKey): boolean {
     return (unconfirmedWrites.get(unconfirmedKey(key))?.size ?? 0) > 0;
+  }
+
+  /** When the viewer last added one of `labels` to the link that Nexus' answers do not show yet; `undefined` without. */
+  static getUnconfirmedAddAt(key: TResourceTagsKey, labels: readonly string[]): number | undefined {
+    const writes = [...(unconfirmedWrites.get(unconfirmedKey(key))?.entries() ?? [])];
+    const added = writes.filter(([label, { isAdded }]) => isAdded && labels.includes(label));
+    return added.length > 0 ? Math.max(...added.map(([, { writtenAt }]) => writtenAt)) : undefined;
   }
 
   /**
@@ -358,7 +372,14 @@ export class NexusResourceService {
     let last = observer.getCurrentResult().data;
     let wasCurrent = this.hasCurrentTags(key);
     let wasReading = this.isReadingTags(key);
-    return observer.subscribe(({ data }) => {
+    const mapKey = unconfirmedKey(key);
+    const ends = batchedReadEnds.get(mapKey) ?? new Set<() => void>();
+    // Where the link's own read goes on after the batch, that one's end is told below.
+    const onBatchedReadEnd = () => {
+      if (!this.isReadingTags(key)) onUnanswered?.();
+    };
+    batchedReadEnds.set(mapKey, ends.add(onBatchedReadEnd));
+    const unsubscribe = observer.subscribe(({ data }) => {
       const isReading = this.isReadingTags(key);
       if (wasReading && !isReading && data === undefined) onUnanswered?.();
       wasReading = isReading;
@@ -369,6 +390,11 @@ export class NexusResourceService {
       last = data;
       listener(data);
     });
+    return () => {
+      unsubscribe();
+      ends.delete(onBatchedReadEnd);
+      if (ends.size === 0 && batchedReadEnds.get(mapKey) === ends) batchedReadEnds.delete(mapKey);
+    };
   }
 
   /**

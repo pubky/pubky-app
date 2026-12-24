@@ -270,6 +270,25 @@ describe('NexusResourceService', () => {
     unsubscribe();
   });
 
+  it('says when the viewer last added one of the labels asked for, while Nexus does not show it', () => {
+    const key = { uri: `${URI}/labels`, viewerId: VIEWER };
+    const now = vi.spyOn(Date, 'now');
+    const write = (label: string, at: number, isAdded = true) => {
+      now.mockReturnValue(at);
+      NexusResourceService.applyViewerTag({ ...key, label, tagUri: 'pubky://x' }, isAdded);
+    };
+    const get = (...labels: string[]) => NexusResourceService.getUnconfirmedAddAt(key, labels);
+    write('nudity', 5);
+    write('gore', 7);
+    write('music', 9);
+    expect(get('nudity', 'gore')).toBe(7);
+    expect(get('nudity')).toBe(5);
+    write('nudity', 11, false);
+    expect(get('nudity')).toBeUndefined();
+    expect(get()).toBeUndefined();
+    now.mockRestore();
+  });
+
   it('forgets the write once Nexus’ answer shows it', async () => {
     const indexed = {
       ...BY_URI_RESPONSE,
@@ -939,6 +958,64 @@ describe('NexusResourceService batched tag reads (POST /v1/stream/resources/by_i
       expect(await read(YOUTUBE)).toEqual(YOUTUBE_VIEW.tags);
       expect(byIdsCalls()).toHaveLength(3);
       expect(byUriCalls()).toHaveLength(0);
+    });
+
+    describe('for who waits for the link to be read', () => {
+      const key = { uri: YOUTUBE, viewerId: VIEWER };
+      let answer: (response: Response) => void;
+      const listener = vi.fn();
+      const onUnanswered = vi.fn();
+      let unsubscribe: () => void;
+      beforeEach(async () => {
+        listener.mockClear();
+        onUnanswered.mockClear();
+        fetchSpy.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)));
+        // Asked to tell whether it is still read as it is told
+        unsubscribe = NexusResourceService.subscribeTags(
+          key,
+          () => listener(NexusResourceService.isReadingTags(key)),
+          () => onUnanswered(NexusResourceService.isReadingTags(key)),
+        );
+        expect(NexusResourceService.isReadingTags(key)).toBe(false);
+      });
+      afterEach(() => unsubscribe());
+
+      it('is being read until the batch has answered', async () => {
+        const reading = inBatch(YOUTUBE);
+        expect(NexusResourceService.isReadingTags(key)).toBe(true);
+        expect(NexusResourceService.isReadingTags({ ...key, viewerId: null })).toBe(false);
+        await vi.waitFor(() => expect(byIdsCalls()).toHaveLength(1));
+        answer(jsonResponse([YOUTUBE_VIEW]));
+        await reading;
+        expect(NexusResourceService.isReadingTags(key)).toBe(false);
+        await vi.waitFor(() => expect(listener).toHaveBeenCalledExactlyOnceWith(false));
+        expect(onUnanswered).not.toHaveBeenCalled();
+      });
+
+      it('is told once that the batch did not answer it, unless unsubscribed', async () => {
+        for (const calls of [1, 2]) {
+          const reading = inBatch(YOUTUBE);
+          await vi.waitFor(() => expect(byIdsCalls()).toHaveLength(calls));
+          answer(jsonResponse([view('https://elsewhere.example/x', [])]));
+          await reading;
+          expect(onUnanswered.mock.calls).toEqual([[false]]);
+          unsubscribe();
+        }
+        expect(listener).not.toHaveBeenCalled();
+      });
+
+      it('is told only at the end of a read of its own that goes on after the batch', async () => {
+        const reading = inBatch(YOUTUBE);
+        const own = read(YOUTUBE).catch(() => 'failed');
+        await vi.waitFor(() => expect(byIdsCalls()).toHaveLength(1));
+        fetchSpy.mockResolvedValue(new Response('', { status: 400 }));
+        answer(jsonResponse([view('https://elsewhere.example/x', [])]));
+        await reading;
+        expect(onUnanswered).not.toHaveBeenCalled();
+        expect(NexusResourceService.isReadingTags(key)).toBe(true);
+        expect(await own).toBe('failed');
+        await vi.waitFor(() => expect(onUnanswered.mock.calls).toEqual([[false]]));
+      });
     });
 
     it('shares a read of the link already made or under way, asking nothing more', async () => {

@@ -48,24 +48,40 @@ export const toResourceRecordPrefix = (resource: string): string => `${resource}
 export const toResourceRecordId = (resource: string, link: string): string =>
   `${toResourceRecordPrefix(resource)}${link}`;
 
-/** The id of what is kept of a link whose label is gone, for every resource. */
-export const toGoneRecordId = (link: string): string => toResourceRecordId('', link);
+/** The id of what is kept of a link itself (`ModerationType.RESOURCE_LINK`), for every resource. */
+export const toLinkRecordId = (link: string): string => toResourceRecordId('', link);
 
-/** When the label was last gone from each link, as stored once its records were removed. */
+/** When the label was last gone from each link. */
 export function getGoneAt(records: readonly ModerationModelSchema[]): Map<string, number> {
   return new Map(
     records.flatMap(({ type, link, gone_at }) =>
-      type === ModerationType.RESOURCE_GONE && link && gone_at !== undefined ? [[link, gone_at] as const] : [],
+      type === ModerationType.RESOURCE_LINK && link && gone_at !== undefined ? [[link, gone_at] as const] : [],
     ),
   );
 }
 
 /**
- * Whether a label found at `foundAt` is known to be gone since (`getGoneAt`): it is from an answer older than the one
- * that removed its records, so it is not stored again, nor is a tap on it.
+ * The links that have had the label since they last kept it as gone, and gave a later answer without it than that
+ * (`answeredAt`): kept too, for a tab that still has the label by an answer from before it.
+ */
+export function getLinksGoneSince(
+  records: readonly ModerationModelSchema[],
+  answeredAt: ReadonlyMap<string, number | undefined>,
+): string[] {
+  return records.flatMap(({ type, link, found_at = 0, gone_at = 0 }) => {
+    if (type !== ModerationType.RESOURCE_LINK || !link || found_at <= gone_at) return [];
+    const at = answeredAt.get(link);
+    return at !== undefined && at > gone_at ? [link] : [];
+  });
+}
+
+/**
+ * Whether a label found at `foundAt` is known to be gone since (`getGoneAt`): it is from an answer no newer than one
+ * without it, so it is not stored again, nor is a tap on it. The answers of two tabs at the very same time tell no order:
+ * the label is taken for gone, and stored by the next answer that has it.
  */
 export function isLabelGone(goneAt: number | undefined, foundAt = 0): boolean {
-  return isFoundSince(goneAt, foundAt);
+  return goneAt === foundAt || isFoundSince(goneAt, foundAt);
 }
 
 /**

@@ -118,6 +118,54 @@ describe('TagApplication, external resources', () => {
       expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['its own read', {}, false],
+      ['a batch', { byIdsOnly: true }, false],
+      ['an answer that was cut', {}, true],
+    ])('is noted as found by %s as it answers, tried twice', async (_name, how, isCut) => {
+      const keep = vi.spyOn(LocalModerationService, 'keepLabelsFound').mockRejectedValue(new Error('full'));
+      vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([label]);
+      vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(isCut);
+      vi.mocked(NexusResourceService.fetchBatchedTags).mockResolvedValue([label]);
+      await TagApplication.fetchResourceTags({ ...key, ...how });
+      await vi.waitFor(() => expect(keep.mock.calls).toEqual(Array(2).fill([[{ link: URI, answeredAt: 7 }]])));
+      expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
+    });
+
+    it('is noted in the order of the answers, one with it never in the place of the one without it before', async () => {
+      const written: string[] = [];
+      let go = () => {};
+      const note = (kind: string) => async (answers: { link: string; answeredAt?: number }[]) => {
+        written.push(...answers.map(({ link, answeredAt }) => `${kind} ${link.slice(URI.length)}@${answeredAt}`));
+        if (written.length === 1) await new Promise<void>((resolve) => (go = resolve));
+      };
+      vi.spyOn(LocalModerationService, 'keepLabelsFound').mockImplementation(note('found'));
+      vi.mocked(LocalModerationService.endResourceLabels).mockImplementation(note('gone'));
+      let now = 0;
+      let isLabelled = false;
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReset();
+      vi.mocked(NexusResourceService.getTagsReadAt).mockImplementation(() => now);
+      vi.mocked(NexusResourceService.getCachedTags).mockImplementation(() => (isLabelled ? [label] : []));
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async () => {
+        await Promise.resolve();
+        now += 1;
+        return [];
+      });
+      for (const [name, has] of [
+        ['/held', false],
+        ['/a', true],
+        ['/a', false],
+        ['/b', false],
+        ['/a', true],
+      ] as const) {
+        isLabelled = has;
+        await TagApplication.fetchResourceTags({ uri: `${URI}${name}` });
+      }
+      expect(written).toEqual(['gone /held@1']);
+      go();
+      await vi.waitFor(() => expect(written.slice(1)).toEqual(['gone /a@3', 'gone /b@4', 'found /a@5']));
+    });
+
     it('is noted once for the links and readers that answer while a note is written, the newest answer of each', async () => {
       let written = () => {};
       vi.mocked(LocalModerationService.endResourceLabels).mockReturnValueOnce(

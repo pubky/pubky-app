@@ -621,11 +621,13 @@ one that is known is not revealed. What one link answers never lifts the blur of
   (`TagApplication.fetchResourceTags`) keeps each such answer with the record as it comes (`gone_at`), whether or not a
   card is left to show it. A blur stays. Of a reveal, also one tapped only after that, the card that is still reading goes on as it was; for any other the reveal is over, so one opened
   later loads nothing until its links have answered, and a label found on that link again is blurred.
-- **Remembered as gone.** When a link's records are removed, one small record per link keeps since when its label is gone
-  (`ModerationType.RESOURCE_GONE`, `toGoneRecordId`): never a label itself, and nothing is kept of a link that had none. A
-  tab left open may still have the label by an answer older than that. It stays blurred by that answer, but neither the
+- **Remembered by link.** One small record per link that has had the label (`ModerationType.RESOURCE_LINK`,
+  `toLinkRecordId`) keeps when an answer last had it, also one that came with no card left to show it
+  (`LocalModerationService.keepLabelsFound`), and since when it is gone: never a label itself, and nothing is kept of a
+  link that had none. A tab left open, or one its viewer comes back to, may still have the label by an answer older than that. It stays blurred by that answer, but neither the
   label nor a tap on it is stored (`isLabelGone`, checked in the transaction): the tap shows the media there (once the card's other links
-  have answered), and a label set again is blurred everywhere, on that card too once it reads it.
+  have answered), and a label set again is blurred everywhere, on that card too once it reads it. The moderation account's own
+  tag that Nexus does not have yet counts from when it was set (`TagController.getOwnModerationTagAt`).
 
 Two tabs read the tags each on its own and share the records: a record carries when its label was found (`found_at`, the
 time of that answer, `TagController.getResourceTagsReadAt`), and an answer from before that says nothing of it
@@ -638,11 +640,11 @@ revealed another. One reader that has both answers goes by them the same way. A 
 Its media is `pending` while the tags or the records under both links are read (with a moderation id and moderated labels
 configured), then `clear` or `blurred`; with no moderation id, or the viewer's "blur censored" off (`shouldBlur`), it is
 `clear` at once. A label in any answer blurs at once, as does one in an answer kept from before while the links are read
-(`kept`); once the read is over, a link without an answer is taken for clear unless a record says otherwise. Where the
+(`kept`); once the read is over, a link without an answer is taken for clear unless a record says otherwise or another reader is reading it. Where the
 records cannot be read either, the media waits for a tap. A blurred card stays so while a link of it is read again, as the
-label may have moved there: by whichever reader of that link (`TagController.isReadingResourceTags`), and also where no
+label may have moved there: by whichever reader of that link, also only in a batch (`TagController.isReadingResourceTags`), and also where no
 answer of it is kept, its last read having failed. There a read that ends unanswered, or is
-paused (offline, a hidden tab), lets go of it. A link found `clear` is `pending` again when its card brings a link it was not read on, its
+paused (offline, a hidden tab), lets go of it. A new card is `pending` while a link with no answer kept is read, also where it does not ask for that link itself. A link found `clear` is `pending` again when its card brings a link it was not read on, its
 own link or another spelling: the card's media waits for the tags of all of them and the records of both, while what the
 link had loaded before stays (`keepsLoaded`: a place keeps the image it shows, `useResourceMediaReveal`, its press
 loading nothing until then, and `pending` never unloads a loaded player).

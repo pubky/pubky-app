@@ -21,6 +21,7 @@ vi.mock('@/controllers/tag/tag', () => ({
     hasUnreadResourceTags: vi.fn(),
     isReadingResourceTags: vi.fn(),
     getResourceTagsReadAt: vi.fn(),
+    getOwnModerationTagAt: vi.fn(),
     getCachedResourceTags: vi.fn(),
   },
 }));
