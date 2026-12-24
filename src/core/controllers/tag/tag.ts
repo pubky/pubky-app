@@ -82,6 +82,11 @@ export class TagController {
     return TagApplication.hasUnreadResourceTags({ uri, viewerId, spellings, spellingsByUri });
   }
 
+  /** Whether the link is being read, by any reader, also where no answer of it is kept. */
+  static isReadingResourceTags({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.isReadingResourceTags({ uri, viewerId });
+  }
+
   /** Whether a tag write of the viewer's on the link (or its spellings) is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings }: TFetchResourceTagsParams) {
     return TagApplication.hasUnconfirmedResourceTags({ uri, viewerId, spellings });
@@ -92,13 +97,15 @@ export class TagController {
    * gets the shared answer each time it changes (another card's read or tag write). Network state
    * only, nothing is fetched.
    *
+   * @param onUnanswered - Called when a read of one of the links ended with no answer, and none is kept of it
    * @returns The unsubscribe
    */
   static subscribeResourceTags(
     { uri, viewerId, spellings }: TFetchResourceTagsParams,
     listener: (tags: NexusTag[]) => void,
+    onUnanswered?: () => void,
   ) {
-    return TagApplication.subscribeResourceTags({ uri, viewerId, spellings }, listener);
+    return TagApplication.subscribeResourceTags({ uri, viewerId, spellings }, listener, onUnanswered);
   }
 
   /**

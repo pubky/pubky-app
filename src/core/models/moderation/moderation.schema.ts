@@ -6,6 +6,8 @@ export enum ModerationType {
   PROFILE = 'profile',
   /** An external resource or a pubky.app file, by its Nexus resource tags (`useResourceModeration`). */
   RESOURCE = 'resource',
+  /** That such a tag is gone from a link, and since when (`toGoneRecordId`): one record per link, never a tag itself. */
+  RESOURCE_GONE = 'resource-gone',
 }
 
 export interface ModerationModelSchema {
@@ -58,7 +60,8 @@ export interface ModerationModelSchema {
   /**
    * Resources only, not indexed: when that link last answered in full without the tag, while nobody has had the answers of
    * the resource's other links yet (the page was left before). A reveal of the tag found before that, also one made since,
-   * ends once the tag is found again.
+   * ends once the tag is found again. On a `RESOURCE_GONE` record: when it last answered so and the tag's records were
+   * removed, so an answer with the tag from before that (another tab's) stores nothing.
    */
   gone_at?: number;
 }

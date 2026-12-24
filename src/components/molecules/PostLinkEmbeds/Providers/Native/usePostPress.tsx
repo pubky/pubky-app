@@ -14,6 +14,7 @@ import {
 } from '@/molecules/ResourceCard/ResourcePost';
 import type { TPostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
+import { useForgetPressOnBlur } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import {
   ResourceMediaGate,
   useResourceMediaModeration,
@@ -110,6 +111,8 @@ export function usePostPress(
   // without a new press once the pill is back. Set while rendering, as `useCardPlayer` lets go of a
   // removed player: the render that follows has nothing left to forget.
   if (blocked && isPressed) setIsPressed(false);
+  // Nor does it outlive a blur: revealed, the post or video waits for a new press.
+  useForgetPressOnBlur((moderation ?? scoped).status, () => setIsPressed(false));
   // A post our card cannot tell, without a video: no pill; the press inside the card loads the post in
   // its place (`ResourcePostPress`).
   const pressInCard = isPost && inCard && canPress && !hasVideo;

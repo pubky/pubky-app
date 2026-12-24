@@ -2,13 +2,17 @@ import { db } from '@/database/franky/franky';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
+import { isAppError } from '@/libs/error/error.utils';
 import { ModerationModel } from '@/models/moderation/moderation';
 import {
+  getGoneAt,
   getMissingResourceRecords,
   getRecordLeft,
   getResourceLabels,
   getShownAlongNoMore,
+  isLabelGone,
   mergeResourceLabels,
+  toGoneRecordId,
   type TResourceLabel,
   type TResourceLabelFound,
 } from '@/models/moderation/moderation.helpers';
@@ -50,6 +54,7 @@ export class LocalModerationService {
     try {
       return await ModerationModel.findOfResource(resources, links);
     } catch (error) {
+      if (isAppError(error)) throw error;
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, 'Failed to get resource moderation records', {
         service: ErrorService.Local,
         operation: 'getResourceRecords',
@@ -65,7 +70,8 @@ export class LocalModerationService {
    * the cards on that link too. A reveal stands, as a post's or a profile's does on a refresh
    * (`ModerationModel.bulkInsertMissing`). Each link's tag is stored, revealed and ended by itself, so one never says
    * anything of another; only one shown along (`isShownAlong`) is stored blurred where the reveal it was shown with has
-   * ended meanwhile (another tab's answer). A tag found again after it was gone (`gone_at`) ends its reveal here.
+   * ended meanwhile (another tab's answer). A tag found again after it was gone (`gone_at`) ends its reveal here. One
+   * found by an answer older than the one its records were removed by (`isLabelGone`: a tab left open) is not stored.
    */
   static async syncResource(resources: string[], links: string[], found: TResourceLabelFound[] = []): Promise<void> {
     try {
@@ -73,8 +79,11 @@ export class LocalModerationService {
       await db.transaction('rw', [ModerationModel.table], async () => {
         const records = await ModerationModel.findOfResource(resources, links);
         const labels = getResourceLabels(resources, records);
-        const add = ({ link, ...label }: TResourceLabelFound) =>
-          labels.set(link, mergeResourceLabels(labels.get(link), label));
+        const goneAt = getGoneAt(records);
+        const add = ({ link, ...label }: TResourceLabelFound) => {
+          if (isLabelGone(goneAt.get(link), label.foundAt)) return;
+          labels.set(link, mergeResourceLabels(labels.get(link), { ...label, goneAt: goneAt.get(link) }));
+        };
         found.filter(({ isShownAlong }) => !isShownAlong).forEach(add);
         const isRevealed = [...labels.values()].some((label) => label.isRevealed && !label.isShownAlong);
         found.filter(({ isShownAlong }) => isShownAlong).forEach((label) => add({ ...label, isRevealed }));
@@ -83,6 +92,7 @@ export class LocalModerationService {
         if (missing.some((record) => record.is_shown_along)) await this.blurShownAlongNoMore(missing);
       });
     } catch (error) {
+      if (isAppError(error)) throw error;
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to sync resource moderation', {
         service: ErrorService.Local,
         operation: 'syncResource',
@@ -96,7 +106,7 @@ export class LocalModerationService {
    * The viewer's reveal of a resource: the tag on each of `labels` is stored revealed under each of `resources`. Of a tag
    * the card knows from the stored record alone (`isStoredOnly`), only while one is stored: once a read has ended it (the
    * tag gone, between the tap and this write) nothing is left to reveal, so a tag set again later is not met by a reveal
-   * of the one before.
+   * of the one before. Nor of one the card has read itself, by an answer older than that read (`isLabelGone`).
    */
   static async revealResource(
     resources: string[],
@@ -107,17 +117,20 @@ export class LocalModerationService {
         const links = labels.map(({ link }) => link);
         const records = await ModerationModel.findOfResource(resources, links);
         const stored = getResourceLabels(resources, records);
+        const goneAt = getGoneAt(records);
         const revealed = new Map<string, TResourceLabel>();
         for (const { link, foundAt, isStoredOnly = false } of labels) {
           const known = stored.get(link);
           // Of the label as the card knew it: one found since by another reader is not of this tap
           const label = { isRevealed: true, foundAt: foundAt ?? known?.foundAt };
+          if (isLabelGone(goneAt.get(link), label.foundAt)) continue;
           if (known || !isStoredOnly) revealed.set(link, mergeResourceLabels(known, label));
         }
         const missing = getMissingResourceRecords(resources, revealed, records);
         if (missing.length > 0) await ModerationModel.bulkSave(missing);
       });
     } catch (error) {
+      if (isAppError(error)) throw error;
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to reveal resource', {
         service: ErrorService.Local,
         operation: 'revealResource',
@@ -134,6 +147,8 @@ export class LocalModerationService {
    * that answer (`isFoundSince`) stays, but not the reveal of the one before (`isRevealOver`): it is shown along from
    * then on, or blurred. An answer given while the resource's other links are still read (`isReading`) removes nothing
    * yet, as the tag may have moved to one of them: it is kept with the record (`gone_at`). Written only where there is one.
+   * Of a removed tag its link keeps when it was gone (`RESOURCE_GONE`, one record per link), as another tab may still show
+   * it by an older answer.
    */
   static async endResourceLabels(answers: { link: string; answeredAt?: number; isReading?: boolean }[]): Promise<void> {
     try {
@@ -141,7 +156,7 @@ export class LocalModerationService {
         (await ModerationModel.findByType(ModerationType.RESOURCE)).flatMap((record) => {
           const answer = answers.find(({ link }) => link === record.link);
           const left = answer ? getRecordLeft(record, answer) : record;
-          return left === record ? [] : [{ id: record.id, left }];
+          return left === record ? [] : [{ id: record.id, link: record.link, left }];
         });
       if ((await getEnded()).length === 0) return;
       await db.transaction('rw', [ModerationModel.table], async () => {
@@ -150,15 +165,34 @@ export class LocalModerationService {
           if (left) await ModerationModel.upsert(left);
           else await ModerationModel.deleteById(id);
         }
+        await this.keepGone(answers.filter(({ link }) => ended.some((each) => !each.left && each.link === link)));
         // Where an answer is only kept with a reveal, what plays by it on the card that still reads is left as it is
         await this.blurShownAlongNoMore(ended.filter(({ left }) => left?.gone_at === undefined));
       });
     } catch (error) {
+      if (isAppError(error)) throw error;
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to end resource labels', {
         service: ErrorService.Local,
         operation: 'endResourceLabels',
         context: { table: ModerationModel.table.name, count: answers.length },
         cause: error,
+      });
+    }
+  }
+
+  /** Keeps, by link, the latest of the answers its tag was removed by, in the caller's transaction. */
+  private static async keepGone(answers: { link: string; answeredAt?: number }[]): Promise<void> {
+    for (const { link, answeredAt } of answers) {
+      if (answeredAt === undefined) continue;
+      const id = toGoneRecordId(link);
+      const before = await ModerationModel.findById(id);
+      await ModerationModel.upsert({
+        id,
+        type: ModerationType.RESOURCE_GONE,
+        link,
+        is_blurred: true,
+        created_at: before?.created_at ?? Date.now(),
+        gone_at: Math.max(before?.gone_at ?? 0, answeredAt),
       });
     }
   }

@@ -118,6 +118,31 @@ describe('TagApplication, external resources', () => {
       expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
     });
 
+    it('is noted once for the links and readers that answer while a note is written, the newest answer of each', async () => {
+      let written = () => {};
+      vi.mocked(LocalModerationService.endResourceLabels).mockReturnValueOnce(
+        new Promise<void>((resolve) => (written = resolve)),
+      );
+      const times: Record<string, number> = {};
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReset();
+      vi.mocked(NexusResourceService.getTagsReadAt).mockImplementation(({ uri }) => times[uri]);
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async ({ uri }) => {
+        await Promise.resolve();
+        times[uri] = (times[uri] ?? 0) + 7;
+        return [];
+      });
+      const links = ['a', 'b', 'c'].map((name) => `${URI}/${name}`);
+      await TagApplication.fetchResourceTags({ uri: URI });
+      for (const uri of [...links, ...links]) await TagApplication.fetchResourceTags({ uri });
+      expect(LocalModerationService.endResourceLabels).toHaveBeenCalledTimes(1);
+
+      written();
+      await vi.waitFor(() => expect(LocalModerationService.endResourceLabels).toHaveBeenCalledTimes(2));
+      expect(LocalModerationService.endResourceLabels).toHaveBeenLastCalledWith(
+        links.map((link) => ({ link, answeredAt: 14, isReading: true })),
+      );
+    });
+
     it('is noted by a second try, and the read left as it is where that fails too', async () => {
       vi.mocked(NexusResourceService.fetchTagsByUri).mockResolvedValue([]);
       vi.mocked(LocalModerationService.endResourceLabels).mockRejectedValue(new Error('full'));

@@ -209,6 +209,14 @@ export class NexusResourceService {
     return state?.data !== undefined && state.fetchStatus === 'idle' && state.status === 'success';
   }
 
+  /**
+   * Whether the link is being read, by any reader, also with no answer kept (its last read failed, or this is the first).
+   * Not a read that is `paused` (offline, or its next try waits while the tab is hidden): nothing says when it goes on.
+   */
+  static isReadingTags(key: TResourceTagsKey): boolean {
+    return nexusQueryClient.getQueryState<NexusTag[]>(queryKey(key))?.fetchStatus === 'fetching';
+  }
+
   /** Whether the link's last answer was cut at Nexus' label limit, also where a write made it shorter since. */
   static hasCutTags(key: TResourceTagsKey): boolean {
     return cutAnswers.has(unconfirmedKey(key));
@@ -338,13 +346,22 @@ export class NexusResourceService {
    * Calls `listener` with the link's cached tags each time they change after this call (another
    * reader's answer, a refetch, or a tag write applied by `applyViewerTag`), and when a read ends with the
    * tags they were, which makes them current (`hasCurrentTags`). Never fetches; while subscribed the
-   * cached answer stays in the cache. Returns the unsubscribe.
+   * cached answer stays in the cache. `onUnanswered`: a read ended with no answer, and none is kept from before.
+   * Returns the unsubscribe.
    */
-  static subscribeTags(key: TResourceTagsKey, listener: (tags: NexusTag[]) => void): () => void {
+  static subscribeTags(
+    key: TResourceTagsKey,
+    listener: (tags: NexusTag[]) => void,
+    onUnanswered?: () => void,
+  ): () => void {
     const observer = new QueryObserver<NexusTag[]>(nexusQueryClient, { queryKey: queryKey(key), enabled: false });
     let last = observer.getCurrentResult().data;
     let wasCurrent = this.hasCurrentTags(key);
+    let wasReading = this.isReadingTags(key);
     return observer.subscribe(({ data }) => {
+      const isReading = this.isReadingTags(key);
+      if (wasReading && !isReading && data === undefined) onUnanswered?.();
+      wasReading = isReading;
       const isCurrent = this.hasCurrentTags(key);
       const isReadAgain = isCurrent && !wasCurrent;
       wasCurrent = isCurrent;

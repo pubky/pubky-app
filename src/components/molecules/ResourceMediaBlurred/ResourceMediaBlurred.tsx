@@ -86,6 +86,21 @@ export function ResourceMediaBlurred({
   );
 }
 
+/**
+ * Forgets a press that opened a media once that is `blurred`: the blur unloads what plays, and the reveal shows the media
+ * as before any press, its Play again, never playing by a press from before. `pending` forgets nothing, as it unloads
+ * nothing. A press made on the blurred place itself (`ResourceMediaGate`'s `onReveal`) comes after that, and counts.
+ *
+ * @param status - The media's moderation
+ * @param forget - Closes it; sets the caller's own state only, as it is called while rendering
+ */
+export function useForgetPressOnBlur(status: TResourceModerationStatus, forget: () => void): void {
+  const [last, setLast] = useState(status);
+  if (last === status) return;
+  setLast(status);
+  if (status === 'blurred') forget();
+}
+
 interface ResourceMediaReveal<T extends HTMLElement> extends UseResourceModerationResult {
   /**
    * For the revealed media's box: after a reveal from its blurred place the focus moves to it

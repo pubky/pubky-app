@@ -898,6 +898,24 @@ describe('NativeEmbedResource', () => {
       expect(screen.getByTestId('native-embed-body')).toBeInTheDocument();
     });
 
+    it('forgets the press once the link is blurred: a card read later shows, and nothing plays again by itself', () => {
+      const show = () => <NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />;
+      mockCard(undefined, true);
+      const { rerender } = render(show());
+      act(() => vi.advanceTimersByTime(PINAKES_SLOW_READ_MS));
+      fireEvent.click(screen.getByTestId('show-embed'));
+      expect(screen.getByTestId('native-embed-body')).toBeInTheDocument();
+
+      linkModeration.status = 'blurred';
+      rerender(show());
+      expect(screen.queryByTestId('native-embed-body')).not.toBeInTheDocument();
+
+      linkModeration.status = 'clear';
+      rerender(show());
+      expect(screen.queryByTestId('native-embed-body')).not.toBeInTheDocument();
+      expect(screen.getByTestId('show-embed')).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('holds Play’s place while the tags are read: no press opens a held slot', () => {
       linkModeration.status = 'pending';
       renderSlow();

@@ -19,6 +19,7 @@ vi.mock('@/controllers/tag/tag', () => ({
     commitDeleteResource: vi.fn(),
     hasUnconfirmedResourceTags: vi.fn(),
     hasUnreadResourceTags: vi.fn(),
+    isReadingResourceTags: vi.fn(),
     getResourceTagsReadAt: vi.fn(),
     getCachedResourceTags: vi.fn(),
   },

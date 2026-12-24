@@ -71,6 +71,7 @@ describe('useResourceTags', () => {
     expect(TagController.subscribeResourceTags).toHaveBeenCalledWith(
       { uri: URI, viewerId: VIEWER, spellings },
       expect.any(Function),
+      expect.any(Function),
     );
     // A new array of the same spellings reads nothing again.
     expect(TagController.fetchResourceTags).toHaveBeenCalledTimes(1);
@@ -166,6 +167,7 @@ describe('useResourceTags', () => {
     await waitFor(() => expect(result.current.tags).toEqual(TAGS));
     expect(TagController.subscribeResourceTags).toHaveBeenCalledWith(
       { uri: URI, viewerId: VIEWER },
+      expect.any(Function),
       expect.any(Function),
     );
 

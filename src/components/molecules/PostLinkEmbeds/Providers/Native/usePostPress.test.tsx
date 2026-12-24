@@ -222,6 +222,30 @@ describe('usePostPress', () => {
     expect(state().open).toBe('true');
   });
 
+  it.each([
+    ['from the pill', VIDEO_POST, 'Play on x.com'],
+    ['inside the card', UNTOLD, 'Show post from x.com'],
+  ])('forgets a press %s once the resource is blurred: revealed, it waits for a new one', (_case, card, name) => {
+    const at = (status: UseResourceModerationResult['status']) => (
+      <Harness card={card} moderation={{ status, reveal: vi.fn() }} />
+    );
+    const { rerender } = render(at('clear'));
+    fireEvent.click(screen.getByRole('button', { name }));
+    const embed = screen.getByTestId('platform-embed');
+
+    // Tags that are only read again unload nothing
+    rerender(at('pending'));
+    expect(screen.getByTestId('platform-embed')).toBe(embed);
+
+    rerender(at('blurred'));
+    expect(state().open).toBe('false');
+    rerender(at('clear'));
+    expect(state().open).toBe('false');
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(state().open).toBe('true');
+  });
+
   it('holds the pill by the resource’s moderation: its place while the tags are read, a reveal while moderated', () => {
     const reveal = vi.fn();
     const { rerender } = render(<Harness card={VIDEO_POST} moderation={{ status: 'pending', reveal }} />);

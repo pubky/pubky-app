@@ -24,7 +24,11 @@ import {
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
-import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import {
+  ResourceMediaBlurred,
+  useForgetPressOnBlur,
+  useResourceMediaReveal,
+} from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
@@ -134,6 +138,7 @@ function ImageFileLinkCard({ url, actions }: { url: string; actions?: ReactNode 
   const [isOpen, setIsOpen] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
   const { status } = useResourceMediaReveal(useResourceMediaModeration());
+  useForgetPressOnBlur(status, () => setIsOpen(false));
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const card = (
@@ -209,6 +214,8 @@ export function MediaPreview({ url, type, actions }: { url: string; type: 'video
   const ui = useTranslations('GenericFilePreview');
   const [isOpen, setIsOpen] = useState(false);
   const { status } = useResourceMediaReveal(useResourceMediaModeration());
+  // That tap is the press of this card alone: any made before the blur, here or on another card of the file, is forgotten.
+  useForgetPressOnBlur(status, () => setIsOpen(false));
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const player =

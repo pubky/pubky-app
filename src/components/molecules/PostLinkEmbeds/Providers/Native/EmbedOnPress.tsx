@@ -11,6 +11,7 @@ import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.uti
 import { useIsRecentPost } from '@/molecules/PostLinkEmbeds/RecentPostContext';
 import { getResourceOwnLink, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { useForgetPressOnBlur } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { isPlayerRemoved } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
@@ -99,6 +100,8 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
     own: getResourceOwnLink(card),
     isOnScreen: isOnScreen && (!isReading || isSlow),
   });
+  // Blurred, the embed is closed (`NativeEmbedLinkCard`): nothing plays that keeps a card read later from showing.
+  useForgetPressOnBlur(moderation.status, () => setOpenedWithoutCard(false));
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
   return (
     <ResourceModerationProvider value={moderation}>

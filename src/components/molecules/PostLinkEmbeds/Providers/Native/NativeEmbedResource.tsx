@@ -25,6 +25,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { useForgetPressOnBlur } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { getCategoryPlayers } from '@/molecules/ResourcePlayer/playerCategories';
@@ -225,6 +226,8 @@ function NativeEmbedChoice({
     isOnScreen: isOnScreen && (!isReading || isSlow),
   });
   const held = moderation.status !== 'clear';
+  // Blurred, the embed opened in the link's own preview closes for good, as the one on our card (`usePostPress`).
+  useForgetPressOnBlur(moderation.status, () => setOpenedWithoutCard(false));
   // Our card for a video the card player cannot play from its own link, or for a post X cannot show:
   // a generic card, its other services (Also on) in the switch.
   const player = useCardPlayer(showsPlayer || (showsCard && (isVideo || failed)) ? card : null, url, actionSurface, {

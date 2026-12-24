@@ -276,6 +276,80 @@ describe('a moderated resource’s media', () => {
     expect(screen.getByTestId('resource-card-post-video')).toBeInTheDocument();
   });
 
+  describe('playing by a press when the moderator’s label is found', () => {
+    /** Every card below is of the one resource, whose status `to` sets from outside, or a tap on a blurred place. */
+    function Late({ children }: { children: ReactNode }) {
+      const [status, setStatus] = useState<TResourceModerationStatus>('clear');
+      return (
+        <ResourceModerationProvider
+          value={{ status, keepsLoaded: status === 'pending', reveal: () => setStatus('clear') }}
+        >
+          {(['clear', 'pending', 'blurred'] as const).map((next) => (
+            <button key={next} type="button" data-testid={`to-${next}`} onClick={() => setStatus(next)} />
+          ))}
+          {children}
+        </ResourceModerationProvider>
+      );
+    }
+    const to = (status: TResourceModerationStatus) => fireEvent.click(screen.getByTestId(`to-${status}`));
+
+    it('forgets the press on a post’s video: the reveal shows its still again', () => {
+      const video = { ...POST.media[0], kind: 'video' as const, videoUrl: 'https://video.example/a.mp4' };
+      render(
+        <Late>
+          <ResourcePost post={{ ...POST, media: [video] }} href="/resource?uri=x" />
+        </Late>,
+      );
+      fireEvent.click(screen.getByTestId('resource-card-post-play'));
+      expect(screen.getByTestId('resource-card-post-video')).toBeInTheDocument();
+
+      to('blurred');
+      expectNoMedia();
+      reveal();
+      expect(screen.queryByTestId('resource-card-post-video')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-post-play')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['audio', 'https://example.com/a.mp3', 'audio'],
+      ['video', 'https://example.com/a.mp4', 'video'],
+      ['image', 'https://example.com/a.jpg', '[data-testid="image-file-pressed"]'],
+    ])('plays only the %s file tapped, of two cards of it that both played', (type, url, player) => {
+      mocks.og.mockReturnValue({ metadata: { url, title: null, image: null, type }, isLoading: false, error: null });
+      render(
+        <Late>
+          <div data-testid="first">
+            <GenericPreview url={url} />
+          </div>
+          <div data-testid="second">
+            <GenericPreview url={url} />
+          </div>
+        </Late>,
+      );
+      const press = type === 'image' ? 'show-image' : 'show-embed';
+      for (const button of screen.getAllByTestId(press)) fireEvent.click(button);
+      const players = [...document.querySelectorAll(player)];
+      expect(players).toHaveLength(2);
+
+      // While a link that came later is read, each plays on
+      to('pending');
+      expect([...document.querySelectorAll(player)]).toEqual(players);
+      to('blurred');
+      expectNoMedia();
+      const second = within(screen.getByTestId('second'));
+      fireEvent.click(second.getByTestId('resource-media-blurred'));
+
+      expect(document.querySelectorAll(player)).toHaveLength(1);
+      expect(screen.getByTestId('second').querySelector(player)).not.toBeNull();
+      expect(within(screen.getByTestId('first')).getByTestId(press)).toHaveAttribute('aria-expanded', 'false');
+
+      // Blurred once more and revealed elsewhere: that tap is over too
+      to('blurred');
+      to('clear');
+      expect(document.querySelectorAll(player)).toHaveLength(0);
+    });
+  });
+
   it.each([
     ['an audio player', SONG],
     ['a video player', VIDEO],

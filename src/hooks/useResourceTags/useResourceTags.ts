@@ -130,18 +130,27 @@ export function useResourceTags(
     };
     // Another card of the same link (a post and its repost, the resource page) read or wrote: show
     // it here too. A write of this card's own in flight keeps its optimistic state until it settles.
-    const unsubscribe = TagController.subscribeResourceTags({ uri, viewerId, ...links }, (tags) => {
-      if (cancelled || pending.current.size > 0) return;
-      const partial = getPartial();
-      // A write on another card changed the shared answer; a full answer it came from stays full.
-      setSettled((state) => ({
-        key,
-        tags,
-        isTruncated: tags.length >= RESOURCE_TAGS_LIMIT || (state?.key === key && state.isTruncated),
-        isError: false,
-        partial,
-      }));
-    });
+    const unsubscribe = TagController.subscribeResourceTags(
+      { uri, viewerId, ...links },
+      (tags) => {
+        if (cancelled || pending.current.size > 0) return;
+        const partial = getPartial();
+        // A write on another card changed the shared answer; a full answer it came from stays full.
+        setSettled((state) => ({
+          key,
+          tags,
+          isTruncated: tags.length >= RESOURCE_TAGS_LIMIT || (state?.key === key && state.isTruncated),
+          isError: false,
+          partial,
+        }));
+      },
+      () => {
+        if (cancelled) return;
+        // Another reader's read of a link ended without an answer: the same tags, but what waited for it goes on.
+        const partial = getPartial();
+        setSettled((state) => (state?.key === key ? { ...state, partial } : state));
+      },
+    );
     TagController.fetchResourceTags({ uri, viewerId, ...links, ...(spellingsByUri ? { spellingsByUri } : {}) }).then(
       (tags) => {
         isReading = false;

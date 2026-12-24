@@ -46,6 +46,10 @@ const areSpellingsAsked = (spellingsByUri: boolean) => spellingsByUri || NexusRe
 
 /** Optimistic writes and conditional compensation share their operation ID in IndexedDB. */
 export class TagApplication {
+  /** The links that answered without the moderator's label, and when, to be written once the write under way has ended. */
+  private static goneNotes = new Map<string, number>();
+  private static isNotingGone = false;
+
   static getViewerMutations({ taggedKind, taggedId, taggerId }: TViewerTagMutationsParams) {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
   }
@@ -195,12 +199,29 @@ export class TagApplication {
     if (answeredAt === undefined || answeredAt === before) return tags;
     if (!isModerationConfigured() || this.hasUnreadResourceTags(key)) return tags;
     if (detectModerationFromTags(NexusResourceService.getCachedTags(key))) return tags;
-    const note = () => LocalModerationService.endResourceLabels([{ link: key.uri, answeredAt, isReading: true }]);
-    // Not waited for. A failure is reported by the service (`Err.*`), and tried once more: no other card may read it.
-    note()
-      .catch(note)
-      .catch(() => {});
+    // Not waited for.
+    this.goneNotes.set(key.uri, answeredAt);
+    void this.writeGoneNotes();
     return tags;
+  }
+
+  /**
+   * Writes the notes, one call at a time: each looks through every record stored, so what a batch of links answers, or
+   * several readers of one link, goes into one. A failure is reported by the service (`Err.*`), and tried once more: no
+   * other card may read the link.
+   */
+  private static async writeGoneNotes(): Promise<void> {
+    if (this.isNotingGone) return;
+    this.isNotingGone = true;
+    while (this.goneNotes.size > 0) {
+      const answers = [...this.goneNotes].map(([link, answeredAt]) => ({ link, answeredAt, isReading: true }));
+      this.goneNotes.clear();
+      const note = () => LocalModerationService.endResourceLabels(answers);
+      await note()
+        .catch(note)
+        .catch(() => {});
+    }
+    this.isNotingGone = false;
   }
 
   /**
@@ -227,6 +248,11 @@ export class TagApplication {
       );
   }
 
+  /** Whether the link is being read, by any reader, whatever is kept of it (`NexusResourceService.isReadingTags`). */
+  static isReadingResourceTags({ uri, viewerId }: { uri: string; viewerId?: string | null }): boolean {
+    return NexusResourceService.isReadingTags({ uri, viewerId });
+  }
+
   /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings = [] }: TResourceTagsRead): boolean {
     return [uri, ...spellings].some((link) => NexusResourceService.hasUnconfirmedTags({ uri: link, viewerId }));
@@ -235,13 +261,14 @@ export class TagApplication {
   /**
    * Every later change of the shared answer `fetchResourceTags` reads; returns the unsubscribe. With
    * `spellings`, a change of any spelling's answer, merged with the other answers read (a spelling
-   * whose read failed has none and is left out).
+   * whose read failed has none and is left out). `onUnanswered`: a read of one of them ended with no answer to keep.
    */
   static subscribeResourceTags(
     { uri, viewerId, spellings = [] }: TResourceTagsRead,
     listener: (tags: NexusTag[]) => void,
+    onUnanswered?: () => void,
   ): () => void {
-    if (spellings.length === 0) return NexusResourceService.subscribeTags({ uri, viewerId }, listener);
+    if (spellings.length === 0) return NexusResourceService.subscribeTags({ uri, viewerId }, listener, onUnanswered);
     const links = [uri, ...spellings];
     const onChange = () => {
       const answers = links
@@ -249,7 +276,9 @@ export class TagApplication {
         .filter((tags): tags is NexusTag[] => tags !== undefined);
       listener(mergeResourceTags(answers));
     };
-    const unsubscribes = links.map((link) => NexusResourceService.subscribeTags({ uri: link, viewerId }, onChange));
+    const unsubscribes = links.map((link) =>
+      NexusResourceService.subscribeTags({ uri: link, viewerId }, onChange, onUnanswered),
+    );
     return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
   }
 

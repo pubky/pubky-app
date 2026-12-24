@@ -96,6 +96,30 @@ describe('PostLinkEmbeds, a platform link written into the composer’s text (`E
     },
   );
 
+  it.each([
+    ['YouTube video', YOUTUBE, 'Play on YouTube', 'iframe'],
+    ['X post', X_POST, 'Show on x.com', '[data-testid="twitter-tweet"]'],
+  ])(
+    'forgets the press on a %s once the moderator’s label is found: the reveal shows the press again, not the embed',
+    async (_, link, name, embed) => {
+      const { rerender } = render(<PostLinkEmbeds content={`Watch ${link}`} isComposing />);
+      fireEvent.click(await screen.findByRole('button', { name }));
+      expect(document.querySelector(embed)).not.toBeNull();
+
+      nexus.tags = [NUDITY];
+      rerender(<PostLinkEmbeds content={`Watch ${link}`} isComposing />);
+      const pill = await screen.findByTestId('reveal-embed');
+      expect(document.querySelector(embed)).toBeNull();
+
+      await act(async () => {
+        fireEvent.click(pill);
+      });
+      expect(document.querySelector(embed)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(document.querySelector(embed)).not.toBeNull();
+    },
+  );
+
   it('makes a moderated link’s pill a reveal alone; revealed, it is the Play', async () => {
     nexus.tags = [NUDITY];
     render(<PostLinkEmbeds content={`Watch ${YOUTUBE}`} isComposing />);
@@ -201,8 +225,16 @@ describe('PostLinkEmbeds, a platform link written into the composer’s text (`E
       answers[`|${SHARE}`] = [NUDITY];
       rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
 
-      expect(await screen.findByTestId('reveal-embed')).toHaveAccessibleName('Show moderated content');
+      // Nothing plays that keeps the link's own card: the late card takes its place, its drawn player blurred
+      const blurred = await screen.findByTestId('resource-media-blurred');
       expect(document.querySelector('iframe')).toBeNull();
+
+      // The press from before is over: the reveal shows the Play alone
+      await act(async () => {
+        fireEvent.click(blurred);
+      });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(screen.getByTestId('player-facade')).toBeInTheDocument();
     });
 
     it.each([

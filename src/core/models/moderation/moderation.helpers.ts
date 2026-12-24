@@ -48,6 +48,26 @@ export const toResourceRecordPrefix = (resource: string): string => `${resource}
 export const toResourceRecordId = (resource: string, link: string): string =>
   `${toResourceRecordPrefix(resource)}${link}`;
 
+/** The id of what is kept of a link whose label is gone, for every resource. */
+export const toGoneRecordId = (link: string): string => toResourceRecordId('', link);
+
+/** When the label was last gone from each link, as stored once its records were removed. */
+export function getGoneAt(records: readonly ModerationModelSchema[]): Map<string, number> {
+  return new Map(
+    records.flatMap(({ type, link, gone_at }) =>
+      type === ModerationType.RESOURCE_GONE && link && gone_at !== undefined ? [[link, gone_at] as const] : [],
+    ),
+  );
+}
+
+/**
+ * Whether a label found at `foundAt` is known to be gone since (`getGoneAt`): it is from an answer older than the one
+ * that removed its records, so it is not stored again, nor is a tap on it.
+ */
+export function isLabelGone(goneAt: number | undefined, foundAt = 0): boolean {
+  return isFoundSince(goneAt, foundAt);
+}
+
 /**
  * Whether the label was found on a link after that link gave the answer at hand: another tab, with answers of its own,
  * has found it meanwhile, so an answer without the label says nothing of it. A time still to come is of a clock set back
@@ -76,7 +96,7 @@ export function getResourceLabels(
 ): Map<string, TResourceLabel> {
   const labels = new Map<string, TResourceLabel>();
   for (const { link, ...record } of records) {
-    if (!link) continue;
+    if (!link || record.type !== ModerationType.RESOURCE) continue;
     const { id, is_blurred, is_shown_along: isShownAlong } = record;
     const isRevealed = !is_blurred && resources.some((resource) => id === toResourceRecordId(resource, link));
     labels.set(

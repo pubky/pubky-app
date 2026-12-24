@@ -104,6 +104,8 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     };
   };
   const stored = () => storedFor(URI);
+  /** How many labels are stored, on any link for any resource; not the links kept as gone. */
+  const countLabels = () => ModerationModel.table.where('type').equals(ModerationType.RESOURCE).count();
   const put = (resource: string, link: string, isBlurred = true) =>
     ModerationModel.table.put({
       id: toResourceRecordId(resource, link),
@@ -172,6 +174,66 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     expect(media()).toBeNull();
     expect(overlay()).toBeInTheDocument();
     expect(await stored()).toMatchObject({ is_blurred: true });
+  });
+
+  describe('blurred, the read of its other link having failed, while both are read again', () => {
+    /** Another reader of the two links (a card's footer after a write) reads them again. */
+    const readAgain = async () => {
+      expectReads();
+      for (const uri of LINKS) {
+        void NexusResourceService.fetchTagsByUri({ uri, viewerId: null, fresh: true }).catch(() => {});
+      }
+      await settle();
+    };
+    beforeEach(async () => {
+      card();
+      await answer[URI](['nudity']);
+      await answer[ALIAS]('fails');
+      expect(overlay()).toBeInTheDocument();
+      expect(NexusResourceService.getCachedTags({ uri: ALIAS, viewerId: null })).toBeUndefined();
+      await readAgain();
+      // The label is gone from the first link, and may have moved to the other, of which no answer is kept
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it('mounts nothing where the other link answers with the label', async () => {
+      await answer[ALIAS](['nudity']);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(await stored()).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+    });
+
+    it.each([[[]], ['fails']] as const)('mounts its media, once, where it answers %j', async (labels) => {
+      await answer[ALIAS](labels as [] | 'fails');
+      expect(media()).toBeInTheDocument();
+      expect(onMedia).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('lets go of a blur whose other link’s read waits, its next try paused by a hidden tab', async () => {
+    card();
+    await answer[URI](['nudity']);
+    await answer[ALIAS]('fails');
+    expect(overlay()).toBeInTheDocument();
+    expectReads();
+    const read = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    // A failure that is tried again, unlike `answer`'s
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      new URL(String(input)).searchParams.get('uri') === ALIAS ? new Response('', { status: 503 }) : read(input, init),
+    );
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    for (const uri of LINKS) {
+      void NexusResourceService.fetchTagsByUri({ uri, viewerId: null, fresh: true }).catch(() => {});
+    }
+    await settle();
+    await answer[URI]([]);
+    expect(overlay()).toBeInTheDocument();
+    expect(onMedia).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(media()).toBeInTheDocument(), { timeout: 4000 });
+    expect(onMedia).toHaveBeenCalledTimes(1);
   });
 
   it('holds a new resource’s media until every link has answered', async () => {
@@ -608,7 +670,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       const first = card(true, ALIAS);
       await answer[URI]([]);
       await answer[ALIAS]([]);
-      await waitFor(async () => expect(await ModerationModel.table.count()).toBe(0));
+      await waitFor(async () => expect(await countLabels()).toBe(0));
       expect(media()).toBeInTheDocument();
 
       // Set again: read by another card while this one is shown, then by a new one after a reload
@@ -804,7 +866,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       const reader = card(true, URI);
       for (const link of LINKS) await answer[link]([]);
       await waitFor(() => expect(media()).toBeInTheDocument());
-      await waitFor(async () => expect(await ModerationModel.table.count()).toBe(0));
+      await waitFor(async () => expect(await countLabels()).toBe(0));
       reader.unmount();
       onMedia.mockClear();
       reload();
@@ -1614,7 +1676,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
           expect(media()).toBeInTheDocument();
         }
         expect(onMedia).not.toHaveBeenCalled();
-        expect(await ModerationModel.table.count()).toBe(0);
+        expect(await countLabels()).toBe(0);
       });
 
       it('keeps the moderator’s own reveal of a label they set on the page meanwhile', async () => {
@@ -1692,7 +1754,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
       it('shows the media once all have answered without the label, and leaves nothing stored', async () => {
         await leaveEarly(ALIAS, [ALIAS]);
         await visit(URI, [ALIAS], null, async () => expect(media()).toBeInTheDocument());
-        expect(await ModerationModel.table.count()).toBe(0);
+        expect(await countLabels()).toBe(0);
       });
 
       it('takes nothing away from a card that plays while the other link is still read', async () => {
@@ -1710,7 +1772,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         expect(media()).toBeInTheDocument();
         await answer[URI]([]);
         expect(media()).toBeInTheDocument();
-        expect(await ModerationModel.table.count()).toBe(0);
+        expect(await countLabels()).toBe(0);
       });
 
       it('ends a label shown along with it too, once the revealed one is found again', async () => {
@@ -1791,6 +1853,120 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         expect(within(page.container).queryByTestId('media')).toBeNull();
         expect(overlay()).toBeInTheDocument();
         expect(onMedia).toHaveBeenCalledTimes(1);
+      });
+
+      describe('that read the label gone, while a tab left open still shows it by its older answer', () => {
+        /** This tab's card, blurred by an answer the other tab's newer one has made old: that tab is closed again. */
+        const openStale = async (uri: string, others: string[], labelled = [uri]) => {
+          reload();
+          const page = open(uri, others);
+          for (const link of [uri, ...others]) await answer[link](labelled.includes(link) ? ['nudity'] : []);
+          expect(overlay()).toBeInTheDocument();
+          const openElsewhere = await openTab();
+          expectReads();
+          const elsewhere = openElsewhere(uri, others);
+          for (const link of [uri, ...others]) await answer[link]([]);
+          expect(within(elsewhere.container).getByTestId('media')).toBeInTheDocument();
+          elsewhere.unmount();
+          await settle();
+          onMedia.mockClear();
+          return page;
+        };
+        const CARDS: [string, string, string[], string[]][] = [
+          ['a link alone', URI, [], [URI]],
+          ['the first of two links', URI, [ALIAS], [URI]],
+          ['the second of two links', URI, [ALIAS], [ALIAS]],
+          ['a share link and its own link', ALIAS, [URI], LINKS],
+        ];
+
+        it.each(CARDS)(
+          'stores neither the label nor a tap on it: set again, it blurs (%s)',
+          async (_on, uri, others, on) => {
+            const page = await openStale(uri, others, on);
+            // Its own answer still has the label, which is not stored again for the others
+            expect(overlay()).toBeInTheDocument();
+            expect(await countLabels()).toBe(0);
+
+            const writes = vi.spyOn(ModerationController, 'syncResource');
+            await tap();
+            expect(onMedia).toHaveBeenCalledTimes(1);
+            expect(await countLabels()).toBe(0);
+            // Nor is that asked for
+            expect(writes).not.toHaveBeenCalled();
+            page.unmount();
+
+            for (const link of LINKS) {
+              await visit(link, [other(link)], on[0], async () => {
+                expect(overlay()).toBeInTheDocument();
+                expect(onMedia).not.toHaveBeenCalled();
+              });
+            }
+            expect(await reveals()).toEqual([]);
+          },
+        );
+
+        it.each(CARDS)(
+          'blurs its own card too once it reads the label set again (%s)',
+          async (_on, uri, others, on) => {
+            const page = await openStale(uri, others, on);
+            await tap();
+            expectReads();
+            for (const link of [uri, ...others]) {
+              void NexusResourceService.fetchTagsByUri({ uri: link, viewerId: null, fresh: true }).catch(() => {});
+            }
+            await settle();
+            for (const link of [uri, ...others]) await answer[link](on.includes(link) ? ['nudity'] : []);
+            expect(overlay()).toBeInTheDocument();
+            expect(onMedia).toHaveBeenCalledTimes(1);
+            expect(await stored()).toMatchObject({ is_blurred: true, along: [] });
+
+            // This label's own tap is stored, and lasts
+            await tap();
+            page.unmount();
+            await visit(uri, others, on[0], async () => expect(media()).toBeInTheDocument());
+          },
+        );
+
+        it('blurs its own card at once where the store cannot keep the label set again', async () => {
+          await openStale(URI, []);
+          await tap();
+          expect(media()).toBeInTheDocument();
+          vi.spyOn(ModerationController, 'syncResource').mockRejectedValue(new Error('full'));
+          expectReads();
+          void NexusResourceService.fetchTagsByUri({ uri: URI, viewerId: null, fresh: true }).catch(() => {});
+          await settle();
+          await answer[URI](['nudity']);
+          expect(overlay()).toBeInTheDocument();
+        });
+
+        it('keeps a tap made before the other tab read the label gone from revealing one set again', async () => {
+          reload();
+          const page = open(URI);
+          await answer[URI](['nudity']);
+          await tap();
+          const openElsewhere = await openTab();
+          expectReads();
+          const elsewhere = openElsewhere(URI);
+          await answer[URI]([]);
+          elsewhere.unmount();
+          // What was tapped plays on by its own unchanged answer, and is not stored again
+          expect(media()).toBeInTheDocument();
+          expect(await countLabels()).toBe(0);
+          page.unmount();
+          await visit(URI, [], URI, async () => {
+            expect(overlay()).toBeInTheDocument();
+            expect(onMedia).not.toHaveBeenCalled();
+          });
+        });
+
+        it('keeps one small record of each such link, however often its label comes and goes', async () => {
+          for (let round = 0; round < 3; round += 1) {
+            await visit(URI, [ALIAS], ALIAS);
+            await visit(URI, [ALIAS], null);
+          }
+          expect(await countLabels()).toBe(0);
+          expect(await ModerationModel.table.count()).toBe(1);
+        });
       });
 
       it('leaves a blur of a label found since its own answer without it, and writes come to an end', async () => {
@@ -2648,9 +2824,10 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         await settle();
         await settle();
         expect(writes).toBe(settled);
-        // The other tab's label kept here too, its removal under both links, once, and what that tab stores again
+        // The other tab's label kept here too, its removal under both links, once, and that it is gone
         expect(writes).toBeLessThanOrEqual(4);
-        expect(await ModerationModel.table.get(toResourceRecordId(URI, URI))).toMatchObject({ is_blurred: true });
+        // What that tab still has by its older answer is not stored again
+        expect(await ModerationModel.table.get(toResourceRecordId(URI, URI))).toBeUndefined();
         ModerationModel.table.hook('creating').unsubscribe(count);
         ModerationModel.table.hook('deleting').unsubscribe(count);
         // This tab knows the label gone there, the other one not before it reads again
@@ -2703,7 +2880,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
         }
 
         await visit(ALIAS, [URI], null);
-        expect(await ModerationModel.table.count()).toBe(0);
+        expect(await countLabels()).toBe(0);
         (await openPage()).unmount();
         expect(onMedia).toHaveBeenCalledTimes(1);
       },
@@ -2989,7 +3166,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
           feedCard();
           await answer[ALIAS]([]);
           expect(media()).toBeInTheDocument();
-          expect(await ModerationModel.table.count()).toBe(0);
+          expect(await countLabels()).toBe(0);
         });
       });
 
@@ -3247,7 +3424,7 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     expect(onMedia).not.toHaveBeenCalled();
     for (const link of [page.uri, ...page.spellings]) await answer[link]([]);
     await waitFor(() => expect(media()).toBeInTheDocument());
-    expect(await ModerationModel.table.count()).toBe(0);
+    expect(await countLabels()).toBe(0);
   });
 
   it('ends a reveal made on a tracked share link once the page of its own link reads its label gone', async () => {

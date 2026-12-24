@@ -621,6 +621,11 @@ one that is known is not revealed. What one link answers never lifts the blur of
   (`TagApplication.fetchResourceTags`) keeps each such answer with the record as it comes (`gone_at`), whether or not a
   card is left to show it. A blur stays. Of a reveal, also one tapped only after that, the card that is still reading goes on as it was; for any other the reveal is over, so one opened
   later loads nothing until its links have answered, and a label found on that link again is blurred.
+- **Remembered as gone.** When a link's records are removed, one small record per link keeps since when its label is gone
+  (`ModerationType.RESOURCE_GONE`, `toGoneRecordId`): never a label itself, and nothing is kept of a link that had none. A
+  tab left open may still have the label by an answer older than that. It stays blurred by that answer, but neither the
+  label nor a tap on it is stored (`isLabelGone`, checked in the transaction): the tap shows the media there (once the card's other links
+  have answered), and a label set again is blurred everywhere, on that card too once it reads it.
 
 Two tabs read the tags each on its own and share the records: a record carries when its label was found (`found_at`, the
 time of that answer, `TagController.getResourceTagsReadAt`), and an answer from before that says nothing of it
@@ -635,7 +640,9 @@ configured), then `clear` or `blurred`; with no moderation id, or the viewer's "
 `clear` at once. A label in any answer blurs at once, as does one in an answer kept from before while the links are read
 (`kept`); once the read is over, a link without an answer is taken for clear unless a record says otherwise. Where the
 records cannot be read either, the media waits for a tap. A blurred card stays so while a link of it is read again, as the
-label may have moved there. A link found `clear` is `pending` again when its card brings a link it was not read on, its
+label may have moved there: by whichever reader of that link (`TagController.isReadingResourceTags`), and also where no
+answer of it is kept, its last read having failed. There a read that ends unanswered, or is
+paused (offline, a hidden tab), lets go of it. A link found `clear` is `pending` again when its card brings a link it was not read on, its
 own link or another spelling: the card's media waits for the tags of all of them and the records of both, while what the
 link had loaded before stays (`keepsLoaded`: a place keeps the image it shows, `useResourceMediaReveal`, its press
 loading nothing until then, and `pending` never unloads a loaded player).
@@ -714,7 +721,10 @@ frame and closes nothing, and the episode plays on in the dock beside it until t
 A show's row that the episode's own label blurs closes the episode as the episode's own card does (`blurredBy`). What a
 row blurred by its show alone leaves playing is an episode started from the episode's own card, whose moderation is the
 episode's: the row takes no frame of it and shows its reveal alone. A frame in the dock
-with no card of its resource on the page plays on until Close: nothing there reads its tags. Only `blurred` unloads,
+with no card of its resource on the page plays on until Close: nothing there reads its tags. The press that loaded it is over with
+it: the reveal shows the media as before any press, its Play again. So every press kept above the blurred place is
+forgotten there (`useForgetPressOnBlur`: a platform link's own card and its owner, `usePostPress`, a post look's video, a
+media or image file's card); only a tap on a file's own blurred place is a press, of that card alone. Only `blurred` unloads,
 and `blurred` is a settled answer (`pending` until the records under both links are read; a stored
 record answers before the tags), so tags or records that are only read (a card just mounted, the card's other links
 arrived) unload nothing and

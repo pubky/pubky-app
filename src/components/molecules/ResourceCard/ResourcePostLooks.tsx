@@ -31,7 +31,11 @@ import {
   REMAINING_OVERLAY_CLASS,
 } from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
 import { getShowPostLabel } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
-import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import {
+  ResourceMediaBlurred,
+  useForgetPressOnBlur,
+  useResourceMediaReveal,
+} from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { PostContentWarning } from './PostContentWarning';
 import { type TResourcePost } from './ResourcePost';
@@ -235,6 +239,8 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
   const [revealed, setRevealed] = useState(!post.sensitive);
   const sources = post.media.map(({ src, videoUrl }) => src ?? videoUrl ?? '').join('\n');
   const moderation = useResourceMediaReveal(useResourceMediaModeration(), undefined, sources);
+  // Blurred while it plays: the reveal shows the post's media again, the video waiting for a new press.
+  useForgetPressOnBlur(moderation.status, () => setPlaying(null));
   const shown = getShownPostMedia(network, post.media);
   if (shown.length === 0) return null;
   const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;

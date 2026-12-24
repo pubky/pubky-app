@@ -5,7 +5,7 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { ModerationModelSchema } from '@/models/moderation/moderation.schema';
 import { RecordModelBase } from '@/models/shared/base/record/baseRecord';
-import { toResourceRecordId, toResourceRecordPrefix } from './moderation.helpers';
+import { toGoneRecordId, toResourceRecordId, toResourceRecordPrefix } from './moderation.helpers';
 import { ModerationType } from './moderation.schema';
 
 export class ModerationModel extends RecordModelBase<string, ModerationModelSchema> implements ModerationModelSchema {
@@ -50,16 +50,21 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
 
   /**
    * What is stored for a resource: every record under `resources`, the links its cards read their tags on, and each of
-   * `links`' own, which it reads along. Both reads are issued at once, so a live query observes the two.
+   * `links`' own, which it reads along; and where the label of one of these is gone, since when (`RESOURCE_GONE`). Both
+   * reads are issued at once, so a live query observes the two.
    */
   static async findOfResource(resources: string[], links: string[]): Promise<ModerationModelSchema[]> {
     try {
       const along = links.filter((link) => !resources.includes(link)).map((link) => toResourceRecordId(link, link));
+      const gone = [...new Set([...resources, ...links])].map(toGoneRecordId);
       const found = await Promise.all([
         this.table.where('id').startsWithAnyOf(resources.map(toResourceRecordPrefix)).toArray(),
-        this.table.where('id').anyOf(along).toArray(),
+        this.table
+          .where('id')
+          .anyOf([...along, ...gone])
+          .toArray(),
       ]);
-      return found.flat().filter(({ type }) => type === ModerationType.RESOURCE);
+      return found.flat().filter(({ type }) => type !== ModerationType.POST && type !== ModerationType.PROFILE);
     } catch (error) {
       throw Err.database(DatabaseErrorCode.QUERY_FAILED, `Failed to find resource records in ${this.table.name}`, {
         service: ErrorService.Local,

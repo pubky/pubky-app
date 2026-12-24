@@ -8,6 +8,7 @@ import { extractYouTubeVideoId } from '@/libs/utils/videoUrl';
 import { getLinkHost } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { useForgetPressOnBlur } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { getPlayerTarget } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { ModeratedPlayOnPill } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
@@ -25,7 +26,7 @@ interface NativeEmbedLinkCardProps {
   renderEmbed: () => ReactNode;
   /** The post's footer for the link (`ResourceActions`), when it is the post's embed. */
   actions?: ReactNode;
-  /** Whether the embed is open, when the caller keeps it (it may close it: an embed X cannot show). */
+  /** Whether the embed is open, when the caller keeps it (it may close it: an embed X cannot show, a blurred link). */
   open?: boolean;
   /** Told when the press opens or closes the embed. */
   onOpen?: (isOpen: boolean) => void;
@@ -39,7 +40,8 @@ interface NativeEmbedLinkCardProps {
  * inside the card, in the image's place, a video started by that press; the same pill closes it,
  * back to the card. Nothing is asked from the platform before the press. The pill is held by the
  * resource's moderation (`ModeratedPlayOnPill`, the scope above): its place while the tags are read, and
- * for a moderated link the reveal alone, so a press never opens a held slot.
+ * for a moderated link the reveal alone, so a press never opens a held slot; an embed open when the link is
+ * blurred is closed, its reveal showing Play again.
  */
 export function NativeEmbedLinkCard({ link, kind, renderEmbed, actions, open, onOpen }: NativeEmbedLinkCardProps) {
   const ui = useTranslations('NativeEmbedLinkCard');
@@ -49,6 +51,7 @@ export function NativeEmbedLinkCard({ link, kind, renderEmbed, actions, open, on
   // On the post card's surface (a collection's item, a quoted post) the pill is the post's own.
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
   const moderation = useResourceMediaModeration();
+  useForgetPressOnBlur(moderation.status, () => setIsOpen(false));
   const isVideo = kind === 'video';
   // No card, so no site from Pinakes: a link one of the app's players plays is named by that player
   // (as its row in Players), any other by its host, else as written.

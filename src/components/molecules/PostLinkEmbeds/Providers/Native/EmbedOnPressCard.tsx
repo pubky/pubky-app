@@ -8,6 +8,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { useForgetPressOnBlur } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { isPlayable } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
@@ -55,6 +56,8 @@ export function EmbedOnPressCard({
   const isSlow = useSlowRead(props.link, isReading, PINAKES_SLOW_READ_MS);
   // Closed for good by the removal: put back in Players, the platform's embed waits for a new press.
   if (props.platformRemoved && openedWithoutCard) setOpenedWithoutCard(false);
+  // So does a blur, as in `EmbedOnPress`.
+  useForgetPressOnBlur(useResourceMediaModeration().status, () => setOpenedWithoutCard(false));
   if (isReading && !isSlow && !openedWithoutCard) return <ResourceCardSkeleton />;
   if (!card || openedWithoutCard) {
     return (
