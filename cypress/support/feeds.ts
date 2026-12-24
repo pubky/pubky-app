@@ -11,13 +11,22 @@ export const selectFeedFilter = (group: FeedFilterGroup, toggleDataCy: string) =
 };
 
 // The feed tab strip scrolls horizontally on phones, so bring a tab into view before using it.
+// Phones hide the header and strip on scroll down, and keep them shown near the top of the page.
+// Scroll to the top first, then query the tab again: a chain held across cy.scrollTo yields the window.
 export const getFeedNavigationItem = (selector: string) => {
+  if (isMobile()) cy.scrollTo('top', { ensureScrollable: false });
+
   const item = cy.get('[data-cy="feed-navigation"]').find(selector);
   return isMobile() ? item.scrollIntoView() : item;
 };
 
+// A click retry calls scrollIntoView on its own. On phones that window scroll toggles the bars,
+// so click a control that is already in view without scrolling again.
+const clickFeedNavigationControl = (control: Cypress.Chainable<JQuery<HTMLElement>>) =>
+  isMobile() ? control.click({ scrollBehavior: false }) : control.click();
+
 export const openCreateFeedDialog = () => {
-  getFeedNavigationItem('[data-cy="feed-navigation-create-btn"]').should('be.visible').click();
+  clickFeedNavigationControl(getFeedNavigationItem('[data-cy="feed-navigation-create-btn"]').should('be.visible'));
   cy.get('[data-cy="custom-feed-dialog"]').should('be.visible').and('contain.text', 'Create Feed');
 };
 
@@ -26,13 +35,17 @@ export const openEditFeedDialog = (feedName: string) => {
   // Phones only render the pencil on the active tab.
   if (isMobile()) {
     const tab = `[data-cy="feed-navigation-custom-tab"][aria-label="${feedName}"]`;
-    getFeedNavigationItem(tab).click();
+    clickFeedNavigationControl(getFeedNavigationItem(tab));
     cy.get('[data-cy="feed-navigation"]').find(tab).should('have.attr', 'aria-current', 'page');
   }
   // On a desktop with hover the pencil stays transparent and ignores the pointer until its tab is
   // hovered or holds focus, so reveal it with focus as a keyboard user would.
   cy.get('[data-cy="feed-navigation"]').find(pencil).focus();
-  cy.get('[data-cy="feed-navigation"]').find(pencil).filter(':visible').should('have.length', 1).click();
+  // The pencil is not reached through getFeedNavigationItem, so pin the bars here too.
+  if (isMobile()) cy.scrollTo('top', { ensureScrollable: false });
+  clickFeedNavigationControl(
+    cy.get('[data-cy="feed-navigation"]').find(pencil).filter(':visible').should('have.length', 1),
+  );
   cy.get('[data-cy="custom-feed-dialog"]').should('be.visible').and('contain.text', 'Edit Feed');
 };
 
@@ -92,7 +105,7 @@ export const resetHomeFeedToAllRecent = () => {
 };
 
 export const goToHomeFeedTab = () => {
-  getFeedNavigationItem('[data-cy="feed-navigation-home-tab"]').click();
+  clickFeedNavigationControl(getFeedNavigationItem('[data-cy="feed-navigation-home-tab"]'));
   cy.location('pathname').should('eq', '/home');
   waitForFeedToLoad();
 };
