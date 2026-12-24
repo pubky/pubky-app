@@ -75,6 +75,27 @@ describe('mergeResourceLabels', () => {
       { ...revealed, foundAt: 9 },
       { ...revealed, foundAt: 9 },
     ],
+    ['a reveal whose label is gone since', { ...revealed, goneAt: 5 }, blurred, { ...revealed, goneAt: 5 }],
+    ['a tap on a label that is gone since', { ...blurred, goneAt: 5 }, revealed, { ...revealed, goneAt: 5 }],
+    ['a blur of a label found again', { ...blurred, goneAt: 5 }, { foundAt: 9 }, { ...blurred, foundAt: 9 }],
+    [
+      'a reveal of a label put into the answer that was without it',
+      { ...revealed, goneAt: 5 },
+      { ...revealed, foundAt: 5 },
+      { ...revealed, foundAt: 5 },
+    ],
+    [
+      'none of its own where the label was found again after that',
+      { ...revealed, goneAt: 5 },
+      { foundAt: 9 },
+      { ...shown, foundAt: 9 },
+    ],
+    [
+      'a later reveal of the label found again',
+      { ...revealed, goneAt: 5 },
+      { ...revealed, foundAt: 9 },
+      { ...revealed, foundAt: 9 },
+    ],
   ])('%s, whichever comes first', (_name, a, b, expected) => {
     expect(mergeResourceLabels(a, b)).toEqual(expected);
     if (a) expect(mergeResourceLabels(b as typeof a, a)).toEqual(expected);

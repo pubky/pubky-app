@@ -54,6 +54,13 @@ export interface ModerationModelSchema {
    * their reveal is of. An answer of that link without the tag from between the two ends the reveal, and leaves the tag.
    */
   revealed_at?: number;
+
+  /**
+   * Resources only, not indexed: when that link last answered in full without the tag, while nobody has had the answers of
+   * the resource's other links yet (the page was left before). A reveal of the tag found before that, also one made since,
+   * ends once the tag is found again.
+   */
+  gone_at?: number;
 }
 
 /**

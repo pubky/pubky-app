@@ -20,6 +20,7 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
   is_shown_along?: boolean;
   found_at?: number;
   revealed_at?: number;
+  gone_at?: number;
 
   constructor(data: ModerationModelSchema) {
     super(data);
@@ -30,6 +31,7 @@ export class ModerationModel extends RecordModelBase<string, ModerationModelSche
     this.is_shown_along = data.is_shown_along;
     this.found_at = data.found_at;
     this.revealed_at = data.revealed_at;
+    this.gone_at = data.gone_at;
   }
 
   /** The records of one type, by its index. */

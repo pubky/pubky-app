@@ -438,6 +438,95 @@ describe('LocalModerationService', () => {
       },
     );
 
+    describe('an answer without the label while the resource’s other links are still read', () => {
+      const note = (answeredAt: number, link = own) =>
+        LocalModerationService.endResourceLabels([{ link, answeredAt, isReading: true }]);
+
+      it('should be kept with every record of it, the latest one, and leave each as it is', async () => {
+        for (const resource of both) await put(resource, own, false, 5);
+        await put(third, own, true, 5);
+        await put(own, share, false, 5, { is_shown_along: true });
+        for (const answeredAt of [4, 10, 8]) {
+          await note(answeredAt);
+          await note(answeredAt, share);
+        }
+        for (const resource of both) {
+          expect(await get(resource, own)).toMatchObject({ is_blurred: false, found_at: 5, gone_at: 10 });
+        }
+        expect(await get(third, own)).toMatchObject({ is_blurred: true, found_at: 5, gone_at: 10 });
+        expect(await get(own, share)).toMatchObject({ is_blurred: false, is_shown_along: true, gone_at: 10 });
+
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 10 }]);
+        // Blurred, as no reveal is left beside it
+        expect(await count()).toBe(1);
+        expect(await get(own, share)).toMatchObject({ is_blurred: true });
+      });
+
+      it('should end a reveal of the label from before that is made only after it', async () => {
+        await put(own, own, true, 5);
+        await note(10);
+        await LocalModerationService.revealResource([own], [{ link: own, foundAt: 5 }]);
+        expect(await get(own, own)).toMatchObject({ is_blurred: false, gone_at: 10 });
+        await LocalModerationService.syncResource([own], [own], [{ link: own, foundAt: 20 }]);
+        expect(await get(own, own)).toMatchObject({ is_blurred: true, found_at: 20 });
+      });
+
+      it('should leave a label shown along beside it as it is while another resource’s label ends', async () => {
+        await put(own, own, false, 5);
+        await put(own, share, false, 5, { is_shown_along: true });
+        await put(third, third, true, 5);
+        await note(10);
+        await LocalModerationService.endResourceLabels([{ link: third, answeredAt: 20 }]);
+        expect(await get(own, share)).toMatchObject({ is_blurred: false, is_shown_along: true });
+      });
+
+      it('should end the reveal once the label is found after it, and not by a finding from before', async () => {
+        await put(own, own, false, 5);
+        await put(own, share, false, 5, { is_shown_along: true });
+        await note(10);
+        await LocalModerationService.syncResource(both, [own], [{ link: own, foundAt: 8 }]);
+        for (const resource of both) {
+          expect(await get(resource, own)).toMatchObject({
+            is_blurred: false,
+            found_at: 8,
+            revealed_at: 5,
+            gone_at: 10,
+          });
+        }
+
+        await LocalModerationService.syncResource(both, [own], [{ link: own, foundAt: 20 }]);
+        for (const resource of both) {
+          const record = (await get(resource, own))!;
+          expect(record).toMatchObject({ is_blurred: true, found_at: 20 });
+          expect([record.is_shown_along, record.revealed_at, record.gone_at]).toEqual([
+            undefined,
+            undefined,
+            undefined,
+          ]);
+        }
+        expect(await get(own, share)).toMatchObject({ is_blurred: true });
+
+        await LocalModerationService.revealResource([own], [{ link: own, foundAt: 20 }]);
+        expect(await get(own, own)).toMatchObject({ is_blurred: false, found_at: 20 });
+      });
+
+      it('should not show the label found after it for another reveal whose label is gone as well', async () => {
+        for (const link of both) {
+          await put(own, link, false, 5);
+          await note(10, link);
+        }
+        await LocalModerationService.syncResource([own], both, [{ link: share, foundAt: 20 }]);
+        expect(await get(own, share)).toMatchObject({ is_blurred: true, found_at: 20 });
+        expect(await get(own, own)).toMatchObject({ is_blurred: false, gone_at: 10 });
+      });
+
+      it('should end at once the reveal of a label found again since', async () => {
+        await put(own, own, false, 20, { revealed_at: 5 });
+        await note(10);
+        expect(await get(own, own)).toMatchObject({ is_blurred: true, found_at: 20 });
+      });
+    });
+
     it('should reveal a label as the card knew it: one found since by another reader is not of that tap', async () => {
       await put(own, own, true, 20);
       await LocalModerationService.revealResource([own], [{ link: own, foundAt: 10 }]);

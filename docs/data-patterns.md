@@ -616,6 +616,11 @@ one that is known is not revealed. What one link answers never lifts the blur of
   blurs again. An answer at the limit of `RESOURCE_TAGS_LIMIT` labels, a failed one, an older one that is kept, a link that
   is not asked for (another spelling on a Nexus without `by_ids`), or a moderated label with more taggers than Nexus lists
   (`isModerationUnlisted`) says nothing.
+- **Noted** before that. A card takes a link's answer only once its other links have
+  answered, as the label may have moved to one of them; a page can be left before. So the read itself
+  (`TagApplication.fetchResourceTags`) keeps each such answer with the record as it comes (`gone_at`), whether or not a
+  card is left to show it. A blur stays. Of a reveal, also one tapped only after that, the card that is still reading goes on as it was; for any other the reveal is over, so one opened
+  later loads nothing until its links have answered, and a label found on that link again is blurred.
 
 Two tabs read the tags each on its own and share the records: a record carries when its label was found (`found_at`, the
 time of that answer, `TagController.getResourceTagsReadAt`), and an answer from before that says nothing of it

@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { detectModerationFromTags } from '@/application/moderation/moderation.utils';
-import { getModeratedTags, getModerationId } from '@/config/moderation';
+import { detectModerationFromTags, isModerationConfigured } from '@/application/moderation/moderation.utils';
 import { ModerationController } from '@/controllers/moderation/moderation';
 import { TagController } from '@/controllers/tag/tag';
 import {
@@ -157,7 +156,7 @@ function getTapLeft(
 
 /** A moderation id and moderated labels are configured: without them no resource is moderated, nor its tags read for it. */
 export function isResourceModerationConfigured(): boolean {
-  return Boolean(getModerationId()) && getModeratedTags().length > 0;
+  return isModerationConfigured();
 }
 
 /**
@@ -264,15 +263,21 @@ export function useResourceModeration(
   const isEmptiedSame = emptiedNow.length === 0 && emptiedStill.length === Object.keys(emptiedBefore).length;
   const emptiedAt = isEmptiedSame ? emptiedBefore : Object.fromEntries([...emptiedStill, ...emptiedNow]);
   if (emptied.uri !== uri || !isEmptiedSame) setEmptied({ uri, at: emptiedAt });
-  // The reveals such an answer has ended while the label is there again: of none here either, before that is stored
+  // The reveals such an answer has ended while the label is there again, and those an answer ended that is stored with
+  // them (`goneAt`), of a page left since: of none here either, before that is stored
   const labels = getResourceLabels(resources, records ?? []);
-  const reset = [...labels].flatMap(([link, { isRevealed, isShownAlong, foundAt, revealedAt }]) => {
+  const reset = [...labels].flatMap(([link, { isRevealed, isShownAlong, foundAt, revealedAt, goneAt = 0 }]) => {
     const isAgain = labelled.includes(link);
     if (!isRevealed || isShownAlong || !(isAgain || without.includes(link))) return [];
-    const at = emptiedAt[link];
-    return at !== undefined && isRevealOver(isAgain ? (revealedAt ?? foundAt) : revealedAt, at) ? [link] : [];
+    const at = Math.max(emptiedAt[link] ?? 0, isAgain && (getReadAt(link) ?? Infinity) > goneAt ? goneAt : 0);
+    return at > 0 && isRevealOver(isAgain ? (revealedAt ?? foundAt) : revealedAt, at) ? [[link, at] as const] : [];
   });
-  for (const link of reset) labels.set(link, { ...labels.get(link)!, isShownAlong: true });
+  for (const [link] of reset) labels.set(link, { ...labels.get(link)!, isShownAlong: true });
+  // One whose label is gone by such a stored answer is over for every card but the one that waits for its other links
+  for (const [link, { isRevealed, isShownAlong, goneAt }] of labels) {
+    if (!isRevealed || isShownAlong || goneAt === undefined) continue;
+    if (isOver || !answered.includes(link)) labels.delete(link);
+  }
   const isGone = (link: string) =>
     without.includes(link) && !isFoundSince(labels.get(link)?.foundAt, getReadAt(link) ?? Infinity);
 
@@ -351,7 +356,9 @@ export function useResourceModeration(
   for (const { link, ...label } of found) wanted.set(link, mergeResourceLabels(wanted.get(link), label));
   const missing = isOn && isStored && records ? getMissingResourceRecords(resources, wanted, records) : [];
   const missingKey =
-    missing.length > 0 ? JSON.stringify(missing.map((record) => ({ ...record, created_at: 0 }))) : null;
+    missing.length > 0
+      ? JSON.stringify(missing.map((record) => ({ ...record, created_at: 0, gone_at: undefined })))
+      : null;
   const foundKey = JSON.stringify(found);
   useEffect(() => {
     if (!missingKey) return;
@@ -371,9 +378,8 @@ export function useResourceModeration(
   // The label ends on a link that has answered without it, for every resource: once per answer. So does the reveal of one
   // that is there again since, also where that answer was told before the reveal was stored; what was found of it is
   // stored before (the effect above).
-  const gone = [...without, ...reset];
-  const withoutKey =
-    gone.length > 0 ? JSON.stringify(gone.map((link) => [link, emptiedAt[link] ?? getReadAt(link)])) : null;
+  const gone = [...without.map((link) => [link, emptiedAt[link] ?? getReadAt(link)] as const), ...reset];
+  const withoutKey = gone.length > 0 ? JSON.stringify(gone) : null;
   useEffect(() => {
     if (!withoutKey) return;
     const answers = JSON.parse(withoutKey) as [string, number | null][];

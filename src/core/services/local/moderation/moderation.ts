@@ -5,10 +5,9 @@ import { ErrorService } from '@/libs/error/error.types';
 import { ModerationModel } from '@/models/moderation/moderation';
 import {
   getMissingResourceRecords,
+  getRecordLeft,
   getResourceLabels,
   getShownAlongNoMore,
-  isFoundSince,
-  isRevealOver,
   mergeResourceLabels,
   type TResourceLabel,
   type TResourceLabelFound,
@@ -66,7 +65,7 @@ export class LocalModerationService {
    * the cards on that link too. A reveal stands, as a post's or a profile's does on a refresh
    * (`ModerationModel.bulkInsertMissing`). Each link's tag is stored, revealed and ended by itself, so one never says
    * anything of another; only one shown along (`isShownAlong`) is stored blurred where the reveal it was shown with has
-   * ended meanwhile (another tab's answer).
+   * ended meanwhile (another tab's answer). A tag found again after it was gone (`gone_at`) ends its reveal here.
    */
   static async syncResource(resources: string[], links: string[], found: TResourceLabelFound[] = []): Promise<void> {
     try {
@@ -81,6 +80,7 @@ export class LocalModerationService {
         found.filter(({ isShownAlong }) => isShownAlong).forEach((label) => add({ ...label, isRevealed }));
         const missing = getMissingResourceRecords(resources, labels, records);
         if (missing.length > 0) await ModerationModel.bulkSave(missing);
+        if (missing.some((record) => record.is_shown_along)) await this.blurShownAlongNoMore(missing);
       });
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to sync resource moderation', {
@@ -132,25 +132,26 @@ export class LocalModerationService {
    * revealed, whichever resource it is kept for, so a tag set again later is not met by a reveal of the one before; and
    * a tag that was only shown along (`is_shown_along`) is blurred where that was the last one revealed. A tag found since
    * that answer (`isFoundSince`) stays, but not the reveal of the one before (`isRevealOver`): it is shown along from
-   * then on, or blurred. Written only where there is one.
+   * then on, or blurred. An answer given while the resource's other links are still read (`isReading`) removes nothing
+   * yet, as the tag may have moved to one of them: it is kept with the record (`gone_at`). Written only where there is one.
    */
-  static async endResourceLabels(answers: { link: string; answeredAt?: number }[]): Promise<void> {
+  static async endResourceLabels(answers: { link: string; answeredAt?: number; isReading?: boolean }[]): Promise<void> {
     try {
       const getEnded = async () =>
-        (await ModerationModel.findByType(ModerationType.RESOURCE)).flatMap(({ revealed_at, ...record }) => {
+        (await ModerationModel.findByType(ModerationType.RESOURCE)).flatMap((record) => {
           const answer = answers.find(({ link }) => link === record.link);
-          if (!answer) return [];
-          const isGone = !isFoundSince(record.found_at, answer.answeredAt);
-          return isGone || isRevealOver(revealed_at, answer.answeredAt) ? [{ record, isGone }] : [];
+          const left = answer ? getRecordLeft(record, answer) : record;
+          return left === record ? [] : [{ id: record.id, left }];
         });
       if ((await getEnded()).length === 0) return;
       await db.transaction('rw', [ModerationModel.table], async () => {
-        for (const { record, isGone } of await getEnded()) {
-          if (isGone) await ModerationModel.deleteById(record.id);
-          else await ModerationModel.upsert({ ...record, is_shown_along: true });
+        const ended = await getEnded();
+        for (const { id, left } of ended) {
+          if (left) await ModerationModel.upsert(left);
+          else await ModerationModel.deleteById(id);
         }
-        const blurred = getShownAlongNoMore(await ModerationModel.findByType(ModerationType.RESOURCE));
-        if (blurred.length > 0) await ModerationModel.bulkSave(blurred);
+        // Where an answer is only kept with a reveal, what plays by it on the card that still reads is left as it is
+        await this.blurShownAlongNoMore(ended.filter(({ left }) => left?.gone_at === undefined));
       });
     } catch (error) {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to end resource labels', {
@@ -160,6 +161,13 @@ export class LocalModerationService {
         cause: error,
       });
     }
+  }
+
+  /** Blurs what `getShownAlongNoMore` says once these records have `changed`, in the caller's transaction. */
+  private static async blurShownAlongNoMore(changed: { id: string }[]): Promise<void> {
+    if (changed.length === 0) return;
+    const blurred = getShownAlongNoMore(await ModerationModel.findByType(ModerationType.RESOURCE), changed);
+    if (blurred.length > 0) await ModerationModel.bulkSave(blurred);
   }
 
   /**

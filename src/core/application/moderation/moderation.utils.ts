@@ -1,5 +1,8 @@
 import { getModeratedTags, getModerationId } from '@/config/moderation';
 
+/** A moderation id and moderated labels are configured: without them nothing is moderated by its tags. */
+export const isModerationConfigured = (): boolean => Boolean(getModerationId()) && getModeratedTags().length > 0;
+
 /**
  * Detects if a post is moderated based on its tags.
  * Used during post sync to determine if a post should be stored in the moderation table.

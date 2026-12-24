@@ -3,29 +3,38 @@ import { type ModerationModelSchema, ModerationType } from './moderation.schema'
 /**
  * What is stored of the label on one link for a resource: when it was found, and whether it is revealed.
  * `isShownAlong`: not by a tap of its own, but found beside a label the viewer had revealed. `revealedAt`: the finding
- * the viewer's own reveal is of, where the label was found again since.
+ * the viewer's own reveal is of, where the label was found again since. `goneAt`: an answer since that finding without it.
  */
 export interface TResourceLabel {
   isRevealed: boolean;
   isShownAlong?: boolean;
   foundAt: number;
   revealedAt?: number;
+  goneAt?: number;
 }
 
 /** The label as a card found it on one of its links; `foundAt`: when that link answered. */
 export type TResourceLabelFound = Partial<TResourceLabel> & { link: string };
 
-/** The two brought together: a reveal of its own over one shown along, that over a blur; the later finding, and reveal. */
+/**
+ * The two brought together: a reveal of its own over one shown along, that over a blur; the later finding, and reveal. A
+ * reveal whose label was gone since and found again after that is none of the viewer's own any more.
+ */
 export function mergeResourceLabels(a: TResourceLabel | undefined, b: Partial<TResourceLabel>): TResourceLabel {
   const reveals = [a, b].filter((label) => label?.isRevealed);
   const own = reveals.filter((label) => !label?.isShownAlong);
   const foundAt = Math.max(a?.foundAt ?? 0, b.foundAt ?? 0);
   const revealedAt = Math.max(...own.map((label) => label?.revealedAt ?? label?.foundAt ?? 0));
+  const goneAt = Math.max(a?.goneAt ?? 0, b.goneAt ?? 0);
+  // At the very same time it is no answer without it: a tag the viewer sets is put into the answer there is
+  const isGoneSince = (time: number) => goneAt > 0 && time !== goneAt && isRevealOver(time, goneAt);
+  const isOwn = own.length > 0 && !(isGoneSince(revealedAt) && isFoundSince(foundAt, goneAt));
   return {
     isRevealed: reveals.length > 0,
-    ...(reveals.length > 0 && own.length === 0 && { isShownAlong: true }),
+    ...(reveals.length > 0 && !isOwn && { isShownAlong: true }),
     foundAt,
-    ...(own.length > 0 && revealedAt < foundAt && { revealedAt }),
+    ...(isOwn && revealedAt < foundAt && { revealedAt }),
+    ...(isGoneSince(isOwn ? revealedAt : foundAt) && { goneAt }),
   };
 }
 
@@ -66,12 +75,19 @@ export function getResourceLabels(
   records: readonly ModerationModelSchema[],
 ): Map<string, TResourceLabel> {
   const labels = new Map<string, TResourceLabel>();
-  for (const { id, link, is_blurred, is_shown_along: isShownAlong, found_at: foundAt, revealed_at } of records) {
+  for (const { link, ...record } of records) {
     if (!link) continue;
+    const { id, is_blurred, is_shown_along: isShownAlong } = record;
     const isRevealed = !is_blurred && resources.some((resource) => id === toResourceRecordId(resource, link));
     labels.set(
       link,
-      mergeResourceLabels(labels.get(link), { isRevealed, isShownAlong, foundAt, revealedAt: revealed_at }),
+      mergeResourceLabels(labels.get(link), {
+        isRevealed,
+        isShownAlong,
+        foundAt: record.found_at,
+        revealedAt: record.revealed_at,
+        goneAt: record.gone_at,
+      }),
     );
   }
   return labels;
@@ -87,7 +103,7 @@ export function getMissingResourceRecords(
   labels: ReadonlyMap<string, TResourceLabel>,
   records: readonly ModerationModelSchema[],
 ): ModerationModelSchema[] {
-  return [...labels].flatMap(([link, { isRevealed, isShownAlong, foundAt, revealedAt = foundAt }]) =>
+  return [...labels].flatMap(([link, { isRevealed, isShownAlong, foundAt, revealedAt = foundAt, goneAt }]) =>
     resources.flatMap((resource) => {
       const id = toResourceRecordId(resource, link);
       const stored = records.find((record) => record.id === id);
@@ -110,19 +126,47 @@ export function getMissingResourceRecords(
           created_at: stored?.created_at ?? Date.now(),
           ...(foundAt > 0 && { found_at: foundAt }),
           ...(isOwn && revealedAt < foundAt && { revealed_at: revealedAt }),
+          ...(goneAt !== undefined && { gone_at: goneAt }),
         },
       ];
     }),
   );
 }
 
-/** Of what is stored, the labels shown along that no reveal of the viewer's own is left beside, blurred. */
-export function getShownAlongNoMore(records: readonly ModerationModelSchema[]): ModerationModelSchema[] {
-  const getResource = ({ id }: ModerationModelSchema) => id.split(SEPARATOR)[0];
+/**
+ * What is left of a record once its link has answered without the label (`endResourceLabels`): `null` where the label is
+ * gone; the record itself where that answer says nothing of it, or nothing new.
+ */
+export function getRecordLeft(
+  record: ModerationModelSchema,
+  { answeredAt, isReading = false }: { answeredAt?: number; isReading?: boolean },
+): ModerationModelSchema | null {
+  const { revealed_at, gone_at = 0, ...label } = record;
+  if (isFoundSince(record.found_at, answeredAt)) {
+    return isRevealOver(revealed_at, answeredAt) ? { ...label, is_shown_along: true } : record;
+  }
+  if (!isReading) return null;
+  return answeredAt === undefined || gone_at >= answeredAt ? record : { ...record, gone_at: answeredAt };
+}
+
+/**
+ * Of what is stored for the resources of the `changed` records, the labels shown along that no reveal of the viewer's own
+ * is left beside, blurred: none that is over.
+ */
+export function getShownAlongNoMore(
+  records: readonly ModerationModelSchema[],
+  changed: readonly { id: string }[] = records,
+): ModerationModelSchema[] {
+  const getResource = ({ id }: { id: string }) => id.split(SEPARATOR)[0];
+  const resources = new Set(changed.map(getResource));
   const revealed = new Set(
-    records.filter(({ is_blurred, is_shown_along }) => !is_blurred && !is_shown_along).map(getResource),
+    records
+      .filter(({ is_blurred, is_shown_along, gone_at }) => !is_blurred && !is_shown_along && gone_at === undefined)
+      .map(getResource),
   );
   return records.flatMap(({ is_shown_along, ...record }) =>
-    is_shown_along && !revealed.has(getResource(record)) ? [{ ...record, is_blurred: true }] : [],
+    is_shown_along && resources.has(getResource(record)) && !revealed.has(getResource(record))
+      ? [{ ...record, is_blurred: true }]
+      : [],
   );
 }

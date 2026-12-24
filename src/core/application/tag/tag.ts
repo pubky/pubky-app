@@ -1,5 +1,9 @@
 import { isCancelledError } from '@tanstack/react-query';
-import { isModerationUnlisted } from '@/application/moderation/moderation.utils';
+import {
+  detectModerationFromTags,
+  isModerationConfigured,
+  isModerationUnlisted,
+} from '@/application/moderation/moderation.utils';
 import {
   TagKind,
   type TCreateResourceTagInput,
@@ -19,6 +23,7 @@ import { canonicalizeTagLabel } from '@/libs/utils/utils';
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { mergeResourceTags, type TResourceViewerTag } from '@/pipes/tag/tag.resource';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { LocalModerationService } from '@/services/local/moderation/moderation';
 import { LocalPostTagService } from '@/services/local/tag/post/tag.post';
 import type { TLocalTagParams, TViewerTagMutationsParams } from '@/services/local/tag/tag.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
@@ -135,6 +140,9 @@ export class TagApplication {
    * With `byIdsOnly` (another link of a card in a feed), the link is read only in the `by_ids` batch,
    * with the links asked at the same moment (`NexusResourceService.fetchBatchedTags`); where the batch
    * cannot answer it (a Nexus without `by_ids`), nothing else is asked and it has no tags.
+   *
+   * Each link's answer without the moderator's label is kept with what is stored of it as it comes
+   * (`withLabelGoneNoted`), whoever is left to show it.
    */
   static async fetchResourceTags({
     uri,
@@ -144,9 +152,14 @@ export class TagApplication {
     spellingsByUri = false,
     byIdsOnly = false,
   }: TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean }): Promise<NexusTag[]> {
-    if (byIdsOnly) return (await NexusResourceService.fetchBatchedTags({ uri, viewerId })) ?? [];
+    if (byIdsOnly) {
+      const readBatched = () => NexusResourceService.fetchBatchedTags({ uri, viewerId });
+      return (await this.withLabelGoneNoted({ uri, viewerId }, readBatched)) ?? [];
+    }
     const read = (link: string) =>
-      NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) });
+      this.withLabelGoneNoted({ uri: link, viewerId }, () =>
+        NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) }),
+      );
     const own = read(uri);
     // The link's own read finds out whether Nexus serves `by_ids`.
     if (spellings.length > 0 && !spellingsByUri && !NexusResourceService.isByIdsServed()) await own.catch(() => {});
@@ -165,6 +178,29 @@ export class TagApplication {
     });
     if (answers.length === 0) throw (reads[0] as PromiseRejectedResult).reason;
     return mergeResourceTags(answers);
+  }
+
+  /**
+   * Runs the `read` of a link. A new answer that brings, a full one without the moderator's label, is kept at once with what
+   * is stored of the label: a reveal of it ends even if the page is left before the resource's other links have answered
+   * (`useResourceModeration` ends the label itself after that).
+   */
+  private static async withLabelGoneNoted<T>(
+    key: { uri: string; viewerId?: string | null },
+    read: () => Promise<T>,
+  ): Promise<T> {
+    const before = NexusResourceService.getTagsReadAt(key);
+    const tags = await read();
+    const answeredAt = NexusResourceService.getTagsReadAt(key);
+    if (answeredAt === undefined || answeredAt === before) return tags;
+    if (!isModerationConfigured() || this.hasUnreadResourceTags(key)) return tags;
+    if (detectModerationFromTags(NexusResourceService.getCachedTags(key))) return tags;
+    const note = () => LocalModerationService.endResourceLabels([{ link: key.uri, answeredAt, isReading: true }]);
+    // Not waited for. A failure is reported by the service (`Err.*`), and tried once more: no other card may read it.
+    note()
+      .catch(note)
+      .catch(() => {});
+    return tags;
   }
 
   /**

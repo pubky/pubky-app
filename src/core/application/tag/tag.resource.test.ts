@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as moderationConfig from '@/config/moderation';
 import { AppError } from '@/libs/error/error';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { LocalModerationService } from '@/services/local/moderation/moderation';
 import { NexusResourceService } from '@/services/nexus/resource/resource';
 import { TagApplication } from './tag';
 
@@ -14,6 +16,7 @@ vi.mock('@/services/nexus/resource/resource', () => ({
     fetchBatchedTags: vi.fn(),
     applyViewerTag: vi.fn(),
     getCachedTags: vi.fn(),
+    getTagsReadAt: vi.fn(),
     hasCurrentTags: vi.fn(),
     hasCutTags: vi.fn(),
     subscribeTags: vi.fn(),
@@ -62,6 +65,64 @@ describe('TagApplication, external resources', () => {
         [],
       );
       expect(NexusResourceService.fetchTagsByUri).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the moderator’s label gone from a link', () => {
+    const key = { uri: URI, viewerId: VIEWER };
+    const label = { label: 'nudity', taggers: ['moderator'], taggers_count: 1, relationship: false };
+
+    beforeEach(() => {
+      vi.spyOn(moderationConfig, 'getModerationId').mockReturnValue('moderator');
+      vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
+      vi.spyOn(LocalModerationService, 'endResourceLabels').mockResolvedValue(undefined);
+      vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(true);
+      vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(false);
+      vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([]);
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReturnValueOnce(3).mockReturnValue(7);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each([
+      ['its own read', {}],
+      ['a batch', { byIdsOnly: true }],
+    ])('is noted by %s as it answers', async (_name, how) => {
+      vi.mocked(NexusResourceService.fetchBatchedTags).mockResolvedValue([]);
+      await TagApplication.fetchResourceTags({ ...key, ...how });
+      expect(LocalModerationService.endResourceLabels).toHaveBeenCalledExactlyOnceWith([
+        { link: URI, answeredAt: 7, isReading: true },
+      ]);
+    });
+
+    it.each<[string, () => void]>([
+      ['the newest answer has it', () => vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([label])],
+      [
+        'it may be the moderator’s, not listed',
+        () =>
+          vi
+            .mocked(NexusResourceService.getCachedTags)
+            .mockReturnValue([{ ...label, taggers: ['a'], taggers_count: 2 }]),
+      ],
+      [
+        'the answer is the one there was',
+        () => vi.mocked(NexusResourceService.getTagsReadAt).mockReset().mockReturnValue(7),
+      ],
+      ['the answer was cut', () => vi.mocked(NexusResourceService.hasCutTags).mockReturnValue(true)],
+      ['the link is read again', () => vi.mocked(NexusResourceService.hasCurrentTags).mockReturnValue(false)],
+      ['nothing is moderated here', () => vi.mocked(moderationConfig.getModerationId).mockReturnValue('')],
+    ])('is not noted where %s', async (_name, given) => {
+      given();
+      await TagApplication.fetchResourceTags(key);
+      expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
+    });
+
+    it('is noted by a second try, and the read left as it is where that fails too', async () => {
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockResolvedValue([]);
+      vi.mocked(LocalModerationService.endResourceLabels).mockRejectedValue(new Error('full'));
+      await expect(TagApplication.fetchResourceTags(key)).resolves.toEqual([]);
+      await vi.waitFor(() => expect(LocalModerationService.endResourceLabels).toHaveBeenCalledTimes(2));
     });
   });
 
