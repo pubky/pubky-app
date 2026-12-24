@@ -7,6 +7,7 @@ import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
 import { FeedNormalizer } from '@/pipes/feed/feed.normalizer';
+import { KEY_NAMESPACES } from '@/pipes/resource/resource.search';
 import { asOpaque } from '@/test-utils/type-assertions';
 
 describe('FeedNormalizer', () => {
@@ -22,6 +23,16 @@ describe('FeedNormalizer', () => {
     content: null,
     layout: 'columns',
     ...overrides,
+  });
+
+  // Contract with the pinned specs, which keep their own list of `filters.key` namespaces: every namespace the
+  // search reads (and a feed's form accepts) is one a feed can save, and one it does not list is refused.
+  it.each(KEY_NAMESPACES)('lets a resources feed save an identifier in %s, as the search reads it', (namespace) => {
+    const params = (key: string) =>
+      createValidParams({ target: 'resources', resource_types: null, resource_filters: { key } });
+
+    expect(() => FeedNormalizer.to({ params: params(`${namespace}:x1`), userId })).not.toThrow();
+    expect(() => FeedNormalizer.to({ params: params(`not${namespace}:x1`), userId })).toThrow();
   });
 
   describe('to', () => {
@@ -158,6 +169,75 @@ describe('FeedNormalizer', () => {
         expect(appError.message).toMatch(/name/i);
         expect(appError.cause).toBeInstanceOf(Error);
       }
+    });
+
+    describe('a refused feed of external resources', () => {
+      const filters = {
+        near: '47.37,8.54',
+        place: 'Zürich Altstadt',
+        category: 'amenity/cafe',
+        key: 'isbn:9780140328721',
+        ingredients: 'eggs,flour',
+      };
+      /** The error a refused feed throws: logged, and sent to Sentry, with its context. */
+      const refusal = (params: TFeedCreateParams): AppError => {
+        try {
+          FeedNormalizer.to({ params, userId });
+        } catch (error) {
+          if (error instanceof AppError) return error;
+        }
+        return expect.fail('Should have thrown an AppError');
+      };
+      const holdsNoFilterValue = (error: AppError) => {
+        const logged = JSON.stringify([error.context, error.message]);
+        for (const value of [...Object.values(filters), 'Recipe']) expect(logged).not.toContain(value);
+      };
+
+      it('says its target, how many types and which filters it saved, never their values', () => {
+        const params = createValidParams({
+          name: '   ',
+          target: 'resources',
+          resource_types: ['Event', 'Recipe'],
+          resource_filters: filters,
+        });
+
+        const error = refusal(params);
+
+        expect(error.operation).toBe('buildFeed');
+        expect(error.context).toEqual({
+          params: { ...createValidParams({ name: '   ' }), target: 'resources' },
+          userId,
+          resourceTypeCount: 2,
+          filterNames: ['near', 'place', 'category', 'key', 'ingredients'],
+          code: 'blank',
+          field: 'name',
+          limit: undefined,
+        });
+        holdsNoFilterValue(error);
+      });
+
+      it('keeps them out of an unsupported content kind’s refusal too', () => {
+        const error = refusal(
+          createValidParams({
+            content: asOpaque('podcast'),
+            target: 'resources',
+            resource_types: ['Recipe'],
+            resource_filters: filters,
+          }),
+        );
+
+        expect(error.message).toBe('Unsupported feed content kind: podcast');
+        expect(error.context).toMatchObject({ resourceTypeCount: 1, filterNames: Object.keys(filters) });
+        expect(error.context?.params).not.toHaveProperty('resource_filters');
+        expect(error.context?.params).not.toHaveProperty('resource_types');
+        holdsNoFilterValue(error);
+      });
+
+      it('names no saved filter of a feed that set none', () => {
+        const error = refusal(createValidParams({ name: '   ', target: 'resources', resource_types: null }));
+
+        expect(error.context).toMatchObject({ resourceTypeCount: 0, filterNames: [] });
+      });
     });
   });
 });

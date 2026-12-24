@@ -964,11 +964,37 @@
     "filterByHowPeopleAreTagged": "Filter berdasarkan tag yang diberikan pada profil pengguna.",
     "profileTag": "tag profil",
     "deleteFeed": "Hapus linimasa",
-    "saveFeed": "Simpan linimasa"
+    "saveFeed": "Simpan linimasa",
+    "externalResources": "Sumber daya eksternal",
+    "type": "Jenis",
+    "selectAType": "Pilih jenis",
+    "allTypes": "Semua jenis",
+    "filters": "Filter",
+    "tags": "Tag",
+    "filterByWhatExternalResourcesAreTaggedWith": "Saring berdasarkan tag sumber daya eksternal.",
+    "kindMoreKinds": "Jenis: Jenis lainnya",
+    "whenValue": "Kapan: {value}",
+    "whenFromTo": "Kapan: {from} – {to}",
+    "whenFrom": "Kapan: Mulai {from}",
+    "whenUntil": "Kapan: Hingga {to}",
+    "wherePlaceRadius": "Di mana: {place} · {radius}",
+    "categoryValue": "Kategori: {value}",
+    "serviceNames": "Layanan: {names}",
+    "service": "Layanan:",
+    "identifierValue": "Pengenal: {value}",
+    "remoteValue": "Jarak jauh: {value}",
+    "postingsValue": "Lowongan: {value}",
+    "ingredientsValue": "Bahan: {value}",
+    "labelInKind": "{label}<hidden>, dalam {kind}</hidden>",
+    "sortValue": "Urutkan: {value}",
+    "sortValueWindow": "Urutkan: {value} · {window}",
+    "rowsValue": "Baris: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filter berdasarkan tag konten",
-    "profileTags": "Tag profil"
+    "profileTags": "Tag profil",
+    "filterOnTags": "Filter berdasarkan tag",
+    "type": "Jenis"
   },
   "DialogAddLink": {
     "addLink": "Tambah tautan",
@@ -2697,7 +2723,8 @@
     "pasteAPostOrLinkUrl": "Tempel URL postingan atau tautan.",
     "onlyPubkyPostsCanBeAdded": "Hanya postingan Pubky yang dapat ditambahkan.",
     "enterAValidUrl": "Masukkan URL yang valid.",
-    "collectionCanNotBeAddedToACollection": "Koleksi tidak dapat ditambahkan ke koleksi lain."
+    "collectionCanNotBeAddedToACollection": "Koleksi tidak dapat ditambahkan ke koleksi lain.",
+    "aFeedCannotSaveThisIdentifier": "Linimasa tidak dapat menyimpan pengenal ini. Ubah atau hapus."
   },
   "NotificationActions": {
     "follow": "mengikuti Anda",
@@ -3696,7 +3723,8 @@
     "anyCategory": "Kategori mana pun",
     "postings": "Lowongan",
     "firstDay": "Hari pertama",
-    "lastDay": "Hari terakhir"
+    "lastDay": "Hari terakhir",
+    "removeLabelLoading": "Hapus {label} (memuat)"
   },
   "SearchResourceResults": {
     "sharedByName": "Dibagikan oleh {name}",

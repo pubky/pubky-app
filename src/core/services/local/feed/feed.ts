@@ -53,7 +53,9 @@ export class LocalFeedService {
       return await db.transaction('rw', FEED_TABLES, async () => {
         if (isCurrent && !isCurrent()) return { applied: false, persisted: [], removed: [] };
         if (feeds.length > 0) await FeedModel.bulkSave(feeds);
-        const stale = (await FeedModel.table.toArray()).filter((feed) => !keepIds.has(feed.id));
+        // Each row as the feed it is (`FeedModel` reads a feed of external resources' marked row)
+        const rows = await FeedModel.table.toArray();
+        const stale = rows.filter((row) => !keepIds.has(row.id)).map((row) => new FeedModel(row));
         if (stale.length > 0) await FeedModel.table.bulkDelete(stale.map((feed) => feed.id));
         return {
           applied: true,

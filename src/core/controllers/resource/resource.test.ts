@@ -10,10 +10,10 @@ import eventsFixture from '@/services/pinakes/fixtures/search.events.json';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ResourceController } from './resource';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), stream: vi.fn() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn(), stream: vi.fn(), cachedFacets: vi.fn() }));
 
 vi.mock('@/application/pinakes/pinakes', () => ({
-  PinakesApplication: { searchResources: mocks.search },
+  PinakesApplication: { searchResources: mocks.search, getCachedSearchFacets: mocks.cachedFacets },
 }));
 vi.mock('@/application/resource/resource', () => ({ ResourceApplication: { fetchStream: mocks.stream } }));
 
@@ -532,6 +532,31 @@ describe('ResourceController.fetchSearchPage', () => {
       'https://openlibrary.org/books/OL1M': byRef,
       'https://example.com/a': direct,
     });
+  });
+});
+
+describe('ResourceController.getCachedHostFacets', () => {
+  it('gives the services a first page already read counted, and nothing for one not read', () => {
+    const query = recentTags({ hosts: ['open.spotify.com'], extraFacets: ['host'] });
+    const host = [{ host: 'open.spotify.com', site: 'Spotify', count: 3 }];
+    mocks.cachedFacets.mockReturnValue({ host });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBe(host);
+    expect(mocks.cachedFacets).toHaveBeenCalledWith(query, 1);
+
+    mocks.cachedFacets.mockReturnValue({ type: [] });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+    mocks.cachedFacets.mockReturnValue(undefined);
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+  });
+
+  it('gives nothing for a cached page whose facets are not as specified', () => {
+    const query = recentTags({ hosts: ['open.spotify.com'], extraFacets: ['host'] });
+    mocks.cachedFacets.mockReturnValue({ host: {} });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+    mocks.cachedFacets.mockReturnValue({ host: [{ host: 'open.spotify.com', count: 'many' }] });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
+    mocks.cachedFacets.mockReturnValue({ host: [{ host: 'open.spotify.com', site: null, count: 3 }], type: {} });
+    expect(ResourceController.getCachedHostFacets(query, 1)).toBeUndefined();
   });
 });
 

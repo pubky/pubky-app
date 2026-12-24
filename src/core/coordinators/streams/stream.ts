@@ -51,7 +51,8 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
   };
 
   // Feed stream resolution cache (async Dexie lookup resolved once, then cached)
-  private feedStreamCache: { feedId: string; streamId: PostStreamId } | null = null;
+  /** The post stream of the feed last resolved; `null` for a feed of external resources, which is not polled. */
+  private feedStreamCache: { feedId: string; streamId: PostStreamId | null } | null = null;
   private pendingFeedResolution = false;
 
   /**
@@ -414,14 +415,15 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
     }
   }
 
-  /** Home's External resources: no post stream, by design. */
+  /** Home's External resources, or a resolved feed of external resources: no post stream, by design. */
   private listsNoPosts(): boolean {
     const route = this.state.currentRoute;
     if (route === APP_ROUTES.HOME) {
       const { content, hasHydrated } = useHomeStore.getState();
       return hasHydrated && !isPostContent(content);
     }
-    return false;
+    const feedId = this.extractFeedId(route);
+    return feedId !== null && this.feedStreamCache?.feedId === feedId && this.feedStreamCache.streamId === null;
   }
 
   // ============================================================================

@@ -1,28 +1,7 @@
 'use client';
 
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
-import {
-  AppWindow,
-  Archive,
-  Briefcase,
-  Building2,
-  Calendar,
-  CalendarClock,
-  CalendarDays,
-  CalendarRange,
-  ChefHat,
-  CircleCheck,
-  Globe,
-  Hash,
-  History,
-  House,
-  LocateFixed,
-  MapPin,
-  Ruler,
-  Sun,
-  Tag,
-  X,
-} from 'lucide-react';
+import { AppWindow, ChefHat, Globe, Hash, LocateFixed, MapPin, Ruler, Tag } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -53,6 +32,15 @@ import { FilterRadioGroup } from '@/molecules/Filters/FilterRadioGroup/FilterRad
 import type { FilterListItem } from '@/molecules/Filters/Filters.types';
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
 import {
+  getRadiusLabel,
+  POSTINGS_ITEMS,
+  REMOTE_ITEMS,
+  type TResourceKindFilterOption,
+  type TSearchResourceKindFiltersTranslator,
+  WHEN_ITEMS,
+} from '@/organisms/SearchResources/SearchResourceKindFilters.constants';
+import { RemovableRow } from '@/organisms/SearchResources/SearchResourceRemovableRow';
+import {
   getResourceCategoryLabel,
   getResourceServices,
   isResourceSearchDay,
@@ -63,47 +51,9 @@ import {
   withKnownHostNames,
 } from '@/pipes/resource/resource.search';
 import type { TPinakesCategoryFacet, TPinakesHostFacet } from '@/services/pinakes/pinakes.types';
-import type { SearchResourceKindFilters as Messages } from '../../../../messages/en-US.json';
-
-/**
- * Says a `SearchResourceKindFilters` message in the viewer's language: `useTranslations('SearchResourceKindFilters')`
- * where it is shown.
- */
-export type TSearchResourceKindFiltersTranslator = ReturnType<typeof useTranslations<'SearchResourceKindFilters'>>;
-
-/** An option of a section: its value, its icon, and the `SearchResourceKindFilters` message that names it. */
-type TResourceKindFilterOption<T extends string> = {
-  key: T;
-  labelKey: keyof typeof Messages;
-  icon: FilterListItem['icon'];
-};
 
 /** The row that clears a one-of-many filter (any category). */
 const ANY = 'any';
-
-const WHEN_ITEMS: TResourceKindFilterOption<TResourceEventWhen>[] = [
-  { key: 'upcoming', labelKey: 'upcoming', icon: CalendarClock },
-  { key: 'today', labelKey: 'today', icon: Sun },
-  { key: 'weekend', labelKey: 'thisWeekend', icon: CalendarDays },
-  { key: 'week', labelKey: 'thisWeek', icon: CalendarRange },
-  { key: 'month', labelKey: 'thisMonth', icon: Calendar },
-  { key: 'past', labelKey: 'past', icon: History },
-  { key: 'dates', labelKey: 'dates', icon: CalendarDays },
-];
-
-const REMOTE_ITEMS: TResourceKindFilterOption<'any' | 'yes' | 'no'>[] = [
-  { key: 'any', labelKey: 'any', icon: Briefcase },
-  { key: 'yes', labelKey: 'remote', icon: House },
-  { key: 'no', labelKey: 'onSite', icon: Building2 },
-];
-
-const POSTINGS_ITEMS: TResourceKindFilterOption<'open' | 'closed'>[] = [
-  { key: 'open', labelKey: 'openOnly', icon: CircleCheck },
-  { key: 'closed', labelKey: 'includeClosed', icon: Archive },
-];
-
-/** How a distance around a point reads. */
-const getRadiusLabel = (km: number | string, ui: TSearchResourceKindFiltersTranslator) => ui('withinKm', { km });
 
 /** The options of a section as the panel's rows, named in the viewer's language. */
 const toItems = <T extends string>(
@@ -140,37 +90,6 @@ const LOCATING_TIMEOUT_MS = 15_000;
 let ownLocation: { lat: number; lon: number } | null = null;
 const isOwnLocation = (point: { lat: number; lon: number } | null) =>
   point !== null && ownLocation !== null && point.lat === ownLocation.lat && point.lon === ownLocation.lon;
-
-/** A value a section holds, as the panel's own row: pressing it removes the value. */
-function RemovableRow({
-  icon,
-  label,
-  onRemove,
-  testId,
-}: {
-  icon: FilterListItem['icon'];
-  label: string;
-  onRemove: () => void;
-  testId?: string;
-}) {
-  const ui = useTranslations('SearchResourceKindFilters');
-  return (
-    <FilterItem
-      isSelected
-      // An action, not a toggle
-      aria-pressed={undefined}
-      aria-label={ui('removeLabel', { label })}
-      onClick={onRemove}
-      data-testid={testId}
-    >
-      <FilterItemIcon icon={icon} />
-      <FilterItemLabel className="truncate" title={label}>
-        {label}
-      </FilterItemLabel>
-      <FilterItemIcon icon={X} className="ml-auto shrink-0" />
-    </FilterItem>
-  );
-}
 
 /** A text box of a filter section: Enter (or the browser's submit) hands its value over. */
 function SectionInput({

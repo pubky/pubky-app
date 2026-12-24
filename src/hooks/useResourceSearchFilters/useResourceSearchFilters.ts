@@ -1,6 +1,8 @@
 'use client';
 
+import { createContext, createElement, type ReactNode, useContext } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { limits } from 'pubky-social-specs';
 import { APP_ROUTES } from '@/app/routes';
 import {
   isPinakesConfigured,
@@ -31,6 +33,7 @@ import {
   type TResourceSearchSort,
   type TResourceTrendingWindow,
 } from '@/pipes/resource/resource.search';
+import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 
 /** The filters of the External resources search, as the `/search` URL spells them. */
 export type TResourceSearchFilters = {
@@ -77,7 +80,7 @@ export type TResourceSearchFilters = {
 };
 
 /** The URL parameter of each filter. */
-const RESOURCE_SEARCH_PARAMS = {
+export const RESOURCE_SEARCH_PARAMS = {
   kind: 'kind',
   types: 'type',
   sort: 'sort',
@@ -194,10 +197,6 @@ const COLLECTION_URI =
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 /** A category as Pinakes `category=` takes it (`amenity/cafe`, a page's own category), at most 256 bytes. */
 const CATEGORY = /^[^\s/][^\p{Cc}]{0,255}$/u;
-/** The longest name of a point's place kept from the URL, in code points. */
-const MAX_PLACE_LENGTH = 120;
-/** The largest distance around a point, in km. */
-const MAX_RADIUS_KM = 200;
 /** Points are kept to about a metre. */
 const roundDegrees = (value: number) => Math.round(value * 1e5) / 1e5;
 
@@ -237,8 +236,9 @@ export function parseResourceSearchFilters(params: Pick<URLSearchParams, 'get'> 
     return value && isResourceSearchDay(value) ? value : null;
   };
   const near = parsePoint(get(RESOURCE_SEARCH_PARAMS.near));
-  // A place's name shown for the point, cut in code points (never half a surrogate pair)
-  const place = [...(get(RESOURCE_SEARCH_PARAMS.place)?.trim() ?? '')].slice(0, MAX_PLACE_LENGTH).join('') || null;
+  // A place's name shown for the point, cut in code points as the specs count it (never half a surrogate pair)
+  const place =
+    [...(get(RESOURCE_SEARCH_PARAMS.place)?.trim() ?? '')].slice(0, limits.feedFilterPlaceMaxLength).join('') || null;
   const radius = Number(get(RESOURCE_SEARCH_PARAMS.radius));
   const category = get(RESOURCE_SEARCH_PARAMS.category);
   const key = get(RESOURCE_SEARCH_PARAMS.key);
@@ -268,12 +268,12 @@ export function parseResourceSearchFilters(params: Pick<URLSearchParams, 'get'> 
     dateTo: when === 'dates' ? day(RESOURCE_SEARCH_PARAMS.dateTo) : null,
     near,
     place: near ? place : null,
-    // Any whole distance (a shared link's 25 km too), not only the ones the panel offers
+    // Any whole distance the specs take (another client's 25 km too), not only the ones the panel offers
     radius:
       near &&
       Number.isInteger(radius) &&
       radius >= 1 &&
-      radius <= MAX_RADIUS_KM &&
+      radius <= limits.feedFilterRadiusMaxKm &&
       radius !== RESOURCE_SEARCH_DEFAULT_RADIUS_KM
         ? radius
         : null,
@@ -337,17 +337,23 @@ export const isResourceFiltersSearch = (filters: TResourceSearchFilters) =>
   filters.inCollection !== null ||
   (isPinakesConfigured() && BROWSED_KINDS.includes(filters.kind ?? ''));
 
+/** How the filters are written: `keepEmpty`, the parameters kept as empty (`when=`) at their default. */
+type TResourceSearchWriteOptions = { keepEmpty?: readonly string[] };
+
 /**
  * The URL parameters with `patch` applied: a filter at its default is left out, so a plain search
- * keeps its plain URL. Every other parameter (`q`, `tags`) stays as it is.
+ * keeps its plain URL, unless `keepEmpty` names it (a custom feed's saved filter the viewer cleared,
+ * which the feed would otherwise seed again). Every other parameter (`q`, `tags`) stays as it is.
  */
 export function writeResourceSearchFilters(
   params: URLSearchParams,
   patch: Partial<TResourceSearchFilters>,
+  { keepEmpty = [] }: TResourceSearchWriteOptions = {},
 ): URLSearchParams {
   const next = new URLSearchParams(params);
   const set = (name: string, value: string | null) => {
     if (value) next.set(name, value);
+    else if (keepEmpty.includes(name)) next.set(name, '');
     else next.delete(name);
   };
   if ('kind' in patch) set(RESOURCE_SEARCH_PARAMS.kind, patch.kind ?? null);
@@ -392,11 +398,25 @@ export function getResourceSearchUrl(patch: Partial<TResourceSearchFilters>): st
   return `${APP_ROUTES.SEARCH}?${writeResourceSearchFilters(new URLSearchParams(), patch).toString()}`;
 }
 
-/** The URL parameters without any External resources filter. */
-export function clearResourceSearchFilters(params: URLSearchParams): URLSearchParams {
+/** The URL parameters without any External resources filter (the ones `keepEmpty` names kept as empty). */
+export function clearResourceSearchFilters(
+  params: URLSearchParams,
+  { keepEmpty = [] }: TResourceSearchWriteOptions = {},
+): URLSearchParams {
   const next = new URLSearchParams(params);
-  for (const name of Object.values(RESOURCE_SEARCH_PARAMS)) next.delete(name);
+  for (const name of Object.values(RESOURCE_SEARCH_PARAMS)) {
+    if (keepEmpty.includes(name)) next.set(name, '');
+    else next.delete(name);
+  }
   return next;
+}
+
+const ResourceSearchOverrideContext = createContext<URLSearchParams | null>(null);
+
+/** Overrides `useSearchParams` for `useResourceSearchFilters` inside a mounted custom feed under a post overlay. */
+export function ResourceSearchParamsProvider({ search, children }: { search: string | null; children: ReactNode }) {
+  const value = search === null ? null : new URLSearchParams(search);
+  return createElement(ResourceSearchOverrideContext.Provider, { value }, children);
 }
 
 /**
@@ -414,7 +434,7 @@ function replaceSearch(params: URLSearchParams) {
  * The External resources filters of `/search`, kept in its URL so a search can be shared and survives a
  * reload. Changing one replaces the current history entry (flipping filters adds no Back steps).
  */
-export function useResourceSearchFilters(): {
+export function useResourceSearchFilters(overrideSearch?: string | null): {
   filters: TResourceSearchFilters;
   hasFilters: boolean;
   /** The filters alone are a search (`isResourceFiltersSearch`). */
@@ -422,15 +442,35 @@ export function useResourceSearchFilters(): {
   setFilters: (patch: Partial<TResourceSearchFilters>) => void;
   clearFilters: () => void;
 } {
-  const searchParams = useSearchParams();
+  const overrideContext = useContext(ResourceSearchOverrideContext);
+  const liveParams = useSearchParams();
+  const searchParams =
+    overrideSearch !== undefined && overrideSearch !== null
+      ? new URLSearchParams(overrideSearch)
+      : (overrideContext ?? liveParams);
   const filters = parseResourceSearchFilters(searchParams);
+  const apply = (next: URLSearchParams) => {
+    replaceSearch(next);
+    const store = useCustomResourceFeedStore.getState();
+    if (store.readyFeedId !== null) store.setActiveSearch(next.toString());
+  };
   return {
     filters,
     hasFilters: hasResourceSearchFilters(searchParams),
     isFiltersSearch: isResourceFiltersSearch(filters),
-    // The live URL, not the render's copy: two changes in one event both stay.
+    // The live URL, not the render's copy: two changes in one event both stay. On a custom feed's
+    // page, a filter the feed saved stays as empty once cleared, so a reload does not seed it again
     setFilters: (patch) =>
-      replaceSearch(writeResourceSearchFilters(new URLSearchParams(window.location.search), patch)),
-    clearFilters: () => replaceSearch(clearResourceSearchFilters(new URLSearchParams(window.location.search))),
+      apply(
+        writeResourceSearchFilters(new URLSearchParams(window.location.search), patch, {
+          keepEmpty: useCustomResourceFeedStore.getState().savedParams,
+        }),
+      ),
+    clearFilters: () =>
+      apply(
+        clearResourceSearchFilters(new URLSearchParams(window.location.search), {
+          keepEmpty: useCustomResourceFeedStore.getState().savedParams,
+        }),
+      ),
   };
 }

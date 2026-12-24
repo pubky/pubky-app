@@ -16,7 +16,11 @@ import {
   createCollectionFormDefaults,
   createCollectionFormSchema,
 } from '@/hooks/useCreateCollection/useCreateCollection.types';
-import { customFeedFormDefaults, customFeedFormSchema } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
+import {
+  CUSTOM_FEED_CONTENT_RESOURCES,
+  customFeedFormDefaults,
+  customFeedFormSchema,
+} from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { lockContentFormDefaults, lockContentFormSchema } from '@/hooks/useLockContentForm/useLockContentForm.types';
 import { profileLinkLabelSchema, profileLinkUrlSchema, UiUserSchema } from '@/pipes/user/user.validator';
 import english from '../../messages/en-US.json';
@@ -46,6 +50,17 @@ it.each([
   ['add content: a post link still typed', addContentFormSchema, { postUrl: `${HERE}/post/${PUBKY}` }],
   ['lock price', lockContentFormSchema, lockContentFormDefaults],
   ['custom feed', customFeedFormSchema, customFeedFormDefaults],
+  [
+    'custom feed: an identifier a feed cannot save',
+    customFeedFormSchema,
+    {
+      ...customFeedFormDefaults,
+      name: 'Papers',
+      tags: ['science'],
+      content: CUSTOM_FEED_CONTENT_RESOURCES,
+      resource_filters: { key: 'doi:10.1234/a,b' },
+    },
+  ],
 ] as const)('covers schema-authored errors for %s in Validation', (_, schema, values) => {
   for (const message of authoredErrors(schema, values)) expect(dictionaryMessages).toContain(message);
 });
