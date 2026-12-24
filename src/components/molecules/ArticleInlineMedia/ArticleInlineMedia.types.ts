@@ -39,4 +39,11 @@ export type ResolvedArticleMedia =
   /** A slot of a known type the reader has no player for: a placeholder, no request */
   | { kind: 'unsupported' }
   /** A player or file card for a slot or external URL of a known non-image kind */
-  | { kind: InlineNonImageMediaKind; url: string; name?: string; external: boolean };
+  | {
+      kind: InlineNonImageMediaKind;
+      url: string;
+      name?: string;
+      /** The name is one the app made up (`AttachmentConstructed.isNameGenerated`), no name of the file's own */
+      isNameGenerated?: boolean;
+      external: boolean;
+    };

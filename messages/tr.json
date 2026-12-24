@@ -3813,5 +3813,8 @@
   "ResourceMediaBlurred": {
     "contentModerated": "İçerik denetlendi.",
     "showModeratedContent": "Denetlenen içeriği göster"
+  },
+  "PictureInPictureButton": {
+    "pictureInPicture": "Pencere içinde pencere"
   }
 }

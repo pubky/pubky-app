@@ -214,6 +214,8 @@ describe('SearchResourceResults: the rows of a feed’s External resources', () 
       expect(screen.queryByText(/7:00/)).not.toBeInTheDocument();
 
       const page = { ...cancelled, occurrence: null, id: 'page', refs: [], aliases: [], keys: [], tz: 'Europe/Zurich' };
+      // Not before it is asked for: there is nothing to answer until then
+      await waitFor(() => expect(pinakesRequests().map(({ pathname }) => pathname)).toContain('/v1/resources/by-uri'));
       await act(async () => answerPage(json({ ...page, ...fields })));
 
       expect(await screen.findByText(/7:00/)).toBeInTheDocument();

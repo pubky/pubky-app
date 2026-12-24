@@ -1,5 +1,5 @@
 'use client';
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import {
@@ -14,9 +14,10 @@ import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogTrigger } from '@/atoms/Dialog/Dialog';
 import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
-import { Video } from '@/atoms/Video/Video';
+import { getAttachmentMediaSession } from '@/libs/file/attachmentMediaSession';
 import { getAttachmentPreviewUrl } from '@/libs/file/attachmentPreviewUrl';
 import { cn } from '@/libs/utils/utils';
+import { VideoWithPictureInPicture } from '@/molecules/VideoWithPictureInPicture/VideoWithPictureInPicture';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 import { PostAttachmentsCarouselImage } from '../PostAttachmentsCarouselImage/PostAttachmentsCarouselImage';
 
@@ -41,6 +42,18 @@ export const collapsedTileClass = (index: number) =>
 // "+N more" badge shown on the last visible tile when media overflows the grid; a network look's media shares it.
 export const REMAINING_OVERLAY_CLASS =
   'absolute right-3 bottom-3 z-10 flex size-10 items-center justify-center rounded-full border border-secondary-foreground/40 bg-black/80 text-base font-bold text-white shadow-md';
+
+/**
+ * The key of a video tile, or of a lightbox slide: its file, not its place, so a playing video stays the same element
+ * when an edit removes an attachment before it, and another one taking its place gets a player (or a zoom) of its own,
+ * without the removed one's media session or picture-in-picture. A file attached more than once is told apart by which
+ * of them it is. `null` where there is none.
+ */
+const getMediaKey = (media: readonly AttachmentConstructed[], index: number) => {
+  const main = media[index]?.urls.main;
+  if (main === undefined) return null;
+  return `${main}#${media.slice(0, index).filter((each) => each.urls.main === main).length}`;
+};
 
 /** Movement under this is still a tap, not a pan. */
 const TAP_SLOP_PX = 10;
@@ -92,7 +105,12 @@ export const PostAttachmentsImagesAndVideos = ({
   const [open, setOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [api, setApi] = useState<CarouselApi>();
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // The slide shown: its place, and its media, which it follows when an edit removes an attachment before it. Once
+  // that media is removed itself, its place counts, until embla names the slide shown instead.
+  const [current, setCurrent] = useState<{ index: number; key: string | null }>({ index: 0, key: null });
+  const selectSlide = (index: number) => setCurrent({ index, key: getMediaKey(imagesAndVideos, index) });
+  const keptIndex = imagesAndVideos.findIndex((_media, i) => getMediaKey(imagesAndVideos, i) === current.key);
+  const currentIndex = keptIndex === -1 ? current.index : keptIndex;
   // embla reads watchDrag on every pointer down, so swiping is decided per drag. A drag that starts on a zoomed image
   // pans it instead; the zoom frame says so on its own `data-zoomed`, so the carousel keeps no copy of it. A boolean
   // option would make embla re-initialise each time zoom crosses 1x. A second finger landing is a pinch, never a swipe.
@@ -106,17 +124,16 @@ export const PostAttachmentsImagesAndVideos = ({
   const openPreview = (index: number, event?: MouseEvent) => {
     event?.stopPropagation();
     if (event?.currentTarget instanceof HTMLElement) setPreviewTrigger(event.currentTarget);
-    setCurrentIndex(index);
+    selectSlide(index);
     setOpen(true);
   };
 
+  const syncSlide = useEffectEvent((index: number) => selectSlide(index));
   useEffect(() => {
     if (!api) {
       return;
     }
-    const onSelect = () => {
-      setCurrentIndex(api.selectedScrollSnap());
-    };
+    const onSelect = () => syncSlide(api.selectedScrollSnap());
     onSelect();
     api.on('select', onSelect);
     // 'reInit' fires when the slide list changes (e.g. an edit removed
@@ -209,32 +226,36 @@ export const PostAttachmentsImagesAndVideos = ({
                 </DialogTrigger>
               ) : isListVariant ? (
                 <Container
-                  key={i}
+                  key={getMediaKey(visibleMedia, i)}
                   overrideDefaults
                   className={cn(LIST_TILE_CLASS, LIST_TILE_FRAME_CLASS, 'only:max-h-[theme(spacing.27)]')}
                 >
-                  <Video
+                  <VideoWithPictureInPicture
                     onClick={(e) => {
                       e.stopPropagation();
                     }}
                     src={media.urls.main}
+                    mediaSession={getAttachmentMediaSession(media)}
                     pauseVideo={open}
+                    // The tile stays the frame (its size, the remaining-items badge); the video's box fills it.
+                    boxClassName="h-full w-full"
                     className="h-full w-full cursor-auto object-cover"
                   />
                   {renderRemainingOverlay(i, (e) => openPreview(i, e))}
                 </Container>
               ) : (
-                <Video
-                  key={i}
+                <VideoWithPictureInPicture
+                  key={getMediaKey(visibleMedia, i)}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
                   src={media.urls.main}
+                  mediaSession={getAttachmentMediaSession(media)}
                   pauseVideo={open}
-                  className={cn(
-                    'h-52 w-full max-w-full cursor-auto only:h-auto only:max-h-96 sm:last:odd:col-span-2',
-                    tileCollapseClass(i),
-                  )}
+                  // Its picture-in-picture control in its corner: the grid lays out the video's box, the
+                  // video fills it (as tall as it is, up to 24rem, when it is the post's only media).
+                  boxClassName={cn('h-52 w-full max-w-full only:h-auto sm:last:odd:col-span-2', tileCollapseClass(i))}
+                  className={cn('w-full max-w-full cursor-auto', isOnlyMedia ? 'h-auto max-h-96' : 'h-full')}
                 />
               ),
             )}
@@ -303,8 +324,8 @@ export const PostAttachmentsImagesAndVideos = ({
         >
           <CarouselContent className="-ml-3 items-center">
             {imagesAndVideos.map((media, i) => {
-              // Keyed by the media too: another attachment taking this slot gets a fresh slide, with no zoom carried over
-              const slideKey = `${i}-${media.urls.main}`;
+              // Another attachment taking this slot gets a fresh slide, with no zoom carried over
+              const slideKey = getMediaKey(imagesAndVideos, i);
               return (
                 <CarouselItem key={slideKey} className="basis-full pl-3">
                   {media.type.startsWith('image') ? (
@@ -315,9 +336,11 @@ export const PostAttachmentsImagesAndVideos = ({
                       className={total > 1 ? 'h-[calc(75dvh+1.5rem)]' : 'h-[calc(75dvh+3rem)]'}
                     />
                   ) : (
-                    <Video
+                    <VideoWithPictureInPicture
                       src={media.urls.main}
+                      mediaSession={getAttachmentMediaSession(media)}
                       pauseVideo={currentIndex !== i}
+                      boxClassName="w-full"
                       className={cn('w-full', total > 1 ? 'max-h-[calc(75dvh+1.5rem)]' : 'max-h-[calc(75dvh+3rem)]')}
                     />
                   )}

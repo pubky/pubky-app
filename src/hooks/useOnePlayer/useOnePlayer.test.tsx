@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
+import { getMediaSessionOwner, releaseMediaSession } from '@/libs/utils/mediaSession';
 import { type MediaBox, onMediaStop, useMediaBox, useOnePlayer } from './useOnePlayer';
 
 /** A player's box with one frame from `src`, telling `onStart` when its media starts. */
@@ -123,5 +125,191 @@ describe('useMediaBox', () => {
     fireEvent.pause(screen.getByTestId('episode'));
     expect(onPause).toHaveBeenCalledTimes(1);
     expect(otherPause).not.toHaveBeenCalled();
+  });
+});
+
+describe('useOnePlayer: a media that is unmuted while it plays', () => {
+  const YOUTUBE = 'https://www.youtube-nocookie.com/embed/abc';
+  const stopped = vi.fn();
+  let unsubscribe = () => {};
+
+  function Watch() {
+    useOnePlayer();
+    return null;
+  }
+  /** One of the app's own videos: it has the media session's hook. */
+  function Clip({ name }: { name: string }) {
+    const ref = useRef<HTMLVideoElement>(null);
+    useMediaSession(ref, { title: name });
+    return <video ref={ref} data-testid={name} />;
+  }
+
+  /** The element with a player's state and events, which jsdom does not have. */
+  const playable = (name: string) => {
+    const media = screen.getByTestId(name) as HTMLVideoElement;
+    const state = { paused: true, muted: false, volume: 1 };
+    const say = (type: string) => act(() => void media.dispatchEvent(new Event(type)));
+    Object.defineProperties(media, {
+      paused: { configurable: true, get: () => state.paused },
+      muted: { configurable: true, get: () => state.muted },
+      volume: { configurable: true, get: () => state.volume },
+    });
+    vi.spyOn(media, 'pause').mockImplementation(() => {
+      if (state.paused) return;
+      state.paused = true;
+      say('pause');
+    });
+    return {
+      media,
+      play: () => {
+        state.paused = false;
+        say('play');
+      },
+      setMuted: (muted: boolean) => {
+        state.muted = muted;
+        say('volumechange');
+      },
+      setVolume: (volume: number) => {
+        state.volume = volume;
+        say('volumechange');
+      },
+    };
+  };
+
+  /** A plays muted, then B starts with sound: both go on, and B is the one that is heard. */
+  const playMutedBesideAnother = () => {
+    const [a, b] = [playable('a'), playable('b')];
+    a.setMuted(true);
+    a.play();
+    b.play();
+    expect(a.media.paused).toBe(false);
+    expect(getMediaSessionOwner()).toBe(b.media);
+    stopped.mockClear();
+    return { a, b };
+  };
+
+  beforeEach(() => {
+    Object.defineProperty(navigator, 'mediaSession', {
+      configurable: true,
+      value: { metadata: null, playbackState: 'none', setActionHandler: vi.fn() },
+    });
+    unsubscribe = onMediaStop(stopped);
+  });
+
+  afterEach(() => {
+    unsubscribe();
+    stopped.mockClear();
+    releaseMediaSession();
+    vi.restoreAllMocks();
+    delete (navigator as { mediaSession?: unknown }).mediaSession;
+  });
+
+  it.each([
+    ['the page’s watch first', [<Watch key="w" />, <Clip key="a" name="a" />, <Clip key="b" name="b" />]],
+    ['the page’s watch last', [<Clip key="a" name="a" />, <Clip key="b" name="b" />, <Watch key="w" />]],
+    ['no watch but the videos’ own', [<Clip key="a" name="a" />, <Clip key="b" name="b" />]],
+  ])('stops the other and takes the media session, once (%s)', (_name, page) => {
+    render(page);
+    const { a, b } = playMutedBesideAnother();
+
+    a.setMuted(false);
+
+    expect(b.media.paused).toBe(true);
+    expect(a.media.paused).toBe(false);
+    expect(getMediaSessionOwner()).toBe(a.media);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the other also for a video that is not one of the app’s own players', () => {
+    render([<Watch key="w" />, <video key="a" data-testid="a" />, <video key="b" data-testid="b" />]);
+    const { a, b } = playMutedBesideAnother();
+
+    a.setMuted(false);
+
+    expect(b.media.paused).toBe(true);
+    expect(getMediaSessionOwner()).toBe(a.media);
+  });
+
+  it('stops a service’s player that is heard', () => {
+    render([<Clip key="a" name="a" />, <Box key="b" src={YOUTUBE} />]);
+    const frame = screen.getByTitle(YOUTUBE) as HTMLIFrameElement;
+    const a = playable('a');
+    a.setMuted(true);
+    a.play();
+    say(frame, JSON.stringify({ event: 'onStateChange', info: 1 }));
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+
+    a.setMuted(false);
+
+    expect(post).toHaveBeenCalledWith(expect.stringContaining('pauseVideo'), new URL(YOUTUBE).origin);
+    expect(getMediaSessionOwner()).toBe(a.media);
+  });
+
+  it('starts its box, which stops the others itself', () => {
+    const onStart = vi.fn();
+    function VideoBox() {
+      const ref = useRef<HTMLDivElement>(null);
+      useMediaBox(ref, { onStart });
+      return (
+        <div ref={ref}>
+          <Clip name="a" />
+        </div>
+      );
+    }
+    render(<VideoBox />);
+    const a = playable('a');
+    a.setMuted(true);
+    a.play();
+    expect(onStart).not.toHaveBeenCalled();
+
+    a.setMuted(false);
+
+    expect(onStart.mock.calls).toEqual([[a.media]]);
+  });
+
+  it('does nothing while it is paused, until it plays', () => {
+    render([<Clip key="a" name="a" />, <Clip key="b" name="b" />]);
+    const [a, b] = [playable('a'), playable('b')];
+    a.setMuted(true);
+    b.play();
+
+    a.setMuted(false);
+    expect(b.media.paused).toBe(false);
+    expect(getMediaSessionOwner()).toBe(b.media);
+
+    a.play();
+    expect(b.media.paused).toBe(true);
+    expect(getMediaSessionOwner()).toBe(a.media);
+  });
+
+  it('stops nothing more on a volume change while it is heard, also to and from zero', () => {
+    render([<Clip key="a" name="a" />, <Clip key="b" name="b" />]);
+    const { a, b } = playMutedBesideAnother();
+    b.setVolume(0.5);
+    a.setVolume(0.5);
+    expect(stopped).not.toHaveBeenCalled();
+
+    a.setMuted(false);
+    // A volume of zero is not muted (`useOnePlayer` reads `muted` alone), so coming back from it is no start.
+    [0.4, 0, 0.8].forEach(a.setVolume);
+
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(getMediaSessionOwner()).toBe(a.media);
+  });
+
+  it('stops the other each time it is muted and unmuted again', () => {
+    render([<Clip key="a" name="a" />, <Clip key="b" name="b" />]);
+    const { a, b } = playMutedBesideAnother();
+    a.setMuted(false);
+
+    a.setMuted(true);
+    expect(a.media.paused).toBe(false);
+    b.play();
+    expect(getMediaSessionOwner()).toBe(b.media);
+    a.setMuted(false);
+
+    expect(b.media.paused).toBe(true);
+    expect(a.media.paused).toBe(false);
+    expect(getMediaSessionOwner()).toBe(a.media);
   });
 });

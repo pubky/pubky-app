@@ -58,7 +58,53 @@ describe('resolveArticleMedia — attachment slots on the CDN', () => {
         files: row ? [row] : [],
         metadataSettled: true,
       }),
-    ).toEqual({ kind: 'video', url: `cdn://${uri}/main`, name: uri.split('/').pop(), external: false });
+    ).toEqual({
+      kind: 'video',
+      url: `cdn://${uri}/main`,
+      // `{hash}.mp4` off the address: no name of the file's own
+      name: uri.split('/').pop(),
+      isNameGenerated: true,
+      external: false,
+    });
+  });
+
+  it('leaves the name a v1 file was uploaded under unmarked', () => {
+    const uri = buildFile(AUTHOR, { bytes: new Uint8Array([1]), type: 'video/mp4' }).url;
+
+    expect(
+      resolveArticleMedia({
+        src: 'attachment:0',
+        attachments: [uri],
+        authorId: AUTHOR,
+        postId: `${AUTHOR}:p`,
+        files: [{ uri, content_type: 'video/mp4', name: 'talk.mp4' }],
+        metadataSettled: true,
+      }),
+    ).toEqual({ kind: 'video', url: `cdn://${uri}/main`, name: 'talk.mp4', external: false });
+  });
+
+  it('marks a same-session entry named by its slot’s address too: a file kept through an edit', () => {
+    const uri = buildFile(AUTHOR, { bytes: new Uint8Array([1]), type: 'video/mp4' }).url;
+    const kept = uri.split('/').pop() ?? '';
+    const resolve = (name: string) =>
+      resolveArticleMedia({
+        src: 'attachment:0',
+        attachments: [uri],
+        authorId: AUTHOR,
+        postId: `${AUTHOR}:p`,
+        files: [],
+        metadataSettled: false,
+        localStoreAttachments: [{ type: 'video/mp4', name, urls: { main: 'cdn:kept' } }],
+      });
+
+    expect(resolve(kept)).toEqual({
+      kind: 'video',
+      url: 'cdn:kept',
+      name: kept,
+      isNameGenerated: true,
+      external: false,
+    });
+    expect(resolve('talk.mp4')).toEqual({ kind: 'video', url: 'cdn:kept', name: 'talk.mp4', external: false });
   });
 
   it('marks a row of a type nothing renders as unsupported, and an empty type as an image', () => {
@@ -144,14 +190,15 @@ describe('resolveArticleMedia — attachment slots on the CDN', () => {
 describe('resolveArticleMedia — unlocked content', () => {
   const localAttachments: AttachmentConstructed[] = [
     { type: 'image/png', name: 'attachment-0', urls: { main: 'blob:cover' }, slot: 0 },
-    { type: 'video/mp4', name: 'attachment-1', urls: { main: 'blob:clip' }, slot: 2 },
+    { type: 'video/mp4', name: 'attachment-1', isNameGenerated: true, urls: { main: 'blob:clip' }, slot: 2 },
   ];
 
-  it('types a slot from the bytes the reader holds', () => {
+  it('types a slot from the bytes the reader holds, and hands on that its name is made up', () => {
     expect(resolveArticleMedia({ src: 'attachment:2', localAttachments })).toEqual({
       kind: 'video',
       url: 'blob:clip',
       name: 'attachment-1',
+      isNameGenerated: true,
       external: false,
     });
     expect(resolveArticleMedia({ src: 'attachment:0', localAttachments })).toEqual({ kind: 'image' });
