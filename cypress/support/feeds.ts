@@ -11,15 +11,13 @@ export const selectFeedFilter = (group: FeedFilterGroup, toggleDataCy: string) =
 };
 
 // The feed tab strip scrolls horizontally on phones, so bring a tab into view before using it.
-// Phones hide the header and strip on scroll down. Cypress click retries scroll the window, which
-// starts that slide again, so pin the bars shown at the top after the tab is in view.
+// Phones hide the header and strip on scroll down, and keep them shown near the top of the page.
+// Scroll to the top first, then query the tab again: a chain held across cy.scrollTo yields the window.
 export const getFeedNavigationItem = (selector: string) => {
-  const item = cy.get('[data-cy="feed-navigation"]').find(selector);
-  if (!isMobile()) return item;
+  if (isMobile()) cy.scrollTo('top', { ensureScrollable: false });
 
-  const visibleItem = item.scrollIntoView();
-  cy.scrollTo('top', { ensureScrollable: false });
-  return visibleItem;
+  const item = cy.get('[data-cy="feed-navigation"]').find(selector);
+  return isMobile() ? item.scrollIntoView() : item;
 };
 
 // A click retry calls scrollIntoView on its own. On phones that window scroll toggles the bars,
