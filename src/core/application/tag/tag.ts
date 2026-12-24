@@ -21,6 +21,7 @@ import { isAppError } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { canonicalizeTagLabel } from '@/libs/utils/utils';
+import type { TResourceReadLeft } from '@/models/moderation/moderation.helpers';
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
 import { mergeResourceTags, type TResourceViewerTag } from '@/pipes/tag/tag.resource';
 import { HomeserverService } from '@/services/homeserver/homeserver';
@@ -37,6 +38,7 @@ import { NexusUserService } from '@/services/nexus/user/user';
 type TLocalTagService = typeof LocalPostTagService | typeof LocalUserTagService;
 /** An external resource's tags for the viewer, with the other spellings of its link read along. */
 type TResourceTagsRead = { uri: string; viewerId?: string | null; spellings?: readonly string[] };
+type TResourceTagsFetch = TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean };
 type TTagWrite = Pick<TLocalTagParams, 'taggerId' | 'taggedId' | 'label' | 'mutationId' | 'tagUri'>;
 
 /**
@@ -45,14 +47,22 @@ type TTagWrite = Pick<TLocalTagParams, 'taggerId' | 'taggedId' | 'label' | 'muta
  */
 const areSpellingsAsked = (spellingsByUri: boolean) => spellingsByUri || NexusResourceService.isByIdsServed();
 
+/** What a link answered, with the moderator's label or without; `left`: the resources whose cards were left meanwhile. */
+type TLabelNote = { link: string; answeredAt: number; isLabelled: boolean; left: TResourceReadLeft[] };
+type TReadLeft = TResourceReadLeft & { viewerId: string | null };
+
 /** Optimistic writes and conditional compensation share their operation ID in IndexedDB. */
 export class TagApplication {
   /**
    * The links that answered with or without the moderator's label, and when, to be written after the write under way: the
    * last answer of each kind, as they came, so one with the label never stands in for the one without it before.
    */
-  private static labelNotes = new Map<string, { link: string; answeredAt: number; isLabelled: boolean }>();
+  private static labelNotes = new Map<string, TLabelNote>();
   private static isNotingLabels = false;
+  /** The reads under way (`fetchResourceTags`), until what they answered is noted. */
+  private static reads = new Set<{ links: readonly string[]; viewerId: string | null }>();
+  /** The cards that were left while a link of theirs was read, until none is (`keepResourceRead`). */
+  private static readsLeft = new Set<TReadLeft>();
 
   static getViewerMutations({ taggedKind, taggedId, taggerId }: TViewerTagMutationsParams) {
     return LocalTagCacheService.getViewerMutations({ kind: taggedKind, id: taggedId }, taggerId);
@@ -152,14 +162,30 @@ export class TagApplication {
    * Each link's answer without the moderator's label is kept with what is stored of it as it comes
    * (`withLabelNoted`), whoever is left to show it.
    */
-  static async fetchResourceTags({
+  static async fetchResourceTags(params: TResourceTagsFetch): Promise<NexusTag[]> {
+    const reading = { links: [params.uri, ...(params.spellings ?? [])], viewerId: params.viewerId ?? null };
+    this.reads.add(reading);
+    try {
+      return await this.readResourceTags(params);
+    } finally {
+      this.reads.delete(reading);
+      for (const read of this.readsLeft) {
+        // Only one that was waiting for this read can be done now
+        if (read.links.some((link) => reading.links.includes(link)) && !this.isReadingAny(read)) {
+          this.readsLeft.delete(read);
+        }
+      }
+    }
+  }
+
+  private static async readResourceTags({
     uri,
     viewerId,
     fresh,
     spellings = [],
     spellingsByUri = false,
     byIdsOnly = false,
-  }: TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean }): Promise<NexusTag[]> {
+  }: TResourceTagsFetch): Promise<NexusTag[]> {
     if (byIdsOnly) {
       const readBatched = () => NexusResourceService.fetchBatchedTags({ uri, viewerId });
       return (await this.withLabelNoted({ uri, viewerId }, readBatched)) ?? [];
@@ -205,12 +231,35 @@ export class TagApplication {
     if (!isModerationConfigured()) return tags;
     const isLabelled = detectModerationFromTags(NexusResourceService.getCachedTags(key));
     if (!isLabelled && this.hasUnreadResourceTags(key)) return tags;
+    const link = key.uri;
+    const left = [...this.readsLeft].filter(
+      ({ viewerId, links }) => viewerId === (key.viewerId ?? null) && links.includes(link),
+    );
+    this.noteLabel({ link, answeredAt, isLabelled, left: isLabelled ? left : [] });
     // Not waited for.
-    const note = `${isLabelled} ${key.uri}`;
-    this.labelNotes.delete(note);
-    this.labelNotes.set(note, { link: key.uri, answeredAt, isLabelled });
     void this.writeLabelNotes();
     return tags;
+  }
+
+  private static noteLabel(note: TLabelNote): void {
+    const key = `${note.isLabelled} ${note.link}`;
+    const left = [...(this.labelNotes.get(key)?.left ?? []), ...note.left];
+    this.labelNotes.delete(key);
+    this.labelNotes.set(key, { ...note, left });
+  }
+
+  /**
+   * A card goes while a link of its resource is read: until none is, each label its links answer with is stored for the
+   * resource as it comes, so that the resource's cards which do not know that link find it too. Asks for nothing.
+   */
+  static keepResourceRead(read: TReadLeft): void {
+    if (this.isReadingAny(read)) this.readsLeft.add(read);
+  }
+
+  private static isReadingAny({ links, viewerId }: TReadLeft): boolean {
+    return [...this.reads].some(
+      (read) => read.viewerId === viewerId && links.some((link) => read.links.includes(link)),
+    );
   }
 
   /**
@@ -228,11 +277,14 @@ export class TagApplication {
         const { isLabelled } = notes[0];
         const next = notes.findIndex((note) => note.isLabelled !== isLabelled);
         const answers = notes.splice(0, next < 0 ? notes.length : next);
-        const run = answers.map(({ link, answeredAt }) => ({ link, answeredAt }));
         const note = () =>
           isLabelled
-            ? LocalModerationService.keepLabelsFound(run)
-            : LocalModerationService.endResourceLabels(run.map((answer) => ({ ...answer, isReading: true })));
+            ? LocalModerationService.keepLabelsFound(
+                answers.map(({ link, answeredAt, left }) => ({ link, answeredAt, ...(left.length > 0 && { left }) })),
+              )
+            : LocalModerationService.endResourceLabels(
+                answers.map(({ link, answeredAt }) => ({ link, answeredAt, isReading: true })),
+              );
         await note()
           .catch(note)
           .catch(() => {});

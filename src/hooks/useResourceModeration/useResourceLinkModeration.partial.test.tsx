@@ -292,6 +292,369 @@ describe('useResourceLinkModeration, a resource whose links do not all answer', 
     },
   );
 
+  describe('the label found on its other link only after its page was left', () => {
+    const SHARE = 'https://share.example/s/2';
+    /** A card as a feed shows it, on a Nexus without `by_ids`: it asks for `uri` alone. */
+    const feedCard = (uri = URI, spellings: string[] = [ALIAS], own: string | null = null) =>
+      render(
+        <ResourceModerationScope uri={uri} spellings={spellings} own={own}>
+          <ResourceMediaGate>
+            <Media />
+          </ResourceMediaGate>
+        </ResourceModerationScope>,
+      );
+    const reload = () => {
+      nexusQueryClient.clear();
+      expectReads([...LINKS, SHARE]);
+      vi.mocked(globalThis.fetch).mockClear();
+    };
+    const tap = async () => {
+      await act(async () => overlay()!.click());
+      await settle();
+    };
+    const leaveEarly = async (first: TLabel[] = []) => {
+      const page = card();
+      await answer[URI](first);
+      page.unmount();
+      await answer[ALIAS](['nudity']);
+      reload();
+      onMedia.mockClear();
+    };
+
+    it('holds the media of a card that lists that link but does not ask for it, until a tap', async () => {
+      await leaveEarly();
+      const feed = feedCard();
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes('share.example'))).toBe(
+        false,
+      );
+
+      await tap();
+      expect(onMedia).toHaveBeenCalledTimes(1);
+      feed.unmount();
+      // The reveal is kept, also where the page then reads that link with the label still there
+      for (const spellingsByUri of [false, true]) {
+        reload();
+        onMedia.mockClear();
+        const next = card(spellingsByUri);
+        await answer[URI]([]);
+        if (spellingsByUri) await answer[ALIAS](['nudity']);
+        expect(media()).toBeInTheDocument();
+        expect(onMedia).toHaveBeenCalledTimes(1);
+        next.unmount();
+      }
+    });
+
+    it.each([
+      ['a link in a text, which knows no other', URI, [], null, 0],
+      ['a share link of it, by the own link', SHARE, [], URI, 0],
+      ['another resource', SHARE, [], null, 1],
+    ])('holds the media of the resource’s other cards (%s)', async (_on, uri, spellings, own, mounts) => {
+      await leaveEarly();
+      feedCard(uri, spellings, own);
+      await answer[uri]([]);
+      expect(onMedia).toHaveBeenCalledTimes(mounts);
+    });
+
+    it('holds it by the finding of the link alone, read by a card of its own', async () => {
+      const text = feedCard(ALIAS, []);
+      await settle();
+      text.unmount();
+      await answer[ALIAS](['nudity']);
+      await ModerationModel.table.where('type').equals(ModerationType.RESOURCE).delete();
+      reload();
+      feedCard();
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      expect(await stored()).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+    });
+
+    it('lets go of it once that link answers without the label, whoever reads it', async () => {
+      await leaveEarly();
+      const feed = feedCard();
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      const text = feedCard(ALIAS, []);
+      await answer[ALIAS]([]);
+      expect(overlay()).toBeNull();
+      // The two cards' media, each once
+      expect(onMedia).toHaveBeenCalledTimes(2);
+      feed.unmount();
+      text.unmount();
+      reload();
+      feedCard();
+      await answer[URI]([]);
+      expect(media()).toBeInTheDocument();
+      expect(await countLabels()).toBe(0);
+    });
+
+    it.each([
+      ['a link in a text, which knows no other', URI, [] as string[], null],
+      ['a card that lists that link', URI, [ALIAS], null],
+    ])('holds the media of a card opened before the links answer: %s', async (_on, uri, spellings, own) => {
+      const page = card();
+      await settle();
+      page.unmount();
+      feedCard(uri, spellings, own);
+      await answer[ALIAS](['nudity']);
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the first answer of the session', false, null],
+      ['the first answer of the session, a footer reading another link', false, 'https://else.example/1'],
+      ['a batch with a footer’s read of another link', true, 'https://else.example/1'],
+      ['a batch with a footer’s read of the first link', true, URI],
+    ])('holds it where Nexus reads its links in batches: %s', async (_on, isServed, footerLink) => {
+      NexusResourceService.clearBatch();
+      const toView = (uri: string, labels: TLabel[]) => {
+        const { resource, ...rest } = body(uri, labels);
+        return { details: resource, ...rest };
+      };
+      const batches: { uris: string[]; send: () => Promise<void> }[] = [];
+      answerBatch = (uris) =>
+        new Promise((resolve) => {
+          const views = uris.map((uri) => toView(uri, uri === ALIAS ? ['nudity'] : []));
+          const response = new Response(JSON.stringify(views), { headers: { 'Content-Type': 'application/json' } });
+          batches.push({
+            uris,
+            send: async () => {
+              resolve(response);
+              await settle();
+            },
+          });
+        });
+      const isRead = (uri: string) => batches.some(({ uris }) => uris.includes(uri));
+      if (isServed) {
+        const first = feedCard(SHARE, []);
+        await waitFor(() => expect(batches).toHaveLength(1));
+        await batches.shift()!.send();
+        first.unmount();
+        onMedia.mockClear();
+      }
+      const readFooter = () =>
+        void (footerLink && TagController.fetchResourceTags({ uri: footerLink, viewerId: null, byIdsOnly: true }));
+      readFooter();
+      const page = card(false);
+      await waitFor(() => expect(isRead(URI)).toBe(true));
+      page.unmount();
+      while (!isRead(ALIAS)) {
+        await batches.shift()!.send();
+        await waitFor(() => expect(batches.length).toBeGreaterThan(0));
+      }
+      while (batches.length > 0) await batches.shift()!.send();
+      expect(await stored()).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['without the label', [] as TLabel[]],
+      ['not at all', 'fails' as const],
+      ['once it is asked, which this card does not', null],
+    ])(
+      'stores nothing of a later answer for a page whose reads are over, that link having answered %s',
+      async (_on, first) => {
+        const text = feedCard(URI, []);
+        await answer[URI](['nudity']);
+        await tap();
+        text.unmount();
+        reload();
+        const page = card(first !== null);
+        await settle();
+        page.unmount();
+        if (first) await answer[ALIAS](first);
+        await answer[URI](['nudity']);
+        expectReads();
+        const other = feedCard(ALIAS, []);
+        if (first !== null) void TagController.fetchResourceTags({ uri: ALIAS, viewerId: null, fresh: true });
+        await settle();
+        await answer[ALIAS](['nudity']);
+        expect(await storedFor(URI)).toMatchObject({ labelled: [URI] });
+        other.unmount();
+        reload();
+        onMedia.mockClear();
+        card();
+        for (const link of LINKS) await answer[link](['nudity']);
+        expect(overlay()).toBeInTheDocument();
+        expect(onMedia).not.toHaveBeenCalled();
+      },
+    );
+
+    it('stores nothing for a page left by another viewer', async () => {
+      const page = card();
+      await answer[URI]([]);
+      page.unmount();
+      useAuthStore.setState({ currentUserPubky: 'viewer-pubky' });
+      expectReads();
+      const text = feedCard(ALIAS, []);
+      await answer[ALIAS](['nudity']);
+      expect(await stored()).toBeUndefined();
+      text.unmount();
+    });
+
+    it('stays blurred where it was stored so, whatever else the viewer has revealed, by a page left before it is read', async () => {
+      const text = feedCard(URI, []);
+      await answer[URI](['nudity']);
+      await tap();
+      text.unmount();
+      const other = feedCard(ALIAS, []);
+      await answer[ALIAS](['nudity']);
+      other.unmount();
+      reload();
+      card().unmount();
+      for (const link of LINKS) await answer[link](['nudity']);
+      expect(await stored()).toMatchObject({ is_blurred: true, along: [] });
+      reload();
+      onMedia.mockClear();
+      const feed = feedCard();
+      await answer[URI](['nudity']);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+      await tap();
+      feed.unmount();
+    });
+
+    it('is stored for the resource where the page is left while that link is read once more', async () => {
+      const page = card();
+      await answer[URI]([]);
+      await answer[ALIAS]([]);
+      expect(media()).toBeInTheDocument();
+      expectReads();
+      void TagController.fetchResourceTags({ uri: ALIAS, viewerId: null, fresh: true });
+      await settle();
+      page.unmount();
+      await answer[ALIAS](['nudity']);
+      expect(await stored()).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+    });
+
+    it('blurs a card that has read the link without the label before another tab found it there', async () => {
+      const page = card();
+      await answer[URI]([]);
+      await answer[ALIAS]([]);
+      expect(media()).toBeInTheDocument();
+      const find = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        await act(() => LocalModerationService.keepLabelsFound([{ link: ALIAS, answeredAt: Date.now() }]));
+        await settle();
+      };
+      await find();
+      expect(overlay()).toBeInTheDocument();
+      expect(await stored()).toMatchObject({ is_blurred: true, labelled: [ALIAS] });
+      await tap();
+      page.unmount();
+
+      // Gone by the first of two answers, and there again before the second: the reveal is over
+      reload();
+      onMedia.mockClear();
+      card();
+      await answer[ALIAS]([]);
+      await find();
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it('shows nothing by an old reveal while the end of that is still to be stored', async () => {
+      await leaveEarly();
+      const feed = feedCard();
+      await answer[URI]([]);
+      await tap();
+      feed.unmount();
+      reload();
+      onMedia.mockClear();
+      let go = () => {};
+      const held = new Promise<void>((resolve) => (go = resolve));
+      const end = vi.spyOn(LocalModerationService, 'endResourceLabels').mockReturnValue(held);
+      card();
+      await answer[ALIAS]([]);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      await act(() => LocalModerationService.keepLabelsFound([{ link: ALIAS, answeredAt: Date.now() }]));
+      await settle();
+      await answer[URI]([]);
+      const [isHeld, mounts] = [overlay() !== null, onMedia.mock.calls.length];
+      // Before anything is expected: the notes of the tests to come wait for it
+      end.mockRestore();
+      go();
+      await settle();
+      expect([isHeld, mounts]).toEqual([true, 0]);
+    });
+
+    it('keeps the tap on it also where the blur itself could not be stored', async () => {
+      await LocalModerationService.keepLabelsFound([{ link: ALIAS, answeredAt: 5 }]);
+      await LocalModerationService.endResourceLabels([{ link: ALIAS, answeredAt: 6 }]);
+      await LocalModerationService.keepLabelsFound([{ link: ALIAS, answeredAt: 7 }]);
+      const sync = vi.spyOn(ModerationController, 'syncResource').mockRejectedValue(new Error('full'));
+      feedCard();
+      await answer[URI]([]);
+      expect(await countLabels()).toBe(0);
+      await tap();
+      expect(await stored()).toMatchObject({ is_blurred: false, labelled: [ALIAS] });
+      sync.mockRestore();
+    });
+
+    it('holds it again where the label was gone, and found again with nobody there, after a reveal', async () => {
+      await leaveEarly();
+      const feed = feedCard();
+      await answer[URI]([]);
+      await tap();
+      feed.unmount();
+      for (const labels of [[], ['nudity']]) {
+        expectReads();
+        void TagController.fetchResourceTags({ uri: ALIAS, viewerId: null, fresh: true });
+        await settle();
+        await answer[ALIAS](labels);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+      reload();
+      onMedia.mockClear();
+      feedCard();
+      await answer[URI]([]);
+      expect(overlay()).toBeInTheDocument();
+      expect(onMedia).not.toHaveBeenCalled();
+    });
+
+    it('is shown along with the label of the first link, where the viewer had revealed that', async () => {
+      const page = card();
+      await answer[URI](['nudity']);
+      await tap();
+      page.unmount();
+      await answer[ALIAS](['nudity']);
+      expect(await stored()).toMatchObject({ is_blurred: false, along: [ALIAS] });
+      reload();
+      onMedia.mockClear();
+      feedCard();
+      await answer[URI](['nudity']);
+      expect(media()).toBeInTheDocument();
+      expect(onMedia).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing more by leaving: neither of a card that has read its links, nor of one still reading', async () => {
+      const page = card();
+      await settle();
+      const calls = vi.mocked(globalThis.fetch).mock.calls.length;
+      page.unmount();
+      await answer[URI]([]);
+      await answer[ALIAS]([]);
+      card().unmount();
+      await settle();
+      expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(calls);
+      // Nor of the link that has failed
+      reload();
+      const failed = card();
+      await answer[URI]('fails');
+      const asked = vi.mocked(globalThis.fetch).mock.calls.length;
+      failed.unmount();
+      await answer[ALIAS]([]);
+      expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(asked);
+      expect(await ModerationModel.table.count()).toBe(0);
+    });
+  });
+
   it.each([
     ['its own link alone', [] as string[], URI],
     ['the other link', [ALIAS], ALIAS],

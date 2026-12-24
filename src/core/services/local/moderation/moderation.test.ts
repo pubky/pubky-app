@@ -306,6 +306,35 @@ describe('LocalModerationService', () => {
         },
       );
 
+      it.each([
+        ['that is still there', [{ link: own, answeredAt: 5 }], [], { is_blurred: false, is_shown_along: true }],
+        ['whose label no answer is known to have', [], [], { is_blurred: true }],
+        [
+          'that an answer since has ended',
+          [{ link: own, answeredAt: 5 }],
+          [{ link: own, answeredAt: 6, isReading: true }],
+          { is_blurred: true },
+        ],
+      ])('should be stored for a resource left before, beside a reveal %s', async (_on, found, gone, expected) => {
+        await ModerationModel.table.clear();
+        await LocalModerationService.keepLabelsFound(found);
+        await LocalModerationService.revealResource([own], [{ link: own, foundAt: 5 }]);
+        await LocalModerationService.endResourceLabels(gone);
+        // Found again after that, which its reveal is not of
+        if (gone.length > 0) await LocalModerationService.keepLabelsFound([{ link: own, answeredAt: 7 }]);
+        await LocalModerationService.keepLabelsFound([
+          { link: share, answeredAt: 8, left: [{ links: both, resources: [own] }] },
+        ]);
+        expect(await get(own, share)).toMatchObject({ found_at: 8, ...expected });
+      });
+
+      it('should be over by an answer without it, also where it was found at a time still to come', async () => {
+        const ahead = Date.now() + 60_000;
+        await LocalModerationService.keepLabelsFound([{ link: own, answeredAt: ahead }]);
+        await LocalModerationService.endResourceLabels([{ link: own, answeredAt: 9 }]);
+        expect(await getGone(own)).toMatchObject({ found_at: 9, gone_at: 9 });
+      });
+
       it('should keep an answer without it from before it too, which says nothing of it, and each kind once', async () => {
         const upsert = vi.spyOn(ModerationModel, 'upsert');
         await LocalModerationService.endResourceLabels([{ link: own }]);

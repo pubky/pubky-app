@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { detectModerationFromTags, isModerationConfigured } from '@/application/moderation/moderation.utils';
 import { ModerationController } from '@/controllers/moderation/moderation';
 import { TagController } from '@/controllers/tag/tag';
 import {
   getGoneAt,
+  getLinksFoundAt,
   getLinksGoneSince,
   getMissingResourceRecords,
   getResourceLabels,
@@ -197,7 +198,9 @@ export function isResourceModerationConfigured(): boolean {
  * answer and one with a newer do not write in turn. Each link that has had the label keeps when it last had it, by any
  * answer (`TagApplication.fetchResourceTags`), and since when it is gone. So a tab that still has it by an older answer,
  * also one that no card was left to show, stores neither the label nor a tap on it (`isLabelGone`): the tap shows the
- * media there.
+ * media there. Found later than gone, the label is there for every card that lists the link, read by it or not, and is
+ * stored for its resource (`getLinksFoundAt`). A label the links of a card left while they are read still answer with is
+ * stored for its resource too (`TagController.keepResourceRead`), for the cards that do not know the link.
  *
  * A tap reveals every label the card is blurred by: it shows the media at once, before the write is read back, and ends
  * link by link as the stored reveal does (`getTapLeft`). A label this read finds beside a revealed one it has found too,
@@ -285,9 +288,12 @@ export function useResourceModeration(
   // them (`goneAt`), of a page left since: of none here either, before that is stored
   const labels = getResourceLabels(resources, records ?? []);
   const goneAt = getGoneAt(records ?? []);
+  // The label as any answer last found it on a link, read by this card or not
+  const findings = getLinksFoundAt(records ?? []);
+  const isFoundElsewhere = (link: string) => isFoundSince(findings.get(link), getReadAt(link));
   const reset = [...labels].flatMap(
     ([link, { isRevealed, isShownAlong, foundAt, revealedAt, goneAt: notedAt = 0 }]) => {
-      const isAgain = labelled.includes(link);
+      const isAgain = labelled.includes(link) || isFoundElsewhere(link);
       if (!isRevealed || isShownAlong || !(isAgain || without.includes(link))) return [];
       const at = Math.max(emptiedAt[link] ?? 0, isAgain && (getReadAt(link) ?? Infinity) > notedAt ? notedAt : 0);
       return at > 0 && isRevealOver(isAgain ? (revealedAt ?? foundAt) : revealedAt, at) ? [[link, at] as const] : [];
@@ -300,7 +306,11 @@ export function useResourceModeration(
     if (isOver || !answered.includes(link)) labels.delete(link);
   }
   const isGone = (link: string) =>
-    without.includes(link) && !isFoundSince(labels.get(link)?.foundAt, getReadAt(link) ?? Infinity);
+    without.includes(link) &&
+    !isFoundElsewhere(link) &&
+    !isFoundSince(labels.get(link)?.foundAt, getReadAt(link) ?? Infinity);
+  // The links known to have the label only by that: nothing is stored of it for the resource yet
+  const noted = [...findings.keys()].filter((link) => !labels.has(link) && !labelled.includes(link) && !isGone(link));
 
   const isUnread = (link: string) => TagController.hasUnreadResourceTags({ uri: link, viewerId });
   const getKept = (link: string) => TagController.getCachedResourceTags({ uri: link, viewerId });
@@ -354,9 +364,13 @@ export function useResourceModeration(
   const isCovered = (link: string) => {
     if (!links.includes(link) && link !== ownLink) return links.some((other) => isStanding(other) && !isGone(other));
     if (labels.has(link)) return false;
+    // Found by another reader: not beside the ones this card has read
+    if (noted.includes(link)) return false;
     return (isOver ? labelled : [...labels.keys()]).some(isSupport);
   };
-  const waiting = [...new Set([...labels.keys(), ...labelled])].filter((link) => !isGone(link) && !isRevealed(link));
+  const waiting = [...new Set([...labels.keys(), ...labelled, ...noted])].filter(
+    (link) => !isGone(link) && !isRevealed(link),
+  );
   /** The links whose label holds the media. */
   const held = waiting.filter((link) => !isCovered(link));
 
@@ -367,9 +381,12 @@ export function useResourceModeration(
   // still read, cut or fails: it is known to be there when the reveal ends.
   /** This read has found a label the viewer revealed: the ones beside it are shown along. */
   const isRevealFound = labelled.some((link) => isSupport(link) && !isUnread(link));
-  const found: TResourceLabelFound[] = labelled.flatMap((link) => {
+  const found: TResourceLabelFound[] = [...labelled, ...noted].flatMap((link) => {
     // A tag of the viewer's own is put into an answer from before it
-    const label = { link, foundAt: getOwnTagAt(link) ?? getReadAt(link) };
+    const label = {
+      link,
+      foundAt: noted.includes(link) ? findings.get(link) : (getOwnTagAt(link) ?? getReadAt(link)),
+    };
     if (isLabelGone(goneAt.get(link), label.foundAt)) return [];
     const reveal = tap?.links[link];
     const isWritten = reveal?.isStored || reveal?.isWritten;
@@ -409,7 +426,10 @@ export function useResourceModeration(
   // Once more where an older answer with the label, another tab's, comes to the store only after that.
   const withoutAt = without.map((link) => [link, emptiedAt[link] ?? getReadAt(link)] as const);
   const late = getLinksGoneSince(records ?? [], new Map(withoutAt));
-  const gone = [...withoutAt.map(([link, at]) => [link, at, late.includes(link)] as const), ...reset];
+  const gone = [
+    ...withoutAt.map(([link, at]) => [link, at, late.includes(link)] as const),
+    ...reset.filter(([link]) => !without.includes(link)),
+  ];
   const withoutKey = gone.length > 0 ? JSON.stringify(gone) : null;
   useEffect(() => {
     if (!withoutKey) return;
@@ -418,12 +438,25 @@ export function useResourceModeration(
       answers.map(([link, answeredAt]) => ({ link, ...(answeredAt !== null && { answeredAt }) })),
     ).catch(() => {});
   }, [withoutKey]);
+  // Where the card goes while a link of it is read, nobody is there to store the label it answers with: the read itself does
+  const readLeft = useRef<Parameters<typeof TagController.keepResourceRead>[0] | null>(null);
+  useEffect(() => {
+    readLeft.current = isOn ? { links, resources, viewerId } : null;
+  });
+  useEffect(
+    () => () => {
+      if (readLeft.current) TagController.keepResourceRead(readLeft.current);
+    },
+    [uri],
+  );
 
   const reveal = () => {
     if (!uri) return;
     // Of the moderation account's own tag that Nexus does not have yet no answer without it says that it is gone
     const getFoundAt = (link: string) =>
-      getOwnTagAt(link) !== undefined ? Date.now() : Math.max(getReadAt(link) ?? 0, labels.get(link)?.foundAt ?? 0);
+      getOwnTagAt(link) !== undefined
+        ? Date.now()
+        : Math.max(getReadAt(link) ?? 0, labels.get(link)?.foundAt ?? 0, findings.get(link) ?? 0);
     // With every known label revealed (one was held blurred while a link is read again), the tap is of those: a label
     // found later is shown along with them.
     const tapped = held.length > 0 ? held : [...labels.keys()].filter(isRevealStored);
@@ -441,7 +474,7 @@ export function useResourceModeration(
     ModerationController.revealResource(
       resources,
       held.map((link) =>
-        labelled.includes(link)
+        labelled.includes(link) || noted.includes(link)
           ? { link, foundAt: getFoundAt(link) }
           : { link, isStoredOnly: true as const, foundAt: labels.get(link)?.foundAt },
       ),

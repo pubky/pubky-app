@@ -87,6 +87,11 @@ export class TagController {
     return TagApplication.isReadingResourceTags({ uri, viewerId });
   }
 
+  /** Has the reads under way store the labels they find for the resource of a card that is left. */
+  static keepResourceRead(read: Parameters<typeof TagApplication.keepResourceRead>[0]) {
+    TagApplication.keepResourceRead(read);
+  }
+
   /** Whether a tag write of the viewer's on the link (or its spellings) is still missing from Nexus' answers. */
   static hasUnconfirmedResourceTags({ uri, viewerId, spellings }: TFetchResourceTagsParams) {
     return TagApplication.hasUnconfirmedResourceTags({ uri, viewerId, spellings });

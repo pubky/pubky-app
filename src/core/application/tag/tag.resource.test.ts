@@ -132,6 +132,41 @@ describe('TagApplication, external resources', () => {
       expect(LocalModerationService.endResourceLabels).not.toHaveBeenCalled();
     });
 
+    it('is noted for the resource of a card left while the link is read, also where a later answer takes the note’s place', async () => {
+      const found: unknown[] = [];
+      let go = () => {};
+      const held = new Promise<void>((resolve) => (go = resolve));
+      vi.spyOn(LocalModerationService, 'keepLabelsFound').mockImplementation(async (answers) => {
+        found.push(...answers);
+        if (found.length === 1) await held;
+      });
+      let now = 0;
+      vi.mocked(NexusResourceService.getTagsReadAt).mockReset();
+      vi.mocked(NexusResourceService.getTagsReadAt).mockImplementation(() => now);
+      vi.mocked(NexusResourceService.getCachedTags).mockReturnValue([label]);
+      vi.mocked(NexusResourceService.fetchTagsByUri).mockImplementation(async () => {
+        await Promise.resolve();
+        now += 1;
+        return [label];
+      });
+      const left = { links: [`${URI}/a`, `${URI}/b`], resources: [`${URI}/b`], viewerId: null };
+      // Nothing of it is read: not kept
+      TagApplication.keepResourceRead(left);
+      await TagApplication.fetchResourceTags({ uri: `${URI}/held` });
+      const read = TagApplication.fetchResourceTags({ uri: `${URI}/a` });
+      TagApplication.keepResourceRead({ ...left, viewerId: 'someone-else' });
+      TagApplication.keepResourceRead(left);
+      await read;
+      // Read again, with nothing of that card's under way any more
+      await TagApplication.fetchResourceTags({ uri: `${URI}/a` });
+      go();
+      await vi.waitFor(() => expect(found).toHaveLength(2));
+      expect(found).toEqual([
+        { link: `${URI}/held`, answeredAt: 1 },
+        { link: `${URI}/a`, answeredAt: 3, left: [left] },
+      ]);
+    });
+
     it('is noted in the order of the answers, one with it never in the place of the one without it before', async () => {
       const written: string[] = [];
       let go = () => {};

@@ -6,6 +6,7 @@ import { isAppError } from '@/libs/error/error.utils';
 import { ModerationModel } from '@/models/moderation/moderation';
 import {
   getGoneAt,
+  getLinksFoundAt,
   getLinksGoneSince,
   getMissingResourceRecords,
   getRecordLeft,
@@ -16,6 +17,7 @@ import {
   toLinkRecordId,
   type TResourceLabel,
   type TResourceLabelFound,
+  type TResourceReadLeft,
 } from '@/models/moderation/moderation.helpers';
 import { type ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
 
@@ -189,13 +191,19 @@ export class LocalModerationService {
   /**
    * Keeps with each link when it last answered with the moderator's tag, whoever is left to show it: the answer stays in
    * its tab, whose cards may show it later. So an answer without the tag, another tab's too, has something to end
-   * (`endResourceLabels`), and neither the older one nor a tap on it is stored after that.
+   * (`endResourceLabels`), and neither the older one nor a tap on it is stored after that. It is stored for the resources
+   * whose cards were `left` before that answer too.
    */
-  static async keepLabelsFound(answers: { link: string; answeredAt: number }[]): Promise<void> {
+  static async keepLabelsFound(
+    answers: { link: string; answeredAt: number; left?: TResourceReadLeft[] }[],
+  ): Promise<void> {
     try {
-      await db.transaction('rw', [ModerationModel.table], () =>
-        this.keepLinks(answers.map(({ link, answeredAt }) => ({ link, found_at: answeredAt }))),
-      );
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        await this.keepLinks(answers.map(({ link, answeredAt }) => ({ link, found_at: answeredAt })));
+        for (const { link, answeredAt, left = [] } of answers) {
+          for (const read of left) await this.syncReadLeft(read, { link, foundAt: answeredAt });
+        }
+      });
     } catch (error) {
       if (isAppError(error)) throw error;
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to keep the labels found on links', {
@@ -207,14 +215,35 @@ export class LocalModerationService {
     }
   }
 
+  /**
+   * Stores a label found on a link of a card that was left as the card would have, in the caller's transaction: shown
+   * along where nothing is stored of it, and the viewer has revealed another that is still there; blurred otherwise.
+   */
+  private static async syncReadLeft(
+    { links, resources }: TResourceReadLeft,
+    found: TResourceLabelFound,
+  ): Promise<void> {
+    const records = await ModerationModel.findOfResource(resources, links);
+    const labels = getResourceLabels(resources, records);
+    const foundAt = getLinksFoundAt(records);
+    const isShownAlong =
+      !labels.has(found.link) &&
+      [...labels].some(
+        ([link, label]) => label.isRevealed && !label.isShownAlong && label.goneAt === undefined && foundAt.has(link),
+      );
+    await this.syncResource(resources, links, [{ ...found, ...(isShownAlong && { isShownAlong }) }]);
+  }
+
   /** Keeps the latest of these times with each link, in the caller's transaction. */
   private static async keepLinks(answers: { link: string; found_at?: number; gone_at?: number }[]): Promise<void> {
     for (const { link, found_at = 0, gone_at = 0 } of answers) {
       if (found_at === 0 && gone_at === 0) continue;
       const id = toLinkRecordId(link);
       const before = await ModerationModel.findById(id);
-      const foundAt = Math.max(before?.found_at ?? 0, found_at);
       const goneAt = Math.max(before?.gone_at ?? 0, gone_at);
+      const latest = Math.max(before?.found_at ?? 0, found_at);
+      // Found at a time still to come (the clock was set back since): over by an answer without it all the same
+      const foundAt = gone_at > 0 && latest > Date.now() ? Math.min(latest, goneAt) : latest;
       await ModerationModel.upsert({
         id,
         type: ModerationType.RESOURCE_LINK,

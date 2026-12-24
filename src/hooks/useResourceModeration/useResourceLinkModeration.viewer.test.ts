@@ -22,6 +22,7 @@ vi.mock('@/controllers/tag/tag', () => ({
     isReadingResourceTags: vi.fn(),
     getResourceTagsReadAt: vi.fn(),
     getOwnModerationTagAt: vi.fn(),
+    keepResourceRead: vi.fn(),
     getCachedResourceTags: vi.fn(),
   },
 }));

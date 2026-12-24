@@ -623,11 +623,15 @@ one that is known is not revealed. What one link answers never lifts the blur of
   later loads nothing until its links have answered, and a label found on that link again is blurred.
 - **Remembered by link.** One small record per link that has had the label (`ModerationType.RESOURCE_LINK`,
   `toLinkRecordId`) keeps when an answer last had it, also one that came with no card left to show it
-  (`LocalModerationService.keepLabelsFound`), and since when it is gone: never a label itself, and nothing is kept of a
-  link that had none. A tab left open, or one its viewer comes back to, may still have the label by an answer older than that. It stays blurred by that answer, but neither the
-  label nor a tap on it is stored (`isLabelGone`, checked in the transaction): the tap shows the media there (once the card's other links
-  have answered), and a label set again is blurred everywhere, on that card too once it reads it. The moderation account's own
-  tag that Nexus does not have yet counts from when it was set (`TagController.getOwnModerationTagAt`).
+  (`LocalModerationService.keepLabelsFound`), and since when it is gone: nothing is kept of a link that had none.
+  Found later than gone (`getLinksFoundAt`), the label is there for every card that lists the link, also one that does
+  not ask for it: it is held until a tap, and stored for that resource. A label that the links of a page left while
+  they are read still answer with is stored for its resource as it comes (`TagController.keepResourceRead`), for the
+  cards that do not know the link. A tab left open, or one its viewer comes back to, may still have the label by an
+  answer older than that. It stays blurred by that answer, but neither the label nor a tap on it is stored
+  (`isLabelGone`, checked in the transaction): the tap shows the media there (once the card's other links have
+  answered), and a label set again is blurred everywhere, on that card too once it reads it. The moderation account's
+  own tag that Nexus does not have yet counts from when it was set (`TagController.getOwnModerationTagAt`).
 
 Two tabs read the tags each on its own and share the records: a record carries when its label was found (`found_at`, the
 time of that answer, `TagController.getResourceTagsReadAt`), and an answer from before that says nothing of it

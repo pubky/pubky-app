@@ -17,6 +17,12 @@ export interface TResourceLabel {
 export type TResourceLabelFound = Partial<TResourceLabel> & { link: string };
 
 /**
+ * The read of a card that was left before its links had answered: the links, and the ones what is stored is kept under
+ * (`resources`).
+ */
+export type TResourceReadLeft = { links: string[]; resources: string[] };
+
+/**
  * The two brought together: a reveal of its own over one shown along, that over a blur; the later finding, and reveal. A
  * reveal whose label was gone since and found again after that is none of the viewer's own any more.
  */
@@ -56,6 +62,18 @@ export function getGoneAt(records: readonly ModerationModelSchema[]): Map<string
   return new Map(
     records.flatMap(({ type, link, gone_at }) =>
       type === ModerationType.RESOURCE_LINK && link && gone_at !== undefined ? [[link, gone_at] as const] : [],
+    ),
+  );
+}
+
+/**
+ * When the label was last found on each link by any answer, where none since is known to be without it: it is there, also
+ * for a card that does not read the link, and where the page that read it was left before it could store the label.
+ */
+export function getLinksFoundAt(records: readonly ModerationModelSchema[]): Map<string, number> {
+  return new Map(
+    records.flatMap(({ type, link, found_at = 0, gone_at = 0 }) =>
+      type === ModerationType.RESOURCE_LINK && link && found_at > gone_at ? [[link, found_at] as const] : [],
     ),
   );
 }
