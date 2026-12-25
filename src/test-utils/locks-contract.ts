@@ -39,7 +39,13 @@ export function setupLocksContractHarness() {
   beforeAll(() => {
     const sdkEntry = import.meta.resolve('@synonymdev/locks-sdk');
     initSync({ module: readFileSync(new URL('./locks_sdk_wasm_bg.wasm', sdkEntry)) });
-    window.__PUBKY_CONFIG__ = { ...getRuntimeConfig(), lockServer: LOCK_SERVER_PUBKY, pkarrRelays: [PKARR_RELAY] };
+    // Not the testnet, whose Pubky SDK client asks a local relay instead of `pkarrRelays`.
+    window.__PUBKY_CONFIG__ = {
+      ...getRuntimeConfig(),
+      testnet: false,
+      lockServer: LOCK_SERVER_PUBKY,
+      pkarrRelays: [PKARR_RELAY],
+    };
     resetRuntimeConfigForTests();
   });
 

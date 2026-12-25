@@ -11,13 +11,15 @@ import {
   VerificationTaskHandleOptions,
   type Viewer,
 } from '@synonymdev/locks-sdk';
+import { DISPATCH_IDENTITY_PATH } from '@/config/locks';
 import { AuthErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { toAppError } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
-import { withPubkyPrefix } from '@/libs/utils/utils';
+import { stripPubkyPrefix, withPubkyPrefix } from '@/libs/utils/utils';
+import { HomeserverService } from '@/services/homeserver/homeserver';
 import { useLocksAuthStore } from '@/stores/locksAuth/locksAuth.store';
 import type {
   TAccessCredential,
@@ -56,6 +58,7 @@ import {
   initLockClient,
   isLockServerRegionBlocked,
   LOCKS_TRANSFER_TIMEOUT_MS,
+  parseDispatchIdentity,
   READYZ_TIMEOUT_MS,
   toLocksError,
   withLocksTimeout,
@@ -226,20 +229,46 @@ export class LocksService {
   }
 
   /**
-   * Whether the reader has published anything under their public Paykit namespace — the gate
-   * between submitting the payment and the install-Bitkit screen. Presence only: it does not prove the
-   * receiver is valid or ready, so the payment can still end `failed` after this returns true.
+   * Whether the reader looks set up for Paykit — the gate between submitting the payment and the
+   * install-Bitkit screen. Paykit v0.1 publishes under `/pub/paykit/v0/`, which the SDK checks. Paykit v0.2
+   * publishes nothing there, so when the SDK finds nothing, `hasDispatchApp` decides. Presence only: neither
+   * read proves the receiver is valid or ready, so the payment can still end `failed` after this returns true.
+   * A failed read rejects, so it is never taken for a missing wallet.
    */
   static async hasPaykitReceiver(readerPubky: string): Promise<boolean> {
     try {
       await ensureLocksSdkReady();
-      return await withLocksTimeout(
+      const hasPaykitData = await withLocksTimeout(
         getLocksReads().hasPaykitData(withPubkyPrefix(readerPubky)),
         'LocksService.hasPaykitReceiver',
       );
+      if (hasPaykitData) return true;
+      return await withLocksTimeout(this.hasDispatchApp(readerPubky), 'LocksService.hasPaykitReceiver');
     } catch (error) {
       throw toAppError(error, ErrorService.Locks, 'LocksService.hasPaykitReceiver');
     }
+  }
+
+  /**
+   * Whether the reader uses an app connected to Pubky Dispatch, which Paykit v0.2 runs on: their identity
+   * document exists and lists an app. The list is empty after the last app was disconnected. This is not proof
+   * of a wallet, and the document's signature is not verified: it only decides which screen is shown, and the
+   * payment itself does the full check. The read is public and skips the browser cache, so an app connected a
+   * moment ago counts and a refused read never ends the reader's session.
+   */
+  private static async hasDispatchApp(readerPubky: string): Promise<boolean> {
+    const reader = stripPubkyPrefix(readerPubky);
+    const bytes = await HomeserverService.getFreshBytesIfExists(`pubky://${reader}${DISPATCH_IDENTITY_PATH}`);
+    if (!bytes) return false;
+    const identity = parseDispatchIdentity(bytes, reader);
+    if (!identity.success) {
+      throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'dispatch identity document is invalid', {
+        service: ErrorService.Locks,
+        operation: 'LocksService.hasPaykitReceiver',
+        cause: identity.error,
+      });
+    }
+    return identity.data.apps.length > 0;
   }
 
   /**

@@ -424,13 +424,20 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    first one is paying with (#2827). Nothing is ever deleted: an ended id is still the only way to
    trace its invoice.
 2. Opening the modal starts the payment: nothing asks the reader to confirm before the proof is
-   submitted (#2574). With no saved id, the app first checks the reader's homeserver for Paykit data
-   (`hasPaykitReceiver`). With none it shows the install screen (Bitkit setup steps, store links and
-   **I completed the steps**) and submits nothing. That button checks again: still no wallet → a
+   submitted (#2574). With no saved id, the app first checks the reader's homeserver
+   (`hasPaykitReceiver`) for any entry under `/pub/paykit/v0/` (Paykit v0.1, read by the Locks SDK) or, when
+   there is none, for an app listed in `/pub/pubky-dispatch/v1/identity.json` (Paykit v0.2). A missing document
+   or an empty app list counts as nothing found. A failed read of either is a failed check, never a missing
+   wallet; the document is read without a session, so a 401 there doesn't sign the reader out. A malformed
+   document is a failed check too: one without a signature, of another identity, or listing an app without an
+   id or certificate. With nothing found it shows the install screen (Bitkit setup steps, store
+   links and **I completed the steps**) and submits nothing. That button checks again: still no wallet → a
    toast, and the reader stays; a wallet → the modal moves to checking, then mints, saves and
    submits. A failed check on open lands on the blocked screen; a failed check from the button, or a
    failed submission after it, shows a toast and returns to the install screen. The check reports
-   presence only, so the payment can still end `failed` afterwards (step 4).
+   presence only: a listed app shows that the reader uses an app connected to Pubky Dispatch, not that it is
+   a wallet, and the document's signature is not verified. So the payment can still end `failed` afterwards
+   (step 4).
 3. The id step 1 picks decides the route (each lookup is `fetchPaymentStatus`; SDK 404 maps to
    `null`). `completed` → credential; `failed`/`expired` → **Try again**, which mints a fresh id
    unless another device has since saved one that can still pay (an ended id cannot be retried, and

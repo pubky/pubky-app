@@ -1,7 +1,7 @@
 import { Locks, LocksOptions } from '@synonymdev/locks-sdk';
 import { Pulse } from '@synonymdev/pubky-pulse-web';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
@@ -38,6 +38,7 @@ const guardedResource: TGuardedResource = {
 };
 
 type TReply = { status: number; body?: string } | 'network-failure';
+type TRequest = { method: string; path: string; authorization: string | null };
 
 /** The Lock Server's error envelope (`locks-server/src/api/errors.rs`). */
 const envelope = (code: string) => JSON.stringify({ error: { code, message: code.replaceAll('_', ' ') } });
@@ -48,19 +49,22 @@ afterEach(() => {
   useLocksAuthStore.setState(locksAuthInitialState);
 });
 
-function stubLockServer(reply: TReply) {
-  const requests: { method: string; path: string; authorization: string | null }[] = [];
+/** Answers every request with `reply`, or with what it returns for that request. */
+function stubLockServer(reply: TReply | ((request: TRequest) => TReply)) {
+  const requests: TRequest[] = [];
   stubLockServerFetch((request) => {
     const url = new URL(request.url);
     expect(url.origin).toBe(LOCK_SERVER_ORIGIN);
-    requests.push({
+    const received = {
       method: request.method,
       path: `${url.pathname}${url.search}`,
       authorization: request.headers.get('authorization'),
-    });
-    if (reply === 'network-failure') throw new TypeError('offline');
-    return new Response(reply.body ?? '{}', {
-      status: reply.status,
+    };
+    requests.push(received);
+    const answer = typeof reply === 'function' ? reply(received) : reply;
+    if (answer === 'network-failure') throw new TypeError('offline');
+    return new Response(request.method === 'HEAD' ? null : (answer.body ?? '{}'), {
+      status: answer.status,
       headers: { 'Content-Type': 'application/json' },
     });
   });
@@ -415,21 +419,59 @@ describe('Lock Server code-exchange errors through the pinned SDK and LocksServi
   });
 });
 
-// Before Pay, the SDK lists the reader's /pub/paykit/v0/ on the reader's own homeserver (READER resolves to
-// LOCK_SERVER_ORIGIN). usePayToUnlock turns a rejection into the "could not be started" toast or the
-// blocked stage; it only signs the reader out for an error that requires login.
-describe("Reader Paykit presence reads from the reader's homeserver through the pinned SDK and LocksService", () => {
+// Before Pay, the SDK lists the reader's /pub/paykit/v0/ (Paykit v0.1) on the reader's own homeserver (READER
+// resolves to LOCK_SERVER_ORIGIN). When it finds nothing, the installed Pubky SDK reads the reader's Dispatch
+// identity document (Paykit v0.2) from the same homeserver. usePayToUnlock turns a rejection into the "could not
+// be started" toast or the blocked stage; it only signs the reader out for an error that requires login.
+describe("Reader Paykit presence reads from the reader's homeserver through the pinned SDKs and LocksService", () => {
   const PAYKIT_LISTING = 'GET /pub/paykit/v0/?shallow&limit=1';
+  const IDENTITY_PATH = '/pub/pubky-dispatch/v1/identity.json';
+  const NO_PAYKIT_DATA: TReply = { status: 404, body: '' };
+
+  const signed = (body: string) => JSON.stringify({ body: Buffer.from(body).toString('base64url'), sig: 'c2ln' });
+  const identityDocument = (fields: Record<string, unknown> = {}) =>
+    signed(
+      JSON.stringify({
+        v: 1,
+        kind: 'pubky-dispatch.identity',
+        identity: READER,
+        apps: [{ app_id: '1ui67gx683i4nh5hmgbywkrkgc', cert: 'yblsngzM4LbHMI1hRV_j-jqxr30Q4UzFV7WXpmX3Srk' }],
+        ...fields,
+      }),
+    );
+
+  /** The homeserver's answers: `listing` for the v0.1 folder, `identity` for the v0.2 document. */
+  function stubHomeserver(listing: TReply, identity: TReply) {
+    const requests = stubLockServer(({ path }) => (path === IDENTITY_PATH ? identity : listing));
+    return {
+      sent: () => requests.map(({ method, path }) => `${method} ${path}`),
+      identityReads: () => requests.filter(({ path }) => path === IDENTITY_PATH).map(({ method }) => method),
+    };
+  }
+
+  it('reads a Paykit v0.1 entry as set up, without reading the identity document', async () => {
+    const homeserver = stubHomeserver(
+      { status: 200, body: `pubky://${READER}/pub/paykit/v0/receiver\n` },
+      'network-failure',
+    );
+
+    await expect(LocksService.hasPaykitReceiver(READER)).resolves.toBe(true);
+    expect(homeserver.sent()).toContain(PAYKIT_LISTING);
+    expect(homeserver.identityReads()).toEqual([]);
+    expectNothingReported();
+  });
 
   it.each([
-    ['a Paykit entry', { status: 200, body: `pubky://${READER}/pub/paykit/v0/receiver\n` }, true],
-    ['an empty listing', { status: 200, body: '' }, false],
-    ['no Paykit directory (HTTP 404)', { status: 404, body: '' }, false],
-  ] as const)('reads %s as %s, not an error', async (_name, reply, expected) => {
-    const requests = stubLockServer(reply);
+    ['an app in the identity document', true, NO_PAYKIT_DATA, { status: 200, body: identityDocument() }],
+    ['an identity document with no apps', false, NO_PAYKIT_DATA, { status: 200, body: identityDocument({ apps: [] }) }],
+    ['no identity document after an empty listing', false, { status: 200, body: '' }, { status: 404, body: '' }],
+    ['no identity document and no Paykit directory', false, NO_PAYKIT_DATA, { status: 404, body: '' }],
+  ] as const)('reads %s as %s, not an error', async (_name, expected, listing, identity) => {
+    const homeserver = stubHomeserver(listing, identity);
 
     await expect(LocksService.hasPaykitReceiver(READER)).resolves.toBe(expected);
-    expect(requests.map(({ method, path }) => `${method} ${path}`)).toContain(PAYKIT_LISTING);
+    expect(homeserver.sent()).toContain(PAYKIT_LISTING);
+    expect(homeserver.identityReads()).toEqual(['GET']);
     expectNothingReported();
   });
 
@@ -438,13 +480,13 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
     ['HTTP 503', { status: 503, body: '' }],
     ['network failure', 'network-failure'],
   ] as const)(
-    'rejects a failed read (%s) as one reported server error, never a sign-in prompt',
+    'rejects a failed Paykit v0.1 read (%s) as one reported server error, never a sign-in prompt',
     async (_name, reply) => {
-      const requests = stubLockServer(reply);
+      const homeserver = stubHomeserver(reply, { status: 404, body: '' });
 
       const error = await rejection(LocksService.hasPaykitReceiver(READER));
 
-      expect(requests.map(({ method, path }) => `${method} ${path}`)).toContain(PAYKIT_LISTING);
+      expect(homeserver.sent()).toContain(PAYKIT_LISTING);
       expect(error).toMatchObject({
         category: ErrorCategory.Server,
         code: ServerErrorCode.UNKNOWN_ERROR,
@@ -456,6 +498,57 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
       expectReportedOnce(error);
     },
   );
+
+  // The read sends no session, so a 401 must not look like the end of the reader's own.
+  it.each([
+    ['HTTP 401', { status: 401, body: '' }, ErrorCategory.Server],
+    ['HTTP 403', { status: 403, body: '' }, ErrorCategory.Auth],
+    ['HTTP 500', { status: 500, body: '' }, ErrorCategory.Server],
+    ['HTTP 503', { status: 503, body: '' }, ErrorCategory.Server],
+    ['network failure', 'network-failure', ErrorCategory.Server],
+  ] as const)(
+    'rejects a failed identity document read (%s) as one reported error, never as "no wallet" or a sign-in prompt',
+    async (_name, reply, category) => {
+      const homeserver = stubHomeserver(NO_PAYKIT_DATA, reply);
+
+      const error = await rejection(LocksService.hasPaykitReceiver(READER));
+
+      expect(homeserver.identityReads()).toEqual(['GET']);
+      expect(error).toMatchObject({ category, service: ErrorService.Homeserver });
+      expect(isAppError(error) && requiresLogin(error)).toBe(false);
+      expectReportedOnce(error);
+    },
+  );
+
+  it.each([
+    ['an empty body', ''],
+    ['a body that is not JSON', 'not json'],
+    ['no signed body', '{}'],
+    ['no signature', JSON.stringify({ body: JSON.parse(identityDocument()).body })],
+    ['an empty signature', JSON.stringify({ ...JSON.parse(identityDocument()), sig: '' })],
+    ['a signed body that is not base64url', JSON.stringify({ body: '%', sig: 'c2ln' })],
+    ['a signed body with whitespace', JSON.stringify({ body: ` ${JSON.parse(identityDocument()).body}`, sig: 'c2ln' })],
+    ['a signed body that is not JSON', signed('not json')],
+    ['another kind of document', identityDocument({ kind: 'pubky-dispatch.app' })],
+    ['another version', identityDocument({ v: 2 })],
+    ['no identity', identityDocument({ identity: undefined })],
+    ['the identity of someone else', identityDocument({ identity: CREATOR })],
+    ['no app list', identityDocument({ apps: undefined })],
+    ['an app without an id', identityDocument({ apps: [{ app_id: '', cert: 'certificate-hash' }] })],
+    ['an app without a certificate', identityDocument({ apps: [{ app_id: 'bitkit', cert: '' }] })],
+  ])('rejects a malformed identity document (%s) as one reported validation error', async (_name, body) => {
+    stubHomeserver(NO_PAYKIT_DATA, { status: 200, body });
+
+    const error = await rejection(LocksService.hasPaykitReceiver(READER));
+
+    expect(error).toMatchObject({
+      category: ErrorCategory.Validation,
+      code: ValidationErrorCode.INVALID_INPUT,
+      service: ErrorService.Locks,
+      operation: 'LocksService.hasPaykitReceiver',
+    });
+    expectReportedOnce(error);
+  });
 });
 
 /** A settled task, in the lifecycle field combination the SDK accepts for `failed` and `expired`. */

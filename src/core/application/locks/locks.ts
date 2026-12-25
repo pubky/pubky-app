@@ -227,7 +227,7 @@ export class LocksApplication {
     return { kind: 'reusable', bundleId: bundleIds[best], task };
   }
 
-  /** Whether the reader's wallet has published a Paykit receiver. */
+  /** Whether the reader looks set up for Paykit (v0.1 or v0.2); presence only, see `LocksService.hasPaykitReceiver`. */
   static hasPaykitReceiver(readerPubky: string): Promise<boolean> {
     return LocksService.hasPaykitReceiver(readerPubky);
   }

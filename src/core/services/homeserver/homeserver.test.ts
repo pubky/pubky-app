@@ -2422,6 +2422,58 @@ describe('HomeserverService', () => {
       });
     });
 
+    describe('getFreshBytesIfExists', () => {
+      const testUrl = 'pubky://user/pub/pubky-dispatch/v1/identity.json';
+
+      it('reads past the browser HTTP cache without a session and returns the body bytes', async () => {
+        mockState.clientFetch.mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+
+        await expect(HomeserverService.getFreshBytesIfExists(testUrl)).resolves.toEqual(new Uint8Array([1, 2, 3]));
+
+        expect(mockState.clientFetch).toHaveBeenCalledExactlyOnceWith(
+          'https://user/pub/pubky-dispatch/v1/identity.json',
+          expect.objectContaining({ method: HttpMethod.GET, cache: 'no-store', credentials: 'omit' }),
+        );
+        expect(mockState.sessionStorageGet).not.toHaveBeenCalled();
+      });
+
+      it('resolves null for a missing resource', async () => {
+        mockState.clientFetch.mockResolvedValue(new Response('', { status: 404 }));
+
+        await expect(HomeserverService.getFreshBytesIfExists(testUrl)).resolves.toBeNull();
+      });
+
+      it('rejects a 401 as a failed read, not as an expired session', async () => {
+        mockState.clientFetch.mockResolvedValue(new Response('', { status: 401 }));
+
+        await expect(HomeserverService.getFreshBytesIfExists(testUrl)).rejects.toMatchObject({
+          category: ErrorCategory.Server,
+          code: ServerErrorCode.UNKNOWN_ERROR,
+          service: ErrorService.Homeserver,
+          operation: 'getFreshBytesIfExists',
+          context: { endpoint: testUrl, statusCode: 401 },
+        });
+      });
+
+      it('normalizes a body that breaks off mid-read into an AppError', async () => {
+        const readError = new TypeError('terminated');
+        const body = new ReadableStream({
+          start(controller) {
+            controller.error(readError);
+          },
+        });
+        mockState.clientFetch.mockResolvedValue(new Response(body, { status: 200 }));
+
+        await expect(HomeserverService.getFreshBytesIfExists(testUrl)).rejects.toMatchObject({
+          category: ErrorCategory.Server,
+          code: ServerErrorCode.UNKNOWN_ERROR,
+          service: ErrorService.Homeserver,
+          operation: 'getFreshBytesIfExists',
+          cause: readError,
+        });
+      });
+    });
+
     describe('getBytesIfExists', () => {
       const OWNED_URL = 'pubky://user/pub/marker.json';
 
