@@ -56,13 +56,12 @@ const mocks = vi.hoisted(() => {
     readContentLockWithOptions: vi.fn(async () => ({ version: 1, creator: 'pubkybob' })),
     generateBundleId: vi.fn(() => ({ toString: () => 'bundle-generated' })),
     ensureLocksSdkReady: vi.fn(async () => {}),
-    homeserverExists: vi.fn(async (_url: string) => false),
-    homeserverGetFreshBytes: vi.fn(async (_url: string) => new Uint8Array()),
+    getFreshBytesIfExists: vi.fn(async (_url: string): Promise<Uint8Array | null> => null),
   };
 });
 
 vi.mock('@/services/homeserver/homeserver', () => ({
-  HomeserverService: { exists: mocks.homeserverExists, getFreshBytes: mocks.homeserverGetFreshBytes },
+  HomeserverService: { getFreshBytesIfExists: mocks.getFreshBytesIfExists },
 }));
 
 // Real memoization caches the first successful init, so a per-test failure needs the mock.
@@ -744,13 +743,12 @@ describe('LocksService (reader unlock)', () => {
   it('hasPaykitReceiver asks the SDK with the pubky-prefixed reader', async () => {
     await expect(LocksService.hasPaykitReceiver('reader123')).resolves.toBe(true);
     expect(mocks.hasPaykitDataWithOptions).toHaveBeenCalledWith('pubkyreader123', expect.anything());
-    expect(mocks.homeserverExists).not.toHaveBeenCalled();
+    expect(mocks.getFreshBytesIfExists).not.toHaveBeenCalled();
   });
 
   it.each(['reader123', 'pubkyreader123'])(
     'hasPaykitReceiver reads the Dispatch identity document of %s when the SDK finds nothing',
     async (readerPubky) => {
-      const url = 'pubky://reader123/pub/pubky-dispatch/v1/identity.json';
       const body = JSON.stringify({
         v: 1,
         kind: 'pubky-dispatch.identity',
@@ -758,12 +756,12 @@ describe('LocksService (reader unlock)', () => {
       });
       const signed = JSON.stringify({ body: Buffer.from(body).toString('base64url'), sig: 'c2ln' });
       mocks.hasPaykitDataWithOptions.mockResolvedValueOnce(false);
-      mocks.homeserverExists.mockResolvedValueOnce(true);
-      mocks.homeserverGetFreshBytes.mockResolvedValueOnce(new TextEncoder().encode(signed));
+      mocks.getFreshBytesIfExists.mockResolvedValueOnce(new TextEncoder().encode(signed));
 
       await expect(LocksService.hasPaykitReceiver(readerPubky)).resolves.toBe(true);
-      expect(mocks.homeserverExists).toHaveBeenCalledExactlyOnceWith(url);
-      expect(mocks.homeserverGetFreshBytes).toHaveBeenCalledExactlyOnceWith(url);
+      expect(mocks.getFreshBytesIfExists).toHaveBeenCalledExactlyOnceWith(
+        'pubky://reader123/pub/pubky-dispatch/v1/identity.json',
+      );
     },
   );
 
@@ -771,7 +769,7 @@ describe('LocksService (reader unlock)', () => {
     mocks.hasPaykitDataWithOptions.mockResolvedValueOnce(false);
 
     await expect(LocksService.hasPaykitReceiver('reader123')).resolves.toBe(false);
-    expect(mocks.homeserverGetFreshBytes).not.toHaveBeenCalled();
+    expect(mocks.getFreshBytesIfExists).toHaveBeenCalledOnce();
   });
 
   it('hasPaykitReceiver rejects a failed SDK read without reading the Dispatch identity document', async () => {
@@ -780,7 +778,7 @@ describe('LocksService (reader unlock)', () => {
     await expect(LocksService.hasPaykitReceiver('reader123')).rejects.toMatchObject({
       operation: 'LocksService.hasPaykitReceiver',
     });
-    expect(mocks.homeserverExists).not.toHaveBeenCalled();
+    expect(mocks.getFreshBytesIfExists).not.toHaveBeenCalled();
   });
 
   it('issueAccessCredential returns the bearer credential and expiry', async () => {
@@ -1024,7 +1022,7 @@ describe('LocksService when the server never answers', () => {
     ['hasPaykitReceiver', mocks.hasPaykitDataWithOptions, () => LocksService.hasPaykitReceiver('reader')],
     [
       'hasPaykitReceiver',
-      mocks.homeserverExists,
+      mocks.getFreshBytesIfExists,
       () => {
         mocks.hasPaykitDataWithOptions.mockResolvedValueOnce(false);
         return LocksService.hasPaykitReceiver('reader');

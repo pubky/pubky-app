@@ -1082,6 +1082,32 @@ export class HomeserverService {
   }
 
   /**
+   * `getFreshBytes` for a public resource that may be missing: a 404 resolves to `null`. The read sends
+   * no session, so a 401 says nothing about the user's own: it rejects as a failed read, not as an
+   * expired session.
+   *
+   * @param url - Pubky URL to read.
+   */
+  static async getFreshBytesIfExists(url: string): Promise<Uint8Array | null> {
+    const operation = 'getFreshBytesIfExists';
+    try {
+      const response = await this.fetch({ url, options: { method: HttpMethod.GET, cache: 'no-store' } });
+      if (response.status === HttpStatusCode.NOT_FOUND) return null;
+      if (response.status === HttpStatusCode.UNAUTHORIZED) {
+        throw Err.server(ServerErrorCode.UNKNOWN_ERROR, 'The homeserver refused a public read', {
+          service: ErrorService.Homeserver,
+          operation,
+          context: { endpoint: url, statusCode: response.status },
+        });
+      }
+      await assertOk({ response, url, operation });
+      return new Uint8Array(await response.arrayBuffer());
+    } catch (error) {
+      throw toAppError(error, ErrorService.Homeserver, operation);
+    }
+  }
+
+  /**
    * Checks whether a homeserver resource exists without treating an expected 404 as an error.
    * Storage SDK probes return a boolean; plain HTTP URLs retain explicit response handling.
    */

@@ -461,7 +461,6 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
     expectNothingReported();
   });
 
-  // `exists` sends the HEAD; the document is only downloaded when there is one.
   it.each([
     ['an app in the identity document', true, NO_PAYKIT_DATA, { status: 200, body: identityDocument() }],
     ['an identity document with no apps', false, NO_PAYKIT_DATA, { status: 200, body: identityDocument({ apps: [] }) }],
@@ -472,7 +471,7 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
 
     await expect(LocksService.hasPaykitReceiver(READER)).resolves.toBe(expected);
     expect(homeserver.sent()).toContain(PAYKIT_LISTING);
-    expect(homeserver.identityReads()).toEqual(identity.status === 404 ? ['HEAD'] : ['HEAD', 'GET']);
+    expect(homeserver.identityReads()).toEqual(['GET']);
     expectNothingReported();
   });
 
@@ -500,10 +499,13 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
     },
   );
 
+  // The read sends no session, so a 401 must not look like the end of the reader's own.
   it.each([
+    ['HTTP 401', { status: 401, body: '' }, ErrorCategory.Server],
+    ['HTTP 403', { status: 403, body: '' }, ErrorCategory.Auth],
     ['HTTP 500', { status: 500, body: '' }, ErrorCategory.Server],
     ['HTTP 503', { status: 503, body: '' }, ErrorCategory.Server],
-    ['network failure', 'network-failure', ErrorCategory.Network],
+    ['network failure', 'network-failure', ErrorCategory.Server],
   ] as const)(
     'rejects a failed identity document read (%s) as one reported error, never as "no wallet" or a sign-in prompt',
     async (_name, reply, category) => {
@@ -511,7 +513,7 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
 
       const error = await rejection(LocksService.hasPaykitReceiver(READER));
 
-      expect(homeserver.identityReads()).not.toEqual([]);
+      expect(homeserver.identityReads()).toEqual(['GET']);
       expect(error).toMatchObject({ category, service: ErrorService.Homeserver });
       expect(isAppError(error) && requiresLogin(error)).toBe(false);
       expectReportedOnce(error);

@@ -253,13 +253,14 @@ export class LocksService {
    * Whether the reader uses an app connected to Pubky Dispatch, which Paykit v0.2 runs on: their identity
    * document exists and lists an app. The list is empty after the last app was disconnected. This is not proof
    * of a wallet, and the document's signature is not verified: it only decides which screen is shown, and the
-   * payment itself does the full check. `exists` answers a missing document without reporting an error, and the
-   * read skips the browser cache, so an app connected a moment ago counts.
+   * payment itself does the full check. The read is public and skips the browser cache, so an app connected a
+   * moment ago counts and a refused read never ends the reader's session.
    */
   private static async hasDispatchApp(readerPubky: string): Promise<boolean> {
     const url = `pubky://${stripPubkyPrefix(readerPubky)}${DISPATCH_IDENTITY_PATH}`;
-    if (!(await HomeserverService.exists(url))) return false;
-    const identity = parseDispatchIdentity(await HomeserverService.getFreshBytes(url));
+    const bytes = await HomeserverService.getFreshBytesIfExists(url);
+    if (!bytes) return false;
+    const identity = parseDispatchIdentity(bytes);
     if (!identity.success) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'dispatch identity document is invalid', {
         service: ErrorService.Locks,
