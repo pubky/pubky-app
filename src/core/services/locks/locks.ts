@@ -257,10 +257,10 @@ export class LocksService {
    * moment ago counts and a refused read never ends the reader's session.
    */
   private static async hasDispatchApp(readerPubky: string): Promise<boolean> {
-    const url = `pubky://${stripPubkyPrefix(readerPubky)}${DISPATCH_IDENTITY_PATH}`;
-    const bytes = await HomeserverService.getFreshBytesIfExists(url);
+    const reader = stripPubkyPrefix(readerPubky);
+    const bytes = await HomeserverService.getFreshBytesIfExists(`pubky://${reader}${DISPATCH_IDENTITY_PATH}`);
     if (!bytes) return false;
-    const identity = parseDispatchIdentity(bytes);
+    const identity = parseDispatchIdentity(bytes, reader);
     if (!identity.success) {
       throw Err.validation(ValidationErrorCode.INVALID_INPUT, 'dispatch identity document is invalid', {
         service: ErrorService.Locks,

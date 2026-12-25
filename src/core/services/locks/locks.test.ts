@@ -752,6 +752,7 @@ describe('LocksService (reader unlock)', () => {
       const body = JSON.stringify({
         v: 1,
         kind: 'pubky-dispatch.identity',
+        identity: 'reader123',
         apps: [{ app_id: 'bitkit', cert: 'certificate-hash' }],
       });
       const signed = JSON.stringify({ body: Buffer.from(body).toString('base64url'), sig: 'c2ln' });

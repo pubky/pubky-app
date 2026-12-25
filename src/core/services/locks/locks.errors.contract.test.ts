@@ -524,11 +524,18 @@ describe("Reader Paykit presence reads from the reader's homeserver through the 
     ['an empty body', ''],
     ['a body that is not JSON', 'not json'],
     ['no signed body', '{}'],
+    ['no signature', JSON.stringify({ body: JSON.parse(identityDocument()).body })],
+    ['an empty signature', JSON.stringify({ ...JSON.parse(identityDocument()), sig: '' })],
     ['a signed body that is not base64url', JSON.stringify({ body: '%', sig: 'c2ln' })],
+    ['a signed body with whitespace', JSON.stringify({ body: ` ${JSON.parse(identityDocument()).body}`, sig: 'c2ln' })],
     ['a signed body that is not JSON', signed('not json')],
     ['another kind of document', identityDocument({ kind: 'pubky-dispatch.app' })],
     ['another version', identityDocument({ v: 2 })],
+    ['no identity', identityDocument({ identity: undefined })],
+    ['the identity of someone else', identityDocument({ identity: CREATOR })],
     ['no app list', identityDocument({ apps: undefined })],
+    ['an app without an id', identityDocument({ apps: [{ app_id: '', cert: 'certificate-hash' }] })],
+    ['an app without a certificate', identityDocument({ apps: [{ app_id: 'bitkit', cert: '' }] })],
   ])('rejects a malformed identity document (%s) as one reported validation error', async (_name, body) => {
     stubHomeserver(NO_PAYKIT_DATA, { status: 200, body });
 

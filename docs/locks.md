@@ -427,9 +427,10 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    submitted (#2574). With no saved id, the app first checks the reader's homeserver
    (`hasPaykitReceiver`) for any entry under `/pub/paykit/v0/` (Paykit v0.1, read by the Locks SDK) or, when
    there is none, for an app listed in `/pub/pubky-dispatch/v1/identity.json` (Paykit v0.2). A missing document
-   or an empty app list counts as nothing found. A failed read of either, or a malformed document, is a failed
-   check, never a missing wallet; the document is read without a session, so a 401 there doesn't sign the
-   reader out. With nothing found it shows the install screen (Bitkit setup steps, store
+   or an empty app list counts as nothing found. A failed read of either is a failed check, never a missing
+   wallet; the document is read without a session, so a 401 there doesn't sign the reader out. A malformed
+   document is a failed check too: one without a signature, of another identity, or listing an app without an
+   id or certificate. With nothing found it shows the install screen (Bitkit setup steps, store
    links and **I completed the steps**) and submits nothing. That button checks again: still no wallet → a
    toast, and the reader stays; a wallet → the modal moves to checking, then mints, saves and
    submits. A failed check on open lands on the blocked screen; a failed check from the button, or a

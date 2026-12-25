@@ -241,15 +241,12 @@ export function getLocksReads(): TLocksReads {
   };
 }
 
-/** Reads a published Dispatch identity document. The signature is not verified: only presence is read from it. */
-export function parseDispatchIdentity(bytes: Uint8Array) {
+/**
+ * Reads the Dispatch identity document published by `identity` (z32, no prefix). It must have the published
+ * form and name that identity. The signature must be there but is not verified: only presence is read from it.
+ */
+export function parseDispatchIdentity(bytes: Uint8Array, identity: string) {
   const signed = dispatchSignedDocumentSchema.safeParse(parseJsonBytesOrUndefined(bytes));
   if (!signed.success) return signed;
-  let body: unknown;
-  try {
-    body = parseJsonBytesOrUndefined(base64UrlDecode(signed.data.body));
-  } catch {
-    // Not base64url: the schema below rejects the missing body.
-  }
-  return dispatchIdentitySchema.safeParse(body);
+  return dispatchIdentitySchema(identity).safeParse(parseJsonBytesOrUndefined(base64UrlDecode(signed.data.body)));
 }
