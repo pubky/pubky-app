@@ -174,6 +174,9 @@
     "openingYourContent": "Membuka konten Anda...",
     "thePaymentCouldNotContinueTryAgainWhen": "Pembayaran tidak bisa dilanjutkan. Coba lagi ketika Bitkit siap.",
     "thePaymentWasNotCompletedYouCanTry": "Pembayaran tidak selesai. Anda dapat mencoba lagi.",
+    "paymentNotConfirmedYet": "Kami belum mengonfirmasi pembayaran Anda. Jika Anda sudah membayar, jangan membayar lagi.",
+    "checkStatus": "Periksa status",
+    "notPaidTryAgain": "Saya belum membayar, coba lagi",
     "yourWalletCanTReceivePaymentRequestsOn": "Dompet Anda tidak dapat menerima permintaan pembayaran pada profil ini. Hubungkan Bitkit ke profil ini, lalu periksa kembali.",
     "unlocked2": "Terbuka.",
     "thankYouForSupportingCreators": "Terima kasih telah mendukung kreator!",
@@ -2280,7 +2283,8 @@
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "Pembayaran tidak selesai. Anda dapat mencoba lagi.",
-    "thePaymentFailedYouCanTryAgain": "Pembayaran gagal. Anda dapat mencoba lagi."
+    "thePaymentFailedYouCanTryAgain": "Pembayaran gagal. Anda dapat mencoba lagi.",
+    "thisPurchaseCouldNotBeChecked": "Pembelian ini tidak dapat diperiksa. Periksa lagi nanti."
   },
   "usePost": {
     "sessionExpiredPleaseSignIn": "Sesi berakhir. Silakan masuk.",

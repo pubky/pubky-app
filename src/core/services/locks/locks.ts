@@ -39,6 +39,7 @@ import type {
   TSubmitProofOutcome,
   TSubmittedProofBundle,
   TVerificationLookup,
+  TVerificationTask,
 } from './locks.types';
 import {
   paykitConnectionStateResponseSchema,
@@ -75,6 +76,26 @@ const READER_WALLET_SETUP_NEEDED = 'Reader wallet setup needed';
  * TODO:[Locks] locks#99 — match a typed failure reason once the Lock Server and SDK expose one.
  */
 const READER_NOT_PAYABLE = 'reader is not payable';
+
+/**
+ * The ends of a purchase after which nobody can have paid, beside a reader who is not payable: the request was declined
+ * or canceled. Not in here on purpose: `proposal_expired` and `payment_deadline_expired`, since a payment made in time
+ * can become known after the deadline, and every other `failure_message`, `paykit invoice admission failed` included:
+ * the Lock Server retries when Paykit's answer got lost, so the request can have reached the reader before that end.
+ */
+const UNPAID_TERMINAL_REASONS = ['payment_request_rejected', 'payment_request_canceled'];
+
+/** What the reason of an ended task says about its payment, from a lookup or from a submission's answer. */
+const readTaskEnd = ({
+  failure_message,
+  terminal_reason,
+}: {
+  failure_message: string | null;
+  terminal_reason: string | null;
+}): Pick<TVerificationTask, 'readerNotPayable' | 'knownUnpaid'> => {
+  const readerNotPayable = failure_message === READER_NOT_PAYABLE;
+  return { readerNotPayable, knownUnpaid: readerNotPayable || UNPAID_TERMINAL_REASONS.includes(terminal_reason ?? '') };
+};
 
 /**
  * IO boundary for the Lock Server via the locks-sdk. Client building, session/config reads, wasm
@@ -184,7 +205,7 @@ export class LocksService {
           cause: result.error,
         });
       }
-      return { status: result.data.status, readerNotPayable: result.data.failure_message === READER_NOT_PAYABLE };
+      return { status: result.data.status, ...readTaskEnd(result.data) };
     } catch (error) {
       if (isLockServerRegionBlocked(error)) return { regionBlocked: true };
       throw toAppError(error, ErrorService.Locks, 'LocksService.submitProof');
@@ -273,7 +294,7 @@ export class LocksService {
       return {
         status: response.data.status,
         walletSetupNeeded: response.data.status_message === READER_WALLET_SETUP_NEEDED,
-        readerNotPayable: response.data.failure_message === READER_NOT_PAYABLE,
+        ...readTaskEnd(response.data),
         admissionDeadlineAt: response.data.admission_deadline_at,
         completedAt: response.data.completed_at,
       };

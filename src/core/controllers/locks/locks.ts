@@ -411,7 +411,7 @@ export class LocksController {
 
   /**
    * Reuses or saves a bundle id on the reader's homeserver and submits the payment proof to the Lock Server;
-   * an automatic start that finds every saved id ended only reports that status.
+   * a start that may not replace the ended purchases it finds only reports that status.
    */
   static startPayment(params: TStartPaymentParams): Promise<TStartPaymentResult> {
     return LocksApplication.startPayment(params);

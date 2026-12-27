@@ -34,6 +34,7 @@ export const mockVerificationTask = (
   status,
   walletSetupNeeded: false,
   readerNotPayable: false,
+  knownUnpaid: false,
   admissionDeadlineAt: null,
   completedAt: null,
   ...overrides,

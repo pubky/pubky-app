@@ -224,6 +224,42 @@ describe('DialogPayToUnlock', () => {
     expect(document.querySelector('[data-cy="pay-to-unlock-retry"]')).toBeDisabled();
   });
 
+  it('unconfirmed: warns against paying twice, with Check status first and the new payment second', () => {
+    const onRecheck = vi.fn();
+    const onRetry = vi.fn();
+    const onOpenChange = vi.fn();
+    renderDialog('unconfirmed', { onRecheck, onRetry, onOpenChange });
+
+    expect(
+      screen.getByText("We haven't confirmed your payment yet. If you already paid, don't pay again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/failed|not completed|could not continue/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr-code')).not.toBeInTheDocument();
+
+    const checkStatus = screen.getByRole('button', { name: 'Check status' });
+    const notPaid = screen.getByRole('button', { name: "I haven't paid, try again" });
+    expect(checkStatus.compareDocumentPosition(notPaid)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    fireEvent.click(checkStatus);
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+    fireEvent.click(notPaid);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+
+    // Nothing is running on this screen, so a close does not ask first.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByText('The payment is still running')).not.toBeInTheDocument();
+  });
+
+  it('unconfirmed: disables both buttons while a new payment is being submitted', () => {
+    renderDialog('unconfirmed', { isSubmitting: true });
+    expect(screen.getByRole('button', { name: 'Check status' })).toBeDisabled();
+    expect(document.querySelector('[data-cy="pay-to-unlock-retry"]')).toBeDisabled();
+  });
+
   it('install: shows the setup steps, the store links and the I completed the steps button, and no QR', () => {
     const onRetry = vi.fn();
     renderDialog('install', { onRetry, handshakePubky: 'pubkylockcreator' });

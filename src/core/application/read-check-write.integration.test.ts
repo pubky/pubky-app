@@ -460,7 +460,7 @@ describe('a lock payment retry that reuses a saved bundle', () => {
     vi.spyOn(LocksService, 'generateBundleId').mockResolvedValue('B'.repeat(26));
     const submitProof = vi
       .spyOn(LocksService, 'submitProof')
-      .mockResolvedValue({ status: 'pending', readerNotPayable: false });
+      .mockResolvedValue({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
     vi.spyOn(LocksService, 'lookupVerificationTask').mockImplementation(async () => {
       change();
       return null;
@@ -471,7 +471,7 @@ describe('a lock payment retry that reuses a saved bundle', () => {
     };
 
     await expect(
-      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false }),
+      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false, saysNotPaid: false }),
     ).rejects.toMatchObject({ code: AuthErrorCode.SESSION_EXPIRED });
     expect(submitProof).not.toHaveBeenCalled();
   });
@@ -480,7 +480,7 @@ describe('a lock payment retry that reuses a saved bundle', () => {
     vi.spyOn(LocksService, 'generateBundleId').mockResolvedValue('B'.repeat(26));
     const submitProof = vi
       .spyOn(LocksService, 'submitProof')
-      .mockResolvedValue({ status: 'pending', readerNotPayable: false });
+      .mockResolvedValue({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
     vi.spyOn(LocksService, 'lookupVerificationTask').mockResolvedValue(null);
     homeserver.putBytes.mockRejectedValueOnce(sdkError(503));
     onBackoff = () => {
@@ -488,8 +488,8 @@ describe('a lock payment retry that reuses a saved bundle', () => {
     };
 
     await expect(
-      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false }),
-    ).resolves.toEqual({ bundleId: BUNDLE, status: 'pending', readerNotPayable: false });
+      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false, saysNotPaid: false }),
+    ).resolves.toEqual({ bundleId: BUNDLE, status: 'pending', readerNotPayable: false, knownUnpaid: false });
     expect(submitProof).toHaveBeenCalledWith(expect.objectContaining({ bundle_id: BUNDLE }));
   });
 });

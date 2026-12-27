@@ -174,6 +174,9 @@
     "openingYourContent": "İçeriğiniz açılıyor...",
     "thePaymentCouldNotContinueTryAgainWhen": "Ödeme devam edemedi. Bitkit hazır olduğunda tekrar deneyin.",
     "thePaymentWasNotCompletedYouCanTry": "Ödeme tamamlanmadı. Tekrar denebilirsin.",
+    "paymentNotConfirmedYet": "Ödemenizi henüz onaylamadık. Zaten ödeme yaptıysanız tekrar ödemeyin.",
+    "checkStatus": "Durumu kontrol et",
+    "notPaidTryAgain": "Ödemedim, tekrar dene",
     "yourWalletCanTReceivePaymentRequestsOn": "Bu profil üzerinde ödeme istekleri alamazsınız. Bitkit’i bu profile bağlayın ve tekrar kontrol edin.",
     "unlocked2": "Açıldı.",
     "thankYouForSupportingCreators": "Yaratıcıları desteklediğiniz için teşekkürler!",
@@ -2280,7 +2283,8 @@
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "Ödeme tamamlanmadı. Tekrar denebilirsin.",
-    "thePaymentFailedYouCanTryAgain": "Ödeme başarısız oldu. Tekrar deneyebilirsiniz."
+    "thePaymentFailedYouCanTryAgain": "Ödeme başarısız oldu. Tekrar deneyebilirsiniz.",
+    "thisPurchaseCouldNotBeChecked": "Bu satın alma kontrol edilemedi. Daha sonra tekrar kontrol edin."
   },
   "usePost": {
     "sessionExpiredPleaseSignIn": "Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.",

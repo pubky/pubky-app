@@ -393,6 +393,7 @@ export const verificationTaskResponseSchema = z.object({
   status: verificationStatusSchema,
   status_message: z.string().nullable().default(null),
   failure_message: z.string().nullable().default(null),
+  terminal_reason: z.string().nullable().default(null),
   admission_deadline_at: z.string().nullable().default(null),
   completed_at: z.string().nullable().default(null),
 });
@@ -404,6 +405,12 @@ export type TVerificationTask = {
   walletSetupNeeded: boolean;
   /** The task failed because the reader's wallet cannot receive payment requests. */
   readerNotPayable: boolean;
+  /**
+   * The task ended and nobody can have paid: the request was declined or canceled, or the reader can't receive one.
+   * False for every other end, a reason this app doesn't know included: the reader may have paid without the Lock Server
+   * knowing it yet.
+   */
+  knownUnpaid: boolean;
   /** RFC 3339 time until which the server keeps trying to create the invoice; null once it exists. */
   admissionDeadlineAt: string | null;
   /** RFC 3339 time the task ended; null while it is running. */
@@ -414,8 +421,9 @@ export type TVerificationTask = {
 export const submitProofResultSchema = z.object({
   status: verificationStatusSchema,
   failure_message: z.string().nullable().default(null),
+  terminal_reason: z.string().nullable().default(null),
 });
-export type TSubmitProofResult = Pick<TVerificationTask, 'status' | 'readerNotPayable'>;
+export type TSubmitProofResult = Pick<TVerificationTask, 'status' | 'readerNotPayable' | 'knownUnpaid'>;
 
 /**
  * What a proof submission came back with: the task's status, or `regionBlocked` when the Lock Server

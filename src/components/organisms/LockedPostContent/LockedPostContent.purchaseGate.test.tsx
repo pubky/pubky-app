@@ -113,10 +113,17 @@ const reusable = (status: TVerificationStatus | null): Resolved => ({
 const newPaymentCases: Resolved[] = [
   null,
   reusable(null),
-  { kind: 'terminal', bundleId: 'saved-bundle', status: 'failed', readerNotPayable: false },
-  { kind: 'terminal', bundleId: 'saved-bundle', status: 'failed', readerNotPayable: true },
-  { kind: 'terminal', bundleId: 'saved-bundle', status: 'expired', readerNotPayable: false },
+  { kind: 'terminal', bundleId: 'saved-bundle', status: 'failed', readerNotPayable: false, knownUnpaid: true },
+  { kind: 'terminal', bundleId: 'saved-bundle', status: 'failed', readerNotPayable: true, knownUnpaid: true },
+  { kind: 'terminal', bundleId: 'saved-bundle', status: 'expired', readerNotPayable: false, knownUnpaid: true },
 ];
+const maybePaid: Resolved = {
+  kind: 'terminal',
+  bundleId: 'saved-bundle',
+  status: 'expired',
+  readerNotPayable: false,
+  knownUnpaid: false,
+};
 const renderCard = () =>
   render(
     <LockedPostContent
@@ -142,18 +149,22 @@ beforeEach(() => {
     bundleId: 'fresh-bundle',
     status: 'pending',
     readerNotPayable: false,
+    knownUnpaid: false,
   });
 });
 
 describe('purchase-aware region gate', () => {
-  it.each(newPaymentCases)('holds saved purchase history that needs a new payment: %j', async (purchase) => {
-    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(purchase);
-    renderCard();
-    await screen.findByTestId('locks-region-notice');
-    expect(screen.getByRole('button', { name: 'Unlock' })).toBeDisabled();
-    expect(LocksController.fetchResolvedPurchase).toHaveBeenCalledTimes(1);
-    expect(LocksController.startPayment).not.toHaveBeenCalled();
-  });
+  it.each([...newPaymentCases, maybePaid])(
+    'holds saved purchase history that needs a new payment: %j',
+    async (purchase) => {
+      vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(purchase);
+      renderCard();
+      await screen.findByTestId('locks-region-notice');
+      expect(screen.getByRole('button', { name: 'Unlock' })).toBeDisabled();
+      expect(LocksController.fetchResolvedPurchase).toHaveBeenCalledTimes(1);
+      expect(LocksController.startPayment).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['pending', 'in_progress'] as const)('keeps an actual %s task recoverable', async (status) => {
     vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(reusable(status));
@@ -280,6 +291,19 @@ describe('purchase-aware region gate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
     await waitFor(() => expect(screen.getByTestId('pay-dialog')).toHaveTextContent('region-blocked'));
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+    expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
+  });
+
+  it('keeps the screen of a purchase that may be paid, and holds only the new payment', async () => {
+    vi.mocked(LocksController.fetchPurchasedLockIds).mockRejectedValue(new Error('listing unavailable'));
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid);
+    renderCard();
+    await screen.findByTestId('locks-region-notice');
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await waitFor(() => expect(screen.getByTestId('pay-dialog')).toHaveTextContent('unconfirmed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByTestId('pay-dialog')).toHaveTextContent('region-blocked'));
     expect(LocksController.startPayment).not.toHaveBeenCalled();
     expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
   });

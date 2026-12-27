@@ -174,6 +174,9 @@
     "openingYourContent": "Abrindo o seu conteúdo…",
     "thePaymentCouldNotContinueTryAgainWhen": "O pagamento não pôde continuar. Tente novamente quando o Bitkit estiver pronto.",
     "thePaymentWasNotCompletedYouCanTry": "O pagamento não foi concluído. Você pode tentar novamente.",
+    "paymentNotConfirmedYet": "Ainda não confirmamos o seu pagamento. Se você já pagou, não pague novamente.",
+    "checkStatus": "Verificar status",
+    "notPaidTryAgain": "Não paguei, tentar novamente",
     "yourWalletCanTReceivePaymentRequestsOn": "A sua carteira não pode receber pedidos de pagamento neste perfil. Conecte o Bitkit a este perfil e, em seguida, verifique novamente.",
     "unlocked2": "Desbloqueado.",
     "thankYouForSupportingCreators": "Obrigado por apoiar os criadores!",
@@ -2280,7 +2283,8 @@
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "O pagamento não foi concluído. Você pode tentar novamente.",
-    "thePaymentFailedYouCanTryAgain": "O pagamento falhou. Tente novamente."
+    "thePaymentFailedYouCanTryAgain": "O pagamento falhou. Tente novamente.",
+    "thisPurchaseCouldNotBeChecked": "Esta compra não pôde ser verificada. Verifique novamente mais tarde."
   },
   "usePost": {
     "sessionExpiredPleaseSignIn": "Sua sessão expirou. Entre novamente.",

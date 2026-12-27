@@ -919,14 +919,28 @@ describe('LocksApplication (payment unlock)', () => {
       await expect(LocksApplication.fetchResolvedPurchase(params)).resolves.toMatchObject({ bundleId: BUNDLE_A });
     });
 
-    it('prefers an id the server never received over one that ended', async () => {
+    it('prefers an id the server never received over one that nobody can have paid', async () => {
       mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A), purchaseFile(BUNDLE_B)]);
-      lookups({ [BUNDLE_A]: task('failed') });
+      lookups({ [BUNDLE_A]: task('failed', { knownUnpaid: true }) });
 
       await expect(LocksApplication.fetchResolvedPurchase(params)).resolves.toEqual({
         kind: 'reusable',
         bundleId: BUNDLE_B,
         task: null,
+      });
+    });
+
+    // Submitting the unreceived one is a new payment beside one that the reader may have made.
+    it.each([BUNDLE_A, BUNDLE_B])('prefers an ended id that may be paid over one never received: %s', async (ended) => {
+      mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A), purchaseFile(BUNDLE_B)]);
+      lookups({ [ended]: task('expired') });
+
+      await expect(LocksApplication.fetchResolvedPurchase(params)).resolves.toEqual({
+        kind: 'terminal',
+        bundleId: ended,
+        status: 'expired',
+        readerNotPayable: false,
+        knownUnpaid: false,
       });
     });
 
@@ -940,13 +954,37 @@ describe('LocksApplication (payment unlock)', () => {
         bundleId: BUNDLE_B,
         status: 'failed',
         readerNotPayable: false,
+        knownUnpaid: false,
       });
+    });
+
+    // One of them may be the id that the reader paid, whichever ended last.
+    it.each([
+      ['every saved id is known unpaid', true, true, true],
+      ['another saved id may be paid', true, false, false],
+      ['none is known unpaid', false, false, false],
+    ])('reports an ended purchase as known unpaid only when %s', async (_label, a, b, knownUnpaid) => {
+      mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A), purchaseFile(BUNDLE_B)]);
+      for (const [first, second] of [
+        [a, b],
+        [b, a],
+      ]) {
+        lookups({
+          [BUNDLE_A]: task('expired', { knownUnpaid: first }),
+          [BUNDLE_B]: task('expired', { knownUnpaid: second }),
+        });
+        await expect(LocksApplication.fetchResolvedPurchase(params)).resolves.toMatchObject({
+          kind: 'terminal',
+          knownUnpaid,
+        });
+      }
     });
 
     describe('readerNotPayable on an ended purchase', () => {
       const OLDER = '2026-10-08T09:52:51.22186Z';
       const NEWER = '2026-10-08T14:07:15.417445Z';
-      const notPayable = (completedAt: string) => task('failed', { readerNotPayable: true, completedAt });
+      const notPayable = (completedAt: string) =>
+        task('failed', { readerNotPayable: true, knownUnpaid: true, completedAt });
 
       it('reports the only saved id', async () => {
         mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A)]);
@@ -957,6 +995,7 @@ describe('LocksApplication (payment unlock)', () => {
           bundleId: BUNDLE_A,
           status: 'failed',
           readerNotPayable: true,
+          knownUnpaid: true,
         });
       });
 
@@ -1101,7 +1140,11 @@ describe('LocksApplication (payment unlock)', () => {
   });
 
   describe('startPayment', () => {
-    const params = { lockFile, lockUrl, readerPubky: 'reader1', isRetry: false };
+    const params = { lockFile, lockUrl, readerPubky: 'reader1', isRetry: false, saysNotPaid: false };
+    /** Try again, I completed the steps, Check again. */
+    const retryParams = { ...params, isRetry: true };
+    /** I haven't paid, try again. */
+    const notPaidParams = { ...retryParams, saysNotPaid: true };
 
     beforeEach(() => {
       mocks.generateBundleId.mockResolvedValue('fresh-1');
@@ -1146,9 +1189,7 @@ describe('LocksApplication (payment unlock)', () => {
       mocks.lookupVerificationTask.mockResolvedValue({ regionBlocked: true });
 
       await expect(LocksApplication.startPayment(params)).resolves.toEqual({ regionBlocked: true });
-      await expect(LocksApplication.startPayment({ ...params, isRetry: true })).resolves.toEqual({
-        regionBlocked: true,
-      });
+      await expect(LocksApplication.startPayment(retryParams)).resolves.toEqual({ regionBlocked: true });
       expect(mocks.generateBundleId).not.toHaveBeenCalled();
       expect(mocks.putBlob).not.toHaveBeenCalled();
       expect(mocks.submitProof).not.toHaveBeenCalled();
@@ -1197,6 +1238,7 @@ describe('LocksApplication (payment unlock)', () => {
         bundleId: BUNDLE_A,
         status: 'expired',
         readerNotPayable: false,
+        knownUnpaid: false,
       });
       expect(mocks.generateBundleId).not.toHaveBeenCalled();
       expect(mocks.putBlob).not.toHaveBeenCalled();
@@ -1205,32 +1247,34 @@ describe('LocksApplication (payment unlock)', () => {
 
     it('passes on a not-payable reader when an automatic start finds the ended id', async () => {
       mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A)]);
-      lookups({ [BUNDLE_A]: task('failed', { readerNotPayable: true }) });
+      lookups({ [BUNDLE_A]: task('failed', { readerNotPayable: true, knownUnpaid: true }) });
 
       await expect(LocksApplication.startPayment(params)).resolves.toEqual({
         bundleId: BUNDLE_A,
         status: 'failed',
         readerNotPayable: true,
+        knownUnpaid: true,
       });
       expect(mocks.submitProof).not.toHaveBeenCalled();
     });
 
     it('passes on a not-payable reader from the submission', async () => {
-      mocks.submitProof.mockResolvedValue({ status: 'failed', readerNotPayable: true });
+      mocks.submitProof.mockResolvedValue({ status: 'failed', readerNotPayable: true, knownUnpaid: true });
 
       await expect(LocksApplication.startPayment(params)).resolves.toEqual({
         bundleId: 'fresh-1',
         status: 'failed',
         readerNotPayable: true,
+        knownUnpaid: true,
       });
     });
 
     // The reader may have fixed the wallet, and the ended id stays failed either way.
     it('mints a fresh id past a not-payable one when the reader asks', async () => {
       mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A)]);
-      lookups({ [BUNDLE_A]: task('failed', { readerNotPayable: true }) });
+      lookups({ [BUNDLE_A]: task('failed', { readerNotPayable: true, knownUnpaid: true }) });
 
-      await expect(LocksApplication.startPayment({ ...params, isRetry: true })).resolves.toMatchObject({
+      await expect(LocksApplication.startPayment(retryParams)).resolves.toMatchObject({
         bundleId: 'fresh-1',
         status: 'pending',
       });
@@ -1242,9 +1286,12 @@ describe('LocksApplication (payment unlock)', () => {
     it('mints a fresh id beside the ended ones instead of overwriting them on Try again', async () => {
       mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A)]);
       mocks.socialGetBytesIfExists.mockResolvedValue(purchaseBytes('{"bundle_id":"dead-1"}'));
-      lookups({ [BUNDLE_A]: task('expired'), 'dead-1': task('failed') });
+      lookups({
+        [BUNDLE_A]: task('expired', { knownUnpaid: true }),
+        'dead-1': task('failed', { knownUnpaid: true }),
+      });
 
-      await expect(LocksApplication.startPayment({ ...params, isRetry: true })).resolves.toEqual({
+      await expect(LocksApplication.startPayment(retryParams)).resolves.toEqual({
         bundleId: 'fresh-1',
         status: 'pending',
       });
@@ -1255,6 +1302,67 @@ describe('LocksApplication (payment unlock)', () => {
       ]);
       expect(mocks.putBlob.mock.invocationCallOrder[1]).toBeLessThan(mocks.submitProof.mock.invocationCallOrder[0]);
       expect(mocks.submitProof).toHaveBeenCalledWith(expect.objectContaining({ bundle_id: 'fresh-1' }));
+    });
+
+    describe('while a saved purchase ended and may have been paid', () => {
+      const DECLINED = task('expired', { knownUnpaid: true });
+      const BUNDLE_C = 'C'.repeat(26);
+
+      beforeEach(() => {
+        mocks.listAll.mockResolvedValue([purchaseFile(BUNDLE_A), purchaseFile(BUNDLE_B)]);
+      });
+
+      // Try again can come from a tab that never saw that purchase end, or from a later one that was declined.
+      it.each([
+        ['an automatic start', 'an id the server never received', params, null],
+        ['Try again', 'an id the server never received', retryParams, null],
+        ['an automatic start', 'a declined one', params, DECLINED],
+        ['Try again', 'a declined one', retryParams, DECLINED],
+      ])('submits and saves nothing on %s beside %s', async (_press, _label, startParams, other) => {
+        for (const [paid, beside] of [
+          [BUNDLE_A, BUNDLE_B],
+          [BUNDLE_B, BUNDLE_A],
+        ]) {
+          lookups({ [paid]: task('expired'), [beside]: other });
+          await expect(LocksApplication.startPayment(startParams)).resolves.toMatchObject({
+            status: 'expired',
+            knownUnpaid: false,
+          });
+        }
+        expect(mocks.generateBundleId).not.toHaveBeenCalled();
+        expect(mocks.putBlob).not.toHaveBeenCalled();
+        expect(mocks.submitProof).not.toHaveBeenCalled();
+      });
+
+      it('submits the id the server never received, and no new one, when the reader says they have not paid', async () => {
+        lookups({ [BUNDLE_A]: task('expired'), [BUNDLE_B]: null });
+
+        await expect(LocksApplication.startPayment(notPaidParams)).resolves.toMatchObject({ bundleId: BUNDLE_B });
+        expect(mocks.submitProof).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ bundle_id: BUNDLE_B }));
+        expect(mocks.generateBundleId).not.toHaveBeenCalled();
+        expect(mocks.putBlob).not.toHaveBeenCalled();
+      });
+
+      it('mints one id when the reader says they have not paid and every saved one ended', async () => {
+        lookups({ [BUNDLE_A]: task('expired'), [BUNDLE_B]: DECLINED });
+
+        await expect(LocksApplication.startPayment(notPaidParams)).resolves.toMatchObject({ bundleId: 'fresh-1' });
+        expect(mocks.generateBundleId).toHaveBeenCalledTimes(1);
+        expect(mocks.submitProof).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ bundle_id: 'fresh-1' }));
+      });
+
+      it.each([
+        ['an automatic start', params],
+        ['Try again', retryParams],
+        ["I haven't paid", notPaidParams],
+      ])('still continues a running or completed purchase on %s', async (_press, startParams) => {
+        mocks.listAll.mockResolvedValue([BUNDLE_A, BUNDLE_B, BUNDLE_C].map(purchaseFile));
+        for (const status of ['pending', 'completed'] as const) {
+          lookups({ [BUNDLE_A]: task('expired'), [BUNDLE_B]: null, [BUNDLE_C]: task(status) });
+          await expect(LocksApplication.startPayment(startParams)).resolves.toMatchObject({ bundleId: BUNDLE_C });
+        }
+        expect(mocks.generateBundleId).not.toHaveBeenCalled();
+      });
     });
 
     /** Installs a fake `navigator.locks` and hands back the restore. */

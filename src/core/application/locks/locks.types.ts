@@ -15,30 +15,40 @@ export type TPaymentLockParams = {
 };
 
 /**
- * `isRetry`: the reader pressed Try again (or I completed the steps, or Check again). Only then may an
+ * `isRetry`: the reader pressed Try again (or I haven't paid, I completed the steps, or Check again). Only then may an
  * ended id be replaced by a fresh one: an automatic start that waited behind another submission can find its id
  * ended (the reader rejected it in Bitkit), and replacing it would send a request nobody asked for.
+ * `saysNotPaid`: that button was I haven't paid, try again. Nothing else may submit or save an id while a saved
+ * purchase ended that the reader may have paid.
  */
-export type TStartPaymentParams = TPaymentLockParams & { isRetry: boolean };
+export type TStartPaymentParams = TPaymentLockParams & { isRetry: boolean; saysNotPaid: boolean };
 
 /**
  * The saved bundle id a payment continues with, by the Lock Server's view of every id the reader
  * saved for the lock. `reusable` carries the task (null when the server never received the
- * submission). `terminal` means every saved id ended `failed`/`expired`, so only a fresh one can pay;
- * `readerNotPayable` is true when the attempt that ended last failed for that reason.
+ * submission). `terminal` means every saved id ended `failed`/`expired`, so only a fresh one can pay, or that one of
+ * them ended and may have been paid, which also holds back an id the server never received. `readerNotPayable` is true
+ * when the attempt that ended last failed for that reason, and `knownUnpaid` when nobody can have paid any of them.
  * `region-blocked` means the Lock Server refused to look the saved ids up (HTTP 451): their state is
  * unknown, and so is whether anything can be done from here.
  */
 export type TResolvedPurchase =
   | { kind: 'reusable'; bundleId: string; task: TVerificationTask | null }
-  | { kind: 'terminal'; bundleId: string; status: 'failed' | 'expired'; readerNotPayable: boolean }
+  | {
+      kind: 'terminal';
+      bundleId: string;
+      status: 'failed' | 'expired';
+      readerNotPayable: boolean;
+      knownUnpaid: boolean;
+    }
   | { kind: 'region-blocked' };
 
 /**
- * The bundle id and lifecycle status returned by proof submission, or the ended one an automatic start
- * found. `regionBlocked` means the Lock Server refused the submission (HTTP 451) because paid unlocks are
- * not available in the reader's region, on the submission or on the lookup of a saved id: no payment was
- * created, and the saved bundle id stays reusable. The id is absent when the refusal came from the lookup.
+ * The bundle id and lifecycle status returned by proof submission, or the ended one that `isRetry` and
+ * `saysNotPaid` don't let this start replace. `regionBlocked` means the Lock Server refused the
+ * submission (HTTP 451) because paid unlocks are not available in the reader's region, on the submission
+ * or on the lookup of a saved id: no payment was created, and the saved bundle id stays reusable. The id
+ * is absent when the refusal came from the lookup.
  */
 export type TStartPaymentResult =
   ({ bundleId: string; regionBlocked?: false } & TSubmitProofResult) | { bundleId?: string; regionBlocked: true };

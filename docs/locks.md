@@ -418,8 +418,10 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    that is not a bundle id blocks paying (fail closed). Every saved id is looked up on the Lock
    Server and the best one continues: `completed` first, then a running task, then one the server
    never received, else all of them ended and only a fresh id can pay (an ended `failed` is reported
-   over `expired`, so Try again checks the wallet). A failed lookup also blocks, unless another id is
-   `completed`: nothing outranks it. Ties go to the lowest id, so two devices settle on the same one.
+   over `expired`, so Try again checks the wallet). While one of them ended and may have been paid
+   (step 6), an id the server never received waits behind it, since submitting it is a new payment.
+   A failed lookup also blocks, unless another id is `completed`: nothing outranks it. Ties go to the
+   lowest id, so two devices settle on the same one.
    One file per id, not one per lock, is what stops a second device from overwriting the id the
    first one is paying with (#2827). Nothing is ever deleted: an ended id is still the only way to
    trace its invoice.
@@ -432,18 +434,23 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    failed submission after it, shows a toast and returns to the install screen. The check reports
    presence only, so the payment can still end `failed` afterwards (step 4).
 3. The id step 1 picks decides the route (each lookup is `fetchPaymentStatus`; SDK 404 maps to
-   `null`). `completed` → credential; `failed`/`expired` → **Try again**, which mints a fresh id
-   unless another device has since saved one that can still pay (an ended id cannot be retried, and
-   doing it automatically could charge twice). After `failed`, **Try again** checks the wallet first
-   and goes to the install screen when there is none. `pending`/`in_progress` → the task is already
-   running, so nothing is submitted and the wait resumes. Only a saved id with **no task** is
-   submitted again: that submission never reached the server.
+   `null`). `completed` → credential; `failed`/`expired` → **Try again** (or **I haven't paid, try
+   again**, when the reader may have paid: step 6), which mints a fresh id unless another device has
+   since saved one that can still pay (an ended id cannot be retried, and doing it automatically could
+   charge twice). After `failed`, both check the wallet first and go to the install screen when there is
+   none. `pending`/`in_progress` → the task is already running, so nothing is submitted and the wait
+   resumes. Only a saved id with **no task** is submitted again: that submission never reached the server.
+   While a saved purchase ended and may have been paid, only **I haven't paid, try again** submits or saves
+   an id: the start on opening, **Try again**, **I completed the steps** and the not-payable **Check again**
+   lead to the `unconfirmed` screen instead. That covers a stale tab, a first submission whose answer was
+   lost, and a later purchase that was declined. The press reuses an id with no task before it mints one.
 4. `startPayment` reuses the saved id or mints and saves a fresh one (under both roots until #3207, see
    [Reader files before #3206](#reader-files-before-3206)), then submits the proof (empty
    payload, reader pubky at the bundle's top level). Only **Try again** (or **I completed the
-   steps**, or **Check again** on the not-payable screen) may replace an ended id: an automatic
-   start that waited behind another submission and finds every saved id ended returns that status
-   for the modal to show, since the reader may have just rejected the request in Bitkit. Replaying
+   steps**, **I haven't paid, try again**, or **Check again** on the not-payable screen) may replace an
+   ended id: an automatic start that waited behind another submission and finds every saved id ended
+   returns that status for the modal to show, since the reader may have just rejected the request in
+   Bitkit. Replaying
    the same bundle is safe and creates no second payment request. The Lock Server answers
    `pending` at once and creates the Paykit invoice afterwards, retrying for up to 10 minutes
    (its `admission_deadline_at`); Paykit then delivers the payment request to the reader's
@@ -489,9 +496,21 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    return, window focus while visible and **Check again** restart the pair, and both park together
    after 3 wall-clock minutes without failing the purchase. While the invoice does not exist yet, those
    3 minutes count from the server's invoice deadline instead; once it exists, they start again.
-   An `expired` task stops waiting and shows "The payment was not completed. You can try again."
-   in both the dialog and toast. This covers rejected, canceled and timed-out requests without
-   interpreting `terminal_reason`. **Try again** starts a new payment as in step 3;
+   An ended task stops the wait, and does not by itself mean that nobody paid: a payment made in time
+   can become known after the deadline, and a Lock Server that learns of it may still complete the task.
+   `LocksService` therefore marks an ended task `knownUnpaid` only for the `terminal_reason`
+   `payment_request_rejected` or `payment_request_canceled`, and for the `failure_message`
+   `reader is not payable`. Every other end lands on `unconfirmed`, one with an unknown or no reason
+   included, and `invoice admission deadline exceeded` and `paykit invoice admission failed`, since the
+   Lock Server retries when Paykit's answer got lost and the request may have arrived: "We haven't
+   confirmed your payment yet. If you already paid, don't pay again.", with no toast. The same goes
+   for a reader with several ended ids unless all of them are `knownUnpaid`. **Check status** looks
+   every saved id up again and only reads: a completed purchase opens, a running one goes back to the
+   wait, anything else returns to this screen, and a read that failed, or had no answer after 30 seconds
+   (`awaitBounded`), says so in a toast. **I haven't paid, try again** starts a new payment as in step 3,
+   wallet check after `failed` included. The region hold stops that button and never replaces the screen.
+   A `knownUnpaid` task that is `expired` shows "The payment was not completed. You can try again."
+   in both the dialog and toast. **Try again** starts a new payment as in step 3;
    `failed` keeps its existing wallet-related guidance and retry handling, except for the exact
    `failure_message` `reader is not payable` (the wallet data exists but cannot receive payment
    requests, or its key authorization fails verification). That lands on `reader-not-payable`: it
@@ -499,13 +518,13 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    like **Try again**, because the ended id stays failed even after the reader connects Bitkit to
    this profile, so without it the lock could never be paid. Pressing it before anything is fixed
    costs a new id and a failed task, and no charge: the attempt stops before Paykit creates an
-   invoice or address. Every path to a failed task reaches this screen, and on a reopen the attempt
+   invoice or address. Every path to such a task reaches this screen, and on a reopen the attempt
    that ended last (`completed_at`) decides it; the rank in step 1 still picks the id.
-   The string belongs to the Lock Server (its closed invoice-admission vocabulary, `docs/API.md` in
-   pubky/locks). The SDK only requires a non-empty `failure_message`, so the failed task contract
+   The strings belong to the Lock Server (its closed invoice-admission vocabulary, `docs/API.md` in
+   pubky/locks). The SDK only requires a non-empty `failure_message`, so the ended task contract
    block in `locks.region.contract.test.ts` proves the field reaches the service, not its wording.
-   Re-check the string on each Lock Server upgrade: a rewording falls back to the generic screen,
-   and no test fails.
+   Re-check the strings on each Lock Server upgrade: a rewording falls back to the `unconfirmed`
+   screen, and no test fails.
    A read that rejects backs its own loop off: each consecutive failure doubles that loop's
    interval up to `POLL_BACKOFF_MAX_MS` (15 s), so the link read goes 1, 2, 4, 8, 15 s and the task
    lookup 3, 6, 12, 15 s. Any answer (a null task included) and a return to the tab restore full
@@ -599,7 +618,7 @@ Paid unlocks are held in some regions (at launch the EU, the UK and the US), and
 - It is off unless `PUBKY_RUNTIME_REGION_MODES` lists a region ([environment.md](environment.md)). Then free content and every other feature never read the viewer's region, and no request is made.
 - With a region listed it reads the viewer's country once per page load from the Shop's same-origin `/shop-embed/api/marketplace/client-region` route (`ClientRegionService`, through the application and controller into `useClientRegionStore`) and evaluates it with the Shop's rules (`@/libs/region/regionModes`, the same `SELECTOR=MODE` grammar).
 - A blocked reader sees "Paid unlocks aren't available in your region yet." with an info icon above the lock card, and Unlock is disabled for a new payment. While the country or a known purchase's task is being read the card shows its spinner. A saved bundle file alone is not an existing payment: a missing task or a failed/expired task stays held. Only a running/completed server task keeps Unlock for recovery. The creator's own lock and content already unlocked are untouched.
-- Purchase ids still come from one shared listing per reader/session. If that listing or a task read fails, Unlock can open the modal to re-read this lock's saved ids and recover a running/completed payment; the region notice remains visible. The modal checks availability again before every new submission or retry, including after its wallet check. A missing/ended task stops at the region notice without submitting or replacing the saved id. Recovery reuses its status lookup for completed-content downloads rather than looking up the same task twice.
+- Purchase ids still come from one shared listing per reader/session. If that listing or a task read fails, Unlock can open the modal to re-read this lock's saved ids and recover a running/completed payment; the region notice remains visible. The modal checks availability again before every new submission or retry, including after its wallet check. A missing/ended task stops at the region notice without submitting or replacing the saved id, except that a purchase the reader may have paid keeps its own screen and **Check status** (step 6 above); only its new payment is held. Recovery reuses its status lookup for completed-content downloads rather than looking up the same task twice.
 - A creator in a held region cannot switch **Lock content** on: `usePostInputLock` disables the switch and `PostInputActionBar` shows the info icon beside it (the line and the why open from it), so the creator hears it before the setup dialogs rather than after. Only the switch is held: normal posts, a lock already switched on (so it can be switched off) and everything else in the composer stay as they are. This is the one place a creator is restricted, and it follows the Shop's rule that selling paid unlocks is held where buying them is.
 - A country the edge cannot tell is held like the Shop holds it; a Shop route that cannot answer holds nobody. The check is advisory, and the 451 handling above covers whatever it misses.
 

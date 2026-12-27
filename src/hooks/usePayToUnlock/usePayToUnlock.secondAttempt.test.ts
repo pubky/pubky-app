@@ -1,7 +1,8 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocksService } from '@/services/locks/locks';
-import type { LockFile } from '@/services/locks/locks.types';
+import type { LockFile, TVerificationTask } from '@/services/locks/locks.types';
+import { mockVerificationTask } from '@/test-utils/locks';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { usePayToUnlock } from './usePayToUnlock';
 import type { TPayToUnlockStage } from './usePayToUnlock.types';
@@ -142,7 +143,7 @@ describe('usePayToUnlock, second attempt after a 451', () => {
     first.unmount();
 
     mocks.lookupVerificationTask.mockResolvedValue(null);
-    mocks.submitProof.mockResolvedValue({ status: 'pending', readerNotPayable: false });
+    mocks.submitProof.mockResolvedValue({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
     const later = renderOpening();
 
     await waitFor(() => expect(later.result.current.stage).toBe('waiting'));
@@ -160,5 +161,114 @@ describe('usePayToUnlock, second attempt after a 451', () => {
 
     await waitFor(() => expect(view.result.current.stage).toBe('blocked'));
     expect(mocks.submitProof).not.toHaveBeenCalled();
+  });
+});
+
+describe('usePayToUnlock, after a purchase that ended without a confirmed payment', () => {
+  const NEW_BUNDLE = 'B'.repeat(26);
+  const purchaseFiles = (bundleId: string) => [
+    `pubky://reader1/priv/social/purchases/LOCK1/${bundleId}.json`,
+    `pubky://reader1/priv/app.pubky/v1/locks/purchases/LOCK1/${bundleId}.json`,
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.currentUserPubky = 'reader1';
+    authState.session = {};
+    mocks.saved.splice(0, mocks.saved.length, ...purchaseFiles(BUNDLE));
+    mocks.generateBundleId.mockResolvedValue(NEW_BUNDLE);
+    mocks.hasPaykitReceiver.mockResolvedValue(true);
+    mocks.submitProof.mockResolvedValue({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
+    mocks.lookupVerificationTask.mockResolvedValue(mockVerificationTask('expired'));
+  });
+
+  it('only reads on open and on Check status', async () => {
+    const view = renderOpening();
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+
+    act(() => view.result.current.recheck());
+    await waitFor(() => expect(mocks.lookupVerificationTask).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+
+    expect(mocks.lookupVerificationTask).toHaveBeenLastCalledWith('pubkybob', BUNDLE);
+    expect(mocks.generateBundleId).not.toHaveBeenCalled();
+    expect(mocks.submitProof).not.toHaveBeenCalled();
+    expect(mocks.saved).toEqual(purchaseFiles(BUNDLE));
+  });
+
+  it('saves and submits exactly one new id when the reader says that they have not paid', async () => {
+    const view = renderOpening();
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+
+    act(() => {
+      view.result.current.retry();
+      view.result.current.retry();
+    });
+    await waitFor(() => expect(view.result.current.stage).toBe('waiting'));
+
+    expect(mocks.generateBundleId).toHaveBeenCalledTimes(1);
+    expect(mocks.submitProof).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ bundle_id: NEW_BUNDLE }));
+    // The ended id stays: it is the only way back to its payment.
+    expect(mocks.saved).toEqual([...purchaseFiles(BUNDLE), ...purchaseFiles(NEW_BUNDLE)]);
+  });
+
+  /** What the Lock Server says per saved id; an id it doesn't know has no task. */
+  const serverKnows = (tasks: Record<string, TVerificationTask>) =>
+    mocks.lookupVerificationTask.mockImplementation(async (_creator, bundleId) => tasks[bundleId] ?? null);
+
+  it('submits a saved id the server never received only after the reader says that they have not paid', async () => {
+    mocks.saved.push(...purchaseFiles(NEW_BUNDLE));
+    serverKnows({ [BUNDLE]: mockVerificationTask('expired') });
+    const first = renderOpening();
+    await waitFor(() => expect(first.result.current.stage).toBe('unconfirmed'));
+    first.unmount();
+    const { result } = renderOpening();
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(mocks.submitProof).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.retry();
+      result.current.retry();
+    });
+    await waitFor(() => expect(result.current.stage).toBe('waiting'));
+
+    expect(mocks.submitProof).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ bundle_id: NEW_BUNDLE }));
+    expect(mocks.generateBundleId).not.toHaveBeenCalled();
+    expect(mocks.saved).toEqual([...purchaseFiles(BUNDLE), ...purchaseFiles(NEW_BUNDLE)]);
+  });
+
+  // The Lock Server took the submission, so the request may have been paid before it ran out.
+  it('asks first when Try again follows a submission whose answer was lost', async () => {
+    mocks.saved.length = 0;
+    mocks.submitProof.mockRejectedValueOnce(new Error('timed out'));
+    const { result } = renderOpening();
+    await waitFor(() => expect(result.current.stage).toBe('retry'));
+    serverKnows({ [NEW_BUNDLE]: mockVerificationTask('expired') });
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(mocks.submitProof).toHaveBeenCalledTimes(1);
+    expect(mocks.generateBundleId).toHaveBeenCalledTimes(1);
+    expect(mocks.saved).toEqual(purchaseFiles(NEW_BUNDLE));
+  });
+
+  it('asks again when Try again follows a second purchase that was declined', async () => {
+    serverKnows({ [BUNDLE]: mockVerificationTask('expired') });
+    const { result } = renderOpening();
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    mocks.submitProof.mockResolvedValue({ status: 'expired', readerNotPayable: false, knownUnpaid: true });
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.stage).toBe('expired'));
+    serverKnows({
+      [BUNDLE]: mockVerificationTask('expired'),
+      [NEW_BUNDLE]: mockVerificationTask('expired', { knownUnpaid: true }),
+    });
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(mocks.submitProof).toHaveBeenCalledTimes(1);
+    expect(mocks.generateBundleId).toHaveBeenCalledTimes(1);
   });
 });

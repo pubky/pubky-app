@@ -70,8 +70,8 @@ import type {
 const CRITERION_ID = 'criterion-1';
 const CREDENTIAL_TTL_SECONDS = 900;
 
-// Lower wins. A null task beats an ended one because resubmitting it is a safe replay; `failed` beats
-// `expired` because a reported `failed` makes Try again check the wallet.
+// Lower wins. A null task beats an ended one because resubmitting it is a safe replay, unless it is held behind
+// one that may have been paid; `failed` beats `expired` because a reported `failed` makes Try again check the wallet.
 // TODO:[Locks] The Lock Server plans to delete ended tasks a few hours after they end (pubky/locks
 // docs/DOMAIN_MODEL.md; not built yet). After that, an ended id also looks up as a null task, so it
 // ranks here as never received and the open path resubmits it without Try again. When the cleanup
@@ -82,13 +82,16 @@ const CREDENTIAL_TTL_SECONDS = 900;
 // 2. A deleted `failed`/`expired` id gets no credential, so the app cannot tell it from an id the
 //    server never received. The Lock Server must define what a lookup or a resubmit returns for a
 //    deleted task; until then, resubmitting can start a new payment without Try again.
-const purchaseRank = (task: TVerificationTask | null): number => {
-  if (task === null) return 2;
+const purchaseRank = (task: TVerificationTask | null, isUnreceivedHeld: boolean): number => {
+  if (task === null) return isUnreceivedHeld ? 5 : 2;
   if (task.status === 'completed') return 0;
   if (task.status === 'failed') return 3;
   if (task.status === 'expired') return 4;
   return 1;
 };
+
+const mayHaveBeenPaid = (task: TVerificationTask | null): boolean =>
+  (task?.status === 'failed' || task?.status === 'expired') && !task.knownUnpaid;
 
 // An unparsable time sorts oldest, so it can never take over from a task with a real one.
 const endedAt = ({ completedAt }: TVerificationTask): number => Date.parse(completedAt ?? '') || 0;
@@ -159,12 +162,15 @@ export class LocksApplication {
    * Ties go to the lowest id so two devices settle on the same one. Ended ids are kept: one may be the
    * only handle to a late-paid invoice. A file that is not a readable bundle id throws, and so does a
    * failed lookup unless another id is `completed`: minting beside a lost or unknown id could charge twice.
+   * An id the server never received waits behind an ended one that may have been paid, until the reader
+   * says that they have not paid (`saysNotPaid`).
    */
   static async fetchResolvedPurchase({
     lockFile,
     lockUrl,
     readerPubky,
-  }: TPaymentLockParams): Promise<TResolvedPurchase | null> {
+    saysNotPaid = false,
+  }: TPaymentLockParams & { saysNotPaid?: boolean }): Promise<TResolvedPurchase | null> {
     const lockId = this.requireLockId(lockUrl, 'fetchResolvedPurchase');
     // Both roots, even after the copy, until #3207: a build before #3206 still open elsewhere writes its
     // ids under the social root, and minting beside the one that was paid could charge twice.
@@ -196,10 +202,10 @@ export class LocksApplication {
     const tasks = outcomes.map((outcome) =>
       outcome.status === 'fulfilled' && !isRegionBlockedLookup(outcome.value) ? outcome.value : null,
     );
-    let best = 0;
-    for (let i = 1; i < tasks.length; i++) {
-      if (purchaseRank(tasks[i]) < purchaseRank(tasks[best])) best = i;
-    }
+    // Any of them may be the paid one, not only the last.
+    const maybePaid = tasks.some(mayHaveBeenPaid);
+    const ranks = tasks.map((candidate) => purchaseRank(candidate, maybePaid && !saysNotPaid));
+    const best = ranks.indexOf(Math.min(...ranks));
     const task = tasks[best];
     // A refused lookup says nothing about that id, and the refusal covers every id alike. A completed
     // one still wins, as it does over a failed lookup: nothing outranks it.
@@ -222,6 +228,7 @@ export class LocksApplication {
         bundleId: bundleIds[best],
         status: task.status,
         readerNotPayable: lastEnded.readerNotPayable,
+        knownUnpaid: !maybePaid,
       };
     }
     return { kind: 'reusable', bundleId: bundleIds[best], task };
@@ -237,25 +244,27 @@ export class LocksApplication {
    * still pay (`fetchResolvedPurchase`), or mints and saves a fresh one when there is none. Then submits
    * the proof to the Lock Server, which creates the verification task (or returns the existing one
    * on a replay of the same id) and afterwards has Paykit deliver the payment request to the
-   * reader's wallet. When every saved id ended and `isRetry` is false, nothing is minted or
-   * submitted: the ended status is returned for the modal to show. A Lock Server that refuses the
-   * submission for the reader's region (HTTP 451) yields `regionBlocked`, not an error.
+   * reader's wallet. When every saved id ended and `isRetry` is false, or one of them may have been paid
+   * and `saysNotPaid` is false, nothing is minted or submitted: the ended status is returned for the modal
+   * to show. A Lock Server that refuses the submission for the reader's region (HTTP 451) yields
+   * `regionBlocked`, not an error.
    */
   static async startPayment({
     lockFile,
     lockUrl,
     readerPubky,
     isRetry,
+    saysNotPaid,
   }: TStartPaymentParams): Promise<TStartPaymentResult> {
     const lockId = this.requireLockId(lockUrl, 'startPayment');
     // A purchase-file PUT the homeserver refuses with a retried status starts over from the read:
     // the reader's purchases may have changed meanwhile, so a saved id may now be reusable.
     const resolveOrMint = async (fence: THomeserverWriteFence): Promise<TStartPaymentResult | string> => {
-      const resolved = await this.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky });
+      const resolved = await this.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky, saysNotPaid });
       if (resolved?.kind === 'region-blocked') return { regionBlocked: true };
-      if (resolved?.kind === 'terminal' && !isRetry) {
-        const { bundleId, status, readerNotPayable } = resolved;
-        return { bundleId, status, readerNotPayable };
+      if (resolved?.kind === 'terminal' && !(resolved.knownUnpaid ? isRetry : saysNotPaid)) {
+        const { bundleId, status, readerNotPayable, knownUnpaid } = resolved;
+        return { bundleId, status, readerNotPayable, knownUnpaid };
       }
       if (resolved?.kind === 'reusable') return resolved.bundleId;
       const bundleId = await LocksService.generateBundleId();
@@ -283,7 +292,8 @@ export class LocksApplication {
       const bundle = LockProofBundler.buildPayment(lockFile, lockUrl, bundleId, readerPubky);
       const outcome = await LocksService.submitProof(bundle);
       if (outcome.regionBlocked) return { bundleId, regionBlocked: true };
-      return { bundleId, status: outcome.status, readerNotPayable: outcome.readerNotPayable };
+      const { status, readerNotPayable, knownUnpaid } = outcome;
+      return { bundleId, status, readerNotPayable, knownUnpaid };
     };
     // Every browser Next.js supports has Web Locks; only an insecure context (plain-http dev) lacks it.
     // TODO:[Locks] The Web Lock covers one browser, so two devices that open at once can each mint an
