@@ -196,7 +196,7 @@ describe('pinned Locks SDK 0.1.0 ended task contract', () => {
   const COMPLETED_AT = '2026-10-08T09:52:51.22186Z';
   const OUTCOMES = [
     ['reader is not payable', true, true],
-    ['paykit invoice admission failed', false, true],
+    ['paykit invoice admission failed', false, false],
     ['invoice admission deadline exceeded', false, false],
   ] as const;
   const EXPIRED_REASONS = [

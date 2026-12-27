@@ -78,13 +78,12 @@ const READER_WALLET_SETUP_NEEDED = 'Reader wallet setup needed';
 const READER_NOT_PAYABLE = 'reader is not payable';
 
 /**
- * The ends of a purchase after which nobody can have paid: the request was declined or canceled, or Paykit refused to
- * make one. Not in here on purpose: `proposal_expired` and `payment_deadline_expired`, since a payment made in time can
- * become known after the deadline, and `invoice admission deadline exceeded`, where Paykit can have sent the request
- * although its answer never reached the Lock Server.
+ * The ends of a purchase after which nobody can have paid, beside a reader who is not payable: the request was declined
+ * or canceled. Not in here on purpose: `proposal_expired` and `payment_deadline_expired`, since a payment made in time
+ * can become known after the deadline, and every other `failure_message`, `paykit invoice admission failed` included:
+ * the Lock Server retries when Paykit's answer got lost, so the request can have reached the reader before that end.
  */
 const UNPAID_TERMINAL_REASONS = ['payment_request_rejected', 'payment_request_canceled'];
-const UNPAID_FAILURE_MESSAGES = [READER_NOT_PAYABLE, 'paykit invoice admission failed'];
 
 /** What the reason of an ended task says about its payment, from a lookup or from a submission's answer. */
 const readTaskEnd = ({
@@ -93,11 +92,10 @@ const readTaskEnd = ({
 }: {
   failure_message: string | null;
   terminal_reason: string | null;
-}): Pick<TVerificationTask, 'readerNotPayable' | 'knownUnpaid'> => ({
-  readerNotPayable: failure_message === READER_NOT_PAYABLE,
-  knownUnpaid:
-    UNPAID_FAILURE_MESSAGES.includes(failure_message ?? '') || UNPAID_TERMINAL_REASONS.includes(terminal_reason ?? ''),
-});
+}): Pick<TVerificationTask, 'readerNotPayable' | 'knownUnpaid'> => {
+  const readerNotPayable = failure_message === READER_NOT_PAYABLE;
+  return { readerNotPayable, knownUnpaid: readerNotPayable || UNPAID_TERMINAL_REASONS.includes(terminal_reason ?? '') };
+};
 
 /**
  * IO boundary for the Lock Server via the locks-sdk. Client building, session/config reads, wasm

@@ -406,9 +406,9 @@ export type TVerificationTask = {
   /** The task failed because the reader's wallet cannot receive payment requests. */
   readerNotPayable: boolean;
   /**
-   * The task ended and nobody can have paid: the request was declined or canceled, or none was ever made. False for
-   * every other end, a reason this app doesn't know included: the reader may have paid without the Lock Server knowing
-   * it yet.
+   * The task ended and nobody can have paid: the request was declined or canceled, or the reader can't receive one.
+   * False for every other end, a reason this app doesn't know included: the reader may have paid without the Lock Server
+   * knowing it yet.
    */
   knownUnpaid: boolean;
   /** RFC 3339 time until which the server keeps trying to create the invoice; null once it exists. */

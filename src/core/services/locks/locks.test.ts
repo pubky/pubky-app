@@ -558,11 +558,11 @@ describe('LocksService (reader unlock)', () => {
     });
   });
 
-  // The last column: no request was ever made, so nobody can have paid.
+  // The last column: no request ever reached the reader, so nobody can have paid.
   const FAILURE_MESSAGES = [
     ['reader is not payable', true, true],
-    ['paykit invoice admission failed', false, true],
-    // The request can be in the wallet when only the answer to the Lock Server got lost.
+    // In all of these the request can be in the wallet: the Lock Server may have lost Paykit's first answer.
+    ['paykit invoice admission failed', false, false],
     ['invoice admission deadline exceeded', false, false],
     ['paykit invoice conflict', false, false],
     ['verification failed', false, false],
