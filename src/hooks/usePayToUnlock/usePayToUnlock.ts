@@ -444,6 +444,8 @@ export function usePayToUnlock({
     if (currentReader.currentUserPubky !== readerPubky || currentReader.session !== session || holdNewPayment()) return;
     submittingGeneration.current = gen;
     setIsSubmitting(true);
+    // The only press that may start a payment while an earlier one may have been made.
+    const saysNotPaid = isRetry && stage === 'unconfirmed';
 
     try {
       if (fromInstall || checkWalletOnRetry.current) {
@@ -460,7 +462,7 @@ export function usePayToUnlock({
 
       // A wallet check can outlive a country/session change. Its old opening must never submit.
       if (generation.current !== gen || holdNewPayment()) return;
-      const started = await LocksController.startPayment({ lockFile, lockUrl, readerPubky, isRetry });
+      const started = await LocksController.startPayment({ lockFile, lockUrl, readerPubky, isRetry, saysNotPaid });
       if (started.regionBlocked) {
         // An expected refusal, not a failure: no toast, no retry, and the lock is not marked purchased
         // (that would start the background finish for a payment that was never created).
@@ -480,7 +482,7 @@ export function usePayToUnlock({
       // unconfirmed screen stays too: a payment that could not start says nothing about the earlier one.
       if (generation.current !== gen) return;
       if (endIfSessionExpired(error)) return;
-      setStage(fromInstall ? 'install' : isRetry && stage === 'unconfirmed' ? 'unconfirmed' : 'retry');
+      setStage(fromInstall ? 'install' : saysNotPaid ? 'unconfirmed' : 'retry');
       toast({ variant: 'error', description: productText('thePaymentCouldNotBeStartedTryAgainLater') });
     } finally {
       if (submittingGeneration.current === gen) {
@@ -580,7 +582,7 @@ export function usePayToUnlock({
       const resolved = await LocksController.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky });
       if (generation.current !== gen) return;
       if (resolved?.kind === 'region-blocked') showNotChecked();
-      // A saved id that the server doesn't know is for Try again to submit, never for a check.
+      // Nothing the server knows: that is for a new payment, never for a check.
       else if (!showPurchase(gen, resolved)) setStage('unconfirmed');
     } catch (error) {
       // Already reported by the Err factory that threw it.

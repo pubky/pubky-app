@@ -471,7 +471,7 @@ describe('a lock payment retry that reuses a saved bundle', () => {
     };
 
     await expect(
-      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false }),
+      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false, saysNotPaid: false }),
     ).rejects.toMatchObject({ code: AuthErrorCode.SESSION_EXPIRED });
     expect(submitProof).not.toHaveBeenCalled();
   });
@@ -488,7 +488,7 @@ describe('a lock payment retry that reuses a saved bundle', () => {
     };
 
     await expect(
-      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false }),
+      LocksApplication.startPayment({ lockFile, lockUrl, readerPubky: USER, isRetry: false, saysNotPaid: false }),
     ).resolves.toEqual({ bundleId: BUNDLE, status: 'pending', readerNotPayable: false, knownUnpaid: false });
     expect(submitProof).toHaveBeenCalledWith(expect.objectContaining({ bundle_id: BUNDLE }));
   });

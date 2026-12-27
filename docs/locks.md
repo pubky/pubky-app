@@ -418,8 +418,10 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    that is not a bundle id blocks paying (fail closed). Every saved id is looked up on the Lock
    Server and the best one continues: `completed` first, then a running task, then one the server
    never received, else all of them ended and only a fresh id can pay (an ended `failed` is reported
-   over `expired`, so Try again checks the wallet). A failed lookup also blocks, unless another id is
-   `completed`: nothing outranks it. Ties go to the lowest id, so two devices settle on the same one.
+   over `expired`, so Try again checks the wallet). While one of them ended and may have been paid
+   (step 6), an id the server never received waits behind it, since submitting it is a new payment.
+   A failed lookup also blocks, unless another id is `completed`: nothing outranks it. Ties go to the
+   lowest id, so two devices settle on the same one.
    One file per id, not one per lock, is what stops a second device from overwriting the id the
    first one is paying with (#2827). Nothing is ever deleted: an ended id is still the only way to
    trace its invoice.
@@ -438,6 +440,10 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    charge twice). After `failed`, both check the wallet first and go to the install screen when there is
    none. `pending`/`in_progress` → the task is already running, so nothing is submitted and the wait
    resumes. Only a saved id with **no task** is submitted again: that submission never reached the server.
+   While a saved purchase ended and may have been paid, only **I haven't paid, try again** submits or saves
+   an id: the start on opening, **Try again**, **I completed the steps** and the not-payable **Check again**
+   lead to the `unconfirmed` screen instead. That covers a stale tab, a first submission whose answer was
+   lost, and a later purchase that was declined. The press reuses an id with no task before it mints one.
 4. `startPayment` reuses the saved id or mints and saves a fresh one (under both roots until #3207, see
    [Reader files before #3206](#reader-files-before-3206)), then submits the proof (empty
    payload, reader pubky at the bundle's top level). Only **Try again** (or **I completed the
@@ -494,15 +500,14 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    can become known after the deadline, and a Lock Server that learns of it may still complete the task.
    `LocksService` therefore marks an ended task `knownUnpaid` only for the `terminal_reason`
    `payment_request_rejected` or `payment_request_canceled`, and for the `failure_message`
-   `reader is not payable` or `paykit invoice admission failed` (Paykit made no request). Every other
-   end lands on `unconfirmed`, one with an unknown or no reason included, and one with
-   `invoice admission deadline exceeded`, where only Paykit's answer may have been lost: "We haven't
+   `reader is not payable`. Every other end lands on `unconfirmed`, one with an unknown or no reason
+   included, and `invoice admission deadline exceeded` and `paykit invoice admission failed`, since the
+   Lock Server retries when Paykit's answer got lost and the request may have arrived: "We haven't
    confirmed your payment yet. If you already paid, don't pay again.", with no toast. The same goes
    for a reader with several ended ids unless all of them are `knownUnpaid`. **Check status** looks
    every saved id up again and only reads: a completed purchase opens, a running one goes back to the
-   wait, anything else returns to this screen, and a read that failed says so in a toast.
-   **I haven't paid, try again** starts a new payment as in step 3, wallet check after `failed`
-   included. The region hold stops that button and never replaces the screen.
+   wait, anything else returns to this screen, and a read that failed says so in a toast. **I haven't paid, try again** starts a new payment as in step 3,
+   wallet check after `failed` included. The region hold stops that button and never replaces the screen.
    A `knownUnpaid` task that is `expired` shows "The payment was not completed. You can try again."
    in both the dialog and toast. **Try again** starts a new payment as in step 3;
    `failed` keeps its existing wallet-related guidance and retry handling, except for the exact

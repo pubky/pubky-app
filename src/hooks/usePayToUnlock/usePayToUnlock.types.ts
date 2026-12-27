@@ -63,7 +63,8 @@ export interface UsePayToUnlockResult {
   /**
    * Install screen: re-checks the wallet, then submits. Retry, unconfirmed and not-payable screens: submit again (a
    * fresh id after a failed/expired payment), checking the wallet first after `failed`; with none, they move to the
-   * install screen.
+   * install screen. While an ended purchase may have been paid, only the unconfirmed screen submits; the others lead
+   * there.
    */
   retry: () => void;
   /**

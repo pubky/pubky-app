@@ -101,8 +101,9 @@ const submitted = (
 });
 const task = mockVerificationTask;
 const PAYMENT_PARAMS = { lockFile, lockUrl: LOCK_URL, readerPubky: 'reader1' };
-const AUTO_PARAMS = { ...PAYMENT_PARAMS, isRetry: false };
-const RETRY_PARAMS = { ...PAYMENT_PARAMS, isRetry: true };
+const AUTO_PARAMS = { ...PAYMENT_PARAMS, isRetry: false, saysNotPaid: false };
+const RETRY_PARAMS = { ...PAYMENT_PARAMS, isRetry: true, saysNotPaid: false };
+const NOT_PAID_PARAMS = { ...PAYMENT_PARAMS, isRetry: true, saysNotPaid: true };
 
 type TResolved = Awaited<ReturnType<typeof LocksController.fetchResolvedPurchase>>;
 const reusable = (bundleId: string, task: TVerificationTask | null): TResolved => ({
@@ -2285,7 +2286,7 @@ describe('usePayToUnlock (ended, payment not confirmed)', () => {
     });
 
     await waitFor(() => expect(result.current.stage).toBe('waiting'));
-    expect(LocksController.startPayment).toHaveBeenCalledExactlyOnceWith(RETRY_PARAMS);
+    expect(LocksController.startPayment).toHaveBeenCalledExactlyOnceWith(NOT_PAID_PARAMS);
     // An expired request had reached a wallet, so nothing asks for one.
     expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
   });
@@ -2301,6 +2302,32 @@ describe('usePayToUnlock (ended, payment not confirmed)', () => {
     await waitFor(() => expect(result.current.stage).toBe('install'));
     expect(LocksController.hasPaykitReceiver).toHaveBeenCalledTimes(1);
     expect(LocksController.startPayment).not.toHaveBeenCalled();
+
+    // That button doesn't say that the reader has not paid, so it leads back to the question.
+    vi.mocked(LocksController.hasPaykitReceiver).mockResolvedValue(true);
+    vi.mocked(LocksController.startPayment).mockResolvedValue(submitted('ended-1', 'failed', false, false));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(LocksController.startPayment).toHaveBeenLastCalledWith(RETRY_PARAMS);
+  });
+
+  it.each([
+    ['a failed submission', 'retry'],
+    ['a declined purchase', 'expired'],
+  ] as const)('shows the screen when Try again after %s finds a purchase that may be paid', async (_label, stage) => {
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(null);
+    if (stage === 'retry') vi.mocked(LocksController.startPayment).mockRejectedValueOnce(new Error('network down'));
+    else vi.mocked(LocksController.startPayment).mockResolvedValueOnce(submitted('declined-1', 'expired'));
+    const { result } = renderPay();
+    await waitFor(() => expect(result.current.stage).toBe(stage));
+    toastMock.mockClear();
+    vi.mocked(LocksController.startPayment).mockResolvedValue(submitted('ended-1', 'expired', false, false));
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(LocksController.startPayment).toHaveBeenLastCalledWith(RETRY_PARAMS);
+    expect(toastMock).not.toHaveBeenCalled();
   });
 
   it.each([
