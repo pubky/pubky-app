@@ -222,6 +222,8 @@ export class LocksApplication {
         bundleId: bundleIds[best],
         status: task.status,
         readerNotPayable: lastEnded.readerNotPayable,
+        // Any of them may be the paid one, not only the last. They all ended, so none of them is null here.
+        knownUnpaid: tasks.every((ended) => ended?.knownUnpaid),
       };
     }
     return { kind: 'reusable', bundleId: bundleIds[best], task };
@@ -254,8 +256,8 @@ export class LocksApplication {
       const resolved = await this.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky });
       if (resolved?.kind === 'region-blocked') return { regionBlocked: true };
       if (resolved?.kind === 'terminal' && !isRetry) {
-        const { bundleId, status, readerNotPayable } = resolved;
-        return { bundleId, status, readerNotPayable };
+        const { bundleId, status, readerNotPayable, knownUnpaid } = resolved;
+        return { bundleId, status, readerNotPayable, knownUnpaid };
       }
       if (resolved?.kind === 'reusable') return resolved.bundleId;
       const bundleId = await LocksService.generateBundleId();
@@ -283,7 +285,8 @@ export class LocksApplication {
       const bundle = LockProofBundler.buildPayment(lockFile, lockUrl, bundleId, readerPubky);
       const outcome = await LocksService.submitProof(bundle);
       if (outcome.regionBlocked) return { bundleId, regionBlocked: true };
-      return { bundleId, status: outcome.status, readerNotPayable: outcome.readerNotPayable };
+      const { status, readerNotPayable, knownUnpaid } = outcome;
+      return { bundleId, status, readerNotPayable, knownUnpaid };
     };
     // Every browser Next.js supports has Web Locks; only an insecure context (plain-http dev) lacks it.
     // TODO:[Locks] The Web Lock covers one browser, so two devices that open at once can each mint an

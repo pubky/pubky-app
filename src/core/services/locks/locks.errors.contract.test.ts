@@ -208,6 +208,7 @@ describe('Lock Server viewer errors through the pinned SDK and LocksService', ()
       status: 'failed',
       walletSetupNeeded: false,
       readerNotPayable: false,
+      knownUnpaid: false,
       admissionDeadlineAt: null,
       completedAt: '2026-06-01T12:00:02Z',
     });

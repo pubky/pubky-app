@@ -86,15 +86,18 @@ const authError = (code: AuthErrorCode) =>
 const statusCalls = () => vi.mocked(LocksController.fetchPaymentStatus).mock.calls.length;
 const connectionCalls = () => vi.mocked(LocksController.fetchPaykitConnectionState).mock.calls.length;
 
+// An ended purchase counts as declined here, unless a test says that it may be paid.
 type TSubmitted = Awaited<ReturnType<typeof LocksController.startPayment>>;
 const submitted = (
   bundleId: string,
   status: TVerificationStatus = 'pending',
   readerNotPayable = false,
+  knownUnpaid = true,
 ): TSubmitted => ({
   bundleId,
   status,
   readerNotPayable,
+  knownUnpaid,
 });
 const task = mockVerificationTask;
 const PAYMENT_PARAMS = { lockFile, lockUrl: LOCK_URL, readerPubky: 'reader1' };
@@ -107,11 +110,17 @@ const reusable = (bundleId: string, task: TVerificationTask | null): TResolved =
   bundleId,
   task,
 });
-const terminal = (bundleId: string, status: 'failed' | 'expired', readerNotPayable = false): TResolved => ({
+const terminal = (
+  bundleId: string,
+  status: 'failed' | 'expired',
+  readerNotPayable = false,
+  knownUnpaid = true,
+): TResolved => ({
   kind: 'terminal',
   bundleId,
   status,
   readerNotPayable,
+  knownUnpaid,
 });
 /**
  * `fetchResolvedPurchase` looks the saved id up on the server. Routing the stub through `fetchPaymentStatus`
@@ -120,7 +129,7 @@ const terminal = (bundleId: string, status: 'failed' | 'expired', readerNotPayab
 const resolveThroughLookup = (bundleId: string) => async (): Promise<TResolved> => {
   const found = await LocksController.fetchPaymentStatus({ lockFile, bundleId });
   if (found?.status === 'failed' || found?.status === 'expired') {
-    return terminal(bundleId, found.status, found.readerNotPayable);
+    return terminal(bundleId, found.status, found.readerNotPayable, found.knownUnpaid);
   }
   return reusable(bundleId, found);
 };
@@ -902,7 +911,7 @@ describe('usePayToUnlock (waiting)', () => {
           }),
       )
       .mockResolvedValue(task(thenAlways));
-    return (status: TVerificationStatus) => release(task(status));
+    return (status: TVerificationStatus) => release(task(status, { knownUnpaid: true }));
   };
 
   /** Never settles — for proving one loop cannot hold the other up. */
@@ -1343,7 +1352,7 @@ describe('usePayToUnlock (waiting)', () => {
   it('moves to the not-payable screen, with no toast, when the poll reports it, and stops reading', async () => {
     vi.mocked(LocksController.fetchPaymentStatus)
       .mockResolvedValueOnce(task('pending'))
-      .mockResolvedValue(task('failed', { readerNotPayable: true }));
+      .mockResolvedValue(task('failed', { readerNotPayable: true, knownUnpaid: true }));
     vi.mocked(LocksController.startPayment).mockResolvedValue(submitted('fresh-1'));
     vi.mocked(LocksController.hasPaykitReceiver).mockResolvedValue(true);
 
@@ -1364,7 +1373,7 @@ describe('usePayToUnlock (waiting)', () => {
   it.each(['failed', 'expired'] as const)('offers Try again when the poll reports %s', async (status) => {
     vi.mocked(LocksController.fetchPaymentStatus)
       .mockResolvedValueOnce(task('pending'))
-      .mockResolvedValueOnce(task(status));
+      .mockResolvedValueOnce(task(status, { knownUnpaid: true }));
     vi.mocked(LocksController.startPayment).mockResolvedValue(submitted('fresh-1'));
     vi.mocked(LocksController.hasPaykitReceiver).mockResolvedValue(true);
 

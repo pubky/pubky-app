@@ -127,7 +127,11 @@ describe('pinned Locks SDK 0.1.0 region error contract', () => {
         terminal_reason: null,
       }),
     );
-    await expect(LocksService.submitProof(bundle)).resolves.toEqual({ status: 'pending', readerNotPayable: false });
+    await expect(LocksService.submitProof(bundle)).resolves.toEqual({
+      status: 'pending',
+      readerNotPayable: false,
+      knownUnpaid: false,
+    });
     expect(Logger.error).not.toHaveBeenCalled();
     expect(sentry.captureAppError).not.toHaveBeenCalled();
     expect(Pulse.captureException).not.toHaveBeenCalled();
@@ -185,45 +189,77 @@ describe('pinned Locks SDK 0.1.0 region error contract for the saved bundle id l
   });
 });
 
-// The modal's not-payable screen depends on `failure_message` reaching the service through the real SDK. The SDK accepts
-// any non-empty wording, so this block cannot catch the Lock Server rewording it. Same body as a real staging response.
-describe('pinned Locks SDK 0.1.0 failed task contract', () => {
+// The modal's screens for an ended purchase depend on `failure_message` and `terminal_reason` reaching the service
+// through the real SDK. The SDK accepts any non-empty `failure_message`, so this block cannot catch the Lock Server
+// rewording it. Same body as a real staging response.
+describe('pinned Locks SDK 0.1.0 ended task contract', () => {
   const COMPLETED_AT = '2026-10-08T09:52:51.22186Z';
   const OUTCOMES = [
-    ['reader is not payable', true],
-    ['paykit invoice admission failed', false],
+    ['reader is not payable', true, true],
+    ['paykit invoice admission failed', false, true],
+    ['invoice admission deadline exceeded', false, false],
   ] as const;
-  const failedTask = (failureMessage: string) =>
+  const EXPIRED_REASONS = [
+    ['payment_request_rejected', true],
+    ['payment_request_canceled', true],
+    ['proposal_expired', false],
+    ['payment_deadline_expired', false],
+    ['content_lock_deleted', false],
+  ] as const;
+  const endedTask = (end: { status: 'failed' | 'expired'; failure_message?: string; terminal_reason?: string }) =>
     JSON.stringify({
       creator,
       bundle_id: bundle.bundle_id,
-      status: 'failed',
       submitted_at: '2026-10-08T09:52:50.086318Z',
       started_at: COMPLETED_AT,
       completed_at: COMPLETED_AT,
-      failure_message: failureMessage,
+      failure_message: null,
       status_message: null,
       admission_deadline_at: null,
       terminal_reason: null,
+      ...end,
     });
+  const failedTask = (failureMessage: string) => endedTask({ status: 'failed', failure_message: failureMessage });
 
-  it.each(OUTCOMES)('reads %j from a task lookup', async (failureMessage, readerNotPayable) => {
+  it.each(OUTCOMES)('reads %j from a task lookup', async (failureMessage, readerNotPayable, knownUnpaid) => {
     stubTransport(200, failedTask(failureMessage), lookupRoute);
 
     await expect(LocksService.lookupVerificationTask(creator, bundle.bundle_id)).resolves.toEqual({
       status: 'failed',
       walletSetupNeeded: false,
       readerNotPayable,
+      knownUnpaid,
       admissionDeadlineAt: null,
       completedAt: COMPLETED_AT,
     });
     expect(Logger.error).not.toHaveBeenCalled();
   });
 
-  it.each(OUTCOMES)('reads %j from a proof submission', async (failureMessage, readerNotPayable) => {
+  it.each(OUTCOMES)('reads %j from a proof submission', async (failureMessage, readerNotPayable, knownUnpaid) => {
     stubTransport(200, failedTask(failureMessage));
 
-    await expect(LocksService.submitProof(bundle)).resolves.toEqual({ status: 'failed', readerNotPayable });
+    await expect(LocksService.submitProof(bundle)).resolves.toEqual({
+      status: 'failed',
+      readerNotPayable,
+      knownUnpaid,
+    });
+    expect(Logger.error).not.toHaveBeenCalled();
+  });
+
+  it.each(EXPIRED_REASONS)('reads %j from an expired task', async (terminalReason, knownUnpaid) => {
+    const expired = endedTask({ status: 'expired', terminal_reason: terminalReason });
+    stubTransport(200, expired, lookupRoute);
+    await expect(LocksService.lookupVerificationTask(creator, bundle.bundle_id)).resolves.toMatchObject({
+      status: 'expired',
+      knownUnpaid,
+    });
+
+    stubTransport(200, expired);
+    await expect(LocksService.submitProof(bundle)).resolves.toEqual({
+      status: 'expired',
+      readerNotPayable: false,
+      knownUnpaid,
+    });
     expect(Logger.error).not.toHaveBeenCalled();
   });
 });

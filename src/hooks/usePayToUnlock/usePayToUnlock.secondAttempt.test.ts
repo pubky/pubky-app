@@ -142,7 +142,7 @@ describe('usePayToUnlock, second attempt after a 451', () => {
     first.unmount();
 
     mocks.lookupVerificationTask.mockResolvedValue(null);
-    mocks.submitProof.mockResolvedValue({ status: 'pending', readerNotPayable: false });
+    mocks.submitProof.mockResolvedValue({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
     const later = renderOpening();
 
     await waitFor(() => expect(later.result.current.stage).toBe('waiting'));

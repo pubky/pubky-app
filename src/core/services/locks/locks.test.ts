@@ -535,6 +535,7 @@ describe('LocksService (reader unlock)', () => {
       status: 'completed',
       walletSetupNeeded: false,
       readerNotPayable: false,
+      knownUnpaid: false,
       admissionDeadlineAt: null,
       completedAt: null,
     });
@@ -551,22 +552,37 @@ describe('LocksService (reader unlock)', () => {
       status: 'pending',
       walletSetupNeeded: true,
       readerNotPayable: false,
+      knownUnpaid: false,
       admissionDeadlineAt: '2026-10-08T12:10:00Z',
       completedAt: null,
     });
   });
 
+  // The last column: no request was ever made, so nobody can have paid.
   const FAILURE_MESSAGES = [
-    ['reader is not payable', true],
-    ['invoice admission deadline exceeded', false],
-    ['paykit invoice admission failed', false],
-    ['Reader is not payable', false],
-    ['reader is not payable.', false],
+    ['reader is not payable', true, true],
+    ['paykit invoice admission failed', false, true],
+    // The request can be in the wallet when only the answer to the Lock Server got lost.
+    ['invoice admission deadline exceeded', false, false],
+    ['paykit invoice conflict', false, false],
+    ['verification failed', false, false],
+    ['Reader is not payable', false, false],
+    ['reader is not payable.', false, false],
+  ] as const;
+  const EXPIRED_REASONS = [
+    ['payment_request_rejected', true],
+    ['payment_request_canceled', true],
+    ['proposal_expired', false],
+    ['payment_deadline_expired', false],
+    ['content_lock_deleted', false],
+    ['a_reason_from_a_newer_server', false],
+    [null, false],
+    [undefined, false],
   ] as const;
 
   it.each(FAILURE_MESSAGES)(
     'lookupVerificationTask matches the failure message %j exactly',
-    async (failureMessage, readerNotPayable) => {
+    async (failureMessage, readerNotPayable, knownUnpaid) => {
       mocks.fakeViewer.lookupVerificationTask.mockResolvedValueOnce({
         status: 'failed',
         failure_message: failureMessage,
@@ -577,9 +593,23 @@ describe('LocksService (reader unlock)', () => {
         status: 'failed',
         walletSetupNeeded: false,
         readerNotPayable,
+        knownUnpaid,
         admissionDeadlineAt: null,
         completedAt: '2026-10-08T09:52:51Z',
       });
+    },
+  );
+
+  it.each(EXPIRED_REASONS)(
+    'knows an expired purchase as unpaid only when it was declined or canceled: %s',
+    async (terminalReason, knownUnpaid) => {
+      const expired = { status: 'expired', failure_message: null, terminal_reason: terminalReason } as never;
+      mocks.fakeViewer.lookupVerificationTask.mockResolvedValueOnce(expired);
+      await expect(LocksService.lookupVerificationTask('creator-b', 'b1')).resolves.toMatchObject({ knownUnpaid });
+
+      mocks.fakeViewer.submitProofBundle.mockResolvedValueOnce(expired);
+      const bundle = { version: 1, bundle_id: 'b1', pubky_lock_resource: 'creator/pub/l.json', proofs: [] };
+      await expect(LocksService.submitProof(bundle)).resolves.toMatchObject({ knownUnpaid });
     },
   );
 
@@ -597,20 +627,24 @@ describe('LocksService (reader unlock)', () => {
     const task = await LocksService.submitProof(bundle);
 
     expect(mocks.fakeViewer.submitProofBundle).toHaveBeenCalledWith(bundle);
-    expect(task).toEqual({ status: 'pending', readerNotPayable: false });
+    expect(task).toEqual({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
   });
 
   // A replayed submission answers with the task it already has, which may have failed.
   it.each(FAILURE_MESSAGES)(
     'submitProof matches the failure message %j exactly',
-    async (failureMessage, readerNotPayable) => {
+    async (failureMessage, readerNotPayable, knownUnpaid) => {
       const bundle = { version: 1, bundle_id: 'b1', pubky_lock_resource: 'creator/pub/l.json', proofs: [] };
       mocks.fakeViewer.submitProofBundle.mockResolvedValueOnce({
         status: 'failed',
         failure_message: failureMessage,
       } as never);
 
-      await expect(LocksService.submitProof(bundle)).resolves.toEqual({ status: 'failed', readerNotPayable });
+      await expect(LocksService.submitProof(bundle)).resolves.toEqual({
+        status: 'failed',
+        readerNotPayable,
+        knownUnpaid,
+      });
     },
   );
 
