@@ -255,6 +255,10 @@ export function DialogPayToUnlock({
               </Typography>
             )}
 
+            {stage === 'unconfirmed' && (
+              <Typography className="text-base text-secondary-foreground">{ui('paymentNotConfirmedYet')}</Typography>
+            )}
+
             {isNotPayable && (
               <Typography className="text-base text-secondary-foreground">
                 {ui('yourWalletCanTReceivePaymentRequestsOn')}
@@ -343,6 +347,29 @@ export function DialogPayToUnlock({
             >
               {ui('viewContent')}
             </Button>
+          ) : stage === 'unconfirmed' ? (
+            <>
+              <Button
+                variant={ButtonVariant.DEFAULT}
+                size="lg"
+                className="flex-1"
+                onClick={onRecheck}
+                disabled={isSubmitting}
+                data-cy="pay-to-unlock-recheck"
+              >
+                {ui('checkStatus')}
+              </Button>
+              <Button
+                variant={ButtonVariant.OUTLINE}
+                size="lg"
+                className="flex-1"
+                onClick={onRetry}
+                disabled={isSubmitting}
+                data-cy="pay-to-unlock-retry"
+              >
+                {isSubmitting ? <Spinner size="sm" /> : ui('notPaidTryAgain')}
+              </Button>
+            </>
           ) : (
             <Button
               variant={ButtonVariant.OUTLINE}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { TResolvedPurchase } from '@/application/locks/locks.types';
 import { LocksController } from '@/controllers/locks/locks';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
@@ -166,7 +167,7 @@ export function usePayToUnlock({
   const applyStatus = (
     gen: number,
     bundleId: string,
-    { status, readerNotPayable }: Pick<TVerificationTask, 'status' | 'readerNotPayable'>,
+    { status, readerNotPayable, knownUnpaid }: Pick<TVerificationTask, 'status' | 'readerNotPayable' | 'knownUnpaid'>,
     freshDownload = false,
   ): boolean => {
     if (status === 'completed') {
@@ -176,11 +177,16 @@ export function usePayToUnlock({
       return false;
     }
     if (status === 'failed' || status === 'expired') {
-      if (holdNewPayment()) return false;
       // Unretryable: Try again mints a fresh id, unless another device has since saved one that can still pay.
       checkWalletOnRetry.current = status === 'failed';
       setConnectionState(null);
       setIsConnectionPending(false);
+      // Before the region hold: that one stops a new payment, and this reader may already have paid.
+      if (!knownUnpaid) {
+        setStage('unconfirmed');
+        return false;
+      }
+      if (holdNewPayment()) return false;
       // No toast: the generic ones say to try again, which cannot help until the wallet changes.
       if (readerNotPayable) {
         setStage('reader-not-payable');
@@ -384,6 +390,28 @@ export function usePayToUnlock({
     connectionLoop.run();
   };
 
+  /**
+   * Continues with a saved purchase that the server knows, by reading alone. False when it knows none: only a
+   * submission could go on from there.
+   */
+  const showPurchase = (gen: number, resolved: TResolvedPurchase | null): boolean => {
+    // An ended payment is settled by the lookup alone: submitting it again would only echo the
+    // same status back.
+    if (resolved?.kind === 'terminal') {
+      applyStatus(gen, resolved.bundleId, resolved);
+      return true;
+    }
+    if (resolved?.kind !== 'reusable' || !resolved.task) return false;
+    const { bundleId, task } = resolved;
+    // A task that is already running needs no second submission: the connection state has its
+    // own lookup now, and re-submitting would only re-confirm what the lookup just said.
+    setWalletSetupNeeded(task.walletSetupNeeded);
+    if (applyStatus(gen, bundleId, task)) {
+      startPolling(gen, bundleId, true, { admissionDeadlineAt: task.admissionDeadlineAt });
+    }
+    return true;
+  };
+
   const viewContent = () => {
     const content = completedContent.current;
     if (!content) return;
@@ -448,10 +476,11 @@ export function usePayToUnlock({
       if (applyStatus(gen, bundleId, started)) startPolling(gen, bundleId, true);
     } catch (error) {
       // Already reported by the Err factory. Try again replays the saved id; a failure that started
-      // on the install screen goes back there, the only screen whose button always checks the wallet.
+      // on the install screen goes back there, the only screen whose button always checks the wallet. The
+      // unconfirmed screen stays too: a payment that could not start says nothing about the earlier one.
       if (generation.current !== gen) return;
       if (endIfSessionExpired(error)) return;
-      setStage(fromInstall ? 'install' : 'retry');
+      setStage(fromInstall ? 'install' : isRetry && stage === 'unconfirmed' ? 'unconfirmed' : 'retry');
       toast({ variant: 'error', description: productText('thePaymentCouldNotBeStartedTryAgainLater') });
     } finally {
       if (submittingGeneration.current === gen) {
@@ -489,26 +518,7 @@ export function usePayToUnlock({
           setStage('region-blocked');
           return;
         }
-        // An ended payment is settled by the lookup alone: submitting it again would only echo the
-        // same status back.
-        if (resolved?.kind === 'terminal') {
-          applyStatus(gen, resolved.bundleId, resolved);
-          return;
-        }
-        if (resolved?.task) {
-          const { bundleId, task } = resolved;
-          if (task.status === 'completed') {
-            applyStatus(gen, bundleId, task);
-            return;
-          }
-          // A task that is already running needs no second submission: the connection state has its
-          // own lookup now, and re-submitting would only re-confirm what the lookup just said.
-          setWalletSetupNeeded(task.walletSetupNeeded);
-          if (applyStatus(gen, bundleId, task)) {
-            startPolling(gen, bundleId, true, { admissionDeadlineAt: task.admissionDeadlineAt });
-          }
-          return;
-        }
+        if (showPurchase(gen, resolved)) return;
         // Recovery is read-only up to this point. No task means new commerce, even when a
         // bundle file survived a refused or interrupted submission. Keep that file for later.
         if (holdNewPayment()) return;
@@ -554,7 +564,38 @@ export function usePayToUnlock({
 
   const retry = () => void attemptPayment(generation.current, stage === 'install', true);
 
+  /** Check status on the unconfirmed screen: looks every saved id up again, and never submits or saves one. */
+  const checkEndedPurchase = async () => {
+    const gen = generation.current;
+    if (!lockFile || !readerPubky || !session || submittingGeneration.current === gen) return;
+    // The guard of the button beside it, too: a new payment must not start while this read may find the paid one.
+    submittingGeneration.current = gen;
+    setStage('checking');
+    const showNotChecked = () => {
+      setStage('unconfirmed');
+      toast({ variant: 'error', description: ui('thisPurchaseCouldNotBeChecked') });
+    };
+
+    try {
+      const resolved = await LocksController.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky });
+      if (generation.current !== gen) return;
+      if (resolved?.kind === 'region-blocked') showNotChecked();
+      // A saved id that the server doesn't know is for Try again to submit, never for a check.
+      else if (!showPurchase(gen, resolved)) setStage('unconfirmed');
+    } catch (error) {
+      // Already reported by the Err factory that threw it.
+      if (generation.current !== gen || endIfSessionExpired(error)) return;
+      showNotChecked();
+    } finally {
+      if (submittingGeneration.current === gen) submittingGeneration.current = null;
+    }
+  };
+
   const recheck = () => {
+    if (stage === 'unconfirmed') {
+      void checkEndedPurchase();
+      return;
+    }
     const bundleId = waitingBundleId.current;
     if (!bundleId) return;
     // Retire a parked download now, not when the next one starts: a late failure in between would

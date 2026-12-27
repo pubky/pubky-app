@@ -1,7 +1,8 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocksService } from '@/services/locks/locks';
 import type { LockFile } from '@/services/locks/locks.types';
+import { mockVerificationTask } from '@/test-utils/locks';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { usePayToUnlock } from './usePayToUnlock';
 import type { TPayToUnlockStage } from './usePayToUnlock.types';
@@ -160,5 +161,54 @@ describe('usePayToUnlock, second attempt after a 451', () => {
 
     await waitFor(() => expect(view.result.current.stage).toBe('blocked'));
     expect(mocks.submitProof).not.toHaveBeenCalled();
+  });
+});
+
+describe('usePayToUnlock, after a purchase that ended without a confirmed payment', () => {
+  const NEW_BUNDLE = 'B'.repeat(26);
+  const purchaseFiles = (bundleId: string) => [
+    `pubky://reader1/priv/social/purchases/LOCK1/${bundleId}.json`,
+    `pubky://reader1/priv/app.pubky/v1/locks/purchases/LOCK1/${bundleId}.json`,
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.currentUserPubky = 'reader1';
+    authState.session = {};
+    mocks.saved.splice(0, mocks.saved.length, ...purchaseFiles(BUNDLE));
+    mocks.generateBundleId.mockResolvedValue(NEW_BUNDLE);
+    mocks.hasPaykitReceiver.mockResolvedValue(true);
+    mocks.submitProof.mockResolvedValue({ status: 'pending', readerNotPayable: false, knownUnpaid: false });
+    mocks.lookupVerificationTask.mockResolvedValue(mockVerificationTask('expired'));
+  });
+
+  it('only reads on open and on Check status', async () => {
+    const view = renderOpening();
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+
+    act(() => view.result.current.recheck());
+    await waitFor(() => expect(mocks.lookupVerificationTask).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+
+    expect(mocks.lookupVerificationTask).toHaveBeenLastCalledWith('pubkybob', BUNDLE);
+    expect(mocks.generateBundleId).not.toHaveBeenCalled();
+    expect(mocks.submitProof).not.toHaveBeenCalled();
+    expect(mocks.saved).toEqual(purchaseFiles(BUNDLE));
+  });
+
+  it('saves and submits exactly one new id when the reader says that they have not paid', async () => {
+    const view = renderOpening();
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+
+    act(() => {
+      view.result.current.retry();
+      view.result.current.retry();
+    });
+    await waitFor(() => expect(view.result.current.stage).toBe('waiting'));
+
+    expect(mocks.generateBundleId).toHaveBeenCalledTimes(1);
+    expect(mocks.submitProof).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ bundle_id: NEW_BUNDLE }));
+    // The ended id stays: it is the only way back to its payment.
+    expect(mocks.saved).toEqual([...purchaseFiles(BUNDLE), ...purchaseFiles(NEW_BUNDLE)]);
   });
 });

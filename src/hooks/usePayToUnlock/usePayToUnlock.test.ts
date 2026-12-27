@@ -122,6 +122,9 @@ const terminal = (
   readerNotPayable,
   knownUnpaid,
 });
+/** Ended without a payment the server knows of, which doesn't say that nobody paid. */
+const maybePaid = (bundleId: string, status: 'failed' | 'expired' = 'expired') =>
+  terminal(bundleId, status, false, false);
 /**
  * `fetchResolvedPurchase` looks the saved id up on the server. Routing the stub through `fetchPaymentStatus`
  * keeps that open-time lookup countable and holdable where the tests reason about lookups.
@@ -2092,6 +2095,252 @@ describe('usePayToUnlock (reader not payable)', () => {
     await waitFor(() => expect(result.current.stage).toBe('region-blocked'));
     expect(toastMock).not.toHaveBeenCalled();
   });
+});
+
+// The server ended the purchase, and may still learn of a payment that was made in time.
+describe('usePayToUnlock (ended, payment not confirmed)', () => {
+  const NOT_CHECKED_TOAST = {
+    variant: 'error',
+    description: 'This purchase could not be checked. Check again later.',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.currentUserPubky = 'reader1';
+    authState.session = {};
+    authState.restoreStatus = 'ready';
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid('ended-1'));
+    vi.mocked(LocksController.hasPaykitReceiver).mockResolvedValue(true);
+    vi.mocked(LocksController.fetchPaidContent).mockResolvedValue(unlockedContent);
+    vi.mocked(LocksController.startPayment).mockResolvedValue(submitted('fresh-1'));
+    vi.mocked(LocksController.fetchPaykitConnectionState).mockResolvedValue('connected');
+    vi.mocked(LocksController.fetchPaymentStatus).mockResolvedValue(task('pending'));
+  });
+
+  const openUnconfirmed = async () => {
+    const view = renderPay();
+    await waitFor(() => expect(view.result.current.stage).toBe('unconfirmed'));
+    return view;
+  };
+
+  it.each(['failed', 'expired'] as const)('says so on its own screen for %s, and submits nothing', async (status) => {
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid('ended-1', status));
+    await openUnconfirmed();
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('lands there from the wait, without a message that says failed or try again', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(reusable('stored-1', task('pending')));
+      vi.mocked(LocksController.fetchPaymentStatus).mockResolvedValue(task('expired'));
+      const { result } = renderPay();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.stage).toBe('waiting');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      });
+      expect(result.current.stage).toBe('unconfirmed');
+      expect(toastMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens the post from Check status once the payment is known', async () => {
+    const { result, onCompleted } = await openUnconfirmed();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(reusable('ended-1', task('completed')));
+
+    act(() => result.current.recheck());
+
+    await waitFor(() => expect(result.current.stage).toBe('paid'));
+    expect(LocksController.fetchPaidContent).toHaveBeenCalledExactlyOnceWith(
+      { lockFile, bundleId: 'ended-1' },
+      { fresh: false },
+    );
+    act(() => result.current.viewContent());
+    expect(onCompleted).toHaveBeenCalledExactlyOnceWith(unlockedContent);
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('opens the post on reopening once the payment is known', async () => {
+    const { result, rerender } = renderPayWith({ open: true });
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(reusable('ended-1', task('completed')));
+
+    rerender({ open: false });
+    rerender({ open: true });
+
+    await waitFor(() => expect(result.current.stage).toBe('paid'));
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('waits again when Check status finds a running purchase', async () => {
+    const { result } = await openUnconfirmed();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(reusable('other-1', task('pending')));
+
+    act(() => result.current.recheck());
+
+    await waitFor(() => expect(result.current.stage).toBe('waiting'));
+    expect(LocksController.fetchPaykitConnectionState).toHaveBeenCalledWith(
+      { lockFile, bundleId: 'other-1' },
+      expect.anything(),
+    );
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['still ended', maybePaid('ended-1')],
+    ['a saved id the server does not know', reusable('other-1', null)],
+    ['no saved id', null],
+  ])('shows the same screen again when Check status finds %s', async (_label, resolved) => {
+    const { result } = await openUnconfirmed();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(resolved);
+
+    act(() => result.current.recheck());
+    expect(result.current.stage).toBe('checking');
+
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(LocksController.fetchResolvedPurchase).toHaveBeenCalledTimes(2);
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'the read fails',
+      () => vi.mocked(LocksController.fetchResolvedPurchase).mockRejectedValue(new Error('server unreachable')),
+    ],
+    [
+      'the server refuses the read for the region',
+      () => vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue({ kind: 'region-blocked' }),
+    ],
+  ])('says that the purchase could not be checked and stays on the screen when %s', async (_label, arrange) => {
+    const { result } = await openUnconfirmed();
+    arrange();
+
+    act(() => result.current.recheck());
+
+    await waitFor(() => expect(toastMock).toHaveBeenCalledExactlyOnceWith(NOT_CHECKED_TOAST));
+    expect(result.current.stage).toBe('unconfirmed');
+
+    // Its buttons still work.
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(reusable('ended-1', task('completed')));
+    act(() => result.current.recheck());
+    await waitFor(() => expect(result.current.stage).toBe('paid'));
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('asks the reader to sign in when Check status fails for the session', async () => {
+    const { result } = await openUnconfirmed();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockRejectedValue(authError(AuthErrorCode.SESSION_EXPIRED));
+
+    act(() => result.current.recheck());
+
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+    expect(toastMock).toHaveBeenCalledExactlyOnceWith(SESSION_EXPIRED_TOAST);
+  });
+
+  it('ignores a second tap, on either button, while Check status is running', async () => {
+    const { result } = await openUnconfirmed();
+    const read = Promise.withResolvers<TResolved>();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockReturnValue(read.promise);
+
+    act(() => {
+      result.current.recheck();
+      result.current.recheck();
+      result.current.retry();
+    });
+    await act(async () => read.resolve(maybePaid('ended-1')));
+
+    expect(result.current.stage).toBe('unconfirmed');
+    expect(LocksController.fetchResolvedPurchase).toHaveBeenCalledTimes(2);
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('applies nothing when the modal closes during Check status', async () => {
+    const { result, rerender, onCompleted } = renderPayWith({ open: true });
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    const read = Promise.withResolvers<TResolved>();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockReturnValue(read.promise);
+
+    act(() => result.current.recheck());
+    rerender({ open: false });
+    await act(async () => read.resolve(reusable('ended-1', task('completed'))));
+
+    expect(LocksController.fetchPaidContent).not.toHaveBeenCalled();
+    expect(onCompleted).not.toHaveBeenCalled();
+  });
+
+  it('starts one new payment when the reader says that they have not paid', async () => {
+    const { result } = await openUnconfirmed();
+
+    act(() => {
+      result.current.retry();
+      result.current.retry();
+    });
+
+    await waitFor(() => expect(result.current.stage).toBe('waiting'));
+    expect(LocksController.startPayment).toHaveBeenCalledExactlyOnceWith(RETRY_PARAMS);
+    // An expired request had reached a wallet, so nothing asks for one.
+    expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
+  });
+
+  // The server gives up on the request after 10 minutes also when the wallet was never set up.
+  it('shows the install steps when a new payment after failed finds no wallet', async () => {
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid('ended-1', 'failed'));
+    vi.mocked(LocksController.hasPaykitReceiver).mockResolvedValue(false);
+    const { result } = await openUnconfirmed();
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.stage).toBe('install'));
+    expect(LocksController.hasPaykitReceiver).toHaveBeenCalledTimes(1);
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'wallet check',
+      () => vi.mocked(LocksController.hasPaykitReceiver).mockRejectedValue(new Error('homeserver blip')),
+    ],
+    ['submission', () => vi.mocked(LocksController.startPayment).mockRejectedValue(new Error('network down'))],
+  ])('comes back to its screen when the %s of a new payment fails', async (_step, fail) => {
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid('ended-1', 'failed'));
+    fail();
+    const { result } = await openUnconfirmed();
+
+    act(() => result.current.retry());
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledExactlyOnceWith({
+        variant: 'error',
+        description: 'The payment could not be started. Try again later.',
+      }),
+    );
+    expect(result.current.stage).toBe('unconfirmed');
+  });
+
+  it.each(['checking', 'blocked'] as const)(
+    'keeps its screen and Check status while the country is %s, and submits nothing',
+    async (paymentAvailability) => {
+      const { result } = renderPayWith({ open: true, paymentAvailability });
+      await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+
+      act(() => result.current.recheck());
+      await waitFor(() => expect(LocksController.fetchResolvedPurchase).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+
+      act(() => result.current.retry());
+      expect(result.current.stage).toBe(paymentAvailability === 'blocked' ? 'region-blocked' : 'checking');
+      expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
+      expect(LocksController.startPayment).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('usePayToUnlock (advisory submission guard)', () => {

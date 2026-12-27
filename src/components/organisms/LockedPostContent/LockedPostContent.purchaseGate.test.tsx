@@ -294,4 +294,17 @@ describe('purchase-aware region gate', () => {
     expect(LocksController.startPayment).not.toHaveBeenCalled();
     expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
   });
+
+  it('keeps the screen of a purchase that may be paid, and holds only the new payment', async () => {
+    vi.mocked(LocksController.fetchPurchasedLockIds).mockRejectedValue(new Error('listing unavailable'));
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid);
+    renderCard();
+    await screen.findByTestId('locks-region-notice');
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await waitFor(() => expect(screen.getByTestId('pay-dialog')).toHaveTextContent('unconfirmed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByTestId('pay-dialog')).toHaveTextContent('region-blocked'));
+    expect(LocksController.startPayment).not.toHaveBeenCalled();
+    expect(LocksController.hasPaykitReceiver).not.toHaveBeenCalled();
+  });
 });
