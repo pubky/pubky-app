@@ -15,6 +15,7 @@ import type {
   TVerificationTask,
 } from '@/services/locks/locks.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { awaitBounded } from '@/utils/bounded-read';
 import type { TPayToUnlockStage, UsePayToUnlockParams, UsePayToUnlockResult } from './usePayToUnlock.types';
 
 /** Exported for tests (they advance fake timers by exactly these). */
@@ -579,7 +580,9 @@ export function usePayToUnlock({
     };
 
     try {
-      const resolved = await LocksController.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky });
+      const resolved = await awaitBounded(LocksController.fetchResolvedPurchase({ lockFile, lockUrl, readerPubky }), {
+        operation: 'checkEndedPurchase',
+      });
       if (generation.current !== gen) return;
       if (resolved?.kind === 'region-blocked') showNotChecked();
       // Nothing the server knows: that is for a new payment, never for a check.

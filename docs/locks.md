@@ -506,7 +506,8 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    confirmed your payment yet. If you already paid, don't pay again.", with no toast. The same goes
    for a reader with several ended ids unless all of them are `knownUnpaid`. **Check status** looks
    every saved id up again and only reads: a completed purchase opens, a running one goes back to the
-   wait, anything else returns to this screen, and a read that failed says so in a toast. **I haven't paid, try again** starts a new payment as in step 3,
+   wait, anything else returns to this screen, and a read that failed, or had no answer after 30 seconds
+   (`awaitBounded`), says so in a toast. **I haven't paid, try again** starts a new payment as in step 3,
    wallet check after `failed` included. The region hold stops that button and never replaces the screen.
    A `knownUnpaid` task that is `expired` shows "The payment was not completed. You can try again."
    in both the dialog and toast. **Try again** starts a new payment as in step 3;

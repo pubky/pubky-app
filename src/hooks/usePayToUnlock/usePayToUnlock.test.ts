@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOMESERVER_SYNC_READ_TIMEOUT_MS } from '@/config/network';
 import { LocksController } from '@/controllers/locks/locks';
 import { AuthErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -2328,6 +2329,36 @@ describe('usePayToUnlock (ended, payment not confirmed)', () => {
     await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
     expect(LocksController.startPayment).toHaveBeenLastCalledWith(RETRY_PARAMS);
     expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a Check status that never answers, and ignores its late answer', async () => {
+    const { result } = await openUnconfirmed();
+    const read = Promise.withResolvers<TResolved>();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockReturnValue(read.promise);
+    vi.useFakeTimers();
+    try {
+      act(() => result.current.recheck());
+      expect(result.current.stage).toBe('checking');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(HOMESERVER_SYNC_READ_TIMEOUT_MS);
+      });
+      expect(result.current.stage).toBe('unconfirmed');
+      expect(toastMock).toHaveBeenCalledExactlyOnceWith(NOT_CHECKED_TOAST);
+
+      await act(async () => read.resolve(reusable('ended-1', task('pending'))));
+      expect(result.current.stage).toBe('unconfirmed');
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Both buttons work again.
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(maybePaid('ended-1'));
+    act(() => result.current.recheck());
+    await waitFor(() => expect(result.current.stage).toBe('unconfirmed'));
+    expect(LocksController.fetchResolvedPurchase).toHaveBeenCalledTimes(3);
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.stage).toBe('waiting'));
+    expect(LocksController.startPayment).toHaveBeenCalledExactlyOnceWith(NOT_PAID_PARAMS);
   });
 
   it.each([

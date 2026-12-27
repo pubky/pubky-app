@@ -102,6 +102,7 @@ export function getHomeserverCapabilities(): Capabilities {
  * behind it; not a product limit. The migration gate's flag read on a restore (`SocialMigrationApplication.readFlag`)
  * reuses it: it holds no lock, but it holds the restore. So does the notification `last_read` GET
  * (`NotificationApplication.fetchLastReadFromHomeserver`), which holds the poll's in-flight slot and is the
- * `markAllAsRead` pre-read. Fixed (not configurable via env); see `docs/environment.md`.
+ * `markAllAsRead` pre-read, and Check status in the pay dialog (`usePayToUnlock`), which holds that screen. Fixed
+ * (not configurable via env); see `docs/environment.md`.
  */
 export const HOMESERVER_SYNC_READ_TIMEOUT_MS = 30_000;
