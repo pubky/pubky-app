@@ -7,6 +7,7 @@ import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttach
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { usePostArticle } from '@/hooks/usePostArticle/usePostArticle';
 import { usePostReplyRepostDialogs } from '@/hooks/usePostReplyRepostDialogs/usePostReplyRepostDialogs';
+import { usePostTranslation } from '@/hooks/usePostTranslation/usePostTranslation';
 import { resolveArticleCover } from '@/libs/post/articleCover';
 import { collectAttachmentRefIndexes, isAuthorFileUri } from '@/libs/post/articleInlineMedia';
 import {
@@ -19,6 +20,7 @@ import { parseCompositeId } from '@/models/models.utils';
 import type { PostDetailsModel } from '@/models/post/details/postDetails';
 import type { ArticleMediaSource } from '@/molecules/ArticleInlineMedia/ArticleInlineMedia.types';
 import { LockAccessLabel } from '@/molecules/LockAccessLabel/LockAccessLabel';
+import { PostTranslationBar } from '@/molecules/PostTranslation/PostTranslationBar';
 import { getTagsLayoutForSurfaceLayout } from '@/organisms/PostMain/PostMainLayoutRules';
 import { useHomeStore } from '@/stores/home/home.store';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
@@ -124,10 +126,14 @@ export const PostArticleDetail = ({ postId, content, attachments, isBlurred, unl
         metadataSettled: !inlineFilesLoading,
       };
 
+  const translation = usePostTranslation({ content: body, title, enabled: !isBlurred });
+  const displayTitle = translation.translatedTitle ?? title;
+  const displayBody = translation.translatedContent ?? body;
+
   const articleHeader = (
     <>
       <Typography as="h1" size="2xl" className="mb-6 wrap-anywhere">
-        {title}
+        {displayTitle}
       </Typography>
 
       <PostHeader
@@ -153,6 +159,8 @@ export const PostArticleDetail = ({ postId, content, attachments, isBlurred, unl
           className="mt-3 mb-6"
         />
       )}
+
+      {!isBlurred && <PostTranslationBar translation={translation} className="mb-4" />}
     </>
   );
 
@@ -160,7 +168,7 @@ export const PostArticleDetail = ({ postId, content, attachments, isBlurred, unl
     <PostContentBlurred postId={postId} />
   ) : (
     <ArticleReader
-      body={body}
+      body={displayBody}
       coverImage={coverImage}
       isCoverPending={isCoverPending}
       articleMedia={articleMedia}

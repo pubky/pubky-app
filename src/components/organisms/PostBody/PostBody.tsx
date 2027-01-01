@@ -1,7 +1,9 @@
 'use client';
 
+import { usePostTranslation } from '@/hooks/usePostTranslation/usePostTranslation';
 import { PostLinkEmbeds } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds';
 import { PostText } from '@/molecules/PostText/PostText';
+import { PostTranslationBar } from '@/molecules/PostTranslation/PostTranslationBar';
 import { PostAttachments } from '../PostAttachments/PostAttachments';
 import type { PostBodyProps } from './PostBody.types';
 
@@ -22,10 +24,13 @@ export function PostBody({
   pendingAttachments,
 }: PostBodyProps) {
   const hasContent = content.trim().length > 0;
+  const translation = usePostTranslation({ content, enabled: hasContent });
+  const displayContent = translation.translatedContent ?? content;
 
   return (
     <>
-      {hasContent && <PostText content={content} className={textClassName} />}
+      {hasContent && <PostText content={displayContent} className={textClassName} />}
+      {hasContent && <PostTranslationBar translation={translation} />}
       {hasContent && <PostLinkEmbeds content={content} />}
       <PostAttachments
         attachments={attachments}
