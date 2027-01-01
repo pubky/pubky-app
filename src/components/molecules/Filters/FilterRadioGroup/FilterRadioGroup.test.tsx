@@ -30,10 +30,13 @@ describe('FilterRadioGroup', () => {
     expect(screen.getByText('Option 3')).toBeInTheDocument();
   });
 
-  it('generates default testId from title', () => {
-    render(<FilterRadioGroup title="My Custom Filter" items={mockItems} />);
+  it('keeps the selector independent of the translated heading', () => {
+    render(<FilterRadioGroup title="Alcance" dataCy="filter-reach-radiogroup" items={mockItems} />);
 
-    expect(screen.getByTestId('filter-my custom filter-radiogroup')).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Alcance' })).toHaveAttribute(
+      'data-testid',
+      'filter-reach-radiogroup',
+    );
   });
 
   it('selects first item by default when no defaultValue provided', () => {

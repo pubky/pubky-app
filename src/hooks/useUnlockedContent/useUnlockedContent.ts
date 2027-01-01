@@ -3,6 +3,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { LocksController } from '@/controllers/locks/locks';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { getArticlePreviewSlots } from '@/libs/post/articleInlineMedia';
 import {
@@ -101,6 +102,7 @@ export function useUnlockedContent({
   postId,
   preview = false,
 }: UseUnlockedContentParams): UseUnlockedContentResult {
+  const ui = useAsyncTranslations('useUnlockedContent');
   const { pubky: authorId } = parseCompositeId(postId);
   const [unlockedPost, setUnlockedPost] = useState<GuardedPost | null>(null);
   const [media, setMedia] = useState<AttachmentConstructed[]>([]);
@@ -270,7 +272,7 @@ export function useUnlockedContent({
     // A dropped attachment is a permanent data error already reported to Sentry. Warn the reader who
     // just paid, once, but keep rendering the rest of the post.
     if (content.attachments.length < (content.post.attachments?.length ?? 0)) {
-      toast({ variant: 'error', description: 'Could not load attachments' });
+      toast({ variant: 'error', description: ui('couldNotLoadAttachments') });
     }
     if (lock && currentUserPubky) {
       void LocksController.replicateUnlockedContent({

@@ -40,6 +40,40 @@ describe('PostStreamQueue', () => {
       expect(queue.get(streamId)).toBeUndefined();
     });
 
+    it.each(['buffer', 'backend'] as const)(
+      'keeps the replacement queue when a %s read finishes after reset',
+      async (source) => {
+        const filtering = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        if (source === 'buffer') queue.prepend(streamId, ['old'], BASE_TIMESTAMP);
+        const oldPage = queue.withPage(streamId, (isCurrent) =>
+          queue.collect(streamId, {
+            cursor: BASE_TIMESTAMP,
+            limit: 1,
+            isCurrent,
+            filter: async (posts) => {
+              filtering.resolve();
+              await resume.promise;
+              return posts;
+            },
+            fetch: async () => ({
+              nextPageIds: ['old', 'overflow'],
+              cacheMissPostIds: [],
+              nextCursor: 1,
+              reachedEnd: true,
+            }),
+          }),
+        );
+        await filtering.promise;
+        queue.remove(streamId);
+        queue.prepend(streamId, ['new'], 42);
+        resume.resolve();
+
+        expect((await oldPage).posts).toEqual([]);
+        expect(queue.get(streamId)).toEqual({ posts: ['new'], cursor: 42 });
+      },
+    );
+
     it('should clear all entries', () => {
       queue['save'](streamId, ['post1'], BASE_TIMESTAMP);
       queue['save']('timeline:following:all' as PostStreamId, ['post2'], BASE_TIMESTAMP);

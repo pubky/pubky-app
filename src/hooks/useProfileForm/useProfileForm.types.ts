@@ -20,7 +20,7 @@ export const PROFILE_SUBMIT_TEXT = {
   tryAgain: 'Try again!',
 } as const;
 
-export type SubmitText = (typeof PROFILE_SUBMIT_TEXT)[keyof typeof PROFILE_SUBMIT_TEXT];
+export type ProfileSubmitPhase = keyof typeof PROFILE_SUBMIT_TEXT;
 
 export interface ProfileFormState {
   name: string;
@@ -30,7 +30,7 @@ export interface ProfileFormState {
   avatarPreview: string | null;
   isSaving: boolean;
   isLoading: boolean;
-  submitText: SubmitText;
+  submitText: string;
   /** Edit mode: profile values the account update dropped, until dismissed or the profile is saved. */
   migrationNotice: SocialMigrationProfileNotice | null;
 }

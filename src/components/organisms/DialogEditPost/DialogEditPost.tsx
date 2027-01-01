@@ -1,12 +1,14 @@
 'use client';
 
-import { Dispatch, SetStateAction } from 'react';
+import { Dispatch, SetStateAction, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { LocksController } from '@/controllers/locks/locks';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { DialogConfirmDiscard } from '@/molecules/DialogConfirmDiscard/DialogConfirmDiscard';
+import { DialogFullscreenToggle } from '@/molecules/DialogFullscreenToggle/DialogFullscreenToggle';
 import { POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { PostInput } from '../PostInput/PostInput';
 
@@ -17,6 +19,8 @@ interface DialogEditPostProps {
 }
 
 export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditPostProps) {
+  const ui = useTranslations('DialogEditPost');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({
       onClose: () => onOpenChangeAction(false),
@@ -32,7 +36,7 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
   const teaser = lockUrl ? LocksController.getLockContent(postDetails.content) : null;
   const teaserBody = teaser ? teaser.teaser_description : postDetails.content;
   const isArticle = postDetails.kind === 'long' && isArticleContent(postDetails.content);
-  const title = isArticle ? 'Edit Article' : 'Edit Post';
+  const title = isArticle ? ui('editArticle') : ui('editPost');
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -41,7 +45,7 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
 
-          <DialogDescription className="sr-only">{title} dialog</DialogDescription>
+          <DialogDescription className="sr-only">{ui(isArticle ? 'articleDialog' : 'postDialog')}</DialogDescription>
         </DialogHeader>
 
         {/* The composer seeds from the post once per mount (#2877): a discard and a different post each
@@ -63,7 +67,11 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
             lockUrl ? { lockUrl, title: teaser?.lock_title ?? '', contentKind: teaser?.content_kind } : undefined
           }
           layoutOverride="inline"
+          hideFullscreenToggle
+          onSubmittingChange={setIsSubmitting}
         />
+        {/* After the composer so it never takes the dialog's initial focus */}
+        <DialogFullscreenToggle enabled={isArticle} disabled={isSubmitting} />
         {/* Nested inside parent dialog to avoid mobile touch event issues with sibling portals */}
         <DialogConfirmDiscard
           open={showConfirmDialog}

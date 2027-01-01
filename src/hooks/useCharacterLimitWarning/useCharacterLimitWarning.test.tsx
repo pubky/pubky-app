@@ -1,11 +1,8 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@/molecules/Toaster/toast';
-import {
-  MAX_CHARACTERS_TOAST_DESCRIPTION,
-  MAX_CHARACTERS_TOAST_TITLE,
-  useCharacterLimitWarning,
-} from './useCharacterLimitWarning';
+import { englishTranslations } from '@/test-utils/english-messages';
+import { useCharacterLimitWarning } from './useCharacterLimitWarning';
 
 vi.mock('@/molecules/Toaster/toast');
 
@@ -28,8 +25,8 @@ describe('useCharacterLimitWarning', () => {
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
       variant: 'warning',
-      title: MAX_CHARACTERS_TOAST_TITLE,
-      description: MAX_CHARACTERS_TOAST_DESCRIPTION,
+      title: englishTranslations('ProductCopy')('maxCharacters'),
+      description: englishTranslations('ProductCopy')('youVeReachedTheMaximumLengthForThisPost'),
     });
 
     // Staying at the limit must not repeat the warning on every keystroke.

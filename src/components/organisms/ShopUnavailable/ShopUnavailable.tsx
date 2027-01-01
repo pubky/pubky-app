@@ -1,10 +1,12 @@
 'use client';
 
 import { Store } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
 import { ContentLayout } from '@/organisms/ContentLayout/ContentLayout';
 
 export function ShopUnavailable() {
+  const ui = useTranslations('ShopUnavailable');
   return (
     <ContentLayout
       showLeftSidebar={false}
@@ -16,8 +18,8 @@ export function ShopUnavailable() {
         imageSrc="/images/tagged-empty-state.webp"
         imageAlt=""
         icon={Store}
-        title="Shop unavailable"
-        subtitle="Shop is temporarily unavailable. It will reopen automatically when the connection is restored."
+        title={ui('shopUnavailable')}
+        subtitle={ui('shopIsTemporarilyUnavailableItWillReopenAutomatically')}
       />
     </ContentLayout>
   );

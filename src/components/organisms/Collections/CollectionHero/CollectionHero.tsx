@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Link, Loader2, Minus, Move, Pencil, Plus, StickyNote, Trash2, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getCollectionRoute, getUserProfileUrl } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent } from '@/atoms/Card/Card';
@@ -113,6 +114,7 @@ function CollectionHeroContent({
   className,
   ttlRef,
 }: CollectionHeroContentProps) {
+  const ui = useTranslations('CollectionHero');
   const { profile: ownerProfile } = useUserProfile(authorPubky);
   // Gate the owner name on the resolved profile so the hero doesn't flash the
   // raw pubky (the `|| authorPubky` fallback) before the name loads on refresh.
@@ -148,8 +150,8 @@ function CollectionHeroContent({
     toggle,
   } = useBookmark(compositeId, {
     toastMessages: {
-      added: 'You are now following this collection.',
-      removed: "You've unfollowed this collection",
+      added: ui('followed'),
+      removed: ui('unfollowed'),
     },
   });
 
@@ -162,10 +164,10 @@ function CollectionHeroContent({
   // dialog but override its copy/icon so it reads as a collection share (title,
   // submit button matching the hero's Share button, success toast).
   const { openRepostDialog, dialogs } = usePostReplyRepostDialogs(compositeId, {
-    title: 'Share Collection',
-    submitLabel: 'Share',
+    title: ui('shareCollection'),
+    submitLabel: ui('share'),
     submitIcon: StickyNote,
-    successToastTitle: "You've shared this collection",
+    successToastTitle: ui('shared'),
     isCollectionShare: true,
   });
   const handleShare = () => {
@@ -176,7 +178,7 @@ function CollectionHeroContent({
   // `window.location.origin` so the copied link is the canonical one for the
   // deployment (same source the profile links use) and stays SSR-safe.
   const collectionUrl = `${getDefaultUrl()}${getCollectionRoute(authorPubky, postId)}`;
-  const { shareUrl } = useShareUrl({ title: title || 'Collection' });
+  const { shareUrl } = useShareUrl({ title: title || ui('collection') });
   const handleCopyLink = () => {
     void shareUrl(collectionUrl);
   };
@@ -195,13 +197,13 @@ function CollectionHeroContent({
   // deleted page. Collection-specific toast copy so the success / failure
   // toast reads as "Collection deleted" not "Post deleted".
   const router = useRouter();
-  const deleteCollectionDescription = `Are you sure you want to delete '${title || authorPubky}'? People following this collection will no longer have access to it. Posts inside the collection will not be deleted.`;
+  const deleteCollectionDescription = ui('areYouSureYouWantToDeleteValue1', { value1: String(title || authorPubky) });
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const { deletePost, isDeleting } = useDeletePost({
     active: deleteConfirmOpen,
     toastMessages: {
-      deleted: 'Your collection has been deleted',
-      deleteFailed: 'Failed to delete collection. Please try again.',
+      deleted: ui('deleted'),
+      deleteFailed: ui('deleteFailed'),
     },
   });
   const handleDelete = () => requireAuth(() => setDeleteConfirmOpen(true));
@@ -245,7 +247,7 @@ function CollectionHeroContent({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center bg-no-repeat"
           style={{
-            backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.6) 45%, rgba(0,0,0,0.2) 100%), url(${coverImage})`,
+            backgroundImage: `linear-gradient(to right, var(--collection-hero-cover-from) 0%, var(--collection-hero-cover-mid) 45%, var(--collection-hero-cover-to) 100%), url(${coverImage})`,
           }}
         />
       )}
@@ -309,13 +311,13 @@ function CollectionHeroContent({
                 size="icon"
                 onClick={handleShare}
                 disabled={isDeleting || isReorderActive}
-                aria-label={'Share'}
+                aria-label={ui('share')}
                 data-cy="collection-hero-share-btn"
                 className="lg:h-8 lg:w-auto lg:gap-1.5 lg:px-3.5 lg:text-xs"
               >
                 <StickyNote className="size-4" />
                 <Typography as="span" overrideDefaults className="hidden lg:inline">
-                  {'Share'}
+                  {ui('share')}
                 </Typography>
               </Button>
               <Tooltip>
@@ -326,7 +328,7 @@ function CollectionHeroContent({
                       size="icon"
                       onClick={handleCopyLink}
                       disabled={isDeleting || isReorderActive}
-                      aria-label="Copy link"
+                      aria-label={ui('copyLink')}
                       data-cy="collection-hero-copy-link-btn"
                     >
                       <Link className="size-4" />
@@ -334,7 +336,7 @@ function CollectionHeroContent({
                   </span>
                 </TooltipTrigger>
                 <TooltipPortal>
-                  <TooltipContent variant="accent">Copy link</TooltipContent>
+                  <TooltipContent variant="accent">{ui('copyLink')}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
               {reorder &&
@@ -345,13 +347,13 @@ function CollectionHeroContent({
                       size="icon"
                       onClick={reorder.onSave}
                       disabled={reorder.isSaving}
-                      aria-label={'Save order'}
+                      aria-label={ui('saveOrder')}
                       data-cy="collection-hero-save-order-btn"
                       className="lg:h-8 lg:w-auto lg:gap-1.5 lg:px-3.5 lg:text-xs"
                     >
                       {reorder.isSaving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
                       <Typography as="span" overrideDefaults className="hidden lg:inline">
-                        {'Save order'}
+                        {ui('saveOrder')}
                       </Typography>
                     </Button>
                     <Button
@@ -359,13 +361,13 @@ function CollectionHeroContent({
                       size="icon"
                       onClick={reorder.onCancel}
                       disabled={reorder.isSaving}
-                      aria-label={'Cancel'}
+                      aria-label={ui('cancel')}
                       data-cy="collection-hero-cancel-reorder-btn"
                       className="lg:h-8 lg:w-auto lg:gap-1.5 lg:px-3.5 lg:text-xs"
                     >
                       <X className="size-4" />
                       <Typography as="span" overrideDefaults className="hidden lg:inline">
-                        {'Cancel'}
+                        {ui('cancel')}
                       </Typography>
                     </Button>
                   </>
@@ -378,7 +380,7 @@ function CollectionHeroContent({
                           size="icon"
                           onClick={() => requireAuth(reorder.onEnter)}
                           disabled={isDeleting || itemCount < 2}
-                          aria-label={'Reorder'}
+                          aria-label={ui('reorder')}
                           data-cy="collection-hero-reorder-btn"
                         >
                           <Move className="size-4" />
@@ -386,7 +388,7 @@ function CollectionHeroContent({
                       </span>
                     </TooltipTrigger>
                     <TooltipPortal>
-                      <TooltipContent variant="accent">Reorder</TooltipContent>
+                      <TooltipContent variant="accent">{ui('reorder')}</TooltipContent>
                     </TooltipPortal>
                   </Tooltip>
                 ))}
@@ -398,7 +400,7 @@ function CollectionHeroContent({
                       size="icon"
                       onClick={handleEdit}
                       disabled={isDeleting || isReorderActive}
-                      aria-label={'Edit'}
+                      aria-label={ui('edit')}
                       data-cy="collection-hero-edit-btn"
                     >
                       <Pencil className="size-4" />
@@ -406,7 +408,7 @@ function CollectionHeroContent({
                   </span>
                 </TooltipTrigger>
                 <TooltipPortal>
-                  <TooltipContent variant="accent">Edit</TooltipContent>
+                  <TooltipContent variant="accent">{ui('edit')}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
               <Tooltip>
@@ -417,7 +419,7 @@ function CollectionHeroContent({
                       size="icon"
                       onClick={handleDelete}
                       disabled={isDeleting || isReorderActive}
-                      aria-label={'Delete'}
+                      aria-label={ui('delete')}
                       data-cy="collection-hero-delete-btn"
                     >
                       <Trash2 className="size-4" />
@@ -425,7 +427,7 @@ function CollectionHeroContent({
                   </span>
                 </TooltipTrigger>
                 <TooltipPortal>
-                  <TooltipContent variant="accent">Delete</TooltipContent>
+                  <TooltipContent variant="accent">{ui('delete')}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
             </>
@@ -437,23 +439,23 @@ function CollectionHeroContent({
                 onClick={handleFollowToggle}
                 disabled={isBookmarkLoading || isToggling}
                 aria-busy={isBookmarkLoading || undefined}
-                aria-label={isBookmarked ? 'Unfollow' : 'Follow'}
+                aria-label={isBookmarked ? ui('unfollow') : ui('follow')}
                 data-cy="collection-hero-follow-btn"
                 className="gap-2 text-xs"
               >
                 {isBookmarked ? <Minus className="size-4" /> : <Plus className="size-4" />}
-                {isBookmarked ? 'Unfollow' : 'Follow'}
+                {isBookmarked ? ui('unfollow') : ui('follow')}
               </Button>
               <Button
                 variant="secondary"
                 size="icon"
                 onClick={handleShare}
-                aria-label={'Share'}
+                aria-label={ui('share')}
                 className="lg:h-8 lg:w-auto lg:gap-1.5 lg:px-3.5 lg:text-xs"
               >
                 <StickyNote className="size-4" />
                 <Typography as="span" overrideDefaults className="hidden lg:inline">
-                  {'Share'}
+                  {ui('share')}
                 </Typography>
               </Button>
               <Tooltip>
@@ -463,7 +465,7 @@ function CollectionHeroContent({
                       variant="secondary"
                       size="icon"
                       onClick={handleCopyLink}
-                      aria-label="Copy link"
+                      aria-label={ui('copyLink')}
                       data-cy="collection-hero-copy-link-btn"
                     >
                       <Link className="size-4" />
@@ -471,7 +473,7 @@ function CollectionHeroContent({
                   </span>
                 </TooltipTrigger>
                 <TooltipPortal>
-                  <TooltipContent variant="accent">Copy link</TooltipContent>
+                  <TooltipContent variant="accent">{ui('copyLink')}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
             </>
@@ -492,7 +494,7 @@ function CollectionHeroContent({
             open={deleteConfirmOpen}
             onOpenChange={setDeleteConfirmOpen}
             onConfirm={handleDeleteConfirm}
-            title="Delete collection?"
+            title={ui('deleteCollection')}
             description={deleteCollectionDescription}
           />
         </>

@@ -46,11 +46,15 @@ export class HotApplication {
         // Fetch missing tagger users
         await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
 
-        return tags;
+        return isCurrent && !isCurrent() ? [] : tags;
       }
 
       // Check cache first
-      const cached = await LocalHotService.findById(id);
+      const cached = await LocalHotService.findById(id).catch((error) => {
+        Logger.warn('Could not read the hot tags cache', { id, error });
+        return null;
+      });
+      if (isCurrent && !isCurrent()) return [];
 
       if (cached && cached.tags.length > 0) {
         Logger.debug('Hot tags cache hit', { id, count: cached.tags.length });
@@ -64,7 +68,7 @@ export class HotApplication {
         // Fetch missing tagger users
         await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
 
-        return tags;
+        return isCurrent && !isCurrent() ? [] : tags;
       }
 
       // Cache miss - fetch from Nexus without limit so the full tag set is cached.
@@ -77,9 +81,14 @@ export class HotApplication {
       if (tags.length > 0) {
         // Fetch and persist users first, then persist hot tags.
         // This prevents excessive rerender where liveQuery triggers before users are cached
-        await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
+        const taggersReady = await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
         if (isCurrent && !isCurrent()) return [];
-        await LocalHotService.upsert(id, tags);
+        if (taggersReady) {
+          await LocalHotService.upsert(id, tags).catch((error) =>
+            Logger.warn('Could not cache hot tags', { id, error }),
+          );
+        }
+        if (isCurrent && !isCurrent()) return [];
       }
 
       // Apply caller's limit only on return, not on what gets cached
@@ -115,8 +124,8 @@ export class HotApplication {
       // This prevents excessive rerender where liveQuery triggers before users are cached
       const tags = await NexusHotService.fetch(fetchParams);
       if (tags.length > 0) {
-        await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
-        if (isCurrent && !isCurrent()) return [];
+        const taggersReady = await this.fetchUsersForTags(tags.slice(0, TOP_TAGS_TO_FETCH_USERS), viewerId, isCurrent);
+        if (!taggersReady || (isCurrent && !isCurrent())) return;
         await LocalHotService.upsert(id, tags);
       }
     } catch (error) {
@@ -136,13 +145,15 @@ export class HotApplication {
   private static async fetchUsersForTags(tags: NexusHotTag[], viewerId?: Pubky | null, isCurrent?: () => boolean) {
     const userIds = [...new Set(tags.flatMap((tag) => tag.taggers_id))];
     if (userIds.length === 0) {
-      return;
+      return true;
     }
 
-    await UserStreamApplication.getOrFetchUsers({
-      userIds,
-      viewerId: viewerId ?? undefined,
-      isCurrent,
-    });
+    try {
+      await UserStreamApplication.getOrFetchUsers({ userIds, viewerId: viewerId ?? undefined, isCurrent });
+      return true;
+    } catch (error) {
+      Logger.warn('Could not load profiles for hot tags', { error });
+      return false;
+    }
   }
 }

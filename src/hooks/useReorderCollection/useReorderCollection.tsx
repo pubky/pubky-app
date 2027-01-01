@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { arrayMove } from '@dnd-kit/sortable';
+import { useTranslations } from 'next-intl';
 import { PostController } from '@/controllers/post/post';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -34,6 +35,7 @@ export function useReorderCollection({
   compositeCollectionId,
   envelopeItems,
 }: UseReorderCollectionOptions): UseReorderCollectionResult {
+  const ui = useTranslations('useReorderCollection');
   const [draftItems, setDraftItems] = useState<string[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // The (deduped) order as it was when reorder mode was entered — the baseline
@@ -96,12 +98,12 @@ export function useReorderCollection({
     try {
       if (!(await waitForAuth())) return;
       await PostController.commitReorderCollectionItems({ collectionId: compositeCollectionId, items: draftItems });
-      toast({ title: 'Collection order saved', dismissButton: true });
+      toast({ title: ui('collectionOrderSaved'), dismissButton: true });
       exitReorderMode();
     } catch (error) {
       Logger.error('[useReorderCollection] Failed to save collection order', { compositeCollectionId, error });
       // Keep the mode and draft so the user can retry or cancel explicitly.
-      toast({ variant: 'error', description: 'Failed to save the new order. Please try again.' });
+      toast({ variant: 'error', description: ui('failedToSaveTheNewOrderPleaseTry') });
     } finally {
       setIsSaving(false);
     }

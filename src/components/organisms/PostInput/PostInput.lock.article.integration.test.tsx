@@ -58,10 +58,15 @@ vi.mock('@/controllers/file/file', () => ({
     getFileUrl: vi.fn(),
   },
 }));
-vi.mock('@/stores/auth/auth.store', () => ({
-  useAuthStore: (selector: (state: { currentUserPubky: string }) => unknown) =>
-    selector({ currentUserPubky: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo' }),
-}));
+vi.mock('@/stores/auth/auth.store', () => {
+  const state = { currentUserPubky: 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo' };
+  // `getState` for the autosave, which reads the account when it queues a write
+  return {
+    useAuthStore: Object.assign((selector: (current: typeof state) => unknown) => selector(state), {
+      getState: () => state,
+    }),
+  };
+});
 vi.mock('@/hooks/useCurrentUserProfile/useCurrentUserProfile', () => ({
   // Null keeps PostHeader (db-backed) out of the render.
   useCurrentUserProfile: () => ({ currentUserPubky: null, userDetails: null }),

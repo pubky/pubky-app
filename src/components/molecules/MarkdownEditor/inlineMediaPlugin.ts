@@ -21,11 +21,7 @@ import {
   PASTE_COMMAND,
 } from 'lexical';
 import type * as Mdast from 'mdast';
-import {
-  ARTICLE_INLINE_NON_IMAGE_MIME_TYPES,
-  ARTICLE_INLINE_SUPPORTED_FILE_TYPES,
-  ARTICLE_INLINE_SUPPORTED_MIME_TYPES,
-} from '@/config/attachmentMimeTypes';
+import { ARTICLE_INLINE_NON_IMAGE_MIME_TYPES, ARTICLE_INLINE_SUPPORTED_MIME_TYPES } from '@/config/attachmentMimeTypes';
 import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import {
   getInlineMediaKindFromMime,
@@ -164,7 +160,8 @@ function handleMediaPayload(realm: Realm, editor: LexicalEditor, event: Event): 
   const files = filesOf(dataTransferOf(event));
   if (!hasNonImageMedia(files)) return false;
   const upload = realm.getValue(imageUploadHandler$);
-  if (!upload) return false;
+  const copy = realm.getValue(inlineMediaParams$);
+  if (!upload || !copy) return false;
 
   event.preventDefault();
   const supported = files.filter((file) => ARTICLE_INLINE_SUPPORTED_MIME_TYPES.includes(file.type));
@@ -172,7 +169,7 @@ function handleMediaPayload(realm: Realm, editor: LexicalEditor, event: Event): 
   if (supported.length < files.length) {
     toast({
       variant: 'error',
-      description: `Unsupported file type. Supported: ${ARTICLE_INLINE_SUPPORTED_FILE_TYPES}.`,
+      description: copy.unsupportedFile,
     });
   }
   Promise.all(supported.map((file) => upload(file).then((src) => ({ src, type: file.type }))))
@@ -195,7 +192,7 @@ function handleMediaPayload(realm: Realm, editor: LexicalEditor, event: Event): 
       // insert that failed after the upload succeeded, which the author must hear about
       if (error instanceof Error && error.name === INLINE_MEDIA_UPLOAD_REJECTION_NAME) return;
       Logger.error('[inlineMediaPlugin] Failed to insert dropped or pasted media', { error });
-      toast({ variant: 'error', description: 'Could not insert the file. Try again.' });
+      toast({ variant: 'error', description: copy.insertFailed });
     });
   return true;
 }

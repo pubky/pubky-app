@@ -159,7 +159,7 @@ describe('PostPageHeader', () => {
     const title = screen.getByTestId('post-page-title');
     expect(title).toHaveClass('flex', 'w-full', 'min-w-0', 'md:w-0', 'md:flex-1');
     expect(within(title).getByText('Post by')).toHaveClass('shrink-0');
-    expect(within(title).getByText(longName)).toHaveClass('min-w-0', 'flex-1', 'truncate');
+    expect(within(title).getByText(longName)).toHaveClass('min-w-0', 'truncate');
   });
 
   it('constrains breadcrumb wrapper so long ancestor names can truncate', () => {

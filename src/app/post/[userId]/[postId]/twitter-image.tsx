@@ -7,5 +7,5 @@ export { default } from './opengraph-image';
 
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-export const alt = 'Pubky post preview';
+export const alt = 'Pubky';
 export const revalidate = 3600;

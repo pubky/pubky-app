@@ -57,6 +57,8 @@ const mountEditor = (
           ImageDialog: MarkdownEditorMediaDialog,
         }),
         inlineMediaPlugin({
+          unsupportedFile: 'Unsupported file type.',
+          insertFailed: 'Could not insert the file. Try again.',
           getMediaType: options?.getMediaType ?? ((uri) => mediaTypes[uri] ?? null),
           getMediaName: (uri) => mediaNames[uri] ?? null,
           getPreviewUrl: (uri) => (uri.startsWith('pubky://') ? `cdn://${uri}/main` : null),

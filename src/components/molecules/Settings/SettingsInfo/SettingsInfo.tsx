@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ChevronRight, FileText, LockKeyhole, MessageCircleQuestion } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { LEGAL_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { FilterHeader, FilterList, FilterRoot } from '@/atoms/Filter/Filter';
@@ -17,17 +18,18 @@ import { COPYRIGHT_TEXT, FAQ_QUESTIONS } from './SettingsInfo.constants';
 import type { SettingsInfoProps } from './SettingsInfo.types';
 
 export function SettingsInfo({ className, hideFAQ = false }: SettingsInfoProps) {
+  const ui = useTranslations('SettingsInfo');
   return (
     <Container overrideDefaults className={cn('flex w-full min-w-0 flex-col gap-6', className)}>
       {/* Terms of Service & Privacy Section */}
       <FilterRoot>
-        <FilterHeader title={'Terms of Service & Privacy'} subtitle={'Please read our terms carefully.'} />
+        <FilterHeader title={ui('termsOfServicePrivacy')} subtitle={ui('pleaseReadOurTermsCarefully')} />
         <FilterList className="gap-2">
           <SidebarButton asChild icon={FileText}>
-            <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{'Terms of service'}</Link>
+            <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{ui('termsOfService')}</Link>
           </SidebarButton>
           <SidebarButton asChild icon={LockKeyhole}>
-            <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{'Privacy policy'}</Link>
+            <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{ui('privacyPolicy')}</Link>
           </SidebarButton>
         </FilterList>
       </FilterRoot>
@@ -35,7 +37,7 @@ export function SettingsInfo({ className, hideFAQ = false }: SettingsInfoProps) 
       {/* FAQ Section - Hidden when on FAQ page */}
       {!hideFAQ && (
         <FilterRoot>
-          <FilterHeader title={'FAQ'} />
+          <FilterHeader title={ui('faq')} />
           <FilterList className="gap-2">
             {FAQ_QUESTIONS.map((question) => (
               <Link key={question} href={SETTINGS_ROUTES.HELP}>
@@ -49,7 +51,7 @@ export function SettingsInfo({ className, hideFAQ = false }: SettingsInfoProps) 
                     overrideDefaults
                     className="block pr-6 leading-normal font-bold text-popover-foreground"
                   >
-                    {question}
+                    {ui(question)}
                   </Typography>
                   <Container overrideDefaults className="absolute top-1/2 right-3 -translate-y-1/2">
                     <ChevronRight size={16} />
@@ -58,7 +60,7 @@ export function SettingsInfo({ className, hideFAQ = false }: SettingsInfoProps) 
               </Link>
             ))}
             <SidebarButton asChild icon={MessageCircleQuestion}>
-              <Link href={SETTINGS_ROUTES.HELP}>{'More FAQ'}</Link>
+              <Link href={SETTINGS_ROUTES.HELP}>{ui('moreFaq')}</Link>
             </SidebarButton>
           </FilterList>
         </FilterRoot>
@@ -70,10 +72,10 @@ export function SettingsInfo({ className, hideFAQ = false }: SettingsInfoProps) 
       {/* Version Section */}
       <Container overrideDefaults className="flex flex-col gap-2">
         <Typography as="span" size="lg" className="font-light text-muted-foreground">
-          {'Version'}
+          {ui('version')}
         </Typography>
         <Typography as="span" size="md" overrideDefaults className="text-base font-medium text-secondary-foreground">
-          Pubky{' '}
+          {ui('pubky')}{' '}
           <AtomsLink href={APP_RELEASE_URL} target="_blank" variant="muted" className="text-base font-medium">
             v{APP_VERSION}
           </AtomsLink>
@@ -87,12 +89,18 @@ export function SettingsInfo({ className, hideFAQ = false }: SettingsInfoProps) 
         </Typography>
         {/* Synonym Logo with Tether tagline */}
         <Container overrideDefaults className="flex flex-col items-start">
-          <AtomsLink href="https://synonym.to" target="_blank" className="block" aria-label="Synonym">
-            <Image src="/images/synonym-white-logo.svg" alt="Synonym" width={96} height={24} className="light:invert" />
+          <AtomsLink href="https://synonym.to" target="_blank" className="block" aria-label={ui('synonym')}>
+            <Image
+              src="/images/synonym-white-logo.svg"
+              alt={ui('synonym')}
+              width={96}
+              height={24}
+              className="light:invert"
+            />
           </AtomsLink>
           <Image
             src="/images/a-tether-company.svg"
-            alt="a tether company"
+            alt={ui('aTetherCompany')}
             width={109}
             height={16}
             className="light:invert"

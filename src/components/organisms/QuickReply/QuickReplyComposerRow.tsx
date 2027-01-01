@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Textarea } from '@/atoms/Textarea/Textarea';
 import { POST_MAX_CHARACTER_LENGTH } from '@/config/posts';
@@ -46,11 +47,12 @@ export function QuickReplyComposerRow({
   onMentionSelect,
   onMentionHover,
 }: QuickReplyComposerRowProps) {
+  const ui = useTranslations('QuickReplyComposerRow');
   return (
     <Container overrideDefaults className="relative">
       <Textarea
         ref={textareaRef}
-        aria-label="Reply"
+        aria-label={ui('reply')}
         placeholder={displayPlaceholder}
         variant="inline"
         className={textareaClassName}

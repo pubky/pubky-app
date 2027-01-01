@@ -4,6 +4,7 @@ import * as React from 'react';
 import { cva } from 'class-variance-authority';
 // Shadcn-based Breadcrumb with custom variants
 import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Slot } from 'radix-ui';
 import { cn } from '@/libs/utils/utils';
 import type {
@@ -53,17 +54,25 @@ const breadcrumbSeparatorVariants = cva('text-muted-foreground shrink-0', {
 
 // Main Breadcrumb container - based on Shadcn
 export const Breadcrumb = React.forwardRef<HTMLElement, BreadcrumbProps>(
-  ({ className, size, children, ...props }, ref) => (
-    <nav ref={ref} aria-label="breadcrumb" className={cn('flex w-full max-w-full min-w-0', className)} {...props}>
-      <ol
-        className={breadcrumbVariants({
-          size,
-        })}
+  ({ className, size, children, ...props }, ref) => {
+    const ui = useTranslations('InterfaceText');
+    return (
+      <nav
+        ref={ref}
+        aria-label={ui('breadcrumb')}
+        className={cn('flex w-full max-w-full min-w-0', className)}
+        {...props}
       >
-        {children}
-      </ol>
-    </nav>
-  ),
+        <ol
+          className={breadcrumbVariants({
+            size,
+          })}
+        >
+          {children}
+        </ol>
+      </nav>
+    );
+  },
 );
 Breadcrumb.displayName = 'Breadcrumb';
 
@@ -154,18 +163,21 @@ BreadcrumbSeparator.displayName = 'BreadcrumbSeparator';
 
 // BreadcrumbEllipsis - Shadcn primitive with custom styling
 export const BreadcrumbEllipsis = React.forwardRef<HTMLSpanElement, BreadcrumbEllipsisProps>(
-  ({ className, ...props }, ref) => (
-    <span
-      ref={ref}
-      role="presentation"
-      aria-hidden="true"
-      className={cn('flex h-9 w-9 items-center justify-center', className)}
-      {...props}
-    >
-      <MoreHorizontal className="h-4 w-4" />
-      <span className="sr-only">More</span>
-    </span>
-  ),
+  ({ className, ...props }, ref) => {
+    const commonText = useTranslations('InterfaceText');
+    return (
+      <span
+        ref={ref}
+        role="presentation"
+        aria-hidden="true"
+        className={cn('flex h-9 w-9 items-center justify-center', className)}
+        {...props}
+      >
+        <MoreHorizontal className="h-4 w-4" />
+        <span className="sr-only">{commonText('more')}</span>
+      </span>
+    );
+  },
 );
 BreadcrumbEllipsis.displayName = 'BreadcrumbEllipsis';
 

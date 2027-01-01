@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -38,6 +39,7 @@ export function ArticleComposerPreview({
   inlineMedia,
   className,
 }: ArticleComposerPreviewProps) {
+  const ui = useTranslations('ArticleComposerPreview');
   // Deliberate useMemo despite the React Compiler: createObjectURL allocates a browser resource
   // whose identity drives the revoke below, and compiler memoization is an optimization, not a
   // guarantee (same reasoning as PostInputAttachments).
@@ -94,7 +96,7 @@ export function ArticleComposerPreview({
       }}
     >
       <Typography as="h1" size="2xl" className={cn('mb-6 wrap-anywhere', !trimmedTitle && 'text-muted-foreground')}>
-        {trimmedTitle || 'Untitled article'}
+        {trimmedTitle || ui('untitledArticle')}
       </Typography>
 
       <PostHeader postId={authorPubky} isReplyInput userDetails={userDetails} showPopover={false} size="extraLarge" />
@@ -112,7 +114,7 @@ export function ArticleComposerPreview({
         {hasBody ? (
           <PostText content={previewBody} isArticle fullArticle articleMedia={{ localAttachments }} />
         ) : (
-          <Typography className="text-muted-foreground">Nothing to preview yet.</Typography>
+          <Typography className="text-muted-foreground">{ui('nothingToPreviewYet')}</Typography>
         )}
       </Container>
     </Container>

@@ -16,7 +16,6 @@ import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useContextualBannerStore } from '@/stores/contextualBanner/contextualBanner.store';
 import { mockPubky, POST_ID_STAGING_FIXTURE, PUBKY_52_STAGING_FIXTURE } from '@/test-utils/pubky';
 import { useContextualBanner } from './useContextualBanner';
-import { GENERIC_CONTEXTUAL_BANNER_COPY } from './useContextualBanner.utils';
 
 // `dexie-react-hooks` is deliberately NOT mocked. The real `useLiveQuery` runs plain async queriers
 // that never touch Dexie (the controllers below are mocked), schedules each read with a 0 ms
@@ -93,7 +92,10 @@ const MALFORMED_POST_PATH = '/post/not-a-pubky/x';
 const ARTICLE_TITLE = 'How Lightning became more reliable';
 const COLLECTION_NAME = 'AI & Robotics';
 
-const GENERIC = GENERIC_CONTEXTUAL_BANNER_COPY;
+const GENERIC = {
+  headline: 'Join the conversation',
+  body: 'Join Pubky to discover conversations and follow people and topics you care about.',
+};
 
 const postCopy = (name: string) => ({
   headline: 'Join the conversation',

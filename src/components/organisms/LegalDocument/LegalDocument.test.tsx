@@ -29,7 +29,7 @@ function renderDocument() {
   return render(
     <LegalDocument
       title="Privacy Policy"
-      effectiveDate="January 29, 2026"
+      effectiveDate="2026-01-29"
       preamble={{ id: 'opening', title: 'OPENING', content: <LegalParagraph>Opening text.</LegalParagraph> }}
       sections={SECTIONS}
     />,

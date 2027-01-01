@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { KeyRound, Loader2, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { ONBOARDING_ROUTES, type OnboardingKeychain, parseOnboardingKeychain } from '@/app/routes';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -25,17 +26,17 @@ const getServerIsIos = () => false;
 const KEYCHAINS = {
   ring: {
     name: 'Pubky Ring',
-    openingLabel: 'Opening Pubky Ring...',
+    openingLabel: 'openingRing',
     logo: { src: '/images/logo-pubky-ring.svg', alt: 'Pubky Ring', width: 147, height: 32 },
     qrLogo: undefined,
-    steps: ['Open Pubky Ring', 'Tap ‘Add pubky’', 'Choose ‘Signup QR’', 'Scan this QR', 'Authorize in the app'],
+    steps: ['openRing', 'addPubky', 'signupQr', 'scanCode', 'authorizeApp'],
   },
   bitkit: {
     name: 'Bitkit',
-    openingLabel: 'Opening Bitkit...',
+    openingLabel: 'openingBitkit',
     logo: { src: '/images/bitkit-logo.svg', alt: 'Bitkit', width: 110, height: 32 },
     qrLogo: { src: '/images/bitkit-qr-logo.svg', alt: 'Bitkit' },
-    steps: ['Open Bitkit', 'Tap ‘Scan’ icon', 'Scan this QR', 'Authorize in Bitkit'],
+    steps: ['openBitkit', 'tapScan', 'scanCode', 'authorizeBitkit'],
   },
 } satisfies Record<OnboardingKeychain, unknown>;
 
@@ -51,6 +52,7 @@ const useScanKeychain = (): OnboardingKeychain => {
 };
 
 export const ScanContent = () => {
+  const ui = useTranslations('Scan');
   const router = useRouter();
   const keychain = useScanKeychain();
   const inviteCode = useOnboardingStore((state) => state.inviteCode);
@@ -90,18 +92,18 @@ export const ScanContent = () => {
     <>
       <Loader2 className="size-4 animate-spin" />
       <Typography as="span" overrideDefaults aria-live="polite">
-        {isOpening ? openingLabel : 'Generating...'}
+        {isOpening ? ui(openingLabel) : ui('generating')}
       </Typography>
     </>
   ) : isExpired ? (
     <>
       <RefreshCw className="size-4" />
-      {'Click to reload'}
+      {ui('clickToReload')}
     </>
   ) : (
     <>
       <KeyRound className="size-4" />
-      {'Authorize & configure'}
+      {ui('authorizeConfigure')}
     </>
   );
   return (
@@ -114,7 +116,7 @@ export const ScanContent = () => {
             <Image
               priority
               src="/images/scan.webp"
-              alt={`${name} phone scanning a QR code`}
+              alt={ui('namePhoneScanningAQrCode', { name: String(name) })}
               width={192}
               height={192}
               className="size-48"
@@ -123,7 +125,7 @@ export const ScanContent = () => {
           aside={
             <ol className="list-decimal pl-6 text-base leading-6 font-medium text-secondary-foreground">
               {steps.map((step) => (
-                <li key={step}>{step}</li>
+                <li key={step}>{ui(step)}</li>
               ))}
             </ol>
           }
@@ -134,7 +136,7 @@ export const ScanContent = () => {
             isExpired={isExpired}
             onCopy={copyAuthUrl}
             onReload={fetchUrl}
-            reloadAriaLabel={'Reload sign-up QR code'}
+            reloadAriaLabel={ui('reloadSignUp')}
             logo={qrLogo}
           />
         </BalancedQrCard>
@@ -162,25 +164,18 @@ export const ScanContent = () => {
   );
 };
 export const ScanHeader = ({ isMobile, keychainName }: { isMobile: boolean; keychainName: string }) => {
+  const ui = useTranslations('Scan');
   return (
     <PageHeader>
       <PageTitle size="large">
-        {isMobile ? (
-          <>
-            {'Authorize '}
-            <span className="block text-brand">{'with keychain.'}</span>
-          </>
-        ) : (
-          <>
-            {'Scan QR '}
-            <span className="text-brand">{'with keychain.'}</span>
-          </>
-        )}
+        {ui.rich(isMobile ? 'authorizeTitle' : 'scanTitle', {
+          accent: (chunks) => <span className={isMobile ? 'block text-brand' : 'text-brand'}>{chunks}</span>,
+        })}
       </PageTitle>
       <PageSubtitle>
         {isMobile
-          ? `Tap below to open ${keychainName} and automatically configure your pubky.`
-          : `Use ${keychainName} and follow the instructions below.`}
+          ? ui('tapBelowToOpenKeychainnameAndAutomaticallyConfigure', { keychainName: String(keychainName) })
+          : ui('useKeychainnameAndFollowTheInstructionsBelow', { keychainName: String(keychainName) })}
       </PageSubtitle>
     </PageHeader>
   );

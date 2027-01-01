@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment } from 'react';
+import { useTranslations } from 'next-intl';
 import { splitMentions } from '@/libs/post/postMentions';
 import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { PostMentions } from '@/organisms/PostMentions/PostMentions';
@@ -22,13 +23,14 @@ interface LockTitleProps {
  * normal post text renders a mention. The link preview resolves the same keys (#2681).
  */
 export function LockTitle({ title, mentionClassName, interactive = true }: LockTitleProps) {
+  const ui = useTranslations('LockTitle');
   const segments = splitMentions(title, () => '');
   if (!segments.some((segment) => segment.isMention)) return <>{title}</>;
 
   const content = segments.map((segment, index) =>
     segment.isMention ? (
       <PostMentions key={index} data-type="mention" className={mentionClassName}>
-        {`pubky${segment.pubky}`}
+        {ui('pubkyPubky', { pubky: String(segment.pubky) })}
       </PostMentions>
     ) : (
       <Fragment key={index}>{segment.text}</Fragment>

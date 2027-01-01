@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Collapsible/Collapsible';
@@ -65,8 +66,6 @@ function LegalNumberedSection({ section, number }: { section: LegalSection; numb
   );
 }
 
-const CONTENTS_LABEL = 'Contents';
-
 function LegalContentsList({ sections }: { sections: LegalSection[] }) {
   return (
     <List as="ol" variant="none" className="ml-0 space-y-1.5">
@@ -83,16 +82,17 @@ function LegalContentsList({ sections }: { sections: LegalSection[] }) {
 
 /** Below `lg` the contents list is collapsed under a button, so the text starts right after the title. */
 function LegalContentsCollapsible({ sections }: { sections: LegalSection[] }) {
+  const productText = useTranslations('ProductCopy');
   return (
     <Collapsible className="flex flex-col gap-4 lg:hidden">
       <CollapsibleTrigger asChild>
         <Button variant="outline" className="w-full justify-between [&[data-state=open]>svg]:rotate-180">
-          {CONTENTS_LABEL}
+          {productText('contents')}
           <ChevronDown className="size-4 transition-transform" aria-hidden="true" />
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <nav aria-label={CONTENTS_LABEL}>
+        <nav aria-label={productText('contents')}>
           <LegalContentsList sections={sections} />
         </nav>
       </CollapsibleContent>
@@ -102,13 +102,14 @@ function LegalContentsCollapsible({ sections }: { sections: LegalSection[] }) {
 
 /** From `lg` the contents list sits beside the text and stays in view while it scrolls. */
 function LegalContentsSidebar({ sections }: { sections: LegalSection[] }) {
+  const productText = useTranslations('ProductCopy');
   return (
     <nav
-      aria-label={CONTENTS_LABEL}
+      aria-label={productText('contents')}
       className="hidden flex-col gap-3 lg:sticky lg:top-(--header-offset-main) lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--header-offset-main))] lg:overflow-y-auto lg:pb-6"
     >
       <Typography size="sm" className="text-muted-foreground">
-        {CONTENTS_LABEL}
+        {productText('contents')}
       </Typography>
       <LegalContentsList sections={sections} />
     </nav>
@@ -121,11 +122,20 @@ function LegalContentsSidebar({ sections }: { sections: LegalSection[] }) {
  * title, collapsed, on narrow screens and stays beside the text from `lg`.
  */
 export function LegalDocument({ title, effectiveDate, preamble, sections }: LegalDocumentProps) {
+  const ui = useTranslations('LegalDocument');
+  const format = useFormatter();
   return (
     <div className="grid w-full items-start gap-10 lg:grid-cols-2 xl:grid-cols-[minmax(0,588px)_minmax(320px,560px)] xl:justify-between">
       <PageHeader className="p-0 lg:col-start-1">
         <PageTitle>{title}</PageTitle>
-        <PageSubtitle as="p">{`Effective Date: ${effectiveDate}`}</PageSubtitle>
+        <PageSubtitle as="p">
+          {ui('effectiveDateEffectivedate', {
+            effectiveDate: format.dateTime(new Date(effectiveDate + 'T00:00:00Z'), {
+              dateStyle: 'long',
+              timeZone: 'UTC',
+            }),
+          })}
+        </PageSubtitle>
       </PageHeader>
       <LegalContentsCollapsible sections={sections} />
       <LegalContentsSidebar sections={sections} />

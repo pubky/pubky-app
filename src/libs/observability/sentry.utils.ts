@@ -4,6 +4,7 @@ import { AppError, hasAppErrorInCauseChain } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
+import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
   EMAIL_REDACTED,
@@ -154,10 +155,9 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
     reason:
       'The shared homeserver SSE subscribe (mute list and notification last_read) drops routinely (homeserver ' +
       'deploys, idle timeouts, mobile backgrounding) and HomeserverEventStreamCoordinator reconnects with backoff ' +
-      'by design. Connect failures reach here as ' +
-      'handleError → httpStatusCodeToError(500) → Err.server(INTERNAL_ERROR) tagged with the subscribe operation ' +
-      '(PUBKY-APP-11/1Y/6G/CX), or as Err.network(CONNECTION_FAILED) when the SDK cannot resolve the homeserver ' +
-      "from PKARR first ('PkarrError', @synonymdev/pubky >= 0.10). Auth/validation failures on the same operation and every other Homeserver " +
+      'by design. Connection failures (PUBKY-APP-11/1Y/6G/CX) and PKARR lookup failures are tagged as network ' +
+      'errors. Server failures on the same subscribe operation also use this rule. Auth and validation ' +
+      'failures on subscribe and failures on every other Homeserver ' +
       'operation stay reportable, and the coordinator reports a persistent outage once via its own operation ' +
       "('homeserverEventStreamExhausted') after HOMESERVER_EVENT_STREAM_FAILURE_ALERT_THRESHOLD.",
     matches: (error) =>
@@ -181,10 +181,10 @@ export function shouldDropAppErrorFromSentry(error: AppError): boolean {
  * Sentry's dedupe works per error object, not per cause chain, and a rule-dropped error was never
  * captured at all — so `beforeSend` re-applies both predicates to `hint.originalException`.
  *
- * Non-AppError exceptions are untouched: the once-per-chain contract only exists for `Err.*`.
+ * Both sinks also receive the original Error for a browser-injected throw.
  */
 export function shouldDropCapturedExceptionFromSentry(originalException: unknown): boolean {
-  if (!(originalException instanceof AppError)) return false;
+  if (!(originalException instanceof AppError)) return isFacebookNavigationBridgeError(originalException);
   return shouldDropAppErrorFromSentry(originalException) || hasAppErrorInCauseChain(originalException.cause);
 }
 

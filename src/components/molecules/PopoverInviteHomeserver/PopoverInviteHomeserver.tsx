@@ -1,4 +1,5 @@
 import { CircleHelp, Mail } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -12,6 +13,7 @@ interface PopoverInviteHomeserverProps {
   className?: React.HTMLAttributes<HTMLDivElement>['className'];
 }
 export function PopoverInviteHomeserver({ className = 'hover:bg-brand/10' }: PopoverInviteHomeserverProps) {
+  const ui = useTranslations('PopoverInviteHomeserver');
   return (
     <Popover hover>
       <PopoverTrigger asChild>
@@ -23,14 +25,13 @@ export function PopoverInviteHomeserver({ className = 'hover:bg-brand/10' }: Pop
         <Container className="flex-col gap-6 px-3 py-2">
           <Container className="flex-col gap-2">
             <Heading level={4} size="sm" className="text-popover-foreground">
-              Don&apos;t have an invite yet?
+              {ui('donTHaveAnInviteYet')}
             </Heading>
             <Typography size="sm" className="font-medium text-muted-foreground">
-              Ask the Pubky team for your invite code to access the Pubky homeserver.
+              {ui('askThePubkyTeamForYourInviteCode')}
             </Typography>
             <Typography size="sm" className="font-medium text-muted-foreground">
-              A homeserver is a storage provider that hosts your pubky-app-related data. Prefer to use another provider
-              or host yourself? Support for custom homeservers is coming soon.
+              {ui('aHomeserverIsAStorageProviderThatHosts')}
             </Typography>
           </Container>
           <Container className="flex-row gap-4">

@@ -26,6 +26,15 @@ export type TGenerateAuthUrlResult = {
   cancelAuthFlow: () => void;
   /** Drop resumable material only after the completed session has been persisted. */
   completeAuthFlow?: () => void;
+  /** Validated HTTP relay URL bound to this grant flow session. */
+  relay?: string;
+  /** Random non-secret attempt UUID preserved across reload/orphan resumption of this grant flow. */
+  flowId?: string;
+  /**
+   * In-memory X25519 private key matching `epk` on passkey sign-in attempts, used only to
+   * decrypt best-effort encrypted refusal report UX hints from Pubky Ring. Never persisted.
+   */
+  reportDecryptKey?: Uint8Array;
 };
 
 export type CancelableAuthApproval = {
@@ -79,6 +88,11 @@ export type THomeserverRequestParams = {
    * absence never reaches Sentry. Every other failure still rejects.
    */
   notFoundAsNull?: boolean;
+  /**
+   * DELETE only. Resolve without reporting an already absent file to Sentry.
+   * A 404 during credential refresh still rejects.
+   */
+  notFoundOk?: boolean;
   /**
    * The fence of the read-check-write this write belongs to (`HomeserverService.createWriteFence`).
    * A fenced write makes one attempt: its body was built from a read, so

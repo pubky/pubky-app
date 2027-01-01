@@ -264,6 +264,14 @@ vi.mock('@/controllers/file/file', () => ({
   },
 }));
 
+function backupMethodContinueButton(methodTitle: string) {
+  return page
+    .getByTestId('dialog-content')
+    .getByTestId('card')
+    .filter({ hasText: methodTitle })
+    .getByRole('button', { name: 'Continue' });
+}
+
 async function renderDialog(
   ui: ReactNode,
   viewport: { width: number; height: number },
@@ -320,7 +328,7 @@ describe('Welcome and backup dialogs — visual regression', () => {
       </VrtDialogChrome>,
       { viewport },
     );
-    await page.getByRole('button', { name: 'Continue' }).first().click();
+    await backupMethodContinueButton('Recovery phrase').click();
     await expect.element(page.getByTestId('dialog-title').filter({ hasText: 'Backup recovery phrase' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Reveal recovery phrase' })).toBeVisible();
     await matchVrtFrameScreenshot(`dialog-backup-phrase-hidden-${name}`);
@@ -334,7 +342,7 @@ describe('Welcome and backup dialogs — visual regression', () => {
       </VrtDialogChrome>,
       { viewport },
     );
-    await page.getByRole('button', { name: 'Continue' }).first().click();
+    await backupMethodContinueButton('Recovery phrase').click();
     await page.getByRole('button', { name: 'Reveal recovery phrase' }).click();
     await expect.element(page.getByText('alpha')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Hide recovery phrase' })).toBeVisible();
@@ -349,7 +357,7 @@ describe('Welcome and backup dialogs — visual regression', () => {
       </VrtDialogChrome>,
       { viewport },
     );
-    await page.getByRole('button', { name: 'Continue' }).nth(1).click();
+    await backupMethodContinueButton('Download encrypted file').click();
     await expect
       .element(page.getByTestId('dialog-title').filter({ hasText: 'Backup as encrypted file' }))
       .toBeVisible();
@@ -364,7 +372,7 @@ describe('Welcome and backup dialogs — visual regression', () => {
       </VrtDialogChrome>,
       { viewport },
     );
-    await page.getByRole('button', { name: 'Continue' }).nth(2).click();
+    await backupMethodContinueButton('Export to Pubky Ring').click();
     const exportTitle = page.getByTestId('dialog-title').filter({ hasText: 'Import recovery phrase' });
     await expect.element(viewport.width >= 1024 ? exportTitle.first() : exportTitle.last()).toBeVisible();
     await matchVrtFrameScreenshot(`dialog-backup-ring-export-${name}`);

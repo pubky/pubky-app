@@ -10,6 +10,8 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { IMAGE_UPLOAD_SIZE_LIMIT_KIND_CONTEXT_KEY } from '@/libs/image/imageUploadSizeLimit';
 import { getLockTeaserMaxLength, type TLockTeaser } from '@/libs/post/lockTeaser';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useCreateLockContent } from './useCreateLockContent';
 
 const mocks = vi.hoisted(() => ({
@@ -80,6 +82,26 @@ describe('useCreateLockContent', () => {
 
       const [{ attachments }] = mocks.createLockContent.mock.calls[0];
       expect(attachments).toEqual([photo, doc]);
+    });
+
+    it('uses the active language for a file size error returned by an in-flight publish', async () => {
+      const upload = Promise.withResolvers<never>();
+      mocks.createLockContent.mockReturnValueOnce(upload.promise);
+      const { result, rerender } = renderHook(() => useCreateLockContent(params([makeFile('image.gif', 'image/gif')])));
+      let publishing: ReturnType<typeof result.current.publish>;
+      act(() => {
+        publishing = result.current.publish();
+      });
+      await waitFor(() => expect(mocks.createLockContent).toHaveBeenCalled());
+      switchTestTranslationsToSpanish();
+      rerender();
+      await act(async () => {
+        upload.reject(sanitizationError('gif'));
+        expect(await publishing).toEqual({
+          status: 'failed',
+          description: expect.stringContaining(spanish.ImageUpload.gif.split('{maxSize}')[0]),
+        });
+      });
     });
 
     it('fails with the size-limit message and posts no announcement when an image cannot be brought under the cap', async () => {

@@ -21,6 +21,7 @@ vi.mock('@/atoms/Button/Button', () => {
       size,
       style,
       'aria-label': aria,
+      'data-cy': dataCy,
       'aria-pressed': ariaPressed,
     }: {
       children: React.ReactNode;
@@ -31,6 +32,7 @@ vi.mock('@/atoms/Button/Button', () => {
       size?: string;
       style?: React.CSSProperties;
       'aria-label'?: string;
+      'data-cy'?: string;
       'aria-pressed'?: boolean;
     }) => (
       <button
@@ -40,6 +42,7 @@ vi.mock('@/atoms/Button/Button', () => {
         data-variant={variant}
         data-size={size}
         style={style}
+        data-cy={dataCy}
         aria-label={aria}
         aria-pressed={ariaPressed}
       >
@@ -105,6 +108,18 @@ describe('PostInputActionBar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseIsMobile.mockReturnValue(false);
+  });
+
+  it('keeps the submit selector when the label or posting state changes', () => {
+    const { rerender } = render(
+      <PostInputActionBar hideArticleButton submitMode="reply" postButtonLabel="Responder" />,
+    );
+    expect(screen.getByRole('button', { name: 'Responder' })).toHaveAttribute('data-cy', 'post-input-action-bar-reply');
+    rerender(<PostInputActionBar hideArticleButton submitMode="reply" isSubmitting />);
+    expect(screen.getByRole('button', { name: 'Posting...' })).toHaveAttribute(
+      'data-cy',
+      'post-input-action-bar-reply',
+    );
   });
 
   it('renders all action buttons with aria labels', () => {

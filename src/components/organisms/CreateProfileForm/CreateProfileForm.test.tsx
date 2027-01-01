@@ -99,7 +99,8 @@ vi.mock('@/controllers/file/file', () => ({
     commitCreate: vi.fn(),
   },
 }));
-vi.mock('@/pipes/user/user.validator', () => ({
+vi.mock('@/pipes/user/user.validator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/pipes/user/user.validator')>()),
   UserValidator: {
     check: vi.fn(),
   },

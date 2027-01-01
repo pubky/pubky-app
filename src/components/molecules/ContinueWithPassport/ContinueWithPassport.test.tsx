@@ -133,4 +133,18 @@ describe('ContinueWithPassport', () => {
     fireEvent.click(button);
     expect(onContinue).not.toHaveBeenCalled();
   });
+
+  it('locks the button when disabled without switching to the Passport pending label', () => {
+    const onContinue = vi.fn();
+    render(<ContinueWithPassport onContinue={onContinue} isPending={false} disabled />);
+
+    const button = screen.getByTestId('continue-with-google');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'false');
+    expect(button).toHaveTextContent('Continue with Google');
+    expect(screen.getByRole('button', { name: HELP_LABEL })).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
 });

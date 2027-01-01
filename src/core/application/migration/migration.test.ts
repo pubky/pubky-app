@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookmarkApplication } from '@/application/bookmark/bookmark';
+import { DraftApplication } from '@/application/draft/draft';
 import { FeedApplication } from '@/application/feed/feed';
 import { MuteApplication } from '@/application/mute/mute';
 import { SettingsApplication } from '@/application/settings/settings';
+import { Logger } from '@/libs/logger/logger';
 import { FeedModel } from '@/models/feed/feed';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import type { Pubky } from '@/models/models.types';
@@ -18,10 +20,12 @@ const TEST_PUBKY = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo' as Pub
 
 describe('MigrationApplication', () => {
   let fetchBookmarksSpy: ReturnType<typeof vi.spyOn>;
+  let fetchDraftsSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     fetchBookmarksSpy = vi.spyOn(BookmarkApplication, 'fetchBookmarks').mockResolvedValue([]);
+    fetchDraftsSpy = vi.spyOn(DraftApplication, 'fetchDrafts').mockResolvedValue();
   });
 
   afterEach(() => {
@@ -29,7 +33,7 @@ describe('MigrationApplication', () => {
   });
 
   describe('resync', () => {
-    it('should fetch muted users, feeds, settings and bookmarks in parallel, and return settings', async () => {
+    it('should fetch muted users, feeds, settings, bookmarks and drafts in parallel, and return settings', async () => {
       const mockMutedUsers = ['muted-1', 'muted-2'] as Pubky[];
       const mockFeeds = [{ id: 'feed-1' }] as FeedModelSchema[];
       const mockSettings = { version: 1, updatedAt: 123 } as SettingsState;
@@ -45,10 +49,11 @@ describe('MigrationApplication', () => {
       expect(fetchFeedsSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent: undefined });
       expect(initSettingsSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, mockLocalSettings);
       expect(fetchBookmarksSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent: undefined });
+      expect(fetchDraftsSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent: undefined });
       expect(result).toBe(mockSettings);
     });
 
-    it('passes the account guard to every private fetch: mutes, feeds and bookmarks', async () => {
+    it('passes the account guard to every private fetch: mutes, feeds, bookmarks and drafts', async () => {
       const fetchMutedSpy = vi.spyOn(MuteApplication, 'fetchMutedUsers').mockResolvedValue([]);
       const fetchFeedsSpy = vi.spyOn(FeedApplication, 'fetchFeeds').mockResolvedValue([]);
       vi.spyOn(SettingsApplication, 'initializeSettings').mockResolvedValue(null);
@@ -59,6 +64,7 @@ describe('MigrationApplication', () => {
       expect(fetchMutedSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent });
       expect(fetchFeedsSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent });
       expect(fetchBookmarksSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent });
+      expect(fetchDraftsSpy).toHaveBeenCalledExactlyOnceWith(TEST_PUBKY, { isCurrent });
     });
 
     describe('with the real feed fetch', () => {
@@ -100,16 +106,30 @@ describe('MigrationApplication', () => {
       });
     });
 
-    it('still returns the settings when the bookmarks fetch fails', async () => {
+    it('still returns the settings when the bookmarks or drafts fetch fails', async () => {
+      vi.spyOn(Logger, 'warn').mockImplementation(() => {});
       const mockSettings = { version: 2, updatedAt: 456 } as SettingsState;
       vi.spyOn(MuteApplication, 'fetchMutedUsers').mockResolvedValue([]);
       vi.spyOn(FeedApplication, 'fetchFeeds').mockResolvedValue([]);
       vi.spyOn(SettingsApplication, 'initializeSettings').mockResolvedValue(mockSettings);
       fetchBookmarksSpy.mockRejectedValue(new Error('bookmarks-500'));
+      fetchDraftsSpy.mockRejectedValue(new Error('drafts-500'));
 
       const result = await MigrationApplication.resync(TEST_PUBKY, { version: 3, updatedAt: 300 } as SettingsState);
 
       expect(result).toBe(mockSettings);
+    });
+
+    it('returns the settings without waiting for the drafts fetch', async () => {
+      const mockSettings = { version: 2, updatedAt: 456 } as SettingsState;
+      vi.spyOn(MuteApplication, 'fetchMutedUsers').mockResolvedValue([]);
+      vi.spyOn(FeedApplication, 'fetchFeeds').mockResolvedValue([]);
+      vi.spyOn(SettingsApplication, 'initializeSettings').mockResolvedValue(mockSettings);
+      fetchDraftsSpy.mockReturnValue(new Promise(() => {}));
+
+      await expect(
+        MigrationApplication.resync(TEST_PUBKY, { version: 3, updatedAt: 300 } as SettingsState),
+      ).resolves.toBe(mockSettings);
     });
 
     it('should return null when initializeSettings returns null', async () => {

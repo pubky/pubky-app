@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, Ref } from 'react';
 import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
 import type { TagsLayout } from '@/organisms/PostMain/PostMain.types';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
@@ -8,6 +8,14 @@ export type PostInputVariant =
   | typeof POST_INPUT_VARIANT.POST
   | typeof POST_INPUT_VARIANT.REPOST
   | typeof POST_INPUT_VARIANT.EDIT;
+
+/** What a dialog asks of its composer before it closes. */
+export type PostInputDraftActions = {
+  /** Reads the article title and body as typed, ahead of the debounce that reports them. */
+  hasContent: () => boolean;
+  save: () => Promise<boolean>;
+  discard: () => Promise<void>;
+};
 
 export type EditLock = {
   lockUrl: string;
@@ -52,14 +60,20 @@ interface PostInputBaseProps {
   ) => void;
   /** Callback when article mode changes */
   onArticleModeChange?: (isArticle: boolean) => void;
+  /** Leaves the article fullscreen toggle out of the action bar, for a host dialog that shows it in its header. */
+  hideFullscreenToggle?: boolean;
   /** Fires when the lock switch flips, so the compose dialog can retitle itself. */
   onLockModeChange?: (isLockEnabled: boolean) => void;
+  /** Fires when a write or sign-in starts or ends, so a host dialog can disable its own controls meanwhile. */
+  onSubmittingChange?: (isSubmitting: boolean) => void;
   /** Data Cy for the post input */
   dataCy?: string;
   /** ID to access the post input */
   id?: string;
   /** Overrides the inherited feed layout for surface-specific presentation such as dialogs. */
   layoutOverride?: TagsLayout;
+  /** Lets a dialog save the composer as a draft, or drop its autosave, before it closes. */
+  draftActionsRef?: Ref<PostInputDraftActions>;
   /**
    * Whether to auto-focus textarea element on mount.
    *

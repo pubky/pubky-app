@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -47,6 +48,7 @@ export function SearchPeople() {
 
 /** Inner data-driven body — only mounted with a non-empty tag list. */
 function SearchPeopleContent({ tags, reach }: { tags: string[]; reach?: NexusSearchReach }) {
+  const ui = useTranslations('SearchPeople');
   const [isExpanded, setIsExpanded] = useState(false);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { toggleFollow, isUserLoading } = useFollowUser();
@@ -56,7 +58,7 @@ function SearchPeopleContent({ tags, reach }: { tags: string[]; reach?: NexusSea
     onError: () => {
       toast({
         variant: 'error',
-        description: 'Failed to load people. Please try again.',
+        description: ui('failedToLoadPeoplePleaseTryAgain'),
       });
     },
   });
@@ -79,11 +81,11 @@ function SearchPeopleContent({ tags, reach }: { tags: string[]; reach?: NexusSea
     <Container overrideDefaults data-cy="search-people-section" className="flex w-full flex-col gap-4">
       <Container overrideDefaults className="flex items-center justify-between gap-3">
         <Heading level={2} size="lg" className="font-light text-muted-foreground">
-          {'People'}
+          {ui('people')}
         </Heading>
         {showSeeAll && (
           <Button variant="secondary" size="sm" data-cy="search-people-see-all" onClick={() => setIsExpanded(true)}>
-            {'See all'}
+            {ui('seeAll')}
           </Button>
         )}
       </Container>
@@ -115,7 +117,7 @@ function SearchPeopleContent({ tags, reach }: { tags: string[]; reach?: NexusSea
             disabled={loadingMore}
           >
             {loadingMore && <Loader2 className="size-4 animate-spin" />}
-            {'Show more'}
+            {ui('showMore')}
           </Button>
         </Container>
       )}

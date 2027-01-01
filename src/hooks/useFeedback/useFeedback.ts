@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { postJson } from '@/libs/api/client-request';
 import { Logger } from '@/libs/logger/logger';
 import { toast } from '@/molecules/Toaster/toast';
@@ -21,6 +24,8 @@ import { toast } from '@/molecules/Toaster/toast';
  * @returns reset - Resets all state to initial values
  */
 export function useFeedback() {
+  const errorText = useAsyncTranslations('ActionErrors');
+  const ui = useTranslations('useFeedback');
   const { currentUserPubky, userDetails } = useCurrentUserProfile();
   const [feedback, setFeedback] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,7 +42,7 @@ export function useFeedback() {
     if (isSubmitting) return;
 
     if (!currentUserPubky || !userDetails?.name) {
-      toast({ variant: 'error', description: 'Could not load profile' });
+      toast({ variant: 'error', description: ui('couldNotLoadProfile') });
       return;
     }
 
@@ -55,7 +60,7 @@ export function useFeedback() {
       Logger.error('Error submitting feedback:', error);
       toast({
         variant: 'error',
-        description: error instanceof Error ? error.message : 'Could not submit feedback. Try again.',
+        description: actionErrorMessage(error, ui('couldNotSubmitFeedbackTryAgain'), errorText),
       });
     } finally {
       setIsSubmitting(false);

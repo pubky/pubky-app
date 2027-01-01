@@ -28,6 +28,11 @@ const LOCK_CONTENT_BY_KIND: Record<TLockContentKind, TLockContentDisplay> = {
  * `LockedPostCard`, `DialogPayToUnlock` and the text previews share. A lock that saved no kind (one from
  * before #2433) or a kind this build does not know reads as generic content.
  */
-export function getLockContentDisplay(kind?: string): TLockContentDisplay {
-  return isLockContentKind(kind) ? LOCK_CONTENT_BY_KIND[kind] : GENERIC_LOCK_CONTENT;
+export type PostPreviewTranslator = (key: 'content' | 'article' | 'image' | 'video' | 'file' | 'deleted') => string;
+
+export function getLockContentDisplay(kind?: string, translate?: PostPreviewTranslator): TLockContentDisplay {
+  const display = isLockContentKind(kind) ? LOCK_CONTENT_BY_KIND[kind] : GENERIC_LOCK_CONTENT;
+  if (!translate) return display;
+  const key = isLockContentKind(kind) && kind !== 'note' && kind !== 'link' ? kind : 'content';
+  return { ...display, title: translate(key) };
 }

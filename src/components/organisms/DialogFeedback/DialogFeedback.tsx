@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent } from '@/atoms/Dialog/Dialog';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
@@ -11,6 +12,7 @@ import { DialogFeedbackContent } from './DialogFeedbackContent/DialogFeedbackCon
 import { DialogFeedbackSuccess } from './DialogFeedbackSuccess/DialogFeedbackSuccess';
 
 export function DialogFeedback({ open, onOpenChange }: DialogFeedbackProps) {
+  const dialogFeedbackContentText = useTranslations('DialogFeedbackContent');
   const { currentUserPubky } = useCurrentUserProfile();
   const { feedback, handleChange, submit, isSubmitting, isSuccess, hasContent, reset } = useFeedback();
   const { showConfirmDialog, setShowConfirmDialog, handleOpenChange, handleDiscard } = useConfirmableDialog({
@@ -32,7 +34,7 @@ export function DialogFeedback({ open, onOpenChange }: DialogFeedbackProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent avoidKeyboard className="w-2xl" hiddenTitle="Provide Feedback">
+      <DialogContent avoidKeyboard className="w-2xl" hiddenTitle={dialogFeedbackContentText('provideFeedback')}>
         {isSuccess ? (
           <DialogFeedbackSuccess onOpenChange={onOpenChange} />
         ) : (

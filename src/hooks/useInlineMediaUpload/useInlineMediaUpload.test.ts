@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { buildFile } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -528,6 +529,31 @@ describe('useInlineMediaUpload', () => {
         expect(FileController.commitDelete).toHaveBeenCalledWith({ fileUris: [fileUri('A')] });
       });
       expect(mockRevokeObjectURL).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets a cleanup that runs after its own on unmount still read the staged files', async () => {
+      // The composer's autosave is such a cleanup: it saves the article, and its images, as the composer unmounts
+      const latest: { media?: ReturnType<typeof useInlineMediaUpload>; body: string } = { body: '' };
+      let seen: ReturnType<ReturnType<typeof useInlineMediaUpload>['getReferencedFiles']> = [];
+      const { result, unmount } = renderHook(() => {
+        latest.media = useInlineMediaUpload({ enabled: true, authorPubky: PUBKY, getInlineBudget: () => 9 });
+        useEffect(
+          () => () => {
+            seen = latest.media?.getReferencedFiles(latest.body) ?? [];
+          },
+          [],
+        );
+        return latest.media;
+      });
+      const uri = await stage(result);
+      latest.body = `![](${uri})`;
+
+      unmount();
+
+      expect(seen).toEqual([{ uri, file: expect.any(File) }]);
+      await waitFor(() => {
+        expect(mockRevokeObjectURL).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('discards the session when article mode is disabled', async () => {

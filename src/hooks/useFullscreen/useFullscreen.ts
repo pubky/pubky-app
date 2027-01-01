@@ -1,6 +1,7 @@
 'use client';
 
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { toast } from '@/molecules/Toaster/toast';
 
 interface UseFullscreenOptions {
@@ -32,6 +33,7 @@ interface UseFullscreenReturn {
  * dialog that offered the control, or publishing out of article mode, never leaves the page stuck.
  */
 export function useFullscreen({ enabled = true }: UseFullscreenOptions = {}): UseFullscreenReturn {
+  const ui = useTranslations('useFullscreen');
   // Both start false so the server render and the first client render agree; the effect reads the browser.
   const [isSupported, setIsSupported] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -78,7 +80,7 @@ export function useFullscreen({ enabled = true }: UseFullscreenOptions = {}): Us
     } catch {
       toast({
         variant: 'error',
-        description: leaving ? 'Could not exit fullscreen.' : 'Could not enter fullscreen.',
+        description: leaving ? ui('couldNotExitFullscreen') : ui('couldNotEnterFullscreen'),
       });
     }
   };

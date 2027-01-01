@@ -1,10 +1,10 @@
 import { ShopMetadataController } from '@/controllers/shop-metadata/shop-metadata';
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { localizedMetadata } from '@/i18n/metadata';
 
 export async function generateMetadata({ params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
   const preview = await ShopMetadataController.fetch(path);
-  const { title, description, openGraph, twitter, alternates } = Metadata({
+  const { title, description, openGraph, twitter, alternates } = await localizedMetadata({
     ...preview,
     siteName: 'Pubky Market',
   });

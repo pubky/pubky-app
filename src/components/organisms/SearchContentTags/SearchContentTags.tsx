@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { useContentSearchTags } from '@/hooks/useContentSearchTags/useContentSearchTags';
@@ -16,6 +17,7 @@ import { PostTag } from '@/molecules/PostTag/PostTag';
  * without matches (Nexus indexes tags by prefix, so a query can settle empty).
  */
 export function SearchContentTags() {
+  const ui = useTranslations('SearchContentTags');
   const criteria = useSearchCriteria();
   const { tags } = useContentSearchTags(criteria.mode === 'content' ? criteria.query : null);
   const { addTagToSearch } = useTagSearch();
@@ -27,7 +29,7 @@ export function SearchContentTags() {
   return (
     <Container overrideDefaults data-cy="search-content-tags-section" className="flex w-full flex-col gap-4">
       <Heading level={2} size="lg" className="font-light text-muted-foreground">
-        {'Tags'}
+        {ui('tags')}
       </Heading>
       <Container overrideDefaults className="flex flex-wrap gap-2">
         {tags.map((tag) => (

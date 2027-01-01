@@ -12,6 +12,7 @@ import {
   Tag,
   UsersRound,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { PROFILE_PAGE_TYPES, type ProfilePageType } from '@/app/profile/types';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { UsersRound2 } from '@/icons';
@@ -28,53 +29,53 @@ export interface ProfileMenuItem {
 export const PROFILE_MENU_ITEMS: ProfileMenuItem[] = [
   {
     icon: CircleUserRound,
-    label: 'Profile',
+    label: 'profile',
     pageType: PROFILE_PAGE_TYPES.PROFILE,
   },
   {
     icon: Bell,
-    label: 'Notifications',
+    label: 'notifications',
     pageType: PROFILE_PAGE_TYPES.NOTIFICATIONS,
     ownProfileOnly: true, // Notifications only make sense for logged-in user
   },
   {
     icon: StickyNote,
-    label: 'Posts',
+    label: 'posts',
     pageType: PROFILE_PAGE_TYPES.POSTS,
   },
   {
     icon: MessageCircle,
-    label: 'Replies',
+    label: 'replies',
     pageType: PROFILE_PAGE_TYPES.REPLIES,
   },
   {
     icon: UsersRound,
-    label: 'Followers',
+    label: 'followers',
     pageType: PROFILE_PAGE_TYPES.FOLLOWERS,
   },
   {
     icon: UsersRound2,
-    label: 'Following',
+    label: 'following',
     pageType: PROFILE_PAGE_TYPES.FOLLOWING,
   },
   {
     icon: HeartHandshake,
-    label: 'Friends',
+    label: 'friends',
     pageType: PROFILE_PAGE_TYPES.FRIENDS,
   },
   {
     icon: Tag,
-    label: 'Tagged',
+    label: 'tagged',
     pageType: PROFILE_PAGE_TYPES.UNIQUE_TAGS,
   },
   {
     icon: Library,
-    label: 'Collections',
+    label: 'collections',
     pageType: PROFILE_PAGE_TYPES.COLLECTIONS,
   },
   {
     icon: LockOpen,
-    label: 'Unlocked',
+    label: 'unlocked',
     pageType: PROFILE_PAGE_TYPES.UNLOCKED,
     ownProfileOnly: true, // The content lives in the reader's own /priv
   },
@@ -93,13 +94,13 @@ export interface ProfilePageMobileMenuProps {
  * Owns profile-specific semantics:
  * - Filters items via `isOwnProfile` (e.g. hides Notifications on other users).
  * - Wraps click handlers with `requireAuth` for unauthenticated users.
- * - Uses raw English labels (no i18n sweep yet).
  *
  * Forwards a ref to the underlying `MobileTabBar` root so a parent layout can
  * measure the sticky menu (e.g. to align scroll targets below it).
  */
 export const ProfilePageMobileMenu = forwardRef<HTMLDivElement, ProfilePageMobileMenuProps>(
   function ProfilePageMobileMenu({ activePage, onPageChangeAction, isOwnProfile = true }, ref) {
+    const navigation = useTranslations('ProfileNavigation');
     const { requireAuth } = useRequireAuth();
 
     const visibleItems = PROFILE_MENU_ITEMS.filter((item) => !item.ownProfileOnly || isOwnProfile);
@@ -107,7 +108,7 @@ export const ProfilePageMobileMenu = forwardRef<HTMLDivElement, ProfilePageMobil
     const items: MobileTabBarItem[] = visibleItems.map((item) => ({
       key: item.pageType,
       icon: item.icon,
-      label: item.label,
+      label: navigation(item.label),
       isActive: item.pageType === activePage,
       onSelect: () => requireAuth(() => onPageChangeAction(item.pageType)),
       dataCy: `profile-mobile-tab-${item.pageType}`,

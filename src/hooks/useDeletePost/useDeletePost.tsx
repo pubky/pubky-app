@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { LocksController } from '@/controllers/locks/locks';
 import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -21,11 +22,12 @@ function isLocksAuthFailure(error: unknown): boolean {
 }
 
 /** Null unless the Lock Server refused the lock deletion; a rejected Locks session needs a sign-in, not a retry. */
-function lockFailureDescription(error: unknown): string | null {
+function lockFailureDescription(
+  error: unknown,
+  ui: ReturnType<typeof useTranslations<'useDeletePost'>>,
+): string | null {
   if (!isAppError(error) || error.service !== ErrorService.Locks) return null;
-  return isLocksAuthFailure(error)
-    ? 'Sign in to the Lock Server to delete this post.'
-    : 'Could not delete the locked content. Try again.';
+  return isLocksAuthFailure(error) ? ui('locksSignIn') : ui('lockFailed');
 }
 
 /**
@@ -49,6 +51,7 @@ function lockFailureDescription(error: unknown): string | null {
  * ```
  */
 export function useDeletePost(options?: UseDeletePostOptions): UseDeletePostResult {
+  const ui = useTranslations('useDeletePost');
   const [isDeleting, setIsDeleting] = useState(false);
   const [needsLocksSignIn, setNeedsLocksSignIn] = useState(false);
   const inFlight = useRef(false);
@@ -58,8 +61,8 @@ export function useDeletePost(options?: UseDeletePostOptions): UseDeletePostResu
   // Resolve toast copy with caller overrides so callers like CollectionCard /
   // CollectionHero can swap in collection-specific copy without forking the hook.
   // Missing fields fall back to the generic `toast.post.*` strings.
-  const deletedTitle = options?.toastMessages?.deleted ?? 'Post deleted';
-  const deleteFailedDesc = options?.toastMessages?.deleteFailed ?? 'Could not delete post. Try again.';
+  const deletedTitle = options?.toastMessages?.deleted ?? ui('postDeleted');
+  const deleteFailedDesc = options?.toastMessages?.deleteFailed ?? ui('failed');
 
   const deletePost = async (postId: string) => {
     if (inFlight.current) {
@@ -72,7 +75,7 @@ export function useDeletePost(options?: UseDeletePostOptions): UseDeletePostResu
       Logger.error('[useDeletePost] Invalid post ID provided', { postId });
       toast({
         variant: 'error',
-        description: 'Invalid post. Try again.',
+        description: ui('invalidPostTryAgain'),
       });
       return false;
     }
@@ -131,7 +134,7 @@ export function useDeletePost(options?: UseDeletePostOptions): UseDeletePostResu
       setNeedsLocksSignIn(isLocksAuthFailure(error));
       toast({
         variant: 'error',
-        description: lockFailureDescription(error) ?? deleteFailedDesc,
+        description: lockFailureDescription(error, ui) ?? deleteFailedDesc,
       });
       return false;
     } finally {

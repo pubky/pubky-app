@@ -23,10 +23,12 @@ interaction tests for those).
 - Reference example: `src/test/vrt/feed/Home.vrt.test.tsx`.
 - Run one browser only: `npx vitest run --project "vrt (chromium)"` (CI runs one
   job per browser this way).
-- `patches/@vitest+browser+*.patch` (applied by `patch-package` on install) clears
-  the `toMatchScreenshot` stability timer once a capture settles. Upstream leaves
-  it running, so the last capture in a run kept the Node process alive and every
-  `npm run test:vrt` ended with a 10s `close timed out` wait. Drop the patch once
+- `patches/@vitest+browser+*.patch` (applied by `patch-package` on install) bounds
+  two orchestrator waits upstream leaves open-ended: the tester iframe `load` in
+  `prepareIframe` and the post-`ack:` `response:` wait in `sendEventToIframe`.
+  When a starved browser never fires either, the run hangs forever with no output
+  (seen on macOS WebKit CI); the patch turns it into a fast, attributed per-file
+  failure. Upstream: vitest-dev/vitest#11243 and #10791. Drop the patch once
   `@vitest/browser` ships the fix.
 
 ## Writing a test

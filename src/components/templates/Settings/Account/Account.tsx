@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LockKeyhole, LogOut, Pencil, Trash2, UserRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { useSignOut } from '@/hooks/useSignOut/useSignOut';
 import { SettingsDivider } from '@/molecules/Settings/SettingsDivider/SettingsDivider';
@@ -11,6 +12,7 @@ import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/Se
 import { DialogDeleteAccount } from '@/organisms/Settings/DialogDeleteAccount/DialogDeleteAccount';
 
 export function Account() {
+  const ui = useTranslations('Account');
   const router = useRouter();
   const { handleSignOut, isLoading: loadingSignOut } = useSignOut();
   const [disposableAccount] = useState(false);
@@ -23,11 +25,11 @@ export function Account() {
   };
   return (
     <>
-      <SettingsSectionCard icon={UserRound} title={'Account'}>
+      <SettingsSectionCard icon={UserRound} title={ui('account')}>
         <SettingsSection
-          title={'Sign out from Pubky'}
-          description={'Sign out to protect your account from unauthorized access.'}
-          buttonText={loadingSignOut ? 'Signing out...' : 'Sign out'}
+          title={ui('signOutFromPubky')}
+          description={ui('signOutToProtectYourAccountFromUnauthorized')}
+          buttonText={loadingSignOut ? ui('signingOut') : ui('signOut')}
           buttonIcon={LogOut}
           buttonId="sign-out-btn"
           buttonDisabled={loadingSignOut}
@@ -37,9 +39,9 @@ export function Account() {
         <SettingsDivider />
 
         <SettingsSection
-          title={'Edit your profile'}
-          description={'Update your bio or user picture, so friends can find you easier.'}
-          buttonText={'Edit profile'}
+          title={ui('editYourProfile')}
+          description={ui('updateYourBioOrUserPictureSoFriends')}
+          buttonText={ui('editProfile')}
           buttonIcon={Pencil}
           buttonId="edit-profile-btn"
           buttonOnClick={handleEditProfile}
@@ -48,13 +50,13 @@ export function Account() {
         <SettingsDivider />
 
         <SettingsSection
-          title={'Backup your account'}
+          title={ui('backupYourAccount')}
           description={
             disposableAccount
-              ? 'Without a backup you lose your account if you close your browser!'
-              : 'You have already completed the backup, or closed your browser before doing so. Your recovery file and seed phrase have been deleted.'
+              ? ui('withoutABackupYouLoseYourAccountIf')
+              : ui('youHaveAlreadyCompletedTheBackupOrClosed')
           }
-          buttonText={'Back up'}
+          buttonText={ui('backUp')}
           buttonIcon={LockKeyhole}
           buttonId="backup-account-btn"
           buttonDisabled={!disposableAccount}
@@ -64,11 +66,9 @@ export function Account() {
         <SettingsDivider />
 
         <SettingsSection
-          title={'Delete your account'}
-          description={
-            'Deleting your account will remove all of your posts, tags, profile information, contacts, custom streams, and settings or preferences.'
-          }
-          buttonText={'Delete Account'}
+          title={ui('deleteYourAccount')}
+          description={ui('deletingYourAccountWillRemoveAllOfYour')}
+          buttonText={ui('deleteAccount')}
           buttonIcon={Trash2}
           buttonId="delete-account-btn"
           buttonVariant="destructive"

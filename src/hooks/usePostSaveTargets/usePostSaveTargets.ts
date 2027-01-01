@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { DEFAULT_COLLECTION_LAYOUT } from '@/config/collections';
 import { PostController } from '@/controllers/post/post';
 import {
@@ -10,7 +11,8 @@ import {
 import { useBookmark } from '@/hooks/useBookmark/useBookmark';
 import { usePostCollections } from '@/hooks/usePostCollections/usePostCollections';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { parseCompositeId } from '@/models/models.utils';
 import { toast } from '@/molecules/Toaster/toast';
@@ -58,6 +60,8 @@ type UsePostSaveTargetsResult = {
 };
 
 export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOptions = {}): UsePostSaveTargetsResult {
+  const errorText = useAsyncTranslations('ActionErrors');
+  const ui = useTranslations('usePostSaveTargets');
   const isPickerOpen = options.isPickerOpen ?? false;
   const { waitForAuth } = useRequireAuth(options.isPickerOpen ?? true);
   const pending = useRef(new Set<string>());
@@ -81,7 +85,7 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
     loadMore: loadMoreCollections,
   } = useAuthoredCollectionsPagination({
     enabled: isPickerOpen,
-    onError: () => toast({ variant: 'error', description: 'Failed to load collections.' }),
+    onError: () => toast({ variant: 'error', description: ui('failedToLoadCollections') }),
   });
   // The paginator's first page counts as busy too: while it is in flight the
   // picker must not arm its scroll sentinel, or a scroll would start a second
@@ -145,14 +149,14 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
         shouldAdd: !target.isSaved,
       });
       toast({
-        title: target.isSaved ? 'Post removed from collection.' : 'Post added to collection.',
+        title: target.isSaved ? ui('postRemovedFromCollection') : ui('postAddedToCollection'),
       });
       return true;
     } catch (error) {
       Logger.error('[usePostSaveTargets] Failed to update collection membership', { error, collectionId, postId });
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : 'Failed to update collection.',
+        description: actionErrorMessage(error, ui('failedToUpdateCollection'), errorText),
       });
       return false;
     } finally {
@@ -184,14 +188,14 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
         layout: DEFAULT_COLLECTION_LAYOUT,
       });
       toast({
-        title: 'Collection created and post saved.',
+        title: ui('collectionCreatedAndPostSaved'),
       });
       return true;
     } catch (error) {
       Logger.error('[usePostSaveTargets] Failed to create collection', { error, postId });
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : 'Failed to create collection.',
+        description: actionErrorMessage(error, ui('failedToCreateCollection'), errorText),
       });
       return false;
     } finally {

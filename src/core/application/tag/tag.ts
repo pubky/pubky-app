@@ -1,8 +1,7 @@
 import { TagKind, type TCreateTagListInput, type TDeleteTagInput } from '@/application/tag/tag.types';
 import { createTagMutationId } from '@/application/tag/tag.utils';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
-import { AppError } from '@/libs/error/error';
-import { AuthErrorCode, ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
@@ -93,9 +92,7 @@ export class TagApplication {
             context: { taggedKind, taggedId, taggerId },
           });
         }
-        await HomeserverService.request({ method: HttpMethod.DELETE, url: tagUri }).catch((error: unknown) => {
-          if (!(error instanceof AppError && error.code === ClientErrorCode.NOT_FOUND)) throw error;
-        });
+        await HomeserverService.request({ method: HttpMethod.DELETE, url: tagUri, notFoundOk: true });
       }
     } catch (error) {
       // The restored tag keeps the address that failed, so the next attempt needs no Nexus round trip.

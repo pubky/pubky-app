@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
 import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
@@ -34,16 +35,17 @@ export function ContextualBanner({
   isGooglePending = false,
   className,
 }: ContextualBannerProps) {
+  const ui = useTranslations('ContextualBanner');
   const showProviderIcons = isPassportAppleEnabled() && !isGooglePending;
   const googleLabel = isGooglePending
-    ? 'Waiting for Passport...'
+    ? ui('waitingForPassport')
     : showProviderIcons
-      ? 'Continue with Google or Apple'
-      : 'Continue with Google';
+      ? ui('continueWithGoogleOrApple')
+      : ui('continueWithGoogle');
 
   return (
     <section
-      aria-label="Join Pubky"
+      aria-label={ui('joinPubky')}
       data-slot="contextual-banner"
       data-testid="contextual-banner"
       className={cn('pointer-events-none fixed inset-x-0 bottom-18 z-40 sm:bottom-20 lg:bottom-0', className)}
@@ -73,10 +75,10 @@ export function ContextualBanner({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button asChild variant="dark-outline" className={OUTLINE_BUTTON_CLASS}>
-              <Link href={joinHref}>{'Join Pubky'}</Link>
+              <Link href={joinHref}>{ui('joinPubky')}</Link>
             </Button>
             <Button asChild variant="dark-outline" className={OUTLINE_BUTTON_CLASS}>
-              <Link href={signInHref}>{'Sign in'}</Link>
+              <Link href={signInHref}>{ui('signIn')}</Link>
             </Button>
             {onContinueWithGoogle && (
               <>
@@ -98,7 +100,7 @@ export function ContextualBanner({
                 >
                   {showProviderIcons ? (
                     <>
-                      <span className="hidden sm:inline">{'Continue with'}</span>
+                      <span className="hidden sm:inline">{ui('continueWith')}</span>
                       <Google className="size-4" aria-hidden="true" />
                       <Apple className="size-4 text-foreground" aria-hidden="true" />
                     </>

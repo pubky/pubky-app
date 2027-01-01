@@ -92,6 +92,25 @@ describe('useConfirmableDialog', () => {
     expect(result.current.showConfirmDialog).toBe(false);
   });
 
+  it('does not show confirm dialog for markup-only content', () => {
+    const { result } = renderHook(() =>
+      useConfirmableDialog({
+        onClose: mockOnClose,
+      }),
+    );
+
+    act(() => {
+      result.current.handleContentChange('<b />', [], [], '');
+    });
+
+    act(() => {
+      result.current.handleOpenChange(false);
+    });
+
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+    expect(result.current.showConfirmDialog).toBe(false);
+  });
+
   it('shows confirm dialog when closing with attachments only', () => {
     const { result } = renderHook(() =>
       useConfirmableDialog({

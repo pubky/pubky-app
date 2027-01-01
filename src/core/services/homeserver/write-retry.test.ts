@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { NetworkErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
 import { httpStatusCodeToError } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
+import { handleError } from './error.utils';
 import {
   HOMESERVER_PUBLISH_CONFLICT_MESSAGE,
   HOMESERVER_WRITE_MAX_ATTEMPTS,
@@ -294,6 +297,62 @@ describe('retryHomeserverWriteAfterReread', () => {
     expect(sleep).toHaveBeenCalledWith(125);
     expect(fence.enter.mock.calls).toEqual([[0], [1]]);
     expect(readAndWrite.mock.calls).toEqual([[0], [1]]);
+  });
+
+  it('reads again after a lost write response and skips a write that already landed', async () => {
+    let stored = false;
+    const write = vi.fn(() => {
+      stored = true;
+      handleError({
+        error: { name: 'RequestError', message: 'Request failed: HTTP transport error: error sending request' },
+      });
+    });
+    const readAndWrite = vi.fn(async () => {
+      if (!stored) write();
+    });
+    const sleep = vi.fn<(delayMs: number) => Promise<void>>().mockResolvedValue();
+    const fence = openFence();
+
+    await retryHomeserverWriteAfterReread(fence, readAndWrite, { sleep, random: () => 0 });
+
+    expect(fence.enter.mock.calls).toEqual([[0], [1]]);
+    expect(readAndWrite).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledOnce();
+    expect(sleep.mock.calls).toEqual([[125]]);
+  });
+
+  it.each([
+    [
+      'a failed PKARR lookup',
+      ErrorService.Homeserver,
+      () =>
+        handleError({
+          error: { name: 'PkarrError', message: 'Lookup failed' },
+          additionalContext: { operation: 'resolveHomeserverRecord' },
+        }),
+    ],
+    [
+      'a Nexus connection failure',
+      ErrorService.Nexus,
+      () => {
+        throw Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Failed to fetch', {
+          service: ErrorService.Nexus,
+          operation: 'fetch',
+        });
+      },
+    ],
+  ] as const)('propagates %s on the first pass', async (_case, service, fail) => {
+    const readAndWrite = vi.fn(async () => fail());
+    const sleep = vi.fn<(delayMs: number) => Promise<void>>();
+    const fence = openFence();
+
+    await expect(retryHomeserverWriteAfterReread(fence, readAndWrite, { sleep })).rejects.toMatchObject({
+      service,
+      code: NetworkErrorCode.CONNECTION_FAILED,
+    });
+    expect(fence.enter.mock.calls).toEqual([[0]]);
+    expect(readAndWrite).toHaveBeenCalledOnce();
+    expect(sleep).not.toHaveBeenCalled();
   });
 
   it('does not run again after a real conflict or a 400', async () => {

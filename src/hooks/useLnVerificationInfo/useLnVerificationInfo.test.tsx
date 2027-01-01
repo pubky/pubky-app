@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLnVerificationInfo } from './useLnVerificationInfo';
 
@@ -33,7 +33,7 @@ describe('useLnVerificationInfo', () => {
 
     const { result } = renderHook(() => useLnVerificationInfo());
 
-    expect(result.current).toBeNull();
+    expect(result.current.info).toBeNull();
   });
 
   it('returns cached data immediately when available', () => {
@@ -43,7 +43,7 @@ describe('useLnVerificationInfo', () => {
     const { result } = renderHook(() => useLnVerificationInfo());
 
     // Should return cached data synchronously, no need to wait
-    expect(result.current).toEqual({ available: true, amountSat: 1000 });
+    expect(result.current.info).toEqual({ available: true, amountSat: 1000 });
   });
 
   it('returns available: true with amountSat when LN verification is available', async () => {
@@ -52,7 +52,7 @@ describe('useLnVerificationInfo', () => {
     const { result } = renderHook(() => useLnVerificationInfo());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ available: true, amountSat: 1000 });
+      expect(result.current.info).toEqual({ available: true, amountSat: 1000 });
     });
   });
 
@@ -62,7 +62,7 @@ describe('useLnVerificationInfo', () => {
     const { result } = renderHook(() => useLnVerificationInfo());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ available: false });
+      expect(result.current.info).toEqual({ available: false });
     });
   });
 
@@ -74,7 +74,7 @@ describe('useLnVerificationInfo', () => {
 
     // Wait for the effect to complete and return error state
     await waitFor(() => {
-      expect(result.current).toEqual({ available: false, error: true });
+      expect(result.current.info).toEqual({ available: false, error: true });
     });
   });
 
@@ -85,9 +85,9 @@ describe('useLnVerificationInfo', () => {
     const { result } = renderHook(() => useLnVerificationInfo());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ available: false });
+      expect(result.current.info).toEqual({ available: false });
       // Should NOT have error flag for geoblocking
-      expect((result.current as { available: false; error?: boolean })?.error).toBeUndefined();
+      expect((result.current.info as { available: false; error?: boolean })?.error).toBeUndefined();
     });
   });
 
@@ -101,15 +101,30 @@ describe('useLnVerificationInfo', () => {
     });
   });
 
+  it('rechecks availability and restores the price after a failed check', async () => {
+    mockGetLnVerificationInfo.mockRejectedValueOnce(new Error('Connection failed'));
+    const { result } = renderHook(() => useLnVerificationInfo());
+    await waitFor(() => expect(result.current.info).toEqual({ available: false, error: true }));
+
+    const { promise, resolve } = Promise.withResolvers<{ available: true; amountSat: number }>();
+    mockGetLnVerificationInfo.mockReturnValueOnce(promise);
+    act(() => result.current.retry());
+    expect(result.current.info).toBeNull();
+    expect(mockGetLnVerificationInfo).toHaveBeenCalledTimes(2);
+
+    await act(async () => resolve({ available: true, amountSat: 2500 }));
+    expect(result.current.info).toEqual({ available: true, amountSat: 2500 });
+  });
+
   it('returns correct amountSat value', async () => {
     mockGetLnVerificationInfo.mockResolvedValue({ available: true, amountSat: 2500 });
 
     const { result } = renderHook(() => useLnVerificationInfo());
 
     await waitFor(() => {
-      expect(result.current?.available).toBe(true);
-      if (result.current?.available) {
-        expect(result.current.amountSat).toBe(2500);
+      expect(result.current.info?.available).toBe(true);
+      if (result.current.info?.available) {
+        expect(result.current.info.amountSat).toBe(2500);
       }
     });
   });

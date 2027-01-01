@@ -9,7 +9,6 @@ export const DEFAULT_CUSTOM_FEED_ICON = 'activity';
  * homeserver like any other) so the user can edit or delete it afterwards.
  * Icon per Figma "Pubky / Navbar / Feeds" (Icon / Tags).
  */
-export const INTERESTS_FEED_NAME = 'Interests';
 export const INTERESTS_FEED_ICON = 'tags';
 
 /**

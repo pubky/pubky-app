@@ -10,9 +10,9 @@ import type { PostInputVariant } from '../PostInput/PostInput.types';
  * @param isArticle - Optional flag indicating the article sub-mode of a variant
  * @returns The capitalized label for the submit button
  */
-export function getButtonLabel(variant?: PostInputVariant, isArticle?: boolean): string {
+export function getButtonLabelKey(variant?: PostInputVariant, isArticle?: boolean) {
   if (isArticle) {
-    return 'Publish Article';
+    return 'submitArticle';
   }
 
   if (!variant || !(variant in POST_INPUT_BUTTON_LABEL)) {

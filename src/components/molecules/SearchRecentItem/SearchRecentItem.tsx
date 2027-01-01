@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { cn } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
@@ -27,6 +28,7 @@ type SearchRecentItemProps =
  * two are distinguishable at a glance.
  */
 export function SearchRecentItem(props: SearchRecentItemProps) {
+  const ui = useTranslations('SearchRecentItem');
   switch (props.type) {
     case RECENT_ITEM_TYPE.USER:
       return <SearchRecentUserItem user={props.user} onClick={props.onUserClick} />;
@@ -54,7 +56,7 @@ export function SearchRecentItem(props: SearchRecentItemProps) {
             'shadow-none transition-opacity hover:bg-background hover:text-foreground hover:opacity-80',
           )}
           // Not a tag: activating it runs a full-text search, so announce it as one.
-          aria-label={`Search for ${query.query}`}
+          aria-label={ui('searchForQuery', { query: String(query.query) })}
           data-testid={`recent-query-${query.query}`}
         >
           {query.query}

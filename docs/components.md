@@ -82,7 +82,7 @@ Guests can open routes that do not require a session:
 | Dynamic public | `/post/[userId]/[postId]`, `/profile/[pubky]`, `/invite/[code]`, `/collections/[userId]/[postId]` | `isDynamicPublicRoute` | `isDynamicPublicRoute`  |
 | Either         | —                                                                                                 | `isPublicExploreRoute` | `isPublicExploreRoute`  |
 
-- **Route guard:** `EXPLORE_ROUTES` is included in `UNAUTHENTICATED_ROUTES`; dynamic public paths are allowed via `isDynamicPublicRoute()` in `RouteGuardProvider`.
+- **Route guard:** `EXPLORE_ROUTES` is included in `UNAUTHENTICATED_ROUTES`; dynamic public paths are allowed via `isDynamicPublicRoute()` in `RouteGuardProvider`. A logout hides the page behind the guard's spinner, public pages included, because `AuthController.logout` clears the session before its remote cleanup; when it ends with the tab signed out, the guard opens `/logout` itself instead of redirecting to `/`, and keeps the page hidden until the route changes (#3368). `/logout` and `/migration` stay visible because they run the logout themselves, and `/shop` keeps its frame, which learns of the logout through the bridge.
 - **Migration gate (ADR-0026):** `AuthStatus.NEEDS_SOCIAL_MIGRATION` (`restoreStatus` `social-migration`) maps to `NEEDS_SOCIAL_MIGRATION_ROUTES`: only `/migration` (`AUTH_ROUTES.MIGRATION`), `/logout` and the legal pages render, and `RouteGuardProvider` redirects every other path there before its public-route early returns, the dynamic public pages and `/shop/*` included; while an account this browser never saw migrated restores without a session (the gate not decided yet), it renders only those routes too, except on a retry out of `temporary-error`, which keeps the pages the failure already showed. `UNAUTHENTICATED_ROUTES` also allows `/migration` for the signed-out explanation, and while that explanation is still owed (the gate's tab-scoped `sessionStorage` notice is pending) `RouteGuardProvider` sends a settled signed-out tab there with `router.replace` from every route but `SOCIAL_MIGRATION_SIGNED_OUT_ROUTES` (the gate's routes and `/sign-in`), ahead of the public-route early returns, because the cut-over worker reloads a tab to its creation URL (ADR-0026 amendment of 2026-11-13); the explanation's Sign in and Homepage and the header logo clear the notice for a signed-out tab, and the guard drops a stale one once the tab is signed in. The Header shows only the logo there, so no account chrome or own-profile query mounts; `CoordinatorsManager` starts no coordinator while the status holds. The screen is `templates/Auth/SocialMigration` over `organisms/SocialMigrationProgress` and the Shadcn `Progress` atom (`@/atoms/Progress/Progress`, indeterminate without a value); a first run shows a neutral "Checking your account" until the engine lists something to copy, and the bar measures the copy pass alone (`done/total`, indeterminate outside it); `useBeforeUnloadGuard` (`@/hooks/useBeforeUnloadGuard/useBeforeUnloadGuard`) holds the tab while a run is in flight.
 - **UI chrome:** use `usePublicRoute()` for layout (e.g. explore header, mobile footer on `/home`). `isPublicRoute` on the hook result is a **legacy alias** for `isDynamicPublicRoute` only—it is `false` on `/home` even though the page is browsable.
 - **Account identity in the UI:** Header, mobile header, mobile footer and composers use `selectDisplayUserPubky` from `@/stores/auth/auth.selectors`. Keep the saved identity visible while restoring; show guest chrome after `reauth-required` or `temporary-error`, preserving the stored identity and draft. Also show guest chrome while `restoreStatus` is `idle` and there is neither a session nor a session reference to restore (the former in-browser key step stored a generated pubky before sign-up), matching `useAuthStatus`. This selector only controls display; action guards still require a ready session. Surfaces that must stay for a member whose restore failed gate on `hasAccountState` from the same module instead: it is false only while `restoreStatus` is `idle` with neither a session nor a session reference. `useCurrentUserProfile` and `useDefaultHomeReach` read the pubky through `selectAccountUserPubky` (null for that visitor). The two backup surfaces (`AlertBackup`, the `/logout` backup prompt) use `useHasBackupAccount` (`@/hooks/useHasBackupAccount/useHasBackupAccount`), which also stays true while `hasSignupAttemptForSecretState` (`@/stores/onboarding/onboarding.selectors`) reports a recorded sign-up for the stored secret: that key may already own a homeserver account the auth store holds no session for.
@@ -231,8 +231,9 @@ Article mode in `PostInput` is tabbed. The `Tabs` atom (Radix, underline style) 
 icon-only. Content, Title and Header panels stay mounted while another tab shows (`forceMount` +
 `data-[state=inactive]:hidden`): the editor imports its markdown once and the title field is uncontrolled, so
 unmounting either would lose what the user typed since the last debounce. Tags and the action bar sit under every
-tab; the author's avatar and a browser fullscreen toggle (`useFullscreen`, document-level because Radix portals
-render on `body`) live in the action bar.
+tab; the author's avatar lives in the action bar. The browser fullscreen toggle (`useFullscreen`, document-level
+because Radix portals render on `body`) sits in the action bar of an inline composer; the new and edit dialogs pass
+`hideFullscreenToggle` and show `DialogFullscreenToggle` in their header, left of the close button.
 
 **Preview** is `ArticleComposerPreview`, which renders the draft through the published path (`PostText` with
 `articleMedia`): the body goes through `serializeArticleBody`, and the resulting `attachment:{n}` slots are fed
@@ -267,24 +268,18 @@ Colors and per-variant styling live in `Toast.variants.ts` (`toastVariants`, `to
 ### Calling `toast()`
 
 ```tsx
+import { useTranslations } from 'next-intl';
 import { toast } from '@/molecules/Toaster/toast';
 
-// Success / default (brand styling)
-toast({ title: 'Saved', description: 'Your changes were saved.' });
+// In the component or hook that reports the result:
+const t = useTranslations('usePost');
 
-// Error — omit title and the Toaster renders the generic literal `Error` title
-toast({ variant: 'error', description: 'Could not publish post.' });
+// Success uses the default variant. An error without a title uses the translated default.
+toast({ title: t('postPublished') });
+toast({ variant: 'error', description: t('postFailed') });
 
-// Custom error title when domain copy is specific
-toast({ variant: 'error', title: 'Upload failed', description: 'The file exceeds the size limit.' });
-
-// Warning / info
-toast({ variant: 'warning', title: 'Heads up', description: 'You are posting quickly.' });
-toast({ variant: 'info', title: 'Copied to clipboard', dismissButton: true });
-
-// Custom action (e.g. repost Undo) — the Toaster renders the button and
-// dismisses the toast when it is clicked
-toast({ title: 'Reposted', action: { label: 'Undo', altText: 'Undo', onClick: () => undoRepost() } });
+// The Toaster renders the action and dismisses the toast before calling onClick.
+toast({ title: t('reposted'), action: { label: t('undo'), altText: t('undo'), onClick: () => undoRepost() } });
 ```
 
 - `ToastOptions` requires at least one of `title` / `description` (both `string`), and exposes only app concepts: `variant`, `dismissButton`, `action`, `persistent`. Radix lifecycle, duration, open-state, and styling props are not part of the public API.
@@ -296,7 +291,9 @@ toast({ title: 'Reposted', action: { label: 'Undo', altText: 'Undo', onClick: ()
 
 ### Copy is static
 
-Toast `title` / `description` strings are fixed product copy. Never interpolate user-entered text into them — feed names, tag labels, display names, file names, or anything else a user typed. Toasts are narrow and user text is unbounded: a long feed name turns a one-line confirmation into a wrapped block (and, before the title learned to break long words, was clipped at the edge — see [#2419](https://github.com/pubky/pubky-app/issues/2419)). Say what happened generically instead:
+Translate toast titles, descriptions, and action labels through the catalog at the component or hook that produces the toast. When someone copies a public Pubky key, pass `{ kind: 'pubky' }` to `useCopyToClipboard`. The success toast shows the key exactly as copied below its title, without an OK button. Other clipboard confirmations keep the value out of the toast.
+
+Never interpolate user-entered text into them — feed names, tag labels, display names, file names, or anything else a user typed. Toasts are narrow and user text is unbounded: a long feed name turns a one-line confirmation into a wrapped block (and, before the title learned to break long words, was clipped at the edge — see [#2419](https://github.com/pubky/pubky-app/issues/2419)). Say what happened generically instead:
 
 ```tsx
 // ❌ user-defined value — overflows the toast
@@ -305,12 +302,12 @@ toast({ title: `Tag added: ${label}` });
 toast({ description: `${file.name} exceeds the 20MB limit.` });
 
 // ✅ static, still informative
-toast({ title: 'Feed created' });
-toast({ title: 'Tag added' });
-toast({ variant: 'error', description: 'Image exceeds the 20MB limit.' });
+const feed = useTranslations('useCustomFeedForm');
+toast({ title: feed('feedCreated') });
+toast({ variant: 'error', description: feed('couldNotCreateFeedTryAgain') });
 ```
 
-Short bounded values are fine to interpolate: build-time config constants (for example `ARTICLE_ATTACHMENT_MAX_FILES` or a size label derived from `IMAGE_MAX_RAW_SIZE`), small numbers such as counts or retry-after seconds, and authored `AppError` messages from the `Err.*` factories. Choosing between two literals with a ternary is also fine.
+Short bounded values are fine to interpolate: build-time config constants (for example `ARTICLE_ATTACHMENT_MAX_FILES` or a size label derived from `IMAGE_MAX_RAW_SIZE`), and small numbers such as counts or retry delays. Map errors to translated product messages in the UI.
 
 ### Tests
 
@@ -325,7 +322,7 @@ Build forms with `react-hook-form` + `zod` (via `@hookform/resolvers/zod`). Cano
 - **Schema, types and defaults live in the sibling `*.types.ts`**: the zod schema, a `*_FORM_FIELDS` map, the inferred type and the default values.
 - **Fields render `Controller`**, using the `ControlledInputField` / `ControlledTextareaField` molecules where applicable.
 - **Non-text inputs** (file pickers, rich text, cover images) live in their own dedicated hooks (for example `useCoverImagePicker`) that the form hook composes.
-- **Validation messages** are literal US-English strings in the schema.
+- **Validation messages** supplied by a form schema must match entries in `messages/en-US.json` under `Validation`. Add the same key to each locale and use `useLocalizedForm(schema, options)` so field errors use the active language after a language change. Keep deployment configuration diagnostics out of the UI catalogs.
 - **Zod v4**: use `z.url()`, not the deprecated `z.string().url()`.
 - **On failure**, map the `AppError` to `toast({ variant: 'error', ... })`. Do not add a `Logger.error` of your own: `Err.*` factories already log and capture the failure (ADR-0015).
 

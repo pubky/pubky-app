@@ -111,7 +111,7 @@ describe('InputField', () => {
 
     expect(screen.getByTestId('loading-icon')).toBeInTheDocument();
     const input = screen.getByTestId('input');
-    expect(input).toHaveValue('Loading...');
+    expect(input).toHaveValue('Loading');
     expect(input).toBeDisabled();
     expect(input.parentElement).toHaveClass('border-brand', 'text-brand');
   });

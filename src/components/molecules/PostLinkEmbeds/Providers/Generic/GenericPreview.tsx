@@ -1,6 +1,7 @@
 'use client';
 
 import { Globe } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Audio } from '@/atoms/Audio/Audio';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -19,6 +20,7 @@ interface GenericPreviewProps {
  * Fetches OpenGraph metadata via /api/og-metadata
  */
 export function GenericPreview({ url }: GenericPreviewProps) {
+  const ui = useTranslations('GenericPreview');
   const { metadata, isLoading, error } = useOgMetadata(url);
   if (isLoading) {
     return <GenericPreviewSkeleton />;
@@ -30,7 +32,7 @@ export function GenericPreview({ url }: GenericPreviewProps) {
   if (type === 'image')
     return (
       <Link overrideDefaults href={url}>
-        <Image src={url} alt="Image preview" className="w-full rounded-md object-contain" />
+        <Image src={url} alt={ui('imagePreview')} className="w-full rounded-md object-contain" />
       </Link>
     );
   if (type === 'video') return <Video src={url} className="w-full cursor-auto object-contain" />;
@@ -60,7 +62,7 @@ export function GenericPreview({ url }: GenericPreviewProps) {
         {image && (
           <Image
             src={image}
-            alt="Website social image"
+            alt={ui('websiteSocialImage')}
             width={180}
             height={100}
             onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => {

@@ -88,6 +88,17 @@ vi.mock('@/config/externalLinks', () => ({
   getTelegramLink: () => 'https://t.me/pubkychat',
 }));
 
+// Passport origin: configured by default, tests opt out.
+const networkMocks = vi.hoisted(() => ({
+  passportUrl: 'https://passport.example.com' as string | undefined,
+  apple: false,
+}));
+vi.mock('@/config/network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/network')>()),
+  getPassportUrl: () => networkMocks.passportUrl,
+  isPassportAppleEnabled: () => networkMocks.apple,
+}));
+
 // Social links moved from the landing navbar into the hero footer (design 41492-354461).
 vi.mock('../Header/HeaderPublicContent', () => ({
   HeaderSocialLinks: ({ className }: { className?: string }) => (
@@ -277,6 +288,11 @@ describe('HomeActions', () => {
 });
 
 describe('HomeFooter', () => {
+  beforeEach(() => {
+    networkMocks.passportUrl = 'https://passport.example.com';
+    networkMocks.apple = false;
+  });
+
   it('renders copyright', () => {
     render(<HomeFooter />);
 
@@ -286,13 +302,54 @@ describe('HomeFooter', () => {
   it('links the Terms of Service and Privacy Policy to their pages in the same tab', () => {
     render(<HomeFooter />);
 
-    const terms = screen.getByRole('link', { name: 'Terms of Service' });
+    const [terms] = screen.getAllByRole('link', { name: 'Terms of Service' });
     expect(terms).toHaveAttribute('href', LEGAL_ROUTES.TERMS_OF_USE);
     expect(terms).not.toHaveAttribute('target');
-    const privacy = screen.getByRole('link', { name: 'Privacy Policy' });
+    const [privacy] = screen.getAllByRole('link', { name: 'Privacy Policy' });
     expect(privacy).toHaveAttribute('href', LEGAL_ROUTES.PRIVACY_POLICY);
     expect(privacy).not.toHaveAttribute('target');
     expect(screen.getByTestId('dialog-age')).toBeInTheDocument();
+  });
+
+  it('links the Pubky Passport Terms of Service and Privacy Policy on the Passport origin', () => {
+    render(<HomeFooter />);
+
+    expect(screen.getByTestId('footer-links')).toHaveTextContent(
+      'By using Google sign-in, you agree to the Pubky Passport Terms of Service and Privacy Policy. Pubky is powered by',
+    );
+    const terms = screen.getAllByRole('link', { name: 'Terms of Service' })[1];
+    expect(terms).toHaveAttribute('href', 'https://passport.example.com/terms-of-service');
+    expect(terms).toHaveAttribute('target', '_blank');
+    const privacy = screen.getAllByRole('link', { name: 'Privacy Policy' })[1];
+    expect(privacy).toHaveAttribute('href', 'https://passport.example.com/privacy-policy');
+    expect(privacy).toHaveAttribute('target', '_blank');
+  });
+
+  it('leaves out the Pubky Passport sentence when Apple sign-in is on (Passport shows its own terms)', () => {
+    networkMocks.apple = true;
+    render(<HomeFooter />);
+
+    expect(screen.queryByText(/Pubky Passport/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Terms of Service' })).toHaveLength(1);
+  });
+
+  it('leaves out the Pubky Passport sentence when no Passport is configured', () => {
+    networkMocks.passportUrl = undefined;
+    render(<HomeFooter />);
+
+    expect(screen.queryByText(/Pubky Passport/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Terms of Service' })).toHaveLength(1);
+  });
+
+  it.each([
+    ['a non-http(s) scheme', 'ftp://passport.example.com'],
+    ['an opaque URL the page paths cannot resolve against', 'mailto:passport@example.com'],
+  ])('leaves out the Pubky Passport sentence for %s', (_case, passportUrl) => {
+    networkMocks.passportUrl = passportUrl;
+    render(<HomeFooter />);
+
+    expect(screen.queryByText(/Pubky Passport/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Synonym Software, S\.A\. de C\.V\./)).toBeInTheDocument();
   });
 
   it('renders the Pubky Protocol link inside the legal line', () => {

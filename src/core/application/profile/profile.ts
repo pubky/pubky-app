@@ -226,19 +226,15 @@ export class ProfileApplication {
    * Account deletion issues one DELETE per file — hundreds in a row for an active
    * account — so a single transport blip used to abort the entire flow mid-way
    * (Sentry PUBKY-APP-6Y). Each file gets a few attempts with a short backoff.
-   * A 404 counts as success: the file may have been removed by an attempt whose
-   * response was lost, and "file gone" is the desired end state either way. Each attempt is a
-   * single DELETE, so the homeserver write retry policy's attempts don't multiply with these.
+   * The service accepts an already absent file, including after a lost DELETE response.
+   * Each attempt is a single DELETE so the two retry policies do not multiply.
    */
   private static async deleteFile(url: string) {
     for (let attempt = 1; ; attempt++) {
       try {
-        await HomeserverService.delete(url, { singleAttempt: true });
+        await HomeserverService.delete(url, { singleAttempt: true, notFoundOk: true });
         return;
       } catch (error) {
-        if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) {
-          return;
-        }
         if (attempt >= DELETE_FILE_MAX_ATTEMPTS) {
           throw error;
         }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { INTERESTS_FEED_NAME } from '@/config/feed';
+import { useTranslations } from 'next-intl';
 import { FeedController } from '@/controllers/feed/feed';
 import { toast } from '@/molecules/Toaster/toast';
 import type { UseCreateInterestsFeedResult } from './useCreateInterestsFeed.types';
@@ -25,6 +25,7 @@ import { buildInterestsFeedParams } from './useCreateInterestsFeed.utils';
  * decides how to proceed (the Finish step stays put so the user can retry).
  */
 export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
+  const ui = useTranslations('useCreateInterestsFeed');
   const [isCreating, setIsCreating] = useState(false);
   // Synchronous re-entrancy truth: a queued second call can run before React commits
   // `isCreating`, so the guard cannot rely on state alone.
@@ -35,8 +36,9 @@ export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
     inFlightRef.current = true;
     setIsCreating(true);
 
+    const name = ui('name');
     try {
-      const created = await FeedController.commitCreate(buildInterestsFeedParams(tags));
+      const created = await FeedController.commitCreate(buildInterestsFeedParams(tags, name));
       // null: the account changed while the write waited for the sync lock, so no feed was created.
       return created !== null;
     } catch {
@@ -44,7 +46,7 @@ export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
       // back when the homeserver PUT fails, so a retry creates the feed afresh.
       toast({
         variant: 'error',
-        description: `Could not save your ${INTERESTS_FEED_NAME} feed. Try again.`,
+        description: ui('saveFailed', { name }),
       });
       return false;
     } finally {

@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { Env } from '@/libs/env/env';
 import { AppError } from '@/libs/error/error';
+import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
 import { OBSERVABILITY_IGNORE_ERRORS } from '@/libs/observability/sentry.constants';
 import {
   dropBlockedUiBreadcrumb,
@@ -147,6 +148,11 @@ export function getSentryInitBase(): Sentry.NodeOptions & Sentry.BrowserOptions 
  */
 function filterAndScrubErrorEvent(event: Sentry.ErrorEvent, hint: Sentry.EventHint): Sentry.ErrorEvent | null {
   if (shouldDropCapturedExceptionFromSentry(hint.originalException)) return null;
+  const exceptions = event.exception?.values;
+  if (exceptions?.length === 1) {
+    const [exception] = exceptions;
+    if (isFacebookNavigationBridgeError(exception.value, exception.stacktrace?.frames?.at(-1)?.filename)) return null;
+  }
   return scrubSensitiveData(event);
 }
 

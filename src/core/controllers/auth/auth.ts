@@ -11,6 +11,7 @@ import { APP_CAPABILITIES, LOCKS_CAPABILITIES, SOCIAL_V1_APP_CAPABILITIES } from
 import { getModerationId } from '@/config/moderation';
 import { getHomeserverCapabilities } from '@/config/network';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
+import { DraftController } from '@/controllers/draft/draft';
 import { LocksController } from '@/controllers/locks/locks';
 import { SocialMigrationController, type SocialMigrationEntry } from '@/controllers/social-migration/social-migration';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
@@ -447,6 +448,8 @@ export class AuthController {
         if (!isCurrent()) return false;
         if (useAuthStore.getState().hasProfile === null || useAuthStore.getState().needsAccountSync)
           await this.bootstrapProfile(result.session, generation, true);
+        // The bootstrap fetches drafts and a restore skips it: drafts other devices saved come in at each restore
+        else if (useAuthStore.getState().hasProfile) void DraftController.fetchDrafts();
         if (isCurrent()) useAuthStore.getState().setRestoreStatus('ready');
         return isCurrent();
       } catch (error) {
@@ -946,6 +949,7 @@ export class AuthController {
     const result = (async () => {
       const flow = await AuthApplication.startGrantFlow(request);
       if (epoch !== this.epoch) {
+        flow.reportDecryptKey?.fill(0);
         void flow.awaitApproval.then((session) => AuthApplication.retainUnusedSession(session)).catch(() => {});
         flow.cancelAuthFlow();
         throw createCanceledError();
@@ -1148,12 +1152,39 @@ export class AuthController {
     );
   }
 
-  /** Completes the specific Passport approval after its hook has stopped the popup timers. */
+  /**
+   * Generates the sign-in request handed to Pubky Ring through a WebAuthn passkey request.
+   * Adoption is deferred like Passport's: the caller first checks that the passkey's userHandle
+   * names the pubky that approved, then calls `initializeAuthenticatedSession`.
+   */
+  static async getPasskeyAuthUrl(expectedPubky?: string): Promise<TGenerateAuthUrlResult> {
+    const state = useAuthStore.getState();
+    return this.wrapAuthFlow(
+      {
+        purpose: 'signin',
+        expectedPubky,
+        expectedSigner: expectedPubky,
+        capabilities: getHomeserverCapabilities(),
+        generation: state.generation,
+        fresh: true,
+        passkey: true,
+      },
+      true,
+    );
+  }
+
+  /** Completes the specific Passport or passkey approval after its hook has run its own checks. */
   static async initializeAuthenticatedSession({ session }: THomeserverSessionResult): Promise<void> {
     const adopt = this.pendingSessionAdoptions.get(session);
     this.pendingSessionAdoptions.delete(session);
     if (!adopt) throw createCanceledError();
     await adopt();
+  }
+
+  /** Retains an unadopted deferred approval in SDK storage and drops its pending adoption. */
+  static async retainUnusedSession({ session }: THomeserverSessionResult): Promise<void> {
+    this.pendingSessionAdoptions.delete(session);
+    await AuthApplication.retainUnusedSession(session);
   }
 
   /** Uses the grant upgrade while keeping the merged Locks UI's entry point. */
@@ -1180,7 +1211,6 @@ export class AuthController {
   /** Logs out the current user from both the homeserver and local application state. */
   static async logout(): Promise<void> {
     const owner = Symbol('logout');
-    this.logoutOwner = owner;
     this.restoreVersion++;
     this.sessionRestore = null;
     this.accountPreparation?.cancel();
@@ -1190,7 +1220,6 @@ export class AuthController {
     this.cancelModerationFollow();
     const epoch = this.epoch;
     const snapshot = useAuthStore.getState();
-    snapshot.setIsLoggingOut(true);
     const generation = crypto.randomUUID();
     let record: PersistedAuth = {
       currentUserPubky: null,
@@ -1207,6 +1236,9 @@ export class AuthController {
     let persisted = false;
     let localGeneration = generation;
     try {
+      // Inside the try: only the owner's finally clears the flag, and RouteGuardProvider hides pages while it is set.
+      this.logoutOwner = owner;
+      snapshot.setIsLoggingOut(true);
       try {
         await this.bounded(
           AuthApplication.commitPersistedAuth(

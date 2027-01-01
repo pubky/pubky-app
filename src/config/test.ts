@@ -6,6 +6,35 @@ import '@/test-utils/native-fetch';
 import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { throwOnIntlError } from '@/test-utils/intl-errors';
+import messages from '../../messages/en-US.json';
+
+vi.mock('next-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next-intl')>();
+  const formatter = actual.createFormatter({ locale: 'en-US', timeZone: 'UTC' });
+  const makeTranslator = (namespace?: keyof typeof messages) =>
+    actual.createTranslator({ locale: 'en-US', timeZone: 'UTC', messages, namespace, onError: throwOnIntlError });
+  const translators = new Map<string | undefined, ReturnType<typeof makeTranslator>>();
+  return {
+    ...actual,
+    useLocale: () => 'en-US',
+    useFormatter: () => formatter,
+    useTranslations: (namespace?: keyof typeof messages) => {
+      const cached = translators.get(namespace);
+      if (cached) return cached;
+      const t = makeTranslator(namespace);
+      translators.set(namespace, t);
+      return t;
+    },
+  };
+});
+vi.mock('next-intl/server', async () => ({
+  getLocale: async () => 'en-US',
+  getTranslations: async (namespace?: keyof typeof messages) => {
+    const { englishTranslations } = await import('@/test-utils/english-messages');
+    return englishTranslations(namespace);
+  },
+}));
 
 // =============================================================================
 // IMPORTANT: Set environment variables BEFORE importing any app code
@@ -31,7 +60,7 @@ process.env.PUBKY_RUNTIME_HOMESERVER_URL = 'http://localhost:6286';
 process.env.PUBKY_RUNTIME_ENV = 'production';
 process.env.PUBKY_RUNTIME_MODERATION_ID = 'nto4u7kkagk5hfjk4wgueemzy61nssic811hid1ty9u81uatmqzy';
 process.env.PUBKY_RUNTIME_MODERATED_TAGS = '["nudity"]';
-process.env.PUBKY_RUNTIME_EXCHANGE_RATE_API = 'https://api1.blocktank.to/api/fx/rates/btc';
+process.env.PUBKY_RUNTIME_EXCHANGE_RATE_API = 'https://rates.bitkit.to/api/fx/rates/btc';
 process.env.PUBKY_RUNTIME_HOMEGATE_URL = 'https://localhost:5000/';
 process.env.PUBKY_RUNTIME_DEFAULT_HTTP_RELAY = 'http://localhost:15412/inbox/';
 process.env.NEXT_PUBLIC_APP_VERSION = '0.0.0-test';

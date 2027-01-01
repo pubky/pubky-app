@@ -8,11 +8,20 @@ import type {
 import { NEXUS_USER_STREAM_MAX_LIMIT, NEXUS_USERS_PER_PAGE } from '@/config/nexus';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
+import { buildUserCompositeId, USER_STREAM_ID_DELIMITER } from '@/models/stream/user/userStream.helper';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { TCacheUserStreamParams } from '@/services/local/stream/users/users.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
+import { LocalUserService } from '@/services/local/user/user';
+import { UserStreamReach } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
+
+const FOLLOW_GRAPH_REACHES = new Set<string>([
+  UserStreamReach.FOLLOWERS,
+  UserStreamReach.FOLLOWING,
+  UserStreamReach.FRIENDS,
+]);
 
 /**
  * Internal type for fetchStreamFromNexus parameters
@@ -62,7 +71,15 @@ export class UserStreamApplication {
     }
 
     // Cache miss - fetch from Nexus
-    return await this.fetchStreamFromNexus({ streamId, skip, limit, viewerId, cachedStream, isCurrent });
+    return await this.fetchStreamFromNexus({
+      streamId,
+      skip,
+      limit,
+      viewerId,
+      cachedStream,
+      isCurrent,
+      replaceCache: skip === 0 && this.isFollowGraphStream(streamId),
+    });
   }
 
   /**
@@ -145,14 +162,30 @@ export class UserStreamApplication {
     // Fetch user IDs from Nexus. A `limit` above the Nexus cap still sizes the cache read above;
     // the request itself is clamped, and a page is exhausted against what was actually asked for.
     const pageLimit = Math.min(limit, NEXUS_USER_STREAM_MAX_LIMIT);
-    const userIds = await NexusUserStreamService.fetch({
+    const rawUserIds = await NexusUserStreamService.fetch({
       streamId,
       params: { skip, limit: pageLimit, viewer_id: viewerId },
     });
 
     if (isCurrent && !isCurrent())
       return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
-    const isExhausted = userIds.length < pageLimit;
+    const isExhausted = rawUserIds.length < pageLimit;
+
+    // For the viewer's own following list on page-1 replace, drop IDs with an explicit local
+    // `following === false` row so a lagging Nexus response before indexing cannot refill
+    // Dexie back up to page size and stick as a cache hit on later mounts.
+    let userIds = rawUserIds;
+    if (
+      replaceCache &&
+      viewerId &&
+      streamId === buildUserCompositeId({ userId: viewerId, reach: UserStreamReach.FOLLOWING }) &&
+      rawUserIds.length > 0
+    ) {
+      const relationships = await LocalUserService.readBulkRelationships({ userIds: rawUserIds });
+      if (isCurrent && !isCurrent())
+        return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
+      userIds = rawUserIds.filter((id) => relationships.get(id)?.following !== false);
+    }
 
     // Handle empty response
     if (userIds.length === 0) {
@@ -175,7 +208,7 @@ export class UserStreamApplication {
     const cacheMissUserIds = await this.getNotPersistedUsersInCache(userIds, viewerId);
 
     // Calculate next skip value for pagination
-    const nextSkip = skip + userIds.length;
+    const nextSkip = skip + rawUserIds.length;
 
     return { nextPageIds: userIds, cacheMissUserIds, skip: nextSkip, isExhausted };
   }
@@ -224,13 +257,31 @@ export class UserStreamApplication {
 
   /**
    * Read the cached user IDs of a stream from local database only (no network).
+   * Returns `null` when the stream has never been cached so callers can distinguish
+   * an uncached stream from an explicitly empty one.
+   *
+   * @param streamId - User stream identifier (e.g., 'user123:following')
+   */
+  static async getCachedStream(streamId: UserStreamId): Promise<Pubky[] | null> {
+    const cached = await LocalStreamUsersService.findById(streamId);
+    return cached?.stream ?? null;
+  }
+
+  /**
+   * Read the cached user IDs of a stream from local database only (no network).
    * Resolves to an empty array when the stream has never been cached.
    *
    * @param streamId - User stream identifier (e.g., 'user123:following')
    */
   static async getStreamUserIds(streamId: UserStreamId): Promise<Pubky[]> {
-    const cached = await LocalStreamUsersService.findById(streamId);
-    return cached?.stream ?? [];
+    return (await this.getCachedStream(streamId)) ?? [];
+  }
+
+  private static isFollowGraphStream(streamId: UserStreamId): boolean {
+    const parts = streamId.split(USER_STREAM_ID_DELIMITER);
+    if (parts.length === 2) return FOLLOW_GRAPH_REACHES.has(parts[1]);
+    if (parts.length === 3) return FOLLOW_GRAPH_REACHES.has(parts[0]);
+    return false;
   }
 
   /**

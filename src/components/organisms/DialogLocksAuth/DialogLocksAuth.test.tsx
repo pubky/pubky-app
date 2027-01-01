@@ -227,11 +227,12 @@ describe('DialogLocksAuth', () => {
     renderDialog();
 
     const links = screen.getAllByRole('link', { name });
-    expect(links).toHaveLength(2);
-    const [textLink, logoLink] = links;
-    expect(textLink).toHaveClass('text-base', 'font-bold');
+    expect(links).toHaveLength(3);
+    const [desktopText, touchText, logoLink] = links;
+    expect(desktopText).toHaveClass('text-base', 'font-bold');
+    expect(touchText).toHaveClass('text-base', 'font-bold');
     expect(logoLink).toContainElement(screen.getByAltText(name));
-    for (const link of [textLink, logoLink]) {
+    for (const link of links) {
       expect(link).toHaveAttribute('href', href);
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -242,11 +243,12 @@ describe('DialogLocksAuth', () => {
     mocks.flow = { status: LocksAuthFlowStatus.CONNECTING, connectUrl: null, session: null, error: null };
     renderDialog();
 
-    expect(screen.getByText('Scan this QR with')).toBeInTheDocument();
-    expect(screen.getByText('Use')).toBeInTheDocument();
-    expect(
-      screen.getByText(/to authorize Locks server to manage your data\. Use the same pubky you signed in with\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Scan this QR with/)).toHaveTextContent(
+      'Scan this QR with Pubky Ring or Bitkit to authorize Locks server to manage your data. Use the same pubky you signed in with.',
+    );
+    expect(screen.getByText(/^Use .*to authorize Locks server/)).toHaveTextContent(
+      'Use Pubky Ring or Bitkit to authorize Locks server to manage your data. Use the same pubky you signed in with.',
+    );
   });
 
   it('shows no store badges on the Enable step', () => {

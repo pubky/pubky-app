@@ -1,6 +1,7 @@
 'use client';
 
 import { Pencil } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -37,6 +38,7 @@ export function UserInfoPopoverContent({
   avatarUrl,
   formattedPublicKey,
 }: UserInfoPopoverContentProps) {
+  const ui = useTranslations('UserInfoPopoverContent');
   const {
     isCurrentUser,
     isLoading: isDataLoading,
@@ -89,10 +91,10 @@ export function UserInfoPopoverContent({
         maxAvatars={MAX_AVATARS}
       />
       {isCurrentUser ? (
-        <Button variant="secondary" size="sm" onClick={onEditClick} aria-label={'Edit profile'}>
+        <Button variant="secondary" size="sm" onClick={onEditClick} aria-label={ui('editProfile')}>
           <Pencil className="size-4" />
           <Typography className="text-xs leading-4 font-bold" overrideDefaults>
-            {'Edit profile'}
+            {ui('editProfile')}
           </Typography>
         </Button>
       ) : (

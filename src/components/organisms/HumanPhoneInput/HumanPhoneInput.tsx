@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
@@ -21,6 +22,7 @@ type HumanPhoneInputProps = {
 };
 
 export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: HumanPhoneInputProps) => {
+  const ui = useTranslations('HumanPhoneInput');
   const [phoneNumberInput, setPhoneNumberInput] = useState(initialPhoneNumber || '');
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [hasAttemptedSend, setHasAttemptedSend] = useState(false);
@@ -48,13 +50,13 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
           case SmsCodeErrorType.BLOCKED:
             toast({
               variant: 'error',
-              description: 'This phone number cannot be used for verification.',
+              description: ui('thisPhoneNumberCannotBeUsedForVerification'),
             });
             break;
           case SmsCodeErrorType.RATE_LIMITED_TEMPORARY: {
             const retryMessage = result.retryAfter
-              ? `Too many verification attempts. Retry in ${result.retryAfter}s.`
-              : 'Too many verification attempts';
+              ? ui('tooManyVerificationAttemptsRetryInRetryafterS', { retryAfter: String(result.retryAfter) })
+              : ui('tooManyVerificationAttempts');
             toast({
               variant: 'warning',
               description: retryMessage,
@@ -64,19 +66,19 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
           case SmsCodeErrorType.RATE_LIMITED_WEEKLY:
             toast({
               variant: 'warning',
-              description: 'Too many verification attempts',
+              description: ui('tooManyVerificationAttempts'),
             });
             break;
           case SmsCodeErrorType.RATE_LIMITED_YEARLY:
             toast({
               variant: 'warning',
-              description: 'Too many verification attempts',
+              description: ui('tooManyVerificationAttempts'),
             });
             break;
           default:
             toast({
               variant: 'error',
-              description: 'Could not send verification code. Try again later.',
+              description: ui('couldNotSendVerificationCodeTryAgainLater'),
             });
         }
         return;
@@ -85,7 +87,7 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
     } catch {
       toast({
         variant: 'error',
-        description: 'Phone verification failed. Try again.',
+        description: ui('phoneVerificationFailedTryAgain'),
       });
     } finally {
       setIsSendingCode(false);
@@ -105,16 +107,15 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {'Enter '}
-          <span className="text-brand">{'Phone.'}</span>
+          {ui.rich('title', { accent: (text) => <span className="text-brand">{text}</span> })}
         </PageTitle>
-        <PageSubtitle>{'We will send you a verification code.'}</PageSubtitle>
+        <PageSubtitle>{ui('weWillSendYouAVerificationCode')}</PageSubtitle>
       </PageHeader>
       <HumanPhoneInputField
         value={phoneNumberInput}
         onChange={handlePhoneNumberChange}
         isValid={isValidNumber}
-        error={showInvalidError ? 'Enter a valid mobile number including country code.' : undefined}
+        error={showInvalidError ? ui('invalidNumber') : undefined}
         onEnter={handleSendCode}
       />
       <Container className={cn('mt-6 flex-row justify-between gap-3 lg:gap-6')}>
@@ -126,7 +127,7 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
           onClick={onBack}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          {'Back'}
+          {ui('back')}
         </Button>
         <Button
           id="human-phone-send-code-btn"
@@ -137,7 +138,7 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
           onClick={handleSendCode}
         >
           <ArrowRight className="mr-2 h-4 w-4" />
-          {'Send Code'}
+          {ui('sendCode')}
         </Button>
       </Container>
     </React.Fragment>

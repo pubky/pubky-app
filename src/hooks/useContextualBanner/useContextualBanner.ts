@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslations } from 'next-intl';
 import type { EnrichedPostDetails } from '@/application/moderation/moderation.types';
 import { CONTEXTUAL_BANNER_DELAY_MS } from '@/config/ui';
 import { PostController } from '@/controllers/post/post';
@@ -17,11 +18,7 @@ import { isValidPostCompositeId } from '@/libs/utils/utils';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useContextualBannerStore } from '@/stores/contextualBanner/contextualBanner.store';
 import type { ContextualBannerSnapshot, UseContextualBannerResult } from './useContextualBanner.types';
-import {
-  buildContextualBannerCopy,
-  GENERIC_CONTEXTUAL_BANNER_COPY,
-  getContextualBannerTarget,
-} from './useContextualBanner.utils';
+import { buildContextualBannerCopy, genericBannerCopy, getContextualBannerTarget } from './useContextualBanner.utils';
 
 /**
  * Local read for the banner copy. Never throws: a failed read must not take the page down through
@@ -51,6 +48,7 @@ async function readSnapshot<T>(key: string | null, read: (key: string) => Promis
  * - Mirrors its visibility into `useContextualBannerStore` so the FAB and the "Pulse analytics" pill make room.
  */
 export function useContextualBanner(): UseContextualBannerResult {
+  const ui = useTranslations('ContextualBanner');
   const pathname = usePathname();
   const { status, isLoading } = useAuthStatus();
   const { consent } = usePulseConsent();
@@ -89,12 +87,15 @@ export function useContextualBanner(): UseContextualBannerResult {
   const userSettled = userKey === null || userSnapshot?.key === userKey;
   const copy =
     target && postSettled && userSettled
-      ? buildContextualBannerCopy({
-          target: target.kind,
-          post: postKey ? (postSnapshot?.data ?? null) : null,
-          user: userKey ? (userSnapshot?.data ?? null) : null,
-        })
-      : GENERIC_CONTEXTUAL_BANNER_COPY;
+      ? buildContextualBannerCopy(
+          {
+            target: target.kind,
+            post: postKey ? (postSnapshot?.data ?? null) : null,
+            user: userKey ? (userSnapshot?.data ?? null) : null,
+          },
+          ui,
+        )
+      : genericBannerCopy(ui);
 
   useEffect(() => {
     if (!eligible || revealed) return;

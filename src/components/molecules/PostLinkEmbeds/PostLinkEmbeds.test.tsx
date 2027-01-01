@@ -93,12 +93,16 @@ vi.mock('@/atoms/Typography/Typography', () => {
 // ProviderTwitter no longer uses `<Tweet>` directly — it composes `useTweet` +
 // `EmbeddedTweet` to normalize entities (TEMPORARY WORKAROUND for
 // https://github.com/vercel/react-tweet/issues/218). Mock those parts instead.
-vi.mock('react-tweet', () => ({
-  useTweet: (id: string) => ({
+const { mockUseTweet } = vi.hoisted(() => ({
+  mockUseTweet: vi.fn((id: string, _apiUrl?: string) => ({
     data: { id_str: id },
     error: null,
     isLoading: false,
-  }),
+  })),
+}));
+
+vi.mock('react-tweet', () => ({
+  useTweet: mockUseTweet,
   EmbeddedTweet: ({ tweet }: { tweet: { id_str: string } }) => (
     <div data-testid="twitter-tweet" data-tweet-id={tweet.id_str}>
       Mocked Tweet {tweet.id_str}
@@ -484,6 +488,13 @@ describe('PostLinkEmbeds', () => {
       const tweet = screen.getByTestId('twitter-tweet');
       expect(tweet).toBeInTheDocument();
       expect(tweet).toHaveAttribute('data-tweet-id', '20');
+    });
+
+    // The hosted demo returned 400 when X rejected its upstream request with 403 (#3399).
+    it('reads the tweet from the app’s own /api/tweet route, not react-tweet’s hosted default', () => {
+      render(<PostLinkEmbeds content="https://x.com/AliceExample/status/2134303361801277697" />);
+
+      expect(mockUseTweet).toHaveBeenCalledWith('2134303361801277697', '/api/tweet/2134303361801277697');
     });
 
     it('renders Twitter embed for x.com URL', () => {

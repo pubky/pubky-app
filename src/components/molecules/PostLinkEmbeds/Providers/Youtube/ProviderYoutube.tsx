@@ -1,10 +1,8 @@
-import { Container } from '@/atoms/Container/Container';
-import { Iframe } from '@/atoms/Iframe/Iframe';
 import { convertHmsToSeconds } from '@/libs/utils/utils';
 import { HMS_TIMESTAMP_REGEX } from '@/libs/utils/utils.constants';
 import { extractYouTubeVideoId, YOUTUBE_DOMAINS } from '@/libs/utils/videoUrl';
-import { VIDEO_EMBED_PROPS } from '../Provider.constants';
 import type { EmbedData, EmbedProvider } from '../Provider.types';
+import { VideoEmbedFrame } from '../VideoEmbedFrame';
 
 /**
  * Extract timestamp from YouTube URL and convert to seconds
@@ -91,18 +89,6 @@ export const Youtube: EmbedProvider = {
     const embedUrl = embedData.value;
     const videoId = extractVideoIdFromEmbedUrl(embedUrl);
 
-    return (
-      <Container data-testid="youtube-aspect-ratio-wrapper" className="relative pt-[56.25%]">
-        <Iframe
-          {...VIDEO_EMBED_PROPS}
-          sandbox={`${VIDEO_EMBED_PROPS.sandbox} allow-popups-to-escape-sandbox`}
-          src={embedUrl}
-          title={`YouTube video ${videoId}`}
-          data-testid="YouTube video player"
-          height="auto"
-          className="absolute top-0 left-0 h-full w-full"
-        />
-      </Container>
-    );
+    return <VideoEmbedFrame provider="YouTube" src={embedUrl} videoId={videoId} />;
   },
 };

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
@@ -30,6 +31,7 @@ export function AvatarGroup({
   className,
   'data-testid': dataTestId,
 }: AvatarGroupProps) {
+  const ui = useTranslations('NotificationActions');
   const visibleItems = items.slice(0, maxAvatars);
 
   // Overflow is based on totalCount minus visible avatars
@@ -49,7 +51,12 @@ export function AvatarGroup({
           className="relative rounded-full shadow-xs"
           style={{ marginLeft: index === 0 ? 0 : '-8px', zIndex: visibleItems.length + index }}
         >
-          <AvatarWithFallback avatarUrl={item.avatarUrl} name={item.name || 'User'} fallbackSeed={item.id} size="md" />
+          <AvatarWithFallback
+            avatarUrl={item.avatarUrl}
+            name={item.name || ui('user')}
+            fallbackSeed={item.id}
+            size="md"
+          />
         </Container>
       ))}
       {overflowCount > 0 && (

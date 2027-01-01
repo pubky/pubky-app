@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { RadioGroup, RadioGroupItem } from '@/atoms/RadioGroup/RadioGroup';
@@ -15,6 +16,7 @@ import {
 } from './AppearanceSettings.constants';
 
 export function AppearanceSettings() {
+  const ui = useTranslations('AppearanceSettings');
   const { theme, isReady, isLightApplied, setTheme } = useThemePreference();
   const tagLightPalette = useAppearanceStore((state) => state.tagLightPalette);
   const setTagLightPalette = useAppearanceStore((state) => state.setTagLightPalette);
@@ -22,7 +24,7 @@ export function AppearanceSettings() {
   return (
     <Container overrideDefaults className="flex w-full flex-col items-start justify-start gap-3">
       <Heading level={4} size="md" className="text-xl leading-7">
-        Interface
+        {ui('interface')}
       </Heading>
       <Typography
         as="p"
@@ -30,10 +32,10 @@ export function AppearanceSettings() {
         overrideDefaults
         className="text-base leading-6 font-medium text-secondary-foreground"
       >
-        Choose how Pubky looks to you.
+        {ui('chooseHowPubkyLooksToYou')}
       </Typography>
       <RadioGroup
-        aria-label="Interface theme"
+        aria-label={ui('interfaceTheme')}
         value={theme}
         disabled={!isReady}
         onValueChange={(value) => setTheme(value as ThemeOption)}
@@ -41,11 +43,11 @@ export function AppearanceSettings() {
       >
         {THEME_CHOICES.map((choice) => (
           <RadioGroupItem
-            key={choice.value}
-            id={`appearance-theme-${choice.value}`}
-            value={choice.value}
-            label={choice.label}
-            description={choice.description}
+            key={choice}
+            id={`appearance-theme-${choice}`}
+            value={choice}
+            label={ui(`${choice}Label`)}
+            description={ui(`${choice}Description`)}
             variant="box"
           />
         ))}
@@ -63,7 +65,7 @@ export function AppearanceSettings() {
               overrideDefaults
               className="text-base leading-6 font-medium text-foreground"
             >
-              Tag colors in Light mode
+              {ui('tagColorsInLightMode')}
             </Typography>
             <RadioGroup
               aria-labelledby="appearance-tag-light-palette-label"
@@ -73,10 +75,10 @@ export function AppearanceSettings() {
             >
               {TAG_LIGHT_PALETTE_CHOICES.map((choice) => (
                 <RadioGroupItem
-                  key={choice.value}
-                  id={`appearance-tag-light-palette-${choice.value}`}
-                  value={choice.value}
-                  label={choice.label}
+                  key={choice}
+                  id={`appearance-tag-light-palette-${choice}`}
+                  value={choice}
+                  label={ui(`${choice}Label`)}
                 />
               ))}
             </RadioGroup>
@@ -84,7 +86,7 @@ export function AppearanceSettings() {
           <Container
             overrideDefaults
             role="group"
-            aria-label="Tag color preview"
+            aria-label={ui('tagColorPreview')}
             className="flex flex-wrap gap-2"
             data-testid="appearance-tag-light-palette-preview"
           >

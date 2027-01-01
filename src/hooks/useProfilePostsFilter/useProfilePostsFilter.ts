@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { debounce } from 'lodash-es';
-import { validateContentSearchQuery } from '@/libs/search/contentSearch';
+import { useTranslations } from 'next-intl';
+import { type ContentSearchIssue, validateContentSearchQuery } from '@/libs/search/contentSearch';
 import { PROFILE_POSTS_FILTER_DEBOUNCE_MS } from './useProfilePostsFilter.constants';
 import type { UseProfilePostsFilterResult } from './useProfilePostsFilter.types';
 
@@ -18,19 +19,21 @@ import type { UseProfilePostsFilterResult } from './useProfilePostsFilter.types'
  * `useStreamPagination` does the rest.
  */
 export function useProfilePostsFilter(): UseProfilePostsFilterResult {
+  const validationText = useTranslations('SearchValidation');
   const [inputValue, setInputValue] = useState('');
   const [activeQuery, setActiveQuery] = useState<string | null>(null);
-  const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  const [issue, setIssue] = useState<ContentSearchIssue | null>(null);
+  const validationMessage = issue ? validationText(issue.reason, { limit: issue.limit }) : null;
 
   const debouncedApplyRef = useRef(
     debounce((rawValue: string) => {
       const validation = validateContentSearchQuery(rawValue);
       if (validation.isValid) {
         setActiveQuery(validation.query);
-        setValidationMessage(null);
+        setIssue(null);
       } else {
         setActiveQuery(null);
-        setValidationMessage(validation.message);
+        setIssue(validation);
       }
     }, PROFILE_POSTS_FILTER_DEBOUNCE_MS),
   );
@@ -47,7 +50,7 @@ export function useProfilePostsFilter(): UseProfilePostsFilterResult {
       // cleared bar can never flash stale search results after the delay.
       debouncedApplyRef.current.cancel();
       setActiveQuery(null);
-      setValidationMessage(null);
+      setIssue(null);
       return;
     }
     debouncedApplyRef.current(value);

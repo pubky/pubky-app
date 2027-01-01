@@ -13,6 +13,8 @@ vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: { getState: vi.fn((): AuthStore => mockAuthStore({ restoreStatus: 'ready' })) },
 }));
 
+const sessionExpiredMessage = 'Session expired. Please sign in.';
+
 describe('showTagWriteErrorToast', () => {
   beforeEach(() => {
     vi.mocked(useAuthStore.getState).mockReturnValue(mockAuthStore({ restoreStatus: 'ready' }));
@@ -24,6 +26,7 @@ describe('showTagWriteErrorToast', () => {
       showTagWriteErrorToast(
         Err.auth(code, 'Rejected', { service: ErrorService.Homeserver, operation: 'commitCreate' }),
         'Could not add tag',
+        { sessionExpiredMessage },
       );
       expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(toast)).toHaveBeenCalledWith({
@@ -40,8 +43,9 @@ describe('showTagWriteErrorToast', () => {
         operation: 'commitCreate',
       }),
       'Could not remove tag',
+      { sessionExpiredMessage },
     );
-    showTagWriteErrorToast(new Error('plain'), 'Could not add tag');
+    showTagWriteErrorToast(new Error('plain'), 'Could not add tag', { sessionExpiredMessage });
 
     expect(vi.mocked(toast)).toHaveBeenNthCalledWith(1, { variant: 'error', description: 'Could not remove tag' });
     expect(vi.mocked(toast)).toHaveBeenNthCalledWith(2, { variant: 'error', description: 'Could not add tag' });
@@ -56,7 +60,7 @@ describe('showTagWriteErrorToast', () => {
         operation: 'commitCreate',
       }),
       'Could not add tag',
-      { viewClosed: true },
+      { viewClosed: true, sessionExpiredMessage },
     );
     showTagWriteErrorToast(
       Err.network(NetworkErrorCode.CONNECTION_FAILED, 'Network error', {
@@ -64,9 +68,9 @@ describe('showTagWriteErrorToast', () => {
         operation: 'commitCreate',
       }),
       'Could not add tag',
-      { viewClosed: true },
+      { viewClosed: true, sessionExpiredMessage },
     );
-    showTagWriteErrorToast(new Error('plain'), 'Could not remove tag', { viewClosed: true });
+    showTagWriteErrorToast(new Error('plain'), 'Could not remove tag', { viewClosed: true, sessionExpiredMessage });
 
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(toast)).toHaveBeenCalledWith({
@@ -84,7 +88,7 @@ describe('showTagWriteErrorToast', () => {
           operation: 'queuedWrite',
         }),
         'Could not add tag',
-        { viewClosed: true },
+        { viewClosed: true, sessionExpiredMessage },
       );
     }
 

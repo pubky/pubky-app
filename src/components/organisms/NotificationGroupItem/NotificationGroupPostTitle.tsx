@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useNotificationPostContent } from '@/hooks/useNotificationPostContent/useNotificationPostContent';
@@ -23,6 +24,7 @@ interface NotificationGroupPostTitleProps {
  * count — only the titles actually rendered are resolved.
  */
 export function NotificationGroupPostTitle({ notification }: NotificationGroupPostTitleProps) {
+  const ui = useTranslations('NotificationGroupPostTitle');
   const postUri = getPostUriFromNotification(notification);
   const compositeId = postUri ? pubkyUriToCompositeId(postUri) : null;
 
@@ -55,7 +57,7 @@ export function NotificationGroupPostTitle({ notification }: NotificationGroupPo
   // A post that never resolves still gets a row, so the header count, the pill count and
   // the rendered rows always agree. A missing post drops its link (the destination shows
   // nothing); an existing post whose label merely failed to derive keeps it.
-  const title = content ? formatGroupedPostTitle(content) : 'Untitled post';
+  const title = content ? formatGroupedPostTitle(content) : ui('untitledPost');
   const link = isMissing ? null : notificationLink;
 
   return (

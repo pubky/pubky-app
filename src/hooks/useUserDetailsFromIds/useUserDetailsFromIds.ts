@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslations } from 'next-intl';
 import { FileController } from '@/controllers/file/file';
 import { UserController } from '@/controllers/user/user';
 import { Logger } from '@/libs/logger/logger';
 import { resolveUserDisplayName } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
-import { FALLBACK_USER_NAME } from './useUserDetailsFromIds.constants';
 import type {
   AutocompleteUserData,
   UseUserDetailsFromIdsParams,
@@ -31,6 +31,7 @@ export function useUserDetailsFromIds({
   userIds,
   prefetch = true,
 }: UseUserDetailsFromIdsParams): UseUserDetailsFromIdsResult {
+  const ui = useTranslations('MutedUsersList');
   // Fetch user details from cache reactively
   const userDetailsMap = useLiveQuery(
     async () => {
@@ -52,14 +53,14 @@ export function useUserDetailsFromIds({
           const avatarUrl = details.image ? FileController.getAvatarUrl(details.id, details.indexed_at) : undefined;
           result.push({
             id: userId,
-            name: resolveUserDisplayName(details) || FALLBACK_USER_NAME,
+            name: resolveUserDisplayName(details) || ui('unknownUser'),
             avatarUrl,
           });
         }
       }
     }
     return result;
-  }, [userIds, userDetailsMap]);
+  }, [userIds, userDetailsMap, ui]);
 
   // Prefetch user details into cache
   useEffect(() => {

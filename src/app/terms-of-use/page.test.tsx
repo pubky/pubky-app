@@ -7,7 +7,7 @@ describe('TermsOfUsePage', () => {
     render(<TermsOfUsePage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Terms of Service' })).toBeInTheDocument();
-    expect(screen.getByText('Effective Date: October 22, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Effective Date: November 18, 2026')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'TERMS AND CONDITIONS' })).toHaveAttribute(
       'id',
       'terms-and-conditions',
@@ -22,8 +22,8 @@ describe('TermsOfUsePage', () => {
     expect(screen.getByText(/The sole arbitrator must be a legal practitioner in London, England/)).toBeInTheDocument();
   });
 
-  it('describes the page and makes it its own canonical URL', () => {
-    const metadata = generateMetadata();
+  it('describes the page and makes it its own canonical URL', async () => {
+    const metadata = await generateMetadata();
 
     expect(metadata.title).toBe('Terms of Service - Pubky App');
     expect(metadata.description).toMatch(/^The terms and conditions/);

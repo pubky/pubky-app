@@ -79,6 +79,16 @@ export const BROWSER_INJECTED_ERROR_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
+ * The error a browser without WebAssembly throws when the chunk that imports `@synonymdev/pubky` is
+ * evaluated (the SDK compiles its WASM at module scope): `Can't find variable: WebAssembly` in
+ * Safari, `WebAssembly is not defined` in Chromium and Firefox. `ErrorFallback` shows the
+ * unsupported-browser notice for that browser, so neither sink reports the error and the global
+ * handler shows no toast for it. Every other WebAssembly failure stays reportable, including a
+ * browser that has WebAssembly and refuses the synchronous compile (`RangeError`).
+ */
+export const WEBASSEMBLY_MISSING_ERROR_PATTERN = /Can't find variable: WebAssembly|WebAssembly is not defined/;
+
+/**
  * Noise neither error sink reports. `getSentryInitBase()` and `initPulse()` both spread this list into
  * their SDK's `ignoreErrors`, so the two sinks cannot drift onto different noise policies; add a pattern
  * here, never in one initializer. Matching differs slightly per SDK (Sentry tests the exception type and
@@ -99,6 +109,7 @@ export const OBSERVABILITY_IGNORE_ERRORS: readonly (string | RegExp)[] = [
   // would report them as unhandled. Genuine upload failures are already
   // captured with full context through the Err.* factory pipeline.
   INLINE_MEDIA_UPLOAD_REJECTION_NAME,
+  WEBASSEMBLY_MISSING_ERROR_PATTERN,
   ...BROWSER_INJECTED_ERROR_PATTERNS,
 ];
 

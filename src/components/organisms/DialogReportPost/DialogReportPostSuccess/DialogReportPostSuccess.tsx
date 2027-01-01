@@ -1,16 +1,18 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import type { DialogReportPostSuccessProps } from './DialogReportPostSuccess.types';
 
 export function DialogReportPostSuccess({ onOpenChange }: DialogReportPostSuccessProps) {
+  const ui = useTranslations('DialogReportPostSuccess');
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Report Sent'}</DialogTitle>
-        <DialogDescription>{'Your report will be reviewed soon. Thank you.'}</DialogDescription>
+        <DialogTitle>{ui('reportSent')}</DialogTitle>
+        <DialogDescription>{ui('yourReportWillBeReviewedSoonThankYou')}</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <DialogClose asChild>
@@ -19,10 +21,10 @@ export function DialogReportPostSuccess({ onOpenChange }: DialogReportPostSucces
             variant="dark-outline"
             size="lg"
             onClick={() => onOpenChange(false)}
-            aria-label={'Close'}
+            aria-label={ui('close')}
           >
             <Check className="size-4" aria-hidden="true" />
-            {"You're welcome!"}
+            {ui('youReWelcome')}
           </Button>
         </DialogClose>
       </DialogFooter>

@@ -6,7 +6,9 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { LockFile, TUnlockedContent, TVerificationStatus, TVerificationTask } from '@/services/locks/locks.types';
 import { mockVerificationTask } from '@/test-utils/locks';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asOpaque } from '@/test-utils/type-assertions';
+import spanish from '../../../messages/es.json';
 import {
   CONNECTION_POLL_INTERVAL_MS,
   POLL_BACKOFF_MAX_MS,
@@ -508,6 +510,24 @@ describe('usePayToUnlock (retry)', () => {
     expect(LocksController.startPayment).toHaveBeenCalledWith(RETRY_PARAMS);
     // `expired` comes after an invoice reached the wallet, so only `failed` re-checks it.
     expect(LocksController.hasPaykitReceiver).toHaveBeenCalledTimes(status === 'failed' ? 1 : 0);
+  });
+
+  it('reports a pending payment expiring in the language selected during submission', async () => {
+    const payment = Promise.withResolvers<TSubmitted>();
+    vi.mocked(LocksController.fetchResolvedPurchase).mockResolvedValue(null);
+    vi.mocked(LocksController.hasPaykitReceiver).mockResolvedValue(true);
+    vi.mocked(LocksController.startPayment).mockReturnValueOnce(payment.promise);
+    const { result, rerender } = renderPay();
+    await waitFor(() => expect(LocksController.startPayment).toHaveBeenCalledTimes(1));
+    switchTestTranslationsToSpanish();
+    rerender();
+    await act(async () => payment.resolve(submitted('ended-1', 'expired')));
+    expect(result.current.stage).toBe('expired');
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.usePayToUnlock.thePaymentWasNotCompletedYouCanTry,
+    });
+    expect(LocksController.startPayment).toHaveBeenCalledTimes(1);
   });
 
   it('shows the generic message when the submission immediately reports an expired request', async () => {

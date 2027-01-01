@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { Logger } from '@/libs/logger/logger';
@@ -55,13 +56,14 @@ export interface UseBookmarkOptions {
  * ```
  */
 export function useBookmark(postId: string, options?: UseBookmarkOptions): UseBookmarkResult {
+  const ui = useTranslations('useBookmark');
   const { waitForAuth } = useRequireAuth(options?.active ?? true);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
 
   // Resolve toast copy once per render so the `useCallback` dep array can track
   // string identity rather than the (possibly inline-allocated) options object.
-  const addedTitle = options?.toastMessages?.added ?? 'Post saved to bookmarks';
-  const removedTitle = options?.toastMessages?.removed ?? 'Post removed from bookmarks';
+  const addedTitle = options?.toastMessages?.added ?? ui('postSavedToBookmarks');
+  const removedTitle = options?.toastMessages?.removed ?? ui('postRemovedFromBookmarks');
 
   const [isBookmarked, setIsBookmarked] = useState(options?.initialIsBookmarked ?? false);
   const [isLoading, setIsLoading] = useState(true);
@@ -137,13 +139,13 @@ export function useBookmark(postId: string, options?: UseBookmarkOptions): UseBo
         toast({
           variant: 'warning',
           description: isBookmarked
-            ? 'Removed from bookmarks on this device, but syncing failed.'
-            : 'Saved to bookmarks on this device, but syncing failed.',
+            ? ui('removedFromBookmarksOnThisDeviceButSyncing')
+            : ui('savedToBookmarksOnThisDeviceButSyncing'),
         });
       } else {
         toast({
           variant: 'error',
-          description: isBookmarked ? 'Could not remove bookmark' : 'Could not add bookmark',
+          description: isBookmarked ? ui('couldNotRemoveBookmark') : ui('couldNotAddBookmark'),
         });
       }
       return false;
@@ -151,7 +153,7 @@ export function useBookmark(postId: string, options?: UseBookmarkOptions): UseBo
       inFlight.current = false;
       setIsToggling(false);
     }
-  }, [postId, currentUserPubky, isBookmarked, addedTitle, removedTitle, waitForAuth]);
+  }, [postId, currentUserPubky, isBookmarked, addedTitle, removedTitle, waitForAuth, ui]);
 
   return {
     isBookmarked,

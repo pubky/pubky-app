@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useSelectedLayoutSegments } from 'next/navigation';
 import { Container } from '@/atoms/Container/Container';
+import { resetHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { clearFeedScrollTop, consumeFeedScrollTop } from '@/libs/utils/feedScrollTop';
 import { ContentLayout } from '@/organisms/ContentLayout/ContentLayout';
 import { type FeedsShellConfig, tryResolveFeedsShellConfig } from './_shell/configs';
@@ -134,6 +135,8 @@ export default function FeedsLayout({ children, post }: { children: React.ReactN
     const returnedToSameFeed = wasActive && pathname === lastFeedPathnameRef.current;
     if (returnedToSameFeed) {
       window.scrollTo({ top: savedScrollRef.current, behavior: 'auto' });
+      // Returning from a post: show the feed bars rather than read the restore as a scroll down.
+      resetHideOnScroll();
       // We restored this feed's position, so cancel any lingering top-scroll
       // intent set by logo/footer while the pathname was `/post/...` (the feed
       // stays mounted and never consumes it). Only safe to clear on a same-route restore.

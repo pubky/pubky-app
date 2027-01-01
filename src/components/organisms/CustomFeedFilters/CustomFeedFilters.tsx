@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Label } from '@/atoms/Label/Label';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
@@ -22,6 +23,7 @@ interface CustomFeedFiltersProps {
 }
 
 export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
+  const ui = useTranslations('CustomFeedFilters');
   const customFeed = useCustomFeed();
   const reach: ReachFilterValue | undefined =
     customFeed?.reach === 'wot' && customFeed.domain_tags.length > 0
@@ -49,7 +51,7 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
           data-testid="custom-feed-post-tags"
           data-cy="custom-feed-post-tags"
         >
-          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Filter on Content Tags'}</Label>
+          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('filterOnContentTags')}</Label>
           <Container overrideDefaults className="flex flex-wrap gap-2">
             {customFeed.tags.map((tag) => (
               <PostTag key={tag} label={tag} aria-disabled tabIndex={-1} />
@@ -60,7 +62,7 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
 
       {customFeed?.domain_tags.length ? (
         <Container overrideDefaults className="flex flex-col gap-2" data-testid="custom-feed-profile-tags">
-          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Profile Tags'}</Label>
+          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('profileTags')}</Label>
           <Container overrideDefaults className="flex flex-wrap gap-2">
             {customFeed.domain_tags.map((tag) => (
               <PostTag key={tag} label={tag} aria-disabled tabIndex={-1} />

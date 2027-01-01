@@ -28,6 +28,11 @@ const TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map(
 export class FileNormalizer {
   private constructor() {}
 
+  /** The declared type a media file name's extension stands for; `application/octet-stream` when unknown. */
+  static typeOf(filename: string): string {
+    return TYPE_BY_EXTENSION.get(extensionOf(filename)) ?? 'application/octet-stream';
+  }
+
   /**
    * What the URI alone says about v1 media, as a file row: the type from the extension and the
    * filename as its name. Nexus keeps no metadata for v1 files, so the size and dimensions stay
@@ -43,7 +48,7 @@ export class FileNormalizer {
       name: filename,
       src: uri,
       uri,
-      content_type: TYPE_BY_EXTENSION.get(extensionOf(filename)) ?? 'application/octet-stream',
+      content_type: FileNormalizer.typeOf(filename),
       size: 0,
       created_at: 0,
       indexed_at: 0,

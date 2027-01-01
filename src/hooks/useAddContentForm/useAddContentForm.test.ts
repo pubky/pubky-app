@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import * as intl from 'next-intl';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import type { ClipboardEvent } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,9 @@ import { toast } from '@/molecules/Toaster/toast';
 import type { AuthStore } from '@/stores/auth/auth.types';
 import { mockSession } from '@/test-utils/pubky';
 import { mockAuthStore } from '@/test-utils/stores';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asInvalid } from '@/test-utils/type-assertions';
+import spanish from '../../../messages/es.json';
 import { useAddContentForm } from './useAddContentForm';
 import { ADD_CONTENT_FORM_FIELDS } from './useAddContentForm.types';
 
@@ -193,6 +196,53 @@ describe('useAddContentForm', () => {
       'We could not find that post.',
     );
   });
+
+  it.each(['before', 'during'] as const)(
+    'translates a missing-post error when the lookup finishes %s the language switch',
+    async (timing) => {
+      const lookup = Promise.withResolvers<null>();
+      mocks.getOrFetchPost.mockReturnValueOnce(lookup.promise);
+      const { result, rerender } = renderHook(() => useAddContentForm({ target: { type: 'bookmarks' } }));
+      const field = ADD_CONTENT_FORM_FIELDS.POST_URL;
+      let submission: Promise<boolean>;
+      act(() => {
+        submission = result.current.submit(POST_URL);
+      });
+      await waitFor(() => expect(mocks.getOrFetchPost).toHaveBeenCalledTimes(1));
+      if (timing === 'before') {
+        await act(async () => {
+          lookup.resolve(null);
+          await submission;
+        });
+        expect(result.current.form.getFieldState(field).error?.message).toBe('We could not find that post.');
+      }
+      const locale = vi.spyOn(intl, 'useLocale').mockReturnValue('es');
+      try {
+        switchTestTranslationsToSpanish();
+        rerender();
+        if (timing === 'during') {
+          await act(async () => {
+            lookup.resolve(null);
+            await submission;
+          });
+        }
+        await waitFor(() =>
+          expect(result.current.form.getFieldState(field).error?.message).toBe(spanish.useAddContentForm.notFound),
+        );
+        expect(mocks.getOrFetchPost).toHaveBeenCalledTimes(1);
+        await act(async () => {
+          result.current.form.setValue(field, 'bad URL', { shouldValidate: true });
+        });
+        expect(result.current.form.getFieldState(field).error?.message).toBe(spanish.Validation.enterAValidPostUrl);
+        await act(async () => {
+          result.current.form.setValue(field, POST_URL, { shouldValidate: true });
+        });
+        expect(result.current.form.getFieldState(field).error).toBeUndefined();
+      } finally {
+        locale.mockRestore();
+      }
+    },
+  );
 
   it('rejects already bookmarked posts', async () => {
     mocks.bookmarkExists.mockResolvedValue(true);

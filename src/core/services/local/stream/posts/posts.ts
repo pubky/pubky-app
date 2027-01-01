@@ -492,8 +492,8 @@ export class LocalStreamPostsService {
           LocalTagCacheService.savePreviews('post', liveTags, tagGuard, liveCounts),
           PostRelationshipsModel.bulkSave(liveRelationships),
           PostTtlModel.bulkSave(liveTtl),
-          // Persist moderation records for moderated posts (is_blurred defaults to true)
-          liveModerations.length > 0 ? ModerationModel.bulkSave(liveModerations) : Promise.resolve(),
+          // Persist moderation records for newly moderated posts without overwriting existing reveals
+          liveModerations.length > 0 ? ModerationModel.bulkInsertMissing(liveModerations) : Promise.resolve(),
         ]);
       },
     );

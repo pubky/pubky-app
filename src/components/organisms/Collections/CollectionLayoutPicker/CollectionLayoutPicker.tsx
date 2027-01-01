@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Check, Grid2X2, LayoutDashboard, type LucideIcon, Rows4 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -37,12 +38,12 @@ interface CollectionLayoutPickerContentProps {
 
 const COLLECTION_LAYOUT_PICKER_OPTIONS: Array<{
   value: CollectionLayout;
-  label: string;
+  labelKey: 'cards' | 'list' | 'visual';
   icon: LucideIcon;
 }> = [
-  { value: COLLECTION_LAYOUT.CARDS, label: 'Cards', icon: LayoutDashboard },
-  { value: COLLECTION_LAYOUT.LIST, label: 'List', icon: Rows4 },
-  { value: COLLECTION_LAYOUT.VISUAL, label: 'Visual', icon: Grid2X2 },
+  { value: COLLECTION_LAYOUT.CARDS, labelKey: 'cards', icon: LayoutDashboard },
+  { value: COLLECTION_LAYOUT.LIST, labelKey: 'list', icon: Rows4 },
+  { value: COLLECTION_LAYOUT.VISUAL, labelKey: 'visual', icon: Grid2X2 },
 ];
 
 function getPickerOption(layout: CollectionLayout) {
@@ -81,13 +82,14 @@ function CollectionLayoutOption({
 }
 
 function CollectionLayoutPickerContent({ layout, onSelect, layouts }: CollectionLayoutPickerContentProps) {
+  const layoutText = useTranslations('FilterLayout');
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-3">
       {COLLECTION_LAYOUT_PICKER_OPTIONS.filter((option) => layouts.includes(option.value)).map((option) => (
         <CollectionLayoutOption
           key={option.value}
           value={option.value}
-          label={option.label}
+          label={layoutText(option.labelKey)}
           icon={option.icon}
           isSelected={layout === option.value}
           dataCy={`collection-layout-${option.value}`}
@@ -99,6 +101,8 @@ function CollectionLayoutPickerContent({ layout, onSelect, layouts }: Collection
 }
 
 export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLayoutPickerProps) {
+  const ui = useTranslations('CollectionLayoutPicker');
+  const layoutText = useTranslations('FilterLayout');
   const [open, setOpen] = useState(false);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const pointerInteraction = useRef(false);
@@ -110,7 +114,7 @@ export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLay
     (value) => !isPhoneViewport || value !== COLLECTION_LAYOUT.VISUAL,
   );
   const activeOption = getPickerOption(displayedLayout);
-  const layoutLabel = activeOption.label;
+  const layoutLabel = layoutText(activeOption.labelKey);
   const ActiveIcon = activeOption.icon;
 
   const handleSelect = (nextLayout: CollectionLayout) => {
@@ -119,7 +123,12 @@ export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLay
   };
 
   const trigger = (
-    <Button variant="secondary" size="icon" aria-label={`Layout: ${layoutLabel}`} data-cy="collection-layout-menu">
+    <Button
+      variant="secondary"
+      size="icon"
+      aria-label={ui('layoutLayoutlabel', { layoutLabel })}
+      data-cy="collection-layout-menu"
+    >
       <ActiveIcon className="size-4" />
     </Button>
   );
@@ -149,7 +158,7 @@ export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLay
             {trigger}
           </TooltipTrigger>
         </DropdownMenuTrigger>
-        <TooltipPortal>{!open && <TooltipContent variant="accent">Change layout</TooltipContent>}</TooltipPortal>
+        <TooltipPortal>{!open && <TooltipContent variant="accent">{ui('changeLayout')}</TooltipContent>}</TooltipPortal>
       </Tooltip>
       <DropdownMenuContent
         align="end"

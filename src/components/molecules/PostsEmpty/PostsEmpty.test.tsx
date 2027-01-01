@@ -84,7 +84,7 @@ describe('PostsEmpty', () => {
     expect(screen.getByTestId('file-icon')).toBeInTheDocument();
     const image = screen.getByTestId('image');
     expect(image).toHaveAttribute('data-src', '/images/posts-replies-empty-state.webp');
-    expect(image).toHaveAttribute('data-alt', 'Posts - Empty state');
+    expect(image).toHaveAttribute('data-alt', '');
   });
 
   it('opens the new post dialog when Create a Post is clicked', () => {

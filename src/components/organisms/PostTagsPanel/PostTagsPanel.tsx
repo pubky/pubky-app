@@ -2,6 +2,7 @@
 
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Tag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { TagKind } from '@/application/tag/tag.types';
 import { Container } from '@/atoms/Container/Container';
 import { SidebarButton } from '@/atoms/SidebarButton/SidebarButton';
@@ -36,6 +37,7 @@ export const PostTagsPanel = forwardRef<PostTagsPanelHandle, PostTagsPanelProps>
   { postId, mergePostId, widthMode = 'fit', autoFocusInput, enableLoadingSkeleton = true, className },
   ref,
 ) {
+  const ui = useTranslations('PostTagsPanel');
   const tagInputRef = useRef<TagInputHandle>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(widthMode !== 'full');
@@ -120,9 +122,9 @@ export const PostTagsPanel = forwardRef<PostTagsPanelHandle, PostTagsPanelProps>
             icon={Tag}
             onClick={() => setIsExpanded(true)}
             data-testid="post-tags-panel-see-all"
-            aria-label={'See all'}
+            aria-label={ui('seeAll')}
           >
-            {'See all'}
+            {ui('seeAll')}
           </SidebarButton>
         )}
       </Container>

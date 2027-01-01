@@ -2,8 +2,13 @@ import { usePathname, useSelectedLayoutSegments } from 'next/navigation';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FORCE_FEED_SCROLL_TOP_KEY } from '@/config/feed';
+import { resetHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { tryResolveFeedsShellConfig } from './_shell/configs';
 import FeedsLayout from './layout';
+
+vi.mock('@/hooks/useHideOnScroll/useHideOnScroll', () => ({
+  resetHideOnScroll: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
@@ -293,6 +298,7 @@ describe('FeedsLayout - feed scroll restoration (#1348)', () => {
     goTo('/post/alice/123', { postActive: true, isFeed: false });
     rerender(makeTree());
     expect(scrollToSpy).not.toHaveBeenCalled();
+    expect(resetHideOnScroll).not.toHaveBeenCalled();
   });
 
   it('restores the feed offset when the post closes back to the same feed route', () => {
@@ -312,6 +318,8 @@ describe('FeedsLayout - feed scroll restoration (#1348)', () => {
     rerender(makeTree());
 
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 500, behavior: 'auto' });
+    // The restore is not a user scroll down, so the feed bars come back shown.
+    expect(resetHideOnScroll).toHaveBeenCalledTimes(1);
   });
 
   it('does not let scrolling while the post is active overwrite the saved feed offset', () => {

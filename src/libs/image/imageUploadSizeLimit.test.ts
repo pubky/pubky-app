@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
+import messages from '../../../messages/en-US.json';
 import {
   getImageUploadSizeLimitKind,
   getImageUploadSizeLimitLabelMb,
@@ -9,6 +10,9 @@ import {
   IMAGE_UPLOAD_SIZE_LIMIT_KIND_CONTEXT_KEY,
   throwImageUploadSizeLimit,
 } from './imageUploadSizeLimit';
+
+const imageMessage = (kind: keyof typeof messages.ImageUpload, { maxSize }: { maxSize: string }) =>
+  messages.ImageUpload[kind].replace('{maxSize}', maxSize);
 
 describe('imageUploadSizeLimit', () => {
   it('throws a tagged plain Error for each kind', () => {
@@ -55,7 +59,7 @@ describe('imageUploadSizeLimit', () => {
   });
 
   it('resolves a toast message from a size-limit error', () => {
-    const message = getImageUploadSizeLimitToastMessage(new Error('IMAGE_UPLOAD_SIZE_LIMIT:gif'));
+    const message = getImageUploadSizeLimitToastMessage(new Error('IMAGE_UPLOAD_SIZE_LIMIT:gif'), imageMessage);
 
     expect(message).toBe('This GIF exceeds the 5MB upload limit and cannot be compressed. Please use a smaller GIF.');
   });

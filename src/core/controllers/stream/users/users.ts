@@ -128,6 +128,17 @@ export class StreamUserController {
 
   /**
    * Read the cached user IDs of a stream (local only, never hits the network).
+   * Returns `null` when the stream has never been cached so callers can distinguish
+   * an uncached stream from an explicitly empty one.
+   *
+   * @param streamId - User stream identifier (e.g., 'user123:following')
+   */
+  static async getCachedStream(streamId: UserStreamId): Promise<Pubky[] | null> {
+    return await UserStreamApplication.getCachedStream(streamId);
+  }
+
+  /**
+   * Read the cached user IDs of a stream (local only, never hits the network).
    * Suited to `useLiveQuery` so consumers react to local follow/unfollow writes.
    *
    * @param streamId - User stream identifier (e.g., 'user123:following')

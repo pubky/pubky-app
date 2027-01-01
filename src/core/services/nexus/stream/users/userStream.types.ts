@@ -71,6 +71,11 @@ export type TFetchUserStreamParams = {
   params: TUserStreamBase;
 };
 
+export type TInvalidateFollowStreamsParams = {
+  follower: Pubky;
+  followee: Pubky;
+};
+
 /**
  * Union type of all supported user stream parameter shapes
  * Provides type safety for buildUserStreamUrl function

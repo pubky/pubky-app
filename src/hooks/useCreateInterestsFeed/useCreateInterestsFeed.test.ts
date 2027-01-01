@@ -36,7 +36,7 @@ describe('useCreateInterestsFeed', () => {
 
     expect(created).toBe(true);
     expect(mocks.commitCreate).toHaveBeenCalledTimes(1);
-    expect(mocks.commitCreate).toHaveBeenCalledWith(buildInterestsFeedParams(['bitcoin', 'privacy']));
+    expect(mocks.commitCreate).toHaveBeenCalledWith(buildInterestsFeedParams(['bitcoin', 'privacy'], 'Interests'));
     expect(toast).not.toHaveBeenCalled();
     expect(result.current.isCreating).toBe(false);
   });
@@ -76,8 +76,11 @@ describe('useCreateInterestsFeed', () => {
     expect(mocks.getList).not.toHaveBeenCalled();
     expect(mocks.commitUpdate).not.toHaveBeenCalled();
     expect(mocks.commitCreate).toHaveBeenCalledTimes(2);
-    expect(mocks.commitCreate).toHaveBeenNthCalledWith(1, buildInterestsFeedParams(['bitcoin']));
-    expect(mocks.commitCreate).toHaveBeenNthCalledWith(2, buildInterestsFeedParams(['bitcoin', 'privacy']));
+    expect(mocks.commitCreate).toHaveBeenNthCalledWith(1, buildInterestsFeedParams(['bitcoin'], 'Interests'));
+    expect(mocks.commitCreate).toHaveBeenNthCalledWith(
+      2,
+      buildInterestsFeedParams(['bitcoin', 'privacy'], 'Interests'),
+    );
   });
 
   it('does nothing without tags', async () => {

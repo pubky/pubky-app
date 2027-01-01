@@ -1,4 +1,5 @@
 import { IndexableType, Table } from 'dexie';
+import { withIndexedDbRecovery } from '@/database/franky/franky.recovery';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -124,7 +125,7 @@ export abstract class BaseStreamModel<TId, TItem, TSchema extends BaseStreamMode
     TModel extends BaseStreamModel<TId, TItem, TSchema>,
   >(this: { table: Table<TSchema>; new (data: TSchema): TModel }, id: TId): Promise<TModel | null> {
     try {
-      const stream = await this.table.get(id);
+      const stream = await withIndexedDbRecovery(this.table.db, () => this.table.get(id));
       if (!stream) {
         return null;
       }

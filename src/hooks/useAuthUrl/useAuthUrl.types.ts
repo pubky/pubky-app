@@ -33,8 +33,10 @@ export interface UseAuthUrlReturn {
   isLoading: boolean;
   /** Whether the relay connection has expired (polls exhausted or rejected) */
   isExpired: boolean;
-  /** Manually trigger auth URL generation */
-  fetchUrl: () => Promise<void>;
+  /** Manually trigger auth URL generation; resolves true only if this request produced a live URL. */
+  fetchUrl: () => Promise<boolean>;
   /** Copy the auth URL to clipboard */
   copyAuthUrl: () => Promise<void>;
+  /** Record that the active sign-in flow launched Pubky Ring with `pkh=1` so approval probes the hint. */
+  markPasskeyHintLaunched: () => void;
 }

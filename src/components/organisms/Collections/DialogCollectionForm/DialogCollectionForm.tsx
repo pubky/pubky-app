@@ -2,6 +2,7 @@
 
 import { type ReactNode } from 'react';
 import { Grid2X2, Image as ImageIcon, LayoutDashboard, Rows4, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -92,6 +93,7 @@ export function DialogCollectionForm({
   disableOpenAutoFocus = false,
   children,
 }: DialogCollectionFormProps) {
+  const ui = useTranslations('DialogCollectionForm');
   const {
     previewUrl: coverPreviewUrl,
     error: coverError,
@@ -108,16 +110,18 @@ export function DialogCollectionForm({
   // while the user is still staring at a validation error.
   const canSubmit = !!watchedName.trim() && !areInputsDisabled && !coverError;
   const layoutOptions = [
-    { value: COLLECTION_LAYOUT.CARDS, label: 'Cards', icon: LayoutDashboard },
-    { value: COLLECTION_LAYOUT.LIST, label: 'List', icon: Rows4 },
-    { value: COLLECTION_LAYOUT.VISUAL, label: 'Visual', icon: Grid2X2 },
+    { value: COLLECTION_LAYOUT.CARDS, label: ui('cards'), icon: LayoutDashboard },
+    { value: COLLECTION_LAYOUT.LIST, label: ui('list'), icon: Rows4 },
+    { value: COLLECTION_LAYOUT.VISUAL, label: ui('visual'), icon: Grid2X2 },
   ];
 
   const coverErrorMessage =
     coverError === 'invalid-type'
-      ? 'Cover image must be an image file.'
+      ? ui('coverImageMustBeAnImageFile')
       : coverError === 'too-large'
-        ? `Cover image is too large. Maximum size is ${`${Math.round(IMAGE_MAX_RAW_SIZE / (1024 * 1024))}MB`}.`
+        ? ui('coverImageIsTooLargeMaximumSizeIs', {
+            value1: String(`${Math.round(IMAGE_MAX_RAW_SIZE / (1024 * 1024))}MB`),
+          })
         : null;
 
   return (
@@ -135,8 +139,8 @@ export function DialogCollectionForm({
           <ControlledInputField
             name={CREATE_COLLECTION_FORM_FIELDS.NAME}
             control={form.control}
-            label={'Title'}
-            placeholder={'Name your collection'}
+            label={ui('title')}
+            placeholder={ui('nameYourCollection')}
             maxLength={COLLECTION_NAME_MAX_CHARACTER_LENGTH}
             variant="dashed"
             size="lg"
@@ -149,8 +153,8 @@ export function DialogCollectionForm({
           <ControlledInputField
             name={CREATE_COLLECTION_FORM_FIELDS.DESCRIPTION}
             control={form.control}
-            label={'Description'}
-            placeholder={'What will people find here?'}
+            label={ui('description')}
+            placeholder={ui('whatWillPeopleFindHere')}
             maxLength={COLLECTION_DESCRIPTION_MAX_CHARACTER_LENGTH}
             variant="dashed"
             size="lg"
@@ -204,7 +208,7 @@ export function DialogCollectionForm({
 
           <Container overrideDefaults className="flex flex-col gap-2">
             <Label htmlFor={coverInputId} className={FORM_LABEL_CLASSES}>
-              {'Background'}
+              {ui('background')}
             </Label>
             <Container
               overrideDefaults
@@ -220,11 +224,11 @@ export function DialogCollectionForm({
                   className="rounded-full"
                   onClick={removeCover}
                   disabled={areInputsDisabled}
-                  aria-label={'Remove image'}
+                  aria-label={ui('removeImage')}
                 >
                   <Trash2 className="size-4" />
                   <Typography as="span" overrideDefaults>
-                    {'Remove image'}
+                    {ui('removeImage')}
                   </Typography>
                 </Button>
               ) : (
@@ -235,11 +239,11 @@ export function DialogCollectionForm({
                   className="rounded-full"
                   onClick={chooseCover}
                   disabled={areInputsDisabled}
-                  aria-label={'Add image'}
+                  aria-label={ui('addImage')}
                 >
                   <ImageIcon className="size-4" />
                   <Typography as="span" overrideDefaults>
-                    {'Add image'}
+                    {ui('addImage')}
                   </Typography>
                 </Button>
               )}
@@ -269,7 +273,7 @@ export function DialogCollectionForm({
             className="order-1 sm:order-2"
             data-cy="collection-form-save-btn"
           >
-            {isSaving ? 'Saving...' : submitLabel}
+            {isSaving ? ui('saving') : submitLabel}
           </Button>
           <Button
             variant="outline"
@@ -278,7 +282,7 @@ export function DialogCollectionForm({
             disabled={isSaving}
             className="order-2 sm:order-1"
           >
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

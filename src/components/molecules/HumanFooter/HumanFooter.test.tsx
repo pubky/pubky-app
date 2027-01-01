@@ -6,7 +6,7 @@ import { HumanFooter } from './HumanFooter';
 // Mock organisms
 vi.mock('@/organisms/DialogAge/DialogAge', () => {
   return {
-    DialogAge: () => <span data-testid="dialog-age">over 18 years old.</span>,
+    DialogAge: ({ children }: { children: React.ReactNode }) => <span data-testid="dialog-age">{children}</span>,
   };
 });
 

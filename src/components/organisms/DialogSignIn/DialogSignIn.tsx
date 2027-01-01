@@ -16,6 +16,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
@@ -27,6 +28,7 @@ import { useShopNavigation } from '@/hooks/useShopNavigation/useShopNavigation';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 export function DialogSignIn() {
+  const ui = useTranslations('DialogSignIn');
   const showSignInDialog = useAuthStore((state) => state.showSignInDialog);
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
   const joinRoute = useJoinRoute();
@@ -43,8 +45,8 @@ export function DialogSignIn() {
     <Dialog open={showSignInDialog} onOpenChange={setShowSignInDialog}>
       <DialogContent className="w-[576px] gap-6">
         <DialogHeader className="gap-2">
-          <DialogTitle>{'Join Pubky'}</DialogTitle>
-          <DialogDescription>{'Like what you see? Join the freedom web now.'}</DialogDescription>
+          <DialogTitle>{ui('joinPubky')}</DialogTitle>
+          <DialogDescription>{ui('likeWhatYouSeeJoinTheFreedomWeb')}</DialogDescription>
         </DialogHeader>
 
         <Container className="flex flex-col gap-4 sm:flex-row">
@@ -52,14 +54,14 @@ export function DialogSignIn() {
           <Card className="flex flex-1 flex-col gap-3 rounded-md py-6 sm:gap-6">
             <Container className="gap-2 px-6">
               <Typography as="h3" size="md" className="font-bold">
-                {'New here?'}
+                {ui('newHere')}
               </Typography>
             </Container>
 
             <Container className="flex flex-1 items-center justify-center">
               <Image
                 src="/images/new-here.webp"
-                alt={'New here?'}
+                alt={ui('newHere')}
                 width={202}
                 height={202}
                 className="h-36 w-auto max-w-[202px] sm:h-auto sm:w-full"
@@ -75,7 +77,7 @@ export function DialogSignIn() {
                   data-cy="sign-in-dialog-join-btn"
                 >
                   <UserRoundPlus className="size-4" />
-                  {'Join Pubky'}
+                  {ui('joinPubky')}
                 </Link>
               </Button>
             </Container>
@@ -85,14 +87,14 @@ export function DialogSignIn() {
           <Card className="flex flex-1 flex-col gap-3 rounded-md py-6 sm:gap-6">
             <Container className="gap-2 px-6">
               <Typography as="h3" size="md" className="font-bold">
-                {'Already have a pubky?'}
+                {ui('alreadyHaveAPubky')}
               </Typography>
             </Container>
 
             <Container className="flex flex-1 items-center justify-center">
               <Image
                 src="/images/sign-in.webp"
-                alt={'Already have a pubky?'}
+                alt={ui('alreadyHaveAPubky')}
                 width={202}
                 height={202}
                 className="h-36 w-auto max-w-[202px] sm:h-auto sm:w-full"
@@ -108,7 +110,7 @@ export function DialogSignIn() {
                   data-cy="sign-in-dialog-sign-in-btn"
                 >
                   <ArrowRight className="size-4" />
-                  {'Sign In'}
+                  {ui('signIn')}
                 </Link>
               </Button>
             </Container>

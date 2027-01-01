@@ -3,7 +3,11 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import { getErrorMessage } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
-import { BROWSER_INJECTED_ERROR_PATTERNS } from '@/libs/observability/sentry.constants';
+import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
+import {
+  BROWSER_INJECTED_ERROR_PATTERNS,
+  WEBASSEMBLY_MISSING_ERROR_PATTERN,
+} from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
 
 interface GlobalErrorHandlerProviderProps {
@@ -11,6 +15,10 @@ interface GlobalErrorHandlerProviderProps {
 }
 
 const TOAST_THROTTLE_MS = 3000;
+const SOURCELESS_BROWSER_ERROR_MESSAGES = new Set([
+  'Script error.',
+  "TypeError: null is not an object (evaluating 'e.elements')",
+]);
 
 export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProviderProps) {
   const toastTimestampsRef = useRef(new Map<string, number>());
@@ -27,6 +35,8 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
       // ignore list also contains real app failures that still need a toast.
       const originalMessage = typeof error === 'string' ? error : message;
       if (BROWSER_INJECTED_ERROR_PATTERNS.some((pattern) => pattern.test(originalMessage))) return;
+      // The error boundary shows the unsupported-browser notice for this browser.
+      if (WEBASSEMBLY_MISSING_ERROR_PATTERN.test(originalMessage)) return;
 
       const now = Date.now();
       const toastKey = `${operation}:${message}`;
@@ -52,6 +62,17 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
     };
 
     const onWindowError = (event: ErrorEvent) => {
+      if (isFacebookNavigationBridgeError(event.error ?? event.message, event.filename)) return;
+      // Worker errors can reach the page with a message and location but no error object.
+      if (
+        event.error == null &&
+        !event.filename &&
+        event.lineno === 0 &&
+        event.colno === 0 &&
+        SOURCELESS_BROWSER_ERROR_MESSAGES.has(event.message)
+      ) {
+        return;
+      }
       notifyError(event.error ?? event.message, 'window.error', {
         filename: event.filename,
         line: event.lineno,

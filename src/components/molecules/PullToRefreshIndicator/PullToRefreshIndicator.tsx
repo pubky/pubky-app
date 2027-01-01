@@ -18,6 +18,7 @@
  * ```
  */
 import { ChevronDown } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -25,6 +26,7 @@ import { cn } from '@/libs/utils/utils';
 import type { PullToRefreshIndicatorProps } from './PullToRefreshIndicator.types';
 
 export function PullToRefreshIndicator({ state, pullDistance }: PullToRefreshIndicatorProps) {
+  const ui = useTranslations('PullToRefreshIndicator');
   const isReady = state === 'ready';
   const isRefreshing = state === 'refreshing';
   const isVisible = state !== 'idle';
@@ -35,7 +37,7 @@ export function PullToRefreshIndicator({ state, pullDistance }: PullToRefreshInd
   }
 
   // Determine label text based on state
-  const labelText = isRefreshing ? 'Refreshing...' : isReady ? 'Release to refresh' : 'Pull to refresh';
+  const labelText = isRefreshing ? ui('refreshing') : isReady ? ui('release') : ui('pull');
   return (
     <Container
       overrideDefaults

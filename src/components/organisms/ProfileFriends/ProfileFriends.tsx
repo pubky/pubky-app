@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
@@ -27,6 +28,7 @@ const LOAD_MORE_SKELETON_COUNT = 2;
  * Note: Friends are by definition mutual follows, so isFollowing is always true.
  */
 export function ProfileFriends() {
+  const ui = useTranslations('ProfileFriends');
   // Get the profile pubky from context
   const { pubky } = useProfileContext();
   // Get the current logged-in user's pubky
@@ -57,7 +59,7 @@ export function ProfileFriends() {
     return (
       <Container className="gap-4">
         <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-          Friends
+          {ui('friends')}
         </Heading>
         <Container
           data-cy="profile-connections-list"
@@ -82,7 +84,7 @@ export function ProfileFriends() {
   return (
     <Container className="gap-4">
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        Friends {totalCount > 0 && `(${totalCount})`}
+        {totalCount > 0 ? ui('withCount', { count: totalCount }) : ui('friends')}
       </Heading>
       <Container
         data-cy="profile-connections-list"

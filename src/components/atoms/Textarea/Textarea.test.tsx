@@ -70,6 +70,20 @@ describe('Textarea - Variants', () => {
     expect(textarea.className).toContain('text-secondary-foreground');
   });
 
+  it('keeps the rounded corners on the bordered default variant', () => {
+    const { container } = render(<Textarea data-testid="textarea" />);
+    const textarea = container.firstChild as HTMLElement;
+    expect(textarea).toHaveClass('rounded-md');
+  });
+
+  it('renders inline variant without a corner radius so the caret at the left edge is not clipped', () => {
+    // A textarea clips its content to its own border radius; the inline variant has no
+    // padding, so a radius shaves the caret on the first column of a one-line field.
+    const { container } = render(<Textarea variant="inline" data-testid="textarea" />);
+    const textarea = container.firstChild as HTMLElement;
+    expect(textarea).not.toHaveClass('rounded-md');
+  });
+
   it('allows className overrides on inline variant', () => {
     const { container } = render(<Textarea variant="inline" className="min-h-20 text-base" />);
     const textarea = container.firstChild as HTMLElement;

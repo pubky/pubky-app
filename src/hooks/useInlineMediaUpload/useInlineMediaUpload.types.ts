@@ -1,4 +1,5 @@
 import type { Pubky } from '@/models/models.types';
+import type { DraftInlineMedia } from '@/pipes/draft/draft.types';
 
 /**
  * Error name tagging expected, already-toasted inline media rejections
@@ -77,4 +78,8 @@ export interface UseInlineMediaUploadReturn {
    * `finalizeSession`, which clears the session map.
    */
   buildLocalAttachmentEntries: (orderedUris: string[]) => (InlineMediaLocalEntry | null)[];
+  /** The session files `body` references, for a draft. */
+  getReferencedFiles: (body: string) => DraftInlineMedia[];
+  /** Stages a draft's files again under the URIs its body references. */
+  restoreStagedFiles: (media: DraftInlineMedia[]) => void;
 }

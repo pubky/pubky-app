@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { getUserProfileUrl } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -32,6 +33,7 @@ export function WhoTaggedExpandedList({
   onLoadMore,
   'data-testid': dataTestId,
 }: WhoTaggedExpandedListProps) {
+  const ui = useTranslations('WhoTaggedExpandedList');
   const router = useRouter();
   const { toggleFollow, isUserLoading } = useFollowUser();
   const { requireAuth } = useRequireAuth();
@@ -79,7 +81,7 @@ export function WhoTaggedExpandedList({
 
   return (
     <Container
-      aria-label="Who tagged expanded list"
+      aria-label={ui('whoTaggedExpandedList')}
       role="list"
       aria-busy={!!isLoadingTaggers || isLoadingMore}
       overrideDefaults
@@ -98,7 +100,7 @@ export function WhoTaggedExpandedList({
       ))}
       {hasError && onLoadMore && (
         <Button variant="secondary" onClick={onLoadMore}>
-          Retry loading taggers
+          {ui('retryLoadingTaggers')}
         </Button>
       )}
       {hasMore && !hasError && (

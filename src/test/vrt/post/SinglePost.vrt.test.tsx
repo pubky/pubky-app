@@ -11,6 +11,10 @@ import { Header } from '@/organisms/Header/Header';
 import { PostPageShell } from '@/organisms/PostPageShell/PostPageShell';
 import { SinglePostPage } from '@/templates/Post/SinglePost/SinglePostPage';
 
+import { NextIntlClientProvider } from 'next-intl';
+import turkish from '../../../../messages/tr.json';
+import { PostPageHeader } from '@/organisms/PostPageHeader/PostPageHeader';
+
 // Direct `/post/[userId]/[postId]` (Header + PostPageShell + SinglePostPage).
 // Desktop: columns, wide, list. Phone only has one layout (tags collapse to inline;
 // the mobile drawer omits the layout filter). Visual layout is out of scope.
@@ -513,6 +517,21 @@ async function renderSinglePost(layout: 'columns' | 'wide' | 'list', viewport: {
   }
   return screen;
 }
+
+it.each([VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE])(
+  'shows the Turkish post heading with the author first at $width px',
+  async (viewport) => {
+    const f = await fixtures;
+    const screen = await renderForVRT(
+      <NextIntlClientProvider locale="tr" messages={turkish} timeZone="UTC">
+        <PostPageHeader postId={f.featured.compositeId} />
+      </NextIntlClientProvider>,
+      { viewport },
+    );
+    const name = f.profiles[f.featured.details.author].name;
+    await expect.element(screen.getByRole('heading', { name: `${name} adlı kullanıcının gönderisi` })).toBeVisible();
+  },
+);
 
 describe('Single post — columns layout — visual regression', () => {
   it('renders a post at desktop viewport', async () => {

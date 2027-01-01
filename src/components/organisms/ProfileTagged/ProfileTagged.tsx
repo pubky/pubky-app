@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { useEnrichedTags } from '@/hooks/useEnrichedTags/useEnrichedTags';
@@ -23,6 +24,7 @@ import { ProfileTaggedSkeleton } from './ProfileTagged.skeleton';
  * Uses ProfileContext to get the target user's pubky.
  */
 export function ProfileTagged() {
+  const ui = useTranslations('ProfileTagged');
   // Get the profile pubky from context
   const { pubky } = useProfileContext();
   const { ref } = useTtlSubscription({ type: 'user', id: pubky });
@@ -54,7 +56,7 @@ export function ProfileTagged() {
   return (
     <Container ref={ref} className="gap-3">
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        Tagged ({count})
+        {ui('taggedCount', { count })}
       </Heading>
       <TaggedSection
         tags={enrichedTags}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { closeImageDialog$, imageDialogState$, imageUploadHandler$, saveImage$ } from '@mdxeditor/editor';
 import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 import { Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -20,79 +21,13 @@ import { Spinner } from '@/atoms/Spinner/Spinner';
 import { ARTICLE_INLINE_ACCEPT_STRING_BY_KIND } from '@/config/attachmentMimeTypes';
 import { getInlineMediaKindFromMime, inferMediaKindFromUrl, type InlineMediaKind } from '@/libs/file/inlineMediaKind';
 import { toast } from '@/molecules/Toaster/toast';
-import { INLINE_MEDIA_KIND_UI } from './InitializedMDXEditor.constants';
+import { INLINE_MEDIA_ICONS } from './InitializedMDXEditor.constants';
 import {
   closeInlineMediaDialog$,
   inlineMediaDialogState$,
   inlineMediaTypeResolver$,
   saveInlineMedia$,
 } from './inlineMediaPlugin';
-
-/** Static per-kind copy; the image strings are the ones the image dialog has always shown. */
-const COPY: Record<
-  InlineMediaKind,
-  {
-    add: string;
-    edit: string;
-    chooseLabel: string;
-    choose: string;
-    remove: string;
-    urlWithUpload: string;
-    urlOnly: string;
-    alt: string;
-    altPlaceholder: string;
-    wrongUrl: string | null;
-  }
-> = {
-  image: {
-    add: 'Add image',
-    edit: 'Edit image',
-    chooseLabel: 'Upload an image from your device',
-    choose: 'Choose image',
-    remove: 'Remove image',
-    urlWithUpload: 'Or add an image from a URL',
-    urlOnly: 'Add an image from a URL',
-    alt: 'Alt text',
-    altPlaceholder: 'Describe the image',
-    wrongUrl: null,
-  },
-  video: {
-    add: 'Add video',
-    edit: 'Edit video',
-    chooseLabel: 'Upload a video from your device',
-    choose: 'Choose video',
-    remove: 'Remove video',
-    urlWithUpload: 'Or add a video from a URL',
-    urlOnly: 'Add a video from a URL',
-    alt: 'Description',
-    altPlaceholder: 'Describe the video',
-    wrongUrl: 'Enter a direct link to a video file.',
-  },
-  audio: {
-    add: 'Add audio',
-    edit: 'Edit audio',
-    chooseLabel: 'Upload an audio file from your device',
-    choose: 'Choose audio',
-    remove: 'Remove audio',
-    urlWithUpload: 'Or add audio from a URL',
-    urlOnly: 'Add audio from a URL',
-    alt: 'Description',
-    altPlaceholder: 'Describe the audio',
-    wrongUrl: 'Enter a direct link to an audio file.',
-  },
-  pdf: {
-    add: 'Add PDF',
-    edit: 'Edit PDF',
-    chooseLabel: 'Upload a PDF from your device',
-    choose: 'Choose PDF',
-    remove: 'Remove PDF',
-    urlWithUpload: 'Or add a PDF from a URL',
-    urlOnly: 'Add a PDF from a URL',
-    alt: 'Description',
-    altPlaceholder: 'Describe the document',
-    wrongUrl: 'Enter a direct link to a PDF file.',
-  },
-};
 
 /**
  * The insert/edit dialog for every inline media kind, registered once as `imagePlugin`'s
@@ -198,14 +133,15 @@ function MediaDialogForm({
   onSave,
   onClose,
 }: MediaDialogFormProps) {
+  const ui = useTranslations('MarkdownEditorMediaDialog');
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [src, setSrc] = useState(initialSrc);
   const [altText, setAltText] = useState(initialAltText);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const copy = COPY[mediaKind];
-  const { Icon, wrongFile } = INLINE_MEDIA_KIND_UI[mediaKind];
+  const mediaText = useTranslations('EditorMedia');
+  const Icon = INLINE_MEDIA_ICONS[mediaKind];
   const isImage = mediaKind === 'image';
 
   // Object URLs live exactly as long as the chosen file is displayed
@@ -222,7 +158,7 @@ function MediaDialogForm({
     if (!chosen) return;
     // The accept attribute already filters the picker; this guards a file that slipped past it
     if (getInlineMediaKindFromMime(chosen.type) !== mediaKind) {
-      toast({ variant: 'error', description: wrongFile });
+      toast({ variant: 'error', description: mediaText(`${mediaKind}_wrongFile`) });
       return;
     }
     setFile(chosen);
@@ -235,7 +171,7 @@ function MediaDialogForm({
     setPreviewUrl(null);
   };
 
-  const title = isEditing ? copy.edit : copy.add;
+  const title = isEditing ? mediaText(`${mediaKind}_edit`) : mediaText(`${mediaKind}_add`);
   const canSave = Boolean(file ?? src.trim()) && !isSaving;
 
   const handleSubmit = async (event: React.SubmitEvent<HTMLFormElement>) => {
@@ -261,12 +197,12 @@ function MediaDialogForm({
     // The source must be of this kind, the way the reader will type it: an external URL by its
     // extension, a file URI by the metadata the composer holds. The URI being edited is accepted
     // as it is; any other file URI the composer cannot type would turn into an image on publish.
-    if (copy.wrongUrl && !(isEditing && trimmedSrc === initialSrc)) {
+    if (!isImage && !(isEditing && trimmedSrc === initialSrc)) {
       const sourceKind = trimmedSrc.startsWith('pubky://')
         ? getInlineMediaKindFromMime(resolveType(trimmedSrc))
         : inferMediaKindFromUrl(trimmedSrc);
       if (sourceKind !== mediaKind) {
-        toast({ variant: 'error', description: copy.wrongUrl });
+        toast({ variant: 'error', description: mediaText(`${mediaKind}_wrongUrl`) });
         return;
       }
     }
@@ -287,14 +223,14 @@ function MediaDialogForm({
       <DialogContent className="w-lg" hiddenTitle={title}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{`${title} dialog`}</DialogDescription>
+          <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit}>
           <Container overrideDefaults className="flex flex-col gap-4">
             {upload && (
               <Container overrideDefaults className="flex flex-col gap-2">
-                <Label htmlFor={`${testId}-file`}>{copy.chooseLabel}</Label>
+                <Label htmlFor={`${testId}-file`}>{mediaText(`${mediaKind}_chooseLabel`)}</Label>
                 {/* Hidden native input + styled trigger, matching the
                     collection cover picker (DialogCollectionForm) */}
                 <Container
@@ -319,11 +255,11 @@ function MediaDialogForm({
                       className="rounded-full"
                       onClick={removeFile}
                       disabled={isSaving}
-                      aria-label={copy.remove}
+                      aria-label={mediaText(`${mediaKind}_remove`)}
                       data-testid={`${testId}-file-remove-button`}
                     >
                       <Trash2 className="size-4" />
-                      {copy.remove}
+                      {mediaText(`${mediaKind}_remove`)}
                     </Button>
                   ) : (
                     <Button
@@ -333,11 +269,11 @@ function MediaDialogForm({
                       className="rounded-full"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isSaving}
-                      aria-label={copy.choose}
+                      aria-label={mediaText(`${mediaKind}_choose`)}
                       data-testid={`${testId}-file-choose-button`}
                     >
                       <Icon className="size-4" />
-                      {copy.choose}
+                      {mediaText(`${mediaKind}_choose`)}
                     </Button>
                   )}
                 </Container>
@@ -355,7 +291,9 @@ function MediaDialogForm({
             )}
 
             <Container overrideDefaults className="flex flex-col gap-2">
-              <Label htmlFor={`${testId}-src`}>{upload ? copy.urlWithUpload : copy.urlOnly}</Label>
+              <Label htmlFor={`${testId}-src`}>
+                {upload ? mediaText(`${mediaKind}_urlWithUpload`) : mediaText(`${mediaKind}_urlOnly`)}
+              </Label>
               <Input
                 id={`${testId}-src`}
                 className="bg-background/20"
@@ -370,12 +308,12 @@ function MediaDialogForm({
             </Container>
 
             <Container overrideDefaults className="flex flex-col gap-2">
-              <Label htmlFor={`${testId}-alt`}>{copy.alt}</Label>
+              <Label htmlFor={`${testId}-alt`}>{mediaText(`${mediaKind}_alt`)}</Label>
               <Input
                 id={`${testId}-alt`}
                 className="bg-background/20"
                 type="text"
-                placeholder={copy.altPlaceholder}
+                placeholder={mediaText(`${mediaKind}_altPlaceholder`)}
                 value={altText}
                 disabled={isSaving}
                 onChange={(event) => setAltText(event.target.value)}
@@ -391,11 +329,11 @@ function MediaDialogForm({
                 disabled={isSaving}
                 data-testid={`${testId}-cancel-button`}
               >
-                {'Cancel'}
+                {ui('cancel')}
               </Button>
               <Button type="submit" disabled={!canSave} data-testid={`${testId}-save-button`}>
                 {isSaving && <Spinner size="sm" className="mr-2" />}
-                {isSaving ? 'Uploading…' : 'Save'}
+                {isSaving ? ui('uploading') : ui('save')}
               </Button>
             </DialogFooter>
           </Container>

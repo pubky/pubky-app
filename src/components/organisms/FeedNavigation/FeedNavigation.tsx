@@ -4,15 +4,21 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Pencil, PlusCircle } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { DynamicLucideIcon } from '@/atoms/DynamicLucideIcon/DynamicLucideIcon';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
-import { FULL_BLEED_GUTTER_CLASS } from '@/config/layoutClasses';
+import {
+  FULL_BLEED_GUTTER_CLASS,
+  MOBILE_FEED_BARS_HIDDEN_CLASS,
+  MOBILE_FEED_BARS_TRANSITION_CLASS,
+} from '@/config/layoutClasses';
 import { FeedController } from '@/controllers/feed/feed';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { Logger } from '@/libs/logger/logger';
@@ -74,10 +80,15 @@ interface FeedNavigationProps {
 }
 
 export const FeedNavigation = ({ className }: FeedNavigationProps) => {
+  const ui = useTranslations('FeedNavigation');
+  const reachText = useTranslations('FilterReach');
   const pathname = usePathname();
   const { isAuthenticated, requireAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const tabStripRef = useRef<HTMLDivElement | null>(null);
+  // Hides with the MobileHeader it sticks below. Every shell that renders this strip
+  // sets `hideMobileHeaderOnScroll`, or the strip would move alone and open a gap.
+  const isHiddenOnScroll = useHideOnScroll();
   const [editingFeed, setEditingFeed] = useState<FeedModelSchema | null>(null);
   const customFeeds = useLiveQuery(
     async () => {
@@ -155,7 +166,8 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   // fallback covers a persisted reach outside the known set (corrupted or
   // rolled-back storage) — better an All tab than a crashed feed page.
   const selectedReach = useSelectedReachFilter();
-  const { label: reachLabel, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
+  const { labelKey: reachKey, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
+  const reachLabel = reachText(reachKey);
   const isHomeActive = pathname === APP_ROUTES.HOME;
   const hasCustomFeeds = customFeeds.length > 0;
   // The active content-hug exists so custom-feed tabs can use the freed space.
@@ -174,6 +186,7 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   return (
     <Container
       data-cy="feed-navigation"
+      data-hide-on-scroll=""
       className={cn(
         // Full-bleed below lg: cancel ContentLayout's mobile gutter so the tab
         // strip runs edge-to-edge; w-auto lets the negative margins widen the
@@ -185,6 +198,8 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
         // clipped into the scrollport and add phantom vertical scroll.
         'mobile-menu-gradient-fade sticky top-(--header-height-settings) z-(--z-mobile-menu) bg-background',
         'lg:static lg:top-auto lg:z-auto lg:bg-transparent lg:after:hidden',
+        MOBILE_FEED_BARS_TRANSITION_CLASS,
+        isHiddenOnScroll && MOBILE_FEED_BARS_HIDDEN_CLASS,
         className,
       )}
     >
@@ -265,7 +280,7 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
               <Button
                 overrideDefaults
                 type="button"
-                aria-label={`Edit ${feed.name}`}
+                aria-label={ui('editName', { name: String(feed.name) })}
                 data-cy="feed-navigation-edit-btn"
                 onClick={() => setEditingFeed(feed)}
                 className={cn(FEED_TAB_PENCIL_CLASS, !isActive && 'hidden lg:block')}
@@ -280,27 +295,27 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
           <CustomFeedDialog mode="create">
             <Button
               overrideDefaults
-              aria-label="Create feed"
+              aria-label={ui('createFeed')}
               data-cy="feed-navigation-create-btn"
               className={createFeedButtonClass}
             >
               <PlusCircle className="size-5 shrink-0" />
               <Typography overrideDefaults className={cn(FEED_TAB_LABEL_CLASS, 'hidden lg:inline')}>
-                {'Feed'}
+                {ui('feed')}
               </Typography>
             </Button>
           </CustomFeedDialog>
         ) : (
           <Button
             overrideDefaults
-            aria-label="Create feed"
+            aria-label={ui('createFeed')}
             data-cy="feed-navigation-create-btn"
             className={createFeedButtonClass}
             onClick={() => requireAuth(() => undefined)}
           >
             <PlusCircle className="size-5 shrink-0" />
             <Typography overrideDefaults className={cn(FEED_TAB_LABEL_CLASS, 'hidden lg:inline')}>
-              {'Feed'}
+              {ui('feed')}
             </Typography>
           </Button>
         )}

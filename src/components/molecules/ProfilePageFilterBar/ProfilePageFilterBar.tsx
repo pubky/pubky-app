@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Bell, HeartHandshake, Library, LockOpen, MessageCircle, StickyNote, Tag, UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { type FilterBarPageType, PROFILE_PAGE_TYPES } from '@/app/profile/types';
 import { Container } from '@/atoms/Container/Container';
 import { FilterItem, FilterItemIcon, FilterItemLabel } from '@/atoms/Filter/Filter';
@@ -58,7 +59,7 @@ const FILTER_ITEMS_CONFIG: Array<{
   {
     icon: Bell,
     id: 'notifications',
-    label: 'Notifications',
+    label: 'notifications',
     pageType: PROFILE_PAGE_TYPES.NOTIFICATIONS,
     statKey: 'notifications',
     ownProfileOnly: true, // Notifications only make sense for logged-in user
@@ -66,56 +67,56 @@ const FILTER_ITEMS_CONFIG: Array<{
   {
     icon: StickyNote,
     id: 'posts',
-    label: 'Posts',
+    label: 'posts',
     pageType: PROFILE_PAGE_TYPES.POSTS,
     statKey: 'posts',
   },
   {
     icon: MessageCircle,
     id: 'replies',
-    label: 'Replies',
+    label: 'replies',
     pageType: PROFILE_PAGE_TYPES.REPLIES,
     statKey: 'replies',
   },
   {
     icon: UsersRound,
     id: 'followers',
-    label: 'Followers',
+    label: 'followers',
     pageType: PROFILE_PAGE_TYPES.FOLLOWERS,
     statKey: 'followers',
   },
   {
     icon: UsersRound2,
     id: 'following',
-    label: 'Following',
+    label: 'following',
     pageType: PROFILE_PAGE_TYPES.FOLLOWING,
     statKey: 'following',
   },
   {
     icon: HeartHandshake,
     id: 'friends',
-    label: 'Friends',
+    label: 'friends',
     pageType: PROFILE_PAGE_TYPES.FRIENDS,
     statKey: 'friends',
   },
   {
     icon: Tag,
     id: 'tagged',
-    label: 'Tagged',
+    label: 'tagged',
     pageType: PROFILE_PAGE_TYPES.UNIQUE_TAGS,
     statKey: 'uniqueTags',
   },
   {
     icon: Library,
     id: 'collections',
-    label: 'Collections',
+    label: 'collections',
     pageType: PROFILE_PAGE_TYPES.COLLECTIONS,
     statKey: 'collections',
   },
   {
     icon: LockOpen,
     id: 'unlocked',
-    label: 'Unlocked',
+    label: 'unlocked',
     pageType: PROFILE_PAGE_TYPES.UNLOCKED,
     // No statKey: the count comes from `unlockedCount`, not Nexus stats.
     ownProfileOnly: true,
@@ -164,6 +165,7 @@ export function ProfilePageFilterBar({
   onPageChangeAction,
   isOwnProfile = true,
 }: ProfilePageFilterBarProps) {
+  const navigation = useTranslations('ProfileNavigation');
   const { requireAuth } = useRequireAuth();
 
   // Use provided items or generate default items with stats
@@ -219,7 +221,7 @@ export function ProfilePageFilterBar({
                 className="flex items-center gap-2"
               >
                 <FilterItemIcon icon={Icon} />
-                <FilterItemLabel>{item.label}</FilterItemLabel>
+                <FilterItemLabel>{items ? item.label : navigation(item.label)}</FilterItemLabel>
               </Container>
               {showCount &&
                 (isLoading ? (

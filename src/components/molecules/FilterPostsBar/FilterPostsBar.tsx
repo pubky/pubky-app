@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { Search, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
@@ -20,6 +21,7 @@ const MESSAGE_ID = 'filter-posts-bar-message';
  * the validation message mirrors the `InputField` message pattern.
  */
 export function FilterPostsBar({ value, onValueChange, validationMessage }: FilterPostsBarProps) {
+  const ui = useTranslations('FilterPostsBar');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const clearValue = () => {
@@ -39,12 +41,12 @@ export function FilterPostsBar({ value, onValueChange, validationMessage }: Filt
         <Input
           ref={inputRef}
           type="text"
-          placeholder={'Filter posts'}
+          placeholder={ui('filterPosts')}
           value={value}
           onChange={(event) => onValueChange(event.target.value)}
           maxLength={CONTENT_SEARCH_QUERY_MAX_LENGTH}
           data-cy="profile-filter-posts-input"
-          aria-label={'Filter posts'}
+          aria-label={ui('filterPosts')}
           aria-invalid={!!validationMessage}
           aria-describedby={validationMessage ? MESSAGE_ID : undefined}
           className="h-auto min-w-20 flex-1 border-none bg-transparent pr-0 pl-0 text-base font-medium text-foreground shadow-none md:text-base"
@@ -54,7 +56,7 @@ export function FilterPostsBar({ value, onValueChange, validationMessage }: Filt
             type="button"
             variant={ButtonVariant.GHOST}
             size="icon"
-            aria-label="Clear filter"
+            aria-label={ui('clearFilter')}
             data-cy="profile-filter-posts-clear"
             // Forced-colors mode drops the box-shadow focus ring, so draw an outline in that mode instead.
             className="-mr-2 size-8 shrink-0 border-none p-0 text-muted-foreground shadow-none forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid"

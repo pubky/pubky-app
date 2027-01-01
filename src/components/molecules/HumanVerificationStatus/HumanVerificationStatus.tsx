@@ -1,4 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Popover, PopoverContent, PopoverTrigger } from '@/atoms/Popover/Popover';
@@ -7,7 +8,8 @@ import { cn } from '@/libs/utils/utils';
 import type { HumanVerificationStatusProps } from './HumanVerificationStatus.types';
 
 export function HumanVerificationStatus({ layout, reason, method, testId }: HumanVerificationStatusProps) {
-  const title = reason === 'geoblocked' ? 'Not available in your country' : 'Service temporarily unavailable';
+  const ui = useTranslations('HumanVerificationStatus');
+  const title = reason === 'geoblocked' ? ui('notAvailableInYourCountry') : ui('serviceTemporarilyUnavailable');
 
   if (layout === 'desktop') {
     return (
@@ -37,7 +39,7 @@ export function HumanVerificationStatus({ layout, reason, method, testId }: Huma
           variant={reason === 'geoblocked' ? 'brand' : 'destructive'}
           size="icon"
           aria-label={
-            method === 'payment' ? 'Why Bitcoin payment is unavailable' : 'Why phone verification is unavailable'
+            method === 'payment' ? ui('whyBitcoinPaymentIsUnavailable') : ui('whyPhoneVerificationIsUnavailable')
           }
           className="absolute top-1/2 right-4 size-8 -translate-y-1/2 border-0 lg:hidden"
         >
@@ -55,7 +57,7 @@ export function HumanVerificationStatus({ layout, reason, method, testId }: Huma
         <Container className="gap-2">
           <Typography className="font-bold">{title}</Typography>
           <Typography size="sm" className="text-muted-foreground">
-            {'Try a different verification method'}
+            {ui('tryADifferentVerificationMethod')}
           </Typography>
         </Container>
       </PopoverContent>

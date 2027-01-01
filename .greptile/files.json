@@ -58,6 +58,11 @@
       "scope": ["src/components/**", "src/app/**", "src/hooks/**"]
     },
     {
+      "path": "docs/localization.md",
+      "description": "Language selection, message catalogs, formatting and translated UI copy",
+      "scope": ["messages/**", "public/offline.html", "src/i18n/**", "src/app/**", "src/components/**", "src/hooks/**"]
+    },
+    {
       "path": "docs/component-testing.md",
       "description": "Unit test rules for UI components",
       "scope": ["src/components/**", "**/*.test.*"]
@@ -187,6 +192,19 @@
         "src/libs/post/**",
         "src/libs/og/**",
         "src/config/nexus.ts"
+      ]
+    },
+    {
+      "path": "docs/adr/0031-composer-drafts.md",
+      "description": "ADR-0031: composer drafts; the autosave row stays local, saved drafts are private posts hydrated by a LIST",
+      "scope": [
+        "src/core/models/draft/**",
+        "src/core/pipes/draft/**",
+        "src/core/services/local/draft/**",
+        "src/core/application/draft/**",
+        "src/core/controllers/draft/**",
+        "src/hooks/useDraftAutosave/**",
+        "src/hooks/useDrafts/**"
       ]
     },
     {

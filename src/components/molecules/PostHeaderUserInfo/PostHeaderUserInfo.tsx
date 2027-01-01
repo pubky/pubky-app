@@ -1,12 +1,13 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { getUserProfileUrl } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
-import { parseStatus } from '@/libs/status/status';
+import { getStatusLabel, parseStatus } from '@/libs/status/status';
 import { cn, formatPublicKey } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -61,9 +62,12 @@ export function PostHeaderUserInfo({
   navigable = true,
   metadataSlot,
 }: PostHeaderUserInfoProps) {
+  const statusLabel = useTranslations('ProfileStatus');
+  const ui = useTranslations('PostHeaderUserInfo');
   const [isStatusTooltipOpen, setIsStatusTooltipOpen] = useState(false);
   const formattedPublicKey = formatPublicKey({ key: userId });
   const parsedStatus = parseStatus(status || '');
+  const displayText = getStatusLabel(parsedStatus, statusLabel);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const profileUrl = getUserProfileUrl(userId, currentUserPubky);
 
@@ -149,7 +153,7 @@ export function PostHeaderUserInfo({
         <TooltipTrigger asChild>
           <button
             type="button"
-            aria-label={`${parsedStatus.text} status`}
+            aria-label={ui('textStatus', { text: displayText })}
             className={cn(
               'shrink-0 rounded-sm border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               USERNAME_CLASS_BY_HEADER_SIZE[size],
@@ -171,7 +175,7 @@ export function PostHeaderUserInfo({
           </button>
         </TooltipTrigger>
         <TooltipPortal>
-          <TooltipContent variant="accent">{parsedStatus.text}</TooltipContent>
+          <TooltipContent variant="accent">{displayText}</TooltipContent>
         </TooltipPortal>
       </Tooltip>
     </Container>

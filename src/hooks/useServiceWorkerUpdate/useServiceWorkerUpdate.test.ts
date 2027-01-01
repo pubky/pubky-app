@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '@/config/app';
 import { SW_CLIENT_ANNOUNCE, SW_TAKEOVER_SKIPPED, SW_UPDATE_CHECK_MIN_INTERVAL_MS } from '@/config/pwa';
 import { toast } from '@/molecules/Toaster/toast';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { useServiceWorkerUpdate } from './useServiceWorkerUpdate';
 
@@ -184,6 +185,22 @@ describe('useServiceWorkerUpdate', () => {
 
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(2);
     expect(toastHandle(0).dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the original update action working after the user switches language', async () => {
+    const registration = createRegistration();
+    registration.waiting = createWorker('installed');
+    const container = installServiceWorker({ controlled: true, registration });
+    const { rerender } = renderHook(useServiceWorkerUpdate);
+    await flushReady();
+    const originalAction = lastToastOptions().action;
+    switchTestTranslationsToSpanish();
+    rerender();
+    await flushReady();
+    expect(toast).toHaveBeenCalledTimes(1);
+    originalAction?.onClick();
+    container.emit('controllerchange');
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('accepts whichever worker is waiting at click time, never a superseded one', async () => {

@@ -1,8 +1,10 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
+  APP_ROUTES,
   AUTH_ROUTES,
   isCoreExploreRoute,
   isDynamicPublicRoute,
@@ -30,6 +32,7 @@ import {
 } from '@/libs/social-migration/signed-out-notice';
 import { toast } from '@/molecules/Toaster/toast';
 import { ROUTE_ACCESS_MAP } from '@/providers/RouteGuardProvider/RouteGuardProvider.constants';
+import { hasAccountState } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useMigrationStore } from '@/stores/migration/migration.store';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
@@ -71,6 +74,7 @@ interface RouteGuardProviderProps {
  * still holds (ADR-0026 amendment of 2026-11-13).
  */
 export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
+  const ui = useTranslations('RouteGuardProvider');
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -82,6 +86,27 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const restoreStatus = useAuthStore((state) => state.restoreStatus);
   const needsSignIn = restoreStatus === 'temporary-error' || restoreStatus === 'reauth-required';
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
+  const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
+  // /logout and /migration run the logout themselves. /shop keeps its frame: the bridge shows the logout to Shop, and a
+  // failed logout must not reload it.
+  const keepsPageInLogout =
+    pathname === AUTH_ROUTES.LOGOUT ||
+    pathname === AUTH_ROUTES.MIGRATION ||
+    matchesAllowedRoute(pathname, APP_ROUTES.SHOP);
+  // The /logout page's own test. An account left to restore (a logout canceled by another tab's sign-in) is not signed
+  // out, and /logout would sign it out.
+  const hasAccount = useAuthStore(hasAccountState);
+  const isSignedOut = !hasAccount && currentUserPubky === null;
+  // The page a logout ran on, until the tab leaves it or is signed in again.
+  const [logoutPage, setLogoutPage] = useState<string | null>(null);
+  useEffect(() => {
+    setLogoutPage((page) => (isLoggingOut ? pathname : page === pathname && isSignedOut ? page : null));
+  }, [isLoggingOut, pathname, isSignedOut]);
+  // AuthController.logout clears the session before its remote cleanup, so a page, public ones like /profile included,
+  // would redraw as signed out. The guard hides it until /logout opens, and opens /logout itself when the logout ends
+  // signed out, so no other redirect races the caller's own /logout push (#3368).
+  const leavesForLogout = !keepsPageInLogout && !isLoggingOut && logoutPage === pathname && isSignedOut;
+  const holdsForLogout = (!keepsPageInLogout && isLoggingOut) || leavesForLogout;
   const wasDbReset = useMigrationStore((state) => state.wasDbReset);
   const isPublic = PUBLIC_ROUTES.includes(pathname) || isDynamicPublicRoute(pathname);
   // The migration gate holds the account; a public page could act as it through a mounted hook.
@@ -141,15 +166,13 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   // Prevents running resync more than once at a time (ex: React Strict Mode and effect re-fires mid-resync)
   const isMigrationResyncRunningRef = useRef(false);
 
+  const onRestoreError = useEffectEvent((error: unknown) => {
+    if (isWrongEnvironmentHomeserverError(error))
+      toast({ variant: 'error', description: ui('thisKeyIsLinkedToADifferentHomeserver') });
+  });
   useEffect(() => {
     const coordinator = AuthCoordinator.getInstance();
-    coordinator.start((error) => {
-      if (isWrongEnvironmentHomeserverError(error))
-        toast({
-          variant: 'error',
-          description: 'This key is linked to a different homeserver. Use a staging account on this site.',
-        });
-    });
+    coordinator.start(onRestoreError);
     return () => coordinator.stop();
   }, []);
 
@@ -258,14 +281,19 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       return;
     }
 
+    if (leavesForLogout) {
+      router.push(AUTH_ROUTES.LOGOUT);
+      return;
+    }
+
     // Static public routes never redirect, except away from an account held behind the gate
     if (!isGated && PUBLIC_ROUTES.includes(pathname)) return;
 
     // Dynamic public routes never redirect, with the same exception
     if (!isGated && isDynamicPublicRoute(pathname)) return;
 
-    // Wait for authentication status to be determined for protected routes
-    if (isLoading) return;
+    // Wait for the auth status, and for a logout, which ends in the /logout push above (#3368)
+    if (isLoading || isLoggingOut) return;
 
     // No redirect needed if user has access to current route
     if (isRouteAccessible) return;
@@ -302,7 +330,18 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       const keepsQuery = pathname === AUTH_ROUTES.SIGN_IN && redirectTo === AUTH_ROUTES.MIGRATION && search !== '';
       router.push(keepsQuery ? `${redirectTo}?${search}` : redirectTo);
     }
-  }, [status, pathname, search, router, isLoading, isRouteAccessible, isGated, owesSignedOutExplanation]);
+  }, [
+    status,
+    pathname,
+    search,
+    router,
+    isLoading,
+    isLoggingOut,
+    leavesForLogout,
+    isRouteAccessible,
+    isGated,
+    owesSignedOutExplanation,
+  ]);
 
   // A signed-in account owes no explanation. A notice survives when another tab of the profile signs in: the session
   // syncs across and the gate passes on the local record or the flag, with no engine run to clear it; left alone it
@@ -320,8 +359,10 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   // 2. Route access check has completed but user doesn't have access (will trigger redirect)
   // 3. Migration re-sync is in progress (wasDbReset = true), unless the account is held behind the social
   //    migration gate or may be: the resync waits for a ready session, which the gate's screen has to produce first
+  // 4. A logout is running (holdsForLogout)
   if (
     !isRouteAccessible ||
+    holdsForLogout ||
     (wasDbReset &&
       !isGated &&
       !isGatePending &&
@@ -334,7 +375,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <Spinner className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">{isLoading || wasDbReset ? 'Loading...' : 'Redirecting...'}</p>
+          <p className="mt-2 text-muted-foreground">{isLoading || wasDbReset ? ui('loading') : ui('redirecting')}</p>
         </div>
       </div>
     );

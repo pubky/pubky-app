@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Eye, FileText, FileX, type LucideIcon, VideoOff, VolumeX } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Audio } from '@/atoms/Audio/Audio';
 import { Button } from '@/atoms/Button/Button';
 import { Link } from '@/atoms/Link/Link';
@@ -37,6 +38,7 @@ const MediaFallback = ({ Icon, label }: { Icon: LucideIcon; label: string }) => 
  * Each player is paused on its own once the reader scrolls past it, as post attachments are.
  */
 export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: ArticleInlineMediaProps) => {
+  const ui = useTranslations('ArticleInlineMedia');
   const [failed, setFailed] = useState(false);
   const localStoreAttachments = useLocalFilesStore((state) =>
     'postId' in source ? state.posts[source.postId] : undefined,
@@ -83,12 +85,12 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
   }
 
   if (resolved.kind === 'unsupported') {
-    return <MediaFallback Icon={FileX} label={alt || 'File unavailable'} />;
+    return <MediaFallback Icon={FileX} label={alt || ui('fileUnavailable')} />;
   }
 
   if (resolved.kind === 'pdf') {
     // The author's description wins when they wrote one; the file name is the next best label
-    const label = alt?.trim() || resolved.name || 'PDF document';
+    const label = alt?.trim() || resolved.name || ui('pdfDocument');
     return (
       <span
         data-testid="article-inline-file"
@@ -105,7 +107,7 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
             href={resolved.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Open PDF"
+            aria-label={ui('openPdf')}
             onClick={resolved.external && onLinkClick ? (event) => onLinkClick(resolved.url, event) : undefined}
           >
             <Eye className="size-4" />
@@ -117,9 +119,9 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
 
   if (failed) {
     return resolved.kind === 'video' ? (
-      <MediaFallback Icon={VideoOff} label={alt || 'Video unavailable'} />
+      <MediaFallback Icon={VideoOff} label={alt || ui('videoUnavailable')} />
     ) : (
-      <MediaFallback Icon={VolumeX} label={alt || 'Audio unavailable'} />
+      <MediaFallback Icon={VolumeX} label={alt || ui('audioUnavailable')} />
     );
   }
 

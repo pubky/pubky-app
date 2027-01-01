@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslations } from 'next-intl';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
 import { FileController } from '@/controllers/file/file';
 import { StreamUserController } from '@/controllers/stream/users/users';
@@ -11,7 +12,6 @@ import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamCompositeId } from '@/models/stream/user/userStream.types';
 import type { UserRelationshipsModelSchema } from '@/models/user/relationships/userRelationships.schema';
-import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { NexusTag, NexusUserCounts, NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import {
@@ -48,6 +48,7 @@ type FollowObservation = 'cached' | 'following' | 'unfollowed';
  * ```
  */
 export function useProfileConnections(type: ConnectionType, userId?: Pubky): UseProfileConnectionsResult {
+  const ui = useTranslations('useProfileConnections');
   // Get current user from auth store if userId not provided
   const { currentUserPubky } = useAuthStore();
   const targetUserId = userId ?? currentUserPubky;
@@ -63,6 +64,8 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
   // Refs for stable callbacks
   const userIdsRef = useRef<Pubky[]>([]);
+  const prevCachedStreamRef = useRef<Pubky[] | null>(null);
+  const wasLoadingRef = useRef(true);
 
   // Build stream ID: userId:connectionType (e.g., 'user123:followers')
   const streamId = targetUserId ? (`${targetUserId}:${type}` as UserStreamCompositeId) : null;
@@ -72,7 +75,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     async () => {
       try {
         if (!streamId) return null;
-        return (await LocalStreamUsersService.findById(streamId))?.stream ?? null;
+        return await StreamUserController.getCachedStream(streamId);
       } catch (error) {
         Logger.error('[useProfileConnections] Failed to query cached stream', { streamId, error });
         return null;
@@ -88,19 +91,36 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
   // Sync userIds when stream changes in cache (e.g., after follow/unfollow)
   useEffect(() => {
-    if (cachedStream !== null && !isLoading) {
-      const hasPaginated = skip > NEXUS_USERS_PER_PAGE;
-      if (hasPaginated) return;
-
-      // For own following/friends lists: only sync when cache has MORE users (new follows)
-      // Block sync when cache has fewer users (unfollows) to preserve UI state
-      // This allows new follows to appear reactively while keeping unfollowed users visible
-      if (preserveOnUnfollow && cachedStream.length <= userIdsRef.current.length) return;
-
-      userIdsRef.current = cachedStream;
-      setUserIds(cachedStream);
+    if (isLoading) {
+      wasLoadingRef.current = true;
+      prevCachedStreamRef.current = cachedStream;
+      return;
     }
-  }, [cachedStream, isLoading, skip, preserveOnUnfollow]);
+
+    const justFinishedLoading = wasLoadingRef.current;
+    wasLoadingRef.current = false;
+
+    const prevCachedStream = prevCachedStreamRef.current;
+    prevCachedStreamRef.current = cachedStream;
+
+    if (cachedStream === null) return;
+    if (justFinishedLoading) {
+      if (error === null) return;
+    } else if (cachedStream === prevCachedStream) {
+      return;
+    }
+
+    const hasPaginated = skip > NEXUS_USERS_PER_PAGE;
+    if (hasPaginated) return;
+
+    // For own following/friends lists: only sync when cache has MORE users (new follows)
+    // Block sync when cache has fewer users (unfollows) to preserve UI state
+    // This allows new follows to appear reactively while keeping unfollowed users visible
+    if (preserveOnUnfollow && cachedStream.length <= userIdsRef.current.length) return;
+
+    userIdsRef.current = cachedStream;
+    setUserIds(cachedStream);
+  }, [cachedStream, isLoading, error, skip, preserveOnUnfollow]);
 
   // Subscribe to user details from local database (reactive via Controller)
   const userDetailsMap = useLiveQuery(
@@ -258,8 +278,11 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         const nextSkip = result.skip ?? currentSkip + pageIds.length;
         setSkip(nextSkip);
 
-        // Check hasMore based on response length
-        const hasMoreConnections = pageIds.length >= NEXUS_USERS_PER_PAGE;
+        // For Nexus responses (`result.skip !== undefined`), trust `isExhausted` derived from the raw
+        // Nexus page size before local filtering; for cache hits (`skip === undefined`), keep the
+        // page-length check so cache-hit pagination behaviour stays identical.
+        const hasMoreConnections =
+          result.skip !== undefined ? !result.isExhausted : pageIds.length >= NEXUS_USERS_PER_PAGE;
         setHasMore(hasMoreConnections);
 
         // Update state with all IDs (including duplicates for cursor tracking)
@@ -267,7 +290,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         userIdsRef.current = updatedIds;
         setUserIds(updatedIds);
       } catch (err) {
-        const errorMessage = isAppError(err) ? err.message : 'Failed to fetch connections';
+        const errorMessage = isAppError(err) ? err.message : ui('failedToFetchConnections');
         setError(errorMessage);
         setHasMore(false);
         Logger.error('[useProfileConnections] Failed to fetch stream slice:', err);
@@ -279,7 +302,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         }
       }
     },
-    [streamId, skip],
+    [streamId, skip, ui],
   );
 
   /**
@@ -306,15 +329,15 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
    * Load more function - fetches next page
    */
   const loadMore = useCallback(async () => {
-    if (isLoadingMore || !hasMore) return;
+    if (isLoading || isLoadingMore || !hasMore) return;
     await fetchStreamSlice(false);
-  }, [isLoadingMore, hasMore, fetchStreamSlice]);
+  }, [isLoading, isLoadingMore, hasMore, fetchStreamSlice]);
 
   // Initial load and reset when streamId changes
   useEffect(() => {
     clearState();
     fetchStreamSlice(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset and load page 1 only when streamId changes; fetchStreamSlice depends on skip
   }, [streamId]);
 
   // A late page can restore an unfollowed ID to the stream cache. Keep the transition from

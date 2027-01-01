@@ -1,14 +1,18 @@
 import { Suspense } from 'react';
+import { getTranslations } from 'next-intl/server';
 import { Container } from '@/atoms/Container/Container';
 import { Spinner } from '@/atoms/Spinner/Spinner';
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { localizedMetadata } from '@/i18n/metadata';
 import { ShareTarget } from '@/templates/Feed/ShareTarget/ShareTarget';
 
-export const metadata = Metadata({
-  title: 'Share to Pubky',
-  description: 'Share content to Pubky App.',
-  robots: false,
-});
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteSharePage');
+  return localizedMetadata({
+    title: ui('shareToPubky'),
+    description: ui('shareContentToPubkyApp'),
+    robots: false,
+  });
+}
 
 function ShareLoadingFallback() {
   return (

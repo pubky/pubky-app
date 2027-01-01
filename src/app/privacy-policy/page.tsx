@@ -1,12 +1,14 @@
+import { getTranslations } from 'next-intl/server';
 import { LEGAL_ROUTES } from '@/app/routes';
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { localizedMetadata } from '@/i18n/metadata';
 import { PrivacyPolicy } from '@/organisms/PrivacyPolicy/PrivacyPolicy';
 import { LegalPage } from '@/templates/Public/LegalPage/LegalPage';
 
-export function generateMetadata() {
-  return Metadata({
-    title: 'Privacy Policy - Pubky App',
-    description: 'How Synonym collects, uses, shares and protects your personal information on the Pubky platform.',
+export async function generateMetadata() {
+  const ui = await getTranslations('RoutePrivacyPolicyPage');
+  return localizedMetadata({
+    title: ui('privacyPolicyPubkyApp'),
+    description: ui('howSynonymCollectsUsesSharesAndProtectsYour'),
     url: LEGAL_ROUTES.PRIVACY_POLICY,
   });
 }

@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { Pulse } from '@synonymdev/pubky-pulse-web';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -12,6 +13,7 @@ import { AppError } from '@/libs/error/error';
 import { Logger } from '@/libs/logger/logger';
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const ui = useTranslations('RouteError');
   useEffect(() => {
     // A chunk the previous build served is gone after a deploy. Reload once to pick up the current
     // build; the reload is a breadcrumb rather than an error because it is expected and self-heals,
@@ -41,13 +43,13 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <Container className="flex min-h-[50vh] flex-col items-center justify-center p-8 text-center">
       <Typography as="h2" size="lg">
-        Something went wrong
+        {ui('somethingWentWrong')}
       </Typography>
       <Typography size="md" className="mt-2 text-destructive">
-        {error.message || 'Unexpected error occurred.'}
+        {error.message || ui('unexpectedErrorOccurred')}
       </Typography>
       <Button type="button" className="mt-4" variant="brand" onClick={reset}>
-        Try again
+        {ui('tryAgain')}
       </Button>
     </Container>
   );

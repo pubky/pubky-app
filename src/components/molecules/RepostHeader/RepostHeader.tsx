@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2, Repeat } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { MouseEvent, ReactNode } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -39,6 +40,7 @@ export function RepostHeader({
   timeAgo = null,
   indexedAt = null,
 }: RepostHeaderProps) {
+  const ui = useTranslations('RepostHeader');
   const handleUndo = (event: MouseEvent<HTMLButtonElement>) => {
     // The surrounding post card navigates on click/auxclick — keep Undo local.
     event.stopPropagation();
@@ -52,9 +54,9 @@ export function RepostHeader({
       overrideDefaults
       data-testid="repost-header"
     >
-      <Repeat className="size-5" aria-label="Repeat" />
+      <Repeat className="size-5" aria-label={ui('repeat')} />
       <Typography as="span" className="text-base font-bold text-foreground" overrideDefaults>
-        {isCollectionShare ? 'You shared this' : 'You reposted'}
+        {isCollectionShare ? ui('youSharedThis') : ui('youReposted')}
       </Typography>
       <Button
         type="button"
@@ -68,7 +70,7 @@ export function RepostHeader({
         className="gap-2 px-3.5 text-xs font-bold"
       >
         {isUndoing ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-        {'Undo'}
+        {ui('undo')}
       </Button>
       {children}
       {timeAgo && (

@@ -116,6 +116,26 @@ describe('DatabaseProvider', () => {
     expect(screen.getByTestId('database-error-screen')).toBeInTheDocument();
   });
 
+  it('explains how to recover from an IndexedDB quota failure and retries after space is freed', async () => {
+    const error = Err.database(DatabaseErrorCode.INIT_FAILED, 'Database unavailable', {
+      service: ErrorService.Local,
+      operation: 'initialize',
+      cause: new DOMException('Disk full', 'QuotaExceededError'),
+    });
+    vi.spyOn(db, 'initialize').mockRejectedValueOnce(error).mockResolvedValueOnce({ wasDbReset: false });
+    render(<DatabaseProvider>Test Content</DatabaseProvider>);
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(screen.getByText('Free up space on your device, then try again.')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await vi.runAllTimersAsync();
+    });
+    expect(screen.getByText('Test Content')).toBeInTheDocument();
+  });
+
   it('recovers and renders children when the recovery screen retry succeeds', async () => {
     const error = Err.database(DatabaseErrorCode.INIT_FAILED, 'Failed to initialize database', {
       service: ErrorService.Local,

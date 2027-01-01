@@ -4,10 +4,6 @@ import { useReducedMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/PostThreadConnector.constants';
 import { POST_MAX_CHARACTER_LENGTH } from '@/config/posts';
-import {
-  MAX_CHARACTERS_TOAST_DESCRIPTION,
-  MAX_CHARACTERS_TOAST_TITLE,
-} from '@/hooks/useCharacterLimitWarning/useCharacterLimitWarning';
 import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
@@ -19,6 +15,7 @@ import { PostHeader } from '@/organisms/PostHeader/PostHeader';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { englishTranslations } from '@/test-utils/english-messages';
 import { mockGrantReference } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PostInputActionBar } from '../PostInputActionBar/PostInputActionBar';
@@ -544,6 +541,7 @@ function createUsePostInputReturn(options: UsePostInputOptions, overrides: Recor
     markdownEditorRef: mockMarkdownEditorRef,
     containerRef: mockContainerRef,
     fileInputRef: mockFileInputRef,
+    articleEditorKey: 0,
     content: mockUsePostReturn.content,
     setContent: mockUsePostReturn.setContent,
     tags: mockUsePostReturn.tags,
@@ -609,6 +607,17 @@ function createUsePostInputReturn(options: UsePostInputOptions, overrides: Recor
     serializeArticleForLock: vi.fn(() => null),
     getLatestArticle: vi.fn(() => ({ title: '', body: '' })),
     discardPendingArticle: vi.fn(),
+    loadDraft: vi.fn(),
+    selectDraft: vi.fn(),
+    draftToLoad: null,
+    resolveDraftLoad: vi.fn(),
+    hasDraftContent: vi.fn(),
+    saveDraft: vi.fn(),
+    discardDraft: vi.fn(),
+    clearPublishedDraft: vi.fn(),
+    deleteDraft: vi.fn(),
+    trimPromptCount: null,
+    answerTrimPrompt: vi.fn(),
     mentionUsers: [],
     mentionIsOpen: false,
     mentionSelectedIndex: 0,
@@ -813,8 +822,8 @@ describe('PostInput', () => {
     expect(postHeader).toHaveAttribute('data-max', POST_MAX_CHARACTER_LENGTH.toString());
     expect(toast).toHaveBeenCalledWith({
       variant: 'warning',
-      title: MAX_CHARACTERS_TOAST_TITLE,
-      description: MAX_CHARACTERS_TOAST_DESCRIPTION,
+      title: englishTranslations('ProductCopy')('maxCharacters'),
+      description: englishTranslations('ProductCopy')('youVeReachedTheMaximumLengthForThisPost'),
     });
   });
 
@@ -838,6 +847,35 @@ describe('PostInput', () => {
     expect(screen.getByTestId('post-input-collapsed-avatar-placeholder')).toHaveClass('size-10');
     expect(screen.queryByTestId('post-input-expanded-header')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('container')[0]).toHaveAttribute('data-state', 'collapsed');
+  });
+
+  it('asks before a draft save deletes the oldest drafts, and passes on the answer', () => {
+    const answerTrimPrompt = vi.fn();
+    mockUsePostInput.mockImplementation((options: UsePostInputOptions) =>
+      createUsePostInputReturn(options, { trimPromptCount: 2, answerTrimPrompt }),
+    );
+
+    render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+
+    expect(screen.getByRole('dialog', { name: 'Delete your oldest drafts?' })).toBeInTheDocument();
+    expect(
+      screen.getByText('You can keep up to 10 drafts. Saving this one deletes your 2 oldest drafts.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(answerTrimPrompt).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps the oldest drafts when the user cancels', () => {
+    const answerTrimPrompt = vi.fn();
+    mockUsePostInput.mockImplementation((options: UsePostInputOptions) =>
+      createUsePostInputReturn(options, { trimPromptCount: 1, answerTrimPrompt }),
+    );
+
+    render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(answerTrimPrompt).toHaveBeenCalledWith(false);
+    expect(answerTrimPrompt).not.toHaveBeenCalledWith(true);
   });
 
   it('keeps the focused textarea mounted while expanding', () => {
@@ -1148,6 +1186,23 @@ describe('PostInput', () => {
       expect(screen.getByPlaceholderText('Title')).toHaveValue('Restored title');
     });
 
+    it('drops a pending title edit when loading another draft with the same saved title', () => {
+      const { rerender } = render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+      fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'Discard this edit' } });
+      expect(screen.getByPlaceholderText('Title')).toHaveValue('Discard this edit');
+
+      mockUsePostInput.mockImplementation((options) =>
+        createUsePostInputReturn(options, { articleEditorKey: 1, content: 'Second body' }),
+      );
+      rerender(<PostInput variant={POST_INPUT_VARIANT.POST} />);
+
+      expect(screen.getByPlaceholderText('Title')).toHaveValue('Draft title');
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Preview' }));
+      const preview = screen.getByTestId('article-composer-preview');
+      expect(preview).toHaveAttribute('data-title', 'Draft title');
+      expect(preview).toHaveAttribute('data-body', 'Second body');
+    });
+
     it('starts on Content with the editor and the cover panel both mounted', () => {
       render(<PostInput variant={POST_INPUT_VARIANT.POST} />);
 
@@ -1264,6 +1319,22 @@ describe('PostInput', () => {
       fireEvent.click(screen.getByTestId('fullscreen-button'));
 
       expect(mockToggleFullscreen).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the fullscreen toggle out of the action bar when the host dialog shows it', () => {
+      render(<PostInput variant={POST_INPUT_VARIANT.POST} hideFullscreenToggle />);
+
+      expect(screen.queryByTestId('fullscreen-button')).not.toBeInTheDocument();
+    });
+
+    it('reports a pending save to the host dialog', () => {
+      mockUsePostReturn.isSubmitting = true;
+      const onSubmittingChange = vi.fn();
+      render(
+        <PostInput variant={POST_INPUT_VARIANT.POST} hideFullscreenToggle onSubmittingChange={onSubmittingChange} />,
+      );
+
+      expect(onSubmittingChange).toHaveBeenLastCalledWith(true);
     });
 
     it('leaves the fullscreen toggle out where the browser has no Fullscreen API', () => {
@@ -1866,6 +1937,55 @@ describe('PostInput', () => {
       expect.objectContaining({
         variant: 'warning',
         description: '2 attachments with broken references were removed from the article.',
+      }),
+    );
+  });
+
+  it('seeds an article with an envelope cover from its attachments as stored', () => {
+    const first = 'pubky://author/pub/pubky.app/files/first';
+    const second = 'pubky://author/pub/pubky.app/files/second';
+    render(
+      <PostInput
+        variant={POST_INPUT_VARIANT.EDIT}
+        editPostId="author:post-1"
+        editContent={JSON.stringify({
+          title: 'T',
+          body: '![a](attachment:0) ![b](attachment:1)',
+          cover_image: 'pubky://author/pub/pubky.app/files/cover',
+        })}
+        editIsArticle={true}
+        editAttachments={[first, second]}
+      />,
+    );
+
+    // The cover is the envelope's, so slot 0 is the first attachment and slot 1 the second
+    expect(mockSetContent).toHaveBeenCalledWith(`![a](${first}) ![b](${second})`);
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
+  });
+
+  it('removes, with a warning, a reference one past the attachments of an article with an envelope cover', () => {
+    // The shape `pubky-social-migrator` 1.0.0-rc.1 wrote: the cover promoted, the reference still at its 0.x number
+    render(
+      <PostInput
+        variant={POST_INPUT_VARIANT.EDIT}
+        editPostId="author:post-1"
+        editContent={JSON.stringify({
+          title: 'T',
+          body: 'Body ![a](attachment:1)',
+          cover_image: 'pubky://author/pub/pubky.app/files/cover',
+        })}
+        editIsArticle={true}
+        editAttachments={['pubky://author/pub/pubky.app/files/only']}
+      />,
+    );
+
+    // Slot 1 holds nothing: the one attachment is slot 0, never read one slot down
+    expect(mockSetContent).toHaveBeenCalledWith('Body ');
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'warning',
+        description: 'An attachment with a broken reference was removed from the article.',
       }),
     );
   });

@@ -1,19 +1,4 @@
 /**
- * Status labels for predefined status types
- */
-export const STATUS_LABELS = {
-  available: 'Available',
-  away: 'Away',
-  vacationing: 'Vacationing',
-  working: 'Working',
-  traveling: 'Traveling',
-  celebrating: 'Celebrating',
-  sick: 'Sick',
-  noStatus: 'No Status',
-  loading: 'Loading',
-} as const;
-
-/**
  * Default emojis for predefined status types
  */
 export const STATUS_EMOJIS = {

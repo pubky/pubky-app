@@ -80,6 +80,7 @@ vi.mock('@/atoms/Link/Link', () => {
 describe('DialogDownloadPubkyRing', () => {
   it('renders apple store version with default props', () => {
     render(<DialogDownloadPubkyRing store="apple" />);
+    expect(screen.getByTestId('dialog-description')).toHaveTextContent('download Pubky Ring from the App Store.');
 
     const dialog = screen.getByTestId('dialog');
     const trigger = screen.getByTestId('dialog-trigger');
@@ -92,6 +93,7 @@ describe('DialogDownloadPubkyRing', () => {
 
   it('renders android store version with default props', () => {
     render(<DialogDownloadPubkyRing store="android" />);
+    expect(screen.getByTestId('dialog-description')).toHaveTextContent('download Pubky Ring from Google Play.');
 
     const dialog = screen.getByTestId('dialog');
     const trigger = screen.getByTestId('dialog-trigger');

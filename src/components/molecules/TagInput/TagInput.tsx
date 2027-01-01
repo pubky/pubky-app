@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Smile, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
@@ -44,8 +45,9 @@ export const TagInput = forwardRef<TagInputHandle, TagInputProps>(function TagIn
   },
   ref,
 ) {
-  const defaultPlaceholder = placeholder ?? 'add tag';
-  const defaultLimitReachedPlaceholder = limitReachedPlaceholder ?? 'limit reached';
+  const ui = useTranslations('TagInput');
+  const defaultPlaceholder = placeholder ?? ui('addTag');
+  const defaultLimitReachedPlaceholder = limitReachedPlaceholder ?? ui('limitReached');
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Combine exclusions for API suggestions
@@ -172,7 +174,8 @@ export const TagInput = forwardRef<TagInputHandle, TagInputProps>(function TagIn
             overrideDefaults={true}
             className={cn(
               'relative flex h-8 w-full items-center gap-1 rounded-md pr-1 pl-3',
-              isDashedVariant && 'border border-dashed border-input shadow-sm transition-all duration-300',
+              isDashedVariant &&
+                'border border-dashed border-input shadow-sm transition-all duration-300 light:shadow-none',
               onClick && 'cursor-pointer',
               className,
             )}
@@ -223,7 +226,7 @@ export const TagInput = forwardRef<TagInputHandle, TagInputProps>(function TagIn
                   isDashedVariant && 'shadow-xs-dark hover:shadow-xs-dark',
                   isDisabled && onClick && 'pointer-events-none',
                 )}
-                aria-label="Open emoji picker"
+                aria-label={ui('openEmojiPicker')}
                 disabled={isDisabled}
               >
                 <Smile className="size-4" strokeWidth={2} />
@@ -236,7 +239,7 @@ export const TagInput = forwardRef<TagInputHandle, TagInputProps>(function TagIn
                 onMouseDown={preventBlur}
                 onClick={onClose}
                 className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full p-1 hover:opacity-80"
-                aria-label="Close tag input"
+                aria-label={ui('closeTagInput')}
               >
                 <X className="size-3" strokeWidth={2} />
               </Button>

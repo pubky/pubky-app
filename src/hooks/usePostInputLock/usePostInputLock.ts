@@ -5,9 +5,11 @@ import type { TLockConfig } from '@/application/locks/locks.types';
 import { getLockServer, getPaykitServerUrl } from '@/config/network';
 import { LocksController } from '@/controllers/locks/locks';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useCreateLockContent } from '@/hooks/useCreateLockContent/useCreateLockContent';
 import { usePaidUnlockAvailability } from '@/hooks/usePaidUnlockAvailability/usePaidUnlockAvailability';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { buildArticleContent } from '@/libs/post/articleContent';
 import { getLockContentDisplay } from '@/libs/post/lockContentKind';
@@ -61,6 +63,7 @@ export function usePostInputLock({
   onPublished,
   onNormalSubmit,
 }: UsePostInputLockOptions): UsePostInputLockReturn {
+  const ui = useAsyncTranslations('usePostInputLock');
   const [lockEnabled, setLockEnabled] = useState(false);
   const [isLockDialogOpen, setIsLockDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
@@ -143,12 +146,15 @@ export function usePostInputLock({
           await timelineFeed?.prependPosts(postId);
           return;
         }
-        // WoT feeds ('My network', 'Tagged as') never contain the viewer's own posts, so a prepend would
-        // flash the announcement and lose it on the next stream reset. Same gate as a normal publish
-        // in `usePostInput` (#2308, #2714).
+        // 'Tagged as' does not hold the viewer's own posts, so a prepend would flash the announcement
+        // and lose it on the next stream reset; 'My network' keeps them (#2733). Same gate as a normal
+        // publish in `usePostInput` (#2308, #2714).
         if (isViewerExcludedWotStream(streamId)) return;
         const details = await PostController.getDetails({ compositeId: postId });
-        if (!details?.kind || postBelongsToStream(details, streamId)) {
+        if (
+          (!details?.kind || postBelongsToStream(details, streamId)) &&
+          (await StreamPostsController.matchesStreamTags({ postId: postId, streamId }))
+        ) {
           await timelineFeed.prependPosts(postId);
         }
       } catch (error) {
@@ -308,7 +314,7 @@ export function usePostInputLock({
       return;
     }
     if (result.status === 'failed') {
-      toast({ variant: 'error', description: result.description ?? 'Something went wrong. Try again.' });
+      toast({ variant: 'error', description: result.description ?? ui('somethingWentWrongTryAgain') });
       return;
     }
 

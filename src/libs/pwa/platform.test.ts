@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PWA_STANDALONE_MEDIA_QUERY } from '@/config/pwa';
-import { isAndroidIntentDevice, isAppBadgeSupported, isIosDevice, isStandaloneDisplayMode } from './platform';
+import {
+  isAndroidDevice,
+  isAndroidIntentDevice,
+  isAppBadgeSupported,
+  isIosDevice,
+  isStandaloneDisplayMode,
+} from './platform';
 
 const definedNavigatorKeys = new Set<string>();
 
@@ -64,6 +70,42 @@ describe('platform', () => {
         maxTouchPoints: 0,
       });
       expect(isIosDevice()).toBe(false);
+    });
+  });
+
+  describe('isAndroidDevice', () => {
+    it.each([
+      [
+        'Chrome on Android',
+        'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+      ],
+      [
+        'Brave on Android',
+        'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 Brave',
+      ],
+      ['Firefox on Android', 'Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0'],
+      [
+        'Opera on Android',
+        'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 OPR/85.0.0.0',
+      ],
+      [
+        'Samsung Internet on Android',
+        'Mozilla/5.0 (Linux; Android 15; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36',
+      ],
+    ])('detects %s', (_label, userAgent) => {
+      defineNavigator({ userAgent });
+      expect(isAndroidDevice()).toBe(true);
+    });
+
+    it('does not flag iOS or desktop user agents', () => {
+      defineNavigator({
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15',
+      });
+      expect(isAndroidDevice()).toBe(false);
+      defineNavigator({
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
+      });
+      expect(isAndroidDevice()).toBe(false);
     });
   });
 

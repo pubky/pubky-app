@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import type * as React from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
@@ -37,18 +38,19 @@ export const HeaderContainer = ({ children, className }: HeaderContainerProps) =
 };
 
 export function HeaderSocialLinks({ ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  const ui = useTranslations('HeaderPublicContent');
   return (
     <Container
       data-testid="header-social-links"
       className={cn('mr-6 hidden flex-row justify-end gap-6 md:flex', props.className)}
     >
-      <Link href={getGithubLink()} target="_blank" variant="muted" size="default" aria-label="GitHub">
+      <Link href={getGithubLink()} target="_blank" variant="muted" size="default" aria-label={ui('github')}>
         <Github2 className="h-6 w-6" aria-hidden="true" />
       </Link>
       <Link href={getTwitterGetpubkyLink()} target="_blank" variant="muted" size="default" aria-label="X">
         <XTwitter className="h-6 w-6" aria-hidden="true" />
       </Link>
-      <Link href={getTelegramLink()} target="_blank" variant="muted" size="default" aria-label="Telegram">
+      <Link href={getTelegramLink()} target="_blank" variant="muted" size="default" aria-label={ui('telegram')}>
         <Telegram className="h-6 w-6" aria-hidden="true" />
       </Link>
     </Container>

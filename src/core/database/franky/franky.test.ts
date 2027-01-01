@@ -2,7 +2,7 @@ import Dexie from 'dexie';
 import { forceCloseDatabase, indexedDB } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_CLOSE_RECHECK_DELAYS_MS, DB_INIT_MAX_ATTEMPTS, DB_NAME, DB_VERSION } from '@/config/database';
-import { AppDatabase, isTransientIndexedDbError } from '@/database/franky/franky';
+import { AppDatabase, isIndexedDbQuotaError, isTransientIndexedDbError } from '@/database/franky/franky';
 import { Logger } from '@/libs/logger/logger';
 import { deleteNativeDatabase, openOtherBuildDatabase } from '@/test-utils/indexed-db';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -637,6 +637,59 @@ describe('Database Initialization', () => {
     }
   });
 
+  it.each([true, false])(
+    'preserves local rows when the version probe exhausts quota (allowRecreate: %s)',
+    async (allowRecreate) => {
+      const testDb = new AppDatabase(`${DB_NAME}-probe-quota-${allowRecreate}`);
+      try {
+        await testDb.initialize();
+        await testDb.user_ttl.put({ id: 'preserved', lastUpdatedAt: 1 });
+        testDb.close();
+
+        const quota = new DOMException('Disk full', 'QuotaExceededError');
+        // Dexie can expose the original open failure through DatabaseClosedError.inner.
+        const failure = new Error('Database open failed', {
+          cause: new Dexie.DatabaseClosedError(new Dexie.AbortError(quota)),
+        });
+        // Keep the startup existence check separate from the failing native version probe.
+        vi.spyOn(Dexie, 'exists').mockResolvedValue(true);
+        const failProbe = () => {
+          throw failure;
+        };
+        const probe = vi.spyOn(indexedDB, 'open').mockImplementationOnce(failProbe).mockImplementationOnce(failProbe);
+        const remove = vi.spyOn(indexedDB, 'deleteDatabase');
+
+        await expect(testDb.initialize({ allowRecreate })).rejects.toMatchObject({
+          code: 'INIT_FAILED',
+          cause: failure,
+        });
+        expect(probe).toHaveBeenCalledTimes(1);
+        // The recovery screen retries through the startup path, even after an unexpected close.
+        await expect(testDb.initialize()).rejects.toMatchObject({ code: 'INIT_FAILED', cause: failure });
+        expect(probe).toHaveBeenCalledTimes(2);
+        expect(remove).not.toHaveBeenCalled();
+
+        await expect(testDb.initialize()).resolves.toEqual({ wasDbReset: false });
+        await expect(testDb.user_ttl.get('preserved')).resolves.toMatchObject({ lastUpdatedAt: 1 });
+      } finally {
+        vi.restoreAllMocks();
+        await testDb.delete();
+      }
+    },
+  );
+
+  it('stops initialization retries when a Dexie abort wraps an open quota failure', async () => {
+    const testDb = new AppDatabase(`${DB_NAME}-open-quota`);
+    const full = new Dexie.AbortError(new DOMException('Disk full', 'QuotaExceededError'));
+    const exists = vi.spyOn(Dexie, 'exists').mockRejectedValueOnce(full);
+    try {
+      await expect(testDb.initialize()).rejects.toMatchObject({ code: 'INIT_FAILED', cause: full });
+      expect(exists).toHaveBeenCalledTimes(1);
+    } finally {
+      exists.mockRestore();
+    }
+  });
+
   it('still recreates the database when the version probe fails non-transiently', async () => {
     const testDb = new AppDatabase(`${DB_NAME}-probe-nontransient-recreate`);
     const internal = asOpaque<InternalAppDatabase>(testDb);
@@ -943,6 +996,18 @@ describe('Re-initialization after another tab closed the connection', () => {
     } finally {
       await testDb.delete();
     }
+  });
+});
+
+describe('isIndexedDbQuotaError', () => {
+  it('requires a structured quota name, even with a cyclic cause', () => {
+    const error = new Error('QuotaExceededError: disk full');
+    error.cause = error;
+    expect(isIndexedDbQuotaError(error)).toBe(false);
+    expect(isIndexedDbQuotaError(new Dexie.DatabaseClosedError(error))).toBe(false);
+    expect(isIndexedDbQuotaError(new Dexie.DatabaseClosedError(new DOMException('Full', 'QuotaExceededError')))).toBe(
+      true,
+    );
   });
 });
 

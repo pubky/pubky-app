@@ -2,32 +2,34 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { HOT_MOBILE_MENU_ITEMS, HotMobileMenu } from './HotMobileMenu';
+import { HotMobileMenu } from './HotMobileMenu';
 import { HotSection } from './HotMobileMenu.types';
+
+const menuLabels = ['Tags', 'Users', 'Posts'];
 
 describe('HotMobileMenu', () => {
   it('renders all menu items', () => {
     render(<HotMobileMenu activeSection={HotSection.TAGS} onSectionChange={() => {}} />);
-    HOT_MOBILE_MENU_ITEMS.forEach((item) => {
-      expect(screen.getByLabelText(item.label)).toBeInTheDocument();
+    menuLabels.forEach((label) => {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
     });
   });
 
   it('renders correct number of menu items', () => {
     const { container } = render(<HotMobileMenu activeSection={HotSection.TAGS} onSectionChange={() => {}} />);
     const buttons = container.querySelectorAll('button');
-    expect(buttons).toHaveLength(HOT_MOBILE_MENU_ITEMS.length);
+    expect(buttons).toHaveLength(menuLabels.length);
   });
 
   it('renders text labels alongside icons (showLabels mode)', () => {
     const { container } = render(<HotMobileMenu activeSection={HotSection.TAGS} onSectionChange={() => {}} />);
 
-    HOT_MOBILE_MENU_ITEMS.forEach((item) => {
-      expect(screen.getByText(item.label)).toBeInTheDocument();
+    menuLabels.forEach((label) => {
+      expect(screen.getByText(label)).toBeInTheDocument();
     });
 
     const icons = container.querySelectorAll('svg');
-    expect(icons).toHaveLength(HOT_MOBILE_MENU_ITEMS.length);
+    expect(icons).toHaveLength(menuLabels.length);
   });
 
   it('applies Hot-specific margin overrides via className passthrough', () => {

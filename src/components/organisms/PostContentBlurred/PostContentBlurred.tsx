@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
 import { ModerationController } from '@/controllers/moderation/moderation';
@@ -10,6 +11,7 @@ interface PostContentBlurredProps {
   variant?: 'default' | 'compact';
 }
 export const PostContentBlurred = ({ postId, className, variant = 'default' }: PostContentBlurredProps) => {
+  const ui = useTranslations('PostContentBlurred');
   const isCompact = variant === 'compact';
   return (
     <Button
@@ -30,14 +32,12 @@ export const PostContentBlurred = ({ postId, className, variant = 'default' }: P
         )}
         aria-hidden="true"
       >
-        Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore
-        magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo
-        consequat.
+        {ui('loremIpsumDolorSitAmetConsecteturAdipiscingElit')}
       </Typography>
 
       {/* Overlay with icon and message */}
       <ModerationBlurOverlay
-        label={'Post content moderated.'}
+        label={ui('postContentModerated')}
         className={isCompact ? 'flex-row justify-start gap-2 [&_svg]:size-4' : undefined}
       />
     </Button>

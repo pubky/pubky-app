@@ -1,5 +1,6 @@
 'use client';
 import { Smartphone } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -12,6 +13,7 @@ import { HumanSmsCardSkeleton } from './HumanSmsCard.skeleton';
 import type { HumanSmsCardProps } from './HumanSmsCard.types';
 
 export const HumanSmsCard = ({ onClick }: HumanSmsCardProps) => {
+  const ui = useTranslations('HumanSmsCard');
   const smsInfo = useSmsVerificationInfo();
 
   // Waiting for availability check
@@ -41,7 +43,7 @@ export const HumanSmsCard = ({ onClick }: HumanSmsCardProps) => {
           <Image
             priority
             src="/images/sms-verification-phone.webp"
-            alt="Lime Pubky phone representing phone number verification"
+            alt={ui('limePubkyPhoneRepresentingPhoneNumberVerification')}
             width={192}
             height={192}
             className="size-48"
@@ -50,10 +52,10 @@ export const HumanSmsCard = ({ onClick }: HumanSmsCardProps) => {
       >
         <Container className="hidden gap-3 lg:flex">
           <Typography as="h3" className="text-xl leading-7 font-bold text-foreground lg:text-2xl lg:leading-8">
-            {'Phone verification'}
+            {ui('phoneVerification')}
           </Typography>
           <Typography as="p" className="text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase">
-            {'Easy and free'}
+            {ui('easyAndFree')}
           </Typography>
         </Container>
 
@@ -67,7 +69,7 @@ export const HumanSmsCard = ({ onClick }: HumanSmsCardProps) => {
             disabled={isUnavailable}
           >
             <Smartphone className="size-4" aria-hidden="true" />
-            {'Phone number'}
+            {ui('phoneNumber')}
           </Button>
           {isUnavailable && (
             <div className="lg:hidden">

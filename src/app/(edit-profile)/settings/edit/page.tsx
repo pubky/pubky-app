@@ -1,10 +1,14 @@
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { getTranslations } from 'next-intl/server';
+import { localizedMetadata } from '@/i18n/metadata';
 import { EditProfile } from '@/templates/Settings/EditProfile/EditProfile';
 
-export const metadata = Metadata({
-  title: 'Edit Profile - Settings',
-  description: 'Edit your profile on pubky app.',
-});
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteEditProfileSettingsEditPage');
+  return localizedMetadata({
+    title: ui('editProfileSettings'),
+    description: ui('editYourProfileOnPubkyApp'),
+  });
+}
 
 export default function SettingsEditPage() {
   return <EditProfile />;

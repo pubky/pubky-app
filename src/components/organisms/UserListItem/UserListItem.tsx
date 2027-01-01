@@ -1,6 +1,7 @@
 'use client';
 
 import { StickyNote, Tag, UserRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { getUserProfileUrl } from '@/app/routes';
 import { TagKind } from '@/application/tag/tag.types';
 import { Button } from '@/atoms/Button/Button';
@@ -26,6 +27,7 @@ import type { StatsSubtitleProps, UserListItemProps, VariantProps } from './User
  * Disabled button shown when viewing own profile
  */
 function MeButton({ variant = 'icon', className }: { variant?: 'iconWithText' | 'icon'; className?: string }) {
+  const ui = useTranslations('UserListItem');
   if (variant === 'icon') {
     return (
       <Button
@@ -36,7 +38,7 @@ function MeButton({ variant = 'icon', className }: { variant?: 'iconWithText' | 
           'size-8 shrink-0 cursor-not-allowed border-none bg-transparent p-1 opacity-100 hover:bg-transparent',
           className,
         )}
-        aria-label={'This is you'}
+        aria-label={ui('thisIsYou')}
       >
         <UserRound strokeWidth={2} className="size-5" />
       </Button>
@@ -49,9 +51,9 @@ function MeButton({ variant = 'icon', className }: { variant?: 'iconWithText' | 
       size="sm"
       className={cn('w-[110px] cursor-not-allowed justify-center text-muted-foreground opacity-50', className)}
       disabled
-      aria-label={'This is you'}
+      aria-label={ui('thisIsYou')}
     >
-      <span>{'Me'}</span>
+      <span>{ui('me')}</span>
     </Button>
   );
 }
@@ -125,6 +127,7 @@ function CompactVariant({
   onFollowClick,
   ttlRef,
 }: VariantProps) {
+  const ui = useTranslations('UserListItem');
   return (
     <Container
       ref={ttlRef}
@@ -138,7 +141,7 @@ function CompactVariant({
         overrideDefaults
         onClick={onUserClick}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left transition-opacity hover:opacity-80"
-        aria-label={`View ${displayName}'s profile`}
+        aria-label={ui('viewDisplaynameSProfile', { displayName: String(displayName) })}
       >
         <AvatarWithFallback
           avatarUrl={avatarUrl}
