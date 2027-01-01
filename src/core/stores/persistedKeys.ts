@@ -15,6 +15,8 @@ export const MIGRATION_STORE_KEY = 'migration-store';
 export const LOCKS_AUTH_PERSIST_KEY = 'locks-auth-store';
 // Device appearance, like the `pubky-theme` next-themes key: deliberately survives logout.
 export const APPEARANCE_PERSIST_KEY = 'pubky-appearance';
+// Device post-translation target language: deliberately survives logout alongside appearance/locale.
+export const TRANSLATION_PERSIST_KEY = 'pubky-translation';
 
 // List of all persisted store keys (Local storage keys)
 // EX: MIGRATION_STORE_KEY won't be included in this list because it's not a persisted store key.
