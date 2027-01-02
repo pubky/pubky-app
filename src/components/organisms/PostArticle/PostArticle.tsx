@@ -8,9 +8,11 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { POST_CONTENT_PENDING_PROPS } from '@/hooks/useCardsLayout/useCardsLayout.utils';
 import { useLinkConfirmation } from '@/hooks/useLinkConfirmation/useLinkConfirmation';
 import { usePostArticle } from '@/hooks/usePostArticle/usePostArticle';
+import { usePostTranslation } from '@/hooks/usePostTranslation/usePostTranslation';
 import { cn } from '@/libs/utils/utils';
 import type { PostDetailsModel } from '@/models/post/details/postDetails';
 import { PostText } from '@/molecules/PostText/PostText';
+import { PostTranslationBar } from '@/molecules/PostTranslation/PostTranslationBar';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import { DialogCheckLink } from '../DialogCheckLink/DialogCheckLink';
 import type { AttachmentConstructed, PendingAttachment } from '../PostAttachments/PostAttachments.types';
@@ -66,6 +68,9 @@ export const PostArticle = ({
   });
 
   const { dialogOpen, setDialogOpen, clickedLink, handleLinkClick } = useLinkConfirmation();
+  const translation = usePostTranslation({ content: body, title });
+  const displayTitle = translation.translatedTitle ?? title;
+  const displayBody = translation.translatedContent ?? body;
 
   return (
     <>
@@ -77,8 +82,9 @@ export const PostArticle = ({
       >
         {presentation === 'cards' && isCoverLoading && <span hidden {...POST_CONTENT_PENDING_PROPS} />}
         <Container className="gap-y-1">
-          <PostArticleTitle title={title} />
-          <PostText content={body} isArticle onLinkClick={handleLinkClick} className="line-clamp-3" />
+          <PostArticleTitle title={displayTitle} />
+          <PostText content={displayBody} isArticle onLinkClick={handleLinkClick} className="line-clamp-3" />
+          <PostTranslationBar translation={translation} />
         </Container>
 
         {presentation !== 'cards' && isCoverPending && <Skeleton className={cn(PREVIEW_COVER_CLASS, 'shrink-0')} />}

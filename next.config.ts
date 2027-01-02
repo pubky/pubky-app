@@ -109,9 +109,19 @@ const withSerwist = withSerwistInit({
   // Webpack-asset exclusions. Setting this replaces Serwist's default list, so its two entries
   // (source maps are ~30 MB) stay first. The social v1 migrator (~800 KB, wasm inlined as base64)
   // is loaded once per account by the migration gate and never again, so its chunk is left to the
-  // network. It is matched by the module it carries, not by file name: Next names a chunk holding
+  // network. Likewise, on-device translation loads `franc-all` and the Bergamot WASM engine lazily
+  // on demand and caches its models in a dedicated Cache Storage namespace (`pubky-translation-models-v1`).
+  // Package chunks are matched by the module they carry, not by file name: Next names a chunk holding
   // a >160 KB node_modules module by a hash of the module path (docs/pwa.md, "Precache diet").
-  exclude: [/\.map$/, /^manifest.*\.js$/, excludeChunksCarrying('pubky-social-migrator')],
+  exclude: [
+    /\.map$/,
+    /^manifest.*\.js$/,
+    /\.wasm$/,
+    /bergamot-translator-worker/,
+    excludeChunksCarrying('pubky-social-migrator'),
+    excludeChunksCarrying('franc-all'),
+    excludeChunksCarrying('@mkljczk/bergamot-translator'),
+  ],
 });
 
 const composedConfig = withSerwist(createNextIntlPlugin()(nextConfig));

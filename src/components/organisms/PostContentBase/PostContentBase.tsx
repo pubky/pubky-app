@@ -2,11 +2,13 @@
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
+import { usePostTranslation } from '@/hooks/usePostTranslation/usePostTranslation';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { cn, isPostDeleted } from '@/libs/utils/utils';
 import { parseCompositeId } from '@/models/models.utils';
 import { PostLinkEmbeds } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds';
 import { PostText } from '@/molecules/PostText/PostText';
+import { PostTranslationBar } from '@/molecules/PostTranslation/PostTranslationBar';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
@@ -97,8 +99,7 @@ export function PostContentBase({ postId, className, textClassName, mediaVariant
         mediaVariant="cards"
         className={cn('min-w-0', className)}
       >
-        {hasContent && <PostText content={postDetails.content} className={textClassName} />}
-        {hasContent && <PostLinkEmbeds content={postDetails.content} />}
+        {hasContent && <PostCardsText content={postDetails.content} textClassName={textClassName} />}
       </PostAttachments>
     );
   }
@@ -113,5 +114,18 @@ export function PostContentBase({ postId, className, textClassName, mediaVariant
         {...(mediaVariant !== 'default' ? { mediaVariant } : {})}
       />
     </Container>
+  );
+}
+
+function PostCardsText({ content, textClassName }: { content: string; textClassName?: string }) {
+  const translation = usePostTranslation({ content });
+  const displayContent = translation.translatedContent ?? content;
+
+  return (
+    <>
+      <PostText content={displayContent} className={textClassName} />
+      <PostTranslationBar translation={translation} />
+      <PostLinkEmbeds content={content} />
+    </>
   );
 }
