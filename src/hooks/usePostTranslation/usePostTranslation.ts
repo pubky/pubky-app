@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { isAppError } from '@/libs/error/error';
+import { Logger } from '@/libs/logger/logger';
 import { detectPostLanguage } from '@/libs/translation/translation.detect';
 import { classifyTranslationError, translatePostText } from '@/libs/translation/translation.service';
 import { hasTranslatableText } from '@/libs/translation/translation.text';
@@ -193,6 +195,16 @@ export function usePostTranslation({
         setStatus(isCachedForCurrentPost && showingTranslation ? 'translated' : 'idle');
         setProgress(null);
         return;
+      }
+      if (!isAppError(error)) {
+        const errorName = error instanceof Error || error instanceof DOMException ? error.name : 'UnknownError';
+        const message = error instanceof Error || error instanceof DOMException ? error.message : String(error);
+        Logger.error('[Local:postTranslation]', `${errorName}: ${message}`, {
+          reason,
+          errorName,
+          sourceLanguage: resolvedSource,
+          targetLanguage,
+        });
       }
       setErrorReason(reason);
       setStatus('error');

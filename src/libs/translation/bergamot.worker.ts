@@ -1,5 +1,15 @@
 /// <reference lib="webworker" />
 
+import {
+  buildAssetFetchInit,
+  classifyWorkerFailure,
+  createWorkerFailure,
+  extractErrorInfo,
+  hasWasmMagicHeader,
+  isHtmlContentType,
+  isWorkerFailure,
+  resolveAssetUrl,
+} from './bergamot.fetch';
 import { TRANSLATION_MODEL_CACHE_NAME } from './translation.models';
 import { splitIntoSentences, stripEchoedTargetTag } from './translation.text';
 import type {
@@ -8,20 +18,26 @@ import type {
   BergamotTranslationStep,
   BergamotWorkerRequest,
   BergamotWorkerResponse,
-  TranslationErrorReason,
   TranslationProgress,
+  TranslationWorkerStage,
 } from './translation.types';
 
 // Static same-origin asset URLs emitted by webpack / Vite into static media (excluded from Serwist precache).
 // Relative paths into node_modules resolve identically in both webpack (Next.js build) and Vite (Vitest browser).
-const WASM_URL = new URL(
+const RAW_WASM_URL = new URL(
   '../../../node_modules/@mkljczk/bergamot-translator/worker/bergamot-translator-worker.wasm',
   import.meta.url,
 ).href;
-const GLUE_URL = new URL(
+const RAW_GLUE_URL = new URL(
   '../../../node_modules/@mkljczk/bergamot-translator/worker/bergamot-translator-worker.js',
   import.meta.url,
 ).href;
+
+const WORKER_LOCATION_HREF = typeof self !== 'undefined' ? self.location?.href : undefined;
+const WORKER_ORIGIN = typeof self !== 'undefined' ? self.location?.origin : undefined;
+
+const WASM_URL = resolveAssetUrl(RAW_WASM_URL, WORKER_LOCATION_HREF);
+const GLUE_URL = resolveAssetUrl(RAW_GLUE_URL, WORKER_LOCATION_HREF);
 
 const GEMM_TO_FALLBACK_MAP: Readonly<Record<string, string>> = {
   int8_prepare_a: 'int8PrepareAFallback',
@@ -135,49 +151,88 @@ async function readCachedBuffer(cache: Cache | null, url: string): Promise<Array
 
 async function fetchWithProgress(
   url: string,
+  stage: Extract<TranslationWorkerStage, 'wasm' | 'model' | 'vocab'>,
   signal: AbortSignal,
   onChunk: (chunkBytes: number, responseTotalBytes: number | null) => void,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await fetch(url, { mode: 'cors', credentials: 'omit', signal });
+  let response: Response;
+  try {
+    response = await fetch(url, buildAssetFetchInit(url, signal, WORKER_ORIGIN));
+  } catch (err) {
+    if (signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+    const { errorName, detail } = extractErrorInfo(err);
+    throw createWorkerFailure({ stage, url, errorName }, detail);
+  }
+
+  const contentType = response.headers.get('content-type') ?? undefined;
   if (!response.ok) {
-    throw new DOMException(`HTTP ${response.status} while downloading translation model`, 'NetworkError');
+    throw createWorkerFailure(
+      { stage, url, status: response.status, ...(contentType ? { contentType } : {}), errorName: 'HttpError' },
+      `HTTP ${response.status} while downloading translation asset`,
+    );
+  }
+
+  if (isHtmlContentType(contentType)) {
+    throw createWorkerFailure(
+      {
+        stage,
+        url,
+        status: response.status,
+        ...(contentType ? { contentType } : {}),
+        errorName: 'UnexpectedContentType',
+      },
+      'Received HTML response instead of binary translation asset',
+    );
   }
 
   const headerLen = response.headers.get('content-length');
   const parsedLen = headerLen ? Number(headerLen) : NaN;
   const responseTotalBytes = Number.isFinite(parsedLen) && parsedLen > 0 ? parsedLen : null;
 
-  if (!response.body) {
-    const buf = new Uint8Array(await response.arrayBuffer());
-    onChunk(buf.byteLength, responseTotalBytes ?? buf.byteLength);
-    return buf;
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalRead = 0;
-
-  while (true) {
-    if (signal.aborted) {
-      await reader.cancel().catch(() => {});
-      throw new DOMException('Translation download aborted', 'AbortError');
+  try {
+    if (!response.body) {
+      const buf = new Uint8Array(await response.arrayBuffer());
+      onChunk(buf.byteLength, responseTotalBytes ?? buf.byteLength);
+      return buf;
     }
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value && value.byteLength > 0) {
-      chunks.push(value);
-      totalRead += value.byteLength;
-      onChunk(value.byteLength, responseTotalBytes);
-    }
-  }
 
-  const combined = new Uint8Array(new ArrayBuffer(totalRead));
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalRead = 0;
+
+    while (true) {
+      if (signal.aborted) {
+        await reader.cancel().catch(() => {});
+        throw new DOMException('Translation download aborted', 'AbortError');
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        totalRead += value.byteLength;
+        onChunk(value.byteLength, responseTotalBytes);
+      }
+    }
+
+    const combined = new Uint8Array(new ArrayBuffer(totalRead));
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return combined;
+  } catch (err) {
+    if (isWorkerFailure(err) || signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+    const { errorName, detail } = extractErrorInfo(err);
+    throw createWorkerFailure(
+      { stage, url, status: response.status, ...(contentType ? { contentType } : {}), errorName },
+      detail,
+    );
   }
-  return combined;
 }
 
 async function storeInCache(cache: Cache | null, url: string, bytes: Uint8Array<ArrayBuffer>, contentType: string) {
@@ -210,13 +265,14 @@ async function maybeGunzip(url: string, buffer: ArrayBuffer): Promise<ArrayBuffe
 async function ensureFileBuffer(
   cache: Cache | null,
   file: BergamotModelFile,
+  stage: 'model' | 'vocab',
   signal: AbortSignal,
   onChunk: (bytes: number) => void,
 ): Promise<ArrayBuffer> {
   const cached = await readCachedBuffer(cache, file.url);
   if (cached) return maybeGunzip(file.url, cached);
 
-  const downloaded = await fetchWithProgress(file.url, signal, (chunkBytes) => onChunk(chunkBytes));
+  const downloaded = await fetchWithProgress(file.url, stage, signal, (chunkBytes) => onChunk(chunkBytes));
   await storeInCache(cache, file.url, downloaded, 'application/octet-stream');
   return maybeGunzip(file.url, downloaded.buffer);
 }
@@ -227,11 +283,36 @@ async function ensureWasmBinary(
   onChunk: (bytes: number) => void,
 ): Promise<ArrayBuffer> {
   const cached = await readCachedBuffer(cache, WASM_URL);
-  if (cached) return cached;
+  if (cached) {
+    if (hasWasmMagicHeader(cached)) {
+      return cached;
+    }
+    await cache?.delete(WASM_URL).catch(() => {});
+  }
 
-  const downloaded = await fetchWithProgress(WASM_URL, signal, (chunkBytes) => onChunk(chunkBytes));
+  const downloaded = await fetchWithProgress(WASM_URL, 'wasm', signal, (chunkBytes) => onChunk(chunkBytes));
+  if (!hasWasmMagicHeader(downloaded)) {
+    throw createWorkerFailure(
+      { stage: 'wasm', url: WASM_URL, errorName: 'InvalidWasmBinary' },
+      'Downloaded Bergamot WASM asset does not have a valid WebAssembly header',
+    );
+  }
   await storeInCache(cache, WASM_URL, downloaded, 'application/wasm');
   return downloaded.buffer;
+}
+
+async function warmGlueCache(cache: Cache | null): Promise<void> {
+  if (!cache) return;
+  try {
+    const existing = await cache.match(GLUE_URL);
+    if (existing) return;
+    const res = await fetch(GLUE_URL, buildAssetFetchInit(GLUE_URL, undefined, WORKER_ORIGIN));
+    if (!res.ok || isHtmlContentType(res.headers.get('content-type'))) return;
+    const source = await res.text();
+    await cache.put(GLUE_URL, new Response(source, { status: 200, headers: { 'content-type': 'text/javascript' } }));
+  } catch {
+    // Best-effort offline cache warming only.
+  }
 }
 
 async function initializeRuntime(wasmBinary: ArrayBuffer): Promise<{
@@ -279,13 +360,15 @@ async function initializeRuntime(wasmBinary: ArrayBuffer): Promise<{
     if (typeof workerGlobal.importScripts === 'function') {
       try {
         workerGlobal.importScripts(GLUE_URL);
+        void openModelCache().then((cache) => warmGlueCache(cache));
         return;
       } catch {
-        // Module workers define importScripts as a function that throws TypeError; fall through to fetch/eval below.
+        // Module workers define importScripts as a function that throws TypeError,
+        // and offline reloads cannot hit the network; fall through to cached/fetch loader below.
       }
     }
 
-    // Module-worker loader (also caches the glue script in Cache Storage so repeat visits work offline).
+    // Module-worker & offline-cache loader.
     (async () => {
       const cache = await openModelCache();
       let source: string | null = null;
@@ -294,8 +377,38 @@ async function initializeRuntime(wasmBinary: ArrayBuffer): Promise<{
         if (hit) source = await hit.text();
       }
       if (!source) {
-        const res = await fetch(GLUE_URL);
-        if (!res.ok) throw new DOMException(`HTTP ${res.status} loading Bergamot glue`, 'NetworkError');
+        let res: Response;
+        try {
+          res = await fetch(GLUE_URL, buildAssetFetchInit(GLUE_URL, undefined, WORKER_ORIGIN));
+        } catch (err) {
+          const { errorName, detail } = extractErrorInfo(err);
+          throw createWorkerFailure({ stage: 'glue', url: GLUE_URL, errorName }, detail);
+        }
+        const contentType = res.headers.get('content-type') ?? undefined;
+        if (!res.ok) {
+          throw createWorkerFailure(
+            {
+              stage: 'glue',
+              url: GLUE_URL,
+              status: res.status,
+              ...(contentType ? { contentType } : {}),
+              errorName: 'HttpError',
+            },
+            `HTTP ${res.status} loading Bergamot glue script`,
+          );
+        }
+        if (isHtmlContentType(contentType)) {
+          throw createWorkerFailure(
+            {
+              stage: 'glue',
+              url: GLUE_URL,
+              status: res.status,
+              ...(contentType ? { contentType } : {}),
+              errorName: 'UnexpectedContentType',
+            },
+            'Received HTML response instead of Bergamot glue script',
+          );
+        }
         source = await res.text();
         if (cache) {
           await cache
@@ -432,33 +545,11 @@ function translateSingleLine(
   }
 }
 
-function classifyWorkerError(err: unknown, signal: AbortSignal): { reason: TranslationErrorReason; message: string } {
-  if (signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
-    return { reason: 'aborted', message: 'Translation cancelled' };
-  }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return { reason: 'offline', message: 'Offline while downloading translation model' };
-  }
-  if (
-    err instanceof TypeError ||
-    (err instanceof DOMException && err.name === 'NetworkError') ||
-    (err instanceof Error && /HTTP \d+|Failed to fetch|NetworkError|Load failed/i.test(err.message))
-  ) {
-    return {
-      reason: 'download_failed',
-      message: err instanceof Error ? err.message : 'Failed to download translation model',
-    };
-  }
-  return {
-    reason: 'engine_failed',
-    message: err instanceof Error ? err.message : 'Local translation engine failed',
-  };
-}
-
 async function handleTranslate(requestId: string, segments: string[], steps: BergamotTranslationStep[]) {
   const controller = new AbortController();
   activeControllers.set(requestId, controller);
   const { signal } = controller;
+  let currentStage: TranslationWorkerStage = 'wasm';
 
   try {
     const cache = await openModelCache();
@@ -518,17 +609,20 @@ async function handleTranslate(requestId: string, segments: string[], steps: Ber
       sendProgress(requestId, { phase: 'loading', percent: null });
     }
 
-    // 1. Ensure WASM runtime is ready.
+    // 1. Ensure WASM runtime binary is downloaded and cached.
+    currentStage = 'wasm';
     const wasmBinary = runtimePromise ? null : await ensureWasmBinary(cache, signal, reportDownloadBytes);
 
     // 2. Ensure all required model & vocab files for this translation plan are downloaded and cached.
     const bundleBuffers = new Map<string, { modelBuffer: ArrayBuffer; vocabBuffers: ArrayBuffer[] }>();
     for (const bundle of uniqueBundles.values()) {
       if (loadedModels.has(bundle.id)) continue;
-      const modelBuffer = await ensureFileBuffer(cache, bundle.model, signal, reportDownloadBytes);
+      currentStage = 'model';
+      const modelBuffer = await ensureFileBuffer(cache, bundle.model, 'model', signal, reportDownloadBytes);
       const vocabBuffers: ArrayBuffer[] = [];
+      currentStage = 'vocab';
       for (const vocabFile of bundle.vocabs) {
-        vocabBuffers.push(await ensureFileBuffer(cache, vocabFile, signal, reportDownloadBytes));
+        vocabBuffers.push(await ensureFileBuffer(cache, vocabFile, 'vocab', signal, reportDownloadBytes));
       }
       bundleBuffers.set(bundle.id, { modelBuffer, vocabBuffers });
     }
@@ -543,12 +637,14 @@ async function handleTranslate(requestId: string, segments: string[], steps: Ber
     }
 
     sendProgress(requestId, { phase: 'loading', percent: null });
+    currentStage = 'runtime';
     const runtime = runtimePromise ? await runtimePromise : await initializeRuntime(wasmBinary!);
 
     if (signal.aborted) {
       throw new DOMException('Translation cancelled', 'AbortError');
     }
 
+    currentStage = 'load_model';
     const protectedIds = new Set(uniqueBundles.keys());
     const modelsByBundleId = new Map<string, BergamotTranslationModel>();
     for (const bundle of uniqueBundles.values()) {
@@ -565,6 +661,7 @@ async function handleTranslate(requestId: string, segments: string[], steps: Ber
     }
 
     sendProgress(requestId, { phase: 'translating', percent: null });
+    currentStage = 'translate';
 
     let currentSegments = [...segments];
     for (const step of steps) {
@@ -579,12 +676,20 @@ async function handleTranslate(requestId: string, segments: string[], steps: Ber
 
     post({ type: 'result', requestId, segments: currentSegments });
   } catch (err) {
-    const classified = classifyWorkerError(err, signal);
+    const classified = classifyWorkerFailure(err, {
+      stage: currentStage,
+      aborted: signal.aborted,
+      online: typeof navigator === 'undefined' || navigator.onLine !== false,
+    });
+    if (classified.reason !== 'aborted') {
+      console.error('[PostTranslation]', classified.message, classified.diagnostics);
+    }
     post({
       type: 'error',
       requestId,
       reason: classified.reason,
       message: classified.message,
+      diagnostics: classified.diagnostics,
     });
   } finally {
     activeControllers.delete(requestId);

@@ -2,6 +2,7 @@ import { isAppError } from '@/libs/error/error';
 import { ClientErrorCode, NetworkErrorCode, ServerErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import { Logger } from '@/libs/logger/logger';
 import { translateSegmentsWithBergamot } from './bergamot.client';
 import { getBrowserTranslatorAvailability, translateSegmentsWithBrowserApi } from './translation.browser';
 import { resolveTranslationLegs } from './translation.languages';
@@ -89,20 +90,37 @@ export async function translatePostText(params: {
         });
       }
       // If the browser's built-in Translator rejects as unsupported/unavailable, fall back cleanly to Bergamot WASM.
+      const errorName = error instanceof Error || error instanceof DOMException ? error.name : 'UnknownError';
+      const errorDetail = error instanceof Error || error instanceof DOMException ? error.message : String(error);
       const isBrowserUnavailable =
         error instanceof DOMException && (error.name === 'NotSupportedError' || error.name === 'NotAllowedError');
       if (!isBrowserUnavailable) {
         // Still attempt Bergamot fallback if a local model exists for the pair and we are not offline.
         const hasBergamot = resolveTranslationLegs(sourceLanguage, targetLanguage) !== null;
         if (!hasBergamot) {
-          throw Err.server(ServerErrorCode.INTERNAL_ERROR, 'Browser translation failed', {
-            service: ErrorService.Local,
-            operation: 'translatePostText',
-            cause: error,
-            context: { reason: 'engine_failed' satisfies TranslationErrorReason },
-          });
+          throw Err.server(
+            ServerErrorCode.INTERNAL_ERROR,
+            `Browser translation failed (${errorName}): ${errorDetail}`,
+            {
+              service: ErrorService.Local,
+              operation: 'translatePostText',
+              cause: error,
+              context: {
+                reason: 'engine_failed' satisfies TranslationErrorReason,
+                errorName,
+                sourceLanguage,
+                targetLanguage,
+              },
+            },
+          );
         }
       }
+      Logger.warn('[Local:browserTranslate] falling back to Bergamot WASM', {
+        errorName,
+        message: errorDetail,
+        sourceLanguage,
+        targetLanguage,
+      });
     }
   }
 

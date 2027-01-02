@@ -5,6 +5,7 @@ import { resolveBergamotTranslationSteps } from './translation.models';
 import type {
   BergamotWorkerRequest,
   BergamotWorkerResponse,
+  TranslationErrorDiagnostics,
   TranslationErrorReason,
   TranslationLanguageCode,
   TranslationProgress,
@@ -12,6 +13,8 @@ import type {
 } from './translation.types';
 
 interface PendingRequest {
+  sourceLanguage: TranslationLanguageCode;
+  targetLanguage: TranslationTargetLanguageCode;
   resolve: (segments: string[]) => void;
   reject: (error: unknown) => void;
   onProgress?: (progress: TranslationProgress) => void;
@@ -21,37 +24,56 @@ let workerInstance: Worker | null = null;
 let requestCounter = 0;
 const pendingRequests = new Map<string, PendingRequest>();
 
-function buildWorkerAppError(reason: TranslationErrorReason, message: string) {
+function buildWorkerAppError(
+  reason: TranslationErrorReason,
+  message: string,
+  diagnostics?: TranslationErrorDiagnostics,
+  pair?: { sourceLanguage: TranslationLanguageCode; targetLanguage: TranslationTargetLanguageCode },
+) {
+  const context: Record<string, unknown> = {
+    reason,
+    ...(pair ? { sourceLanguage: pair.sourceLanguage, targetLanguage: pair.targetLanguage } : {}),
+    ...(diagnostics
+      ? {
+          stage: diagnostics.stage,
+          errorName: diagnostics.errorName,
+          ...(diagnostics.url ? { url: diagnostics.url } : {}),
+          ...(diagnostics.status !== undefined ? { status: diagnostics.status } : {}),
+          ...(diagnostics.contentType ? { contentType: diagnostics.contentType } : {}),
+        }
+      : {}),
+  };
+
   switch (reason) {
     case 'aborted':
       return Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, message, {
         service: ErrorService.Local,
         operation: 'bergamotTranslate',
-        context: { reason },
+        context,
       });
     case 'offline':
       return Err.network(NetworkErrorCode.OFFLINE, message, {
         service: ErrorService.Local,
         operation: 'bergamotTranslate',
-        context: { reason },
+        context,
       });
     case 'download_failed':
       return Err.network(NetworkErrorCode.CONNECTION_FAILED, message, {
         service: ErrorService.Local,
         operation: 'bergamotTranslate',
-        context: { reason },
+        context,
       });
     case 'unsupported_pair':
       return Err.client(ClientErrorCode.UNPROCESSABLE, message, {
         service: ErrorService.Local,
         operation: 'bergamotTranslate',
-        context: { reason },
+        context,
       });
     default:
       return Err.server(ServerErrorCode.INTERNAL_ERROR, message, {
         service: ErrorService.Local,
         operation: 'bergamotTranslate',
-        context: { reason },
+        context,
       });
   }
 }
@@ -62,7 +84,11 @@ function getOrCreateWorker(): Worker {
     throw Err.server(ServerErrorCode.SERVICE_UNAVAILABLE, 'Web Workers are not supported in this environment', {
       service: ErrorService.Local,
       operation: 'createBergamotWorker',
-      context: { reason: 'engine_failed' satisfies TranslationErrorReason },
+      context: {
+        reason: 'engine_failed' satisfies TranslationErrorReason,
+        stage: 'runtime',
+        errorName: 'UnsupportedEnvironment',
+      },
     });
   }
 
@@ -82,16 +108,34 @@ function getOrCreateWorker(): Worker {
     if (message.type === 'result') {
       pending.resolve(message.segments);
     } else {
-      pending.reject(buildWorkerAppError(message.reason, message.message));
+      pending.reject(
+        buildWorkerAppError(message.reason, message.message, message.diagnostics, {
+          sourceLanguage: pending.sourceLanguage,
+          targetLanguage: pending.targetLanguage,
+        }),
+      );
     }
   });
 
   worker.addEventListener('error', (event) => {
-    const error = Err.server(ServerErrorCode.INTERNAL_ERROR, event.message || 'Bergamot translation worker failed', {
-      service: ErrorService.Local,
-      operation: 'bergamotWorkerError',
-      context: { reason: 'engine_failed' satisfies TranslationErrorReason },
-    });
+    const assetUrl = event.filename || 'bergamot.worker';
+    const detail = event.message || 'Bergamot translation worker failed to load or crashed';
+    const error = Err.server(
+      ServerErrorCode.INTERNAL_ERROR,
+      `Translation worker error (WorkerError, url=${assetUrl}): ${detail}`,
+      {
+        service: ErrorService.Local,
+        operation: 'bergamotWorkerError',
+        context: {
+          reason: 'engine_failed' satisfies TranslationErrorReason,
+          stage: 'runtime',
+          errorName: 'WorkerError',
+          url: assetUrl,
+          ...(event.lineno ? { lineno: event.lineno } : {}),
+          ...(event.colno ? { colno: event.colno } : {}),
+        },
+      },
+    );
     for (const [id, pending] of pendingRequests) {
       pendingRequests.delete(id);
       pending.reject(error);
@@ -120,6 +164,8 @@ export async function translateSegmentsWithBergamot(params: {
     throw buildWorkerAppError(
       'unsupported_pair',
       `No local Bergamot translation model supports ${sourceLanguage} -> ${targetLanguage}`,
+      undefined,
+      { sourceLanguage, targetLanguage },
     );
   }
   if (steps.length === 0) {
@@ -127,7 +173,7 @@ export async function translateSegmentsWithBergamot(params: {
   }
 
   if (signal?.aborted) {
-    throw buildWorkerAppError('aborted', 'Translation cancelled');
+    throw buildWorkerAppError('aborted', 'Translation cancelled', undefined, { sourceLanguage, targetLanguage });
   }
 
   const worker = getOrCreateWorker();
@@ -138,7 +184,7 @@ export async function translateSegmentsWithBergamot(params: {
       const cancelMsg: BergamotWorkerRequest = { type: 'cancel', requestId };
       worker.postMessage(cancelMsg);
       if (pendingRequests.delete(requestId)) {
-        reject(buildWorkerAppError('aborted', 'Translation cancelled'));
+        reject(buildWorkerAppError('aborted', 'Translation cancelled', undefined, { sourceLanguage, targetLanguage }));
       }
     };
 
@@ -147,6 +193,8 @@ export async function translateSegmentsWithBergamot(params: {
     }
 
     pendingRequests.set(requestId, {
+      sourceLanguage,
+      targetLanguage,
       onProgress,
       resolve: (translatedSegments) => {
         signal?.removeEventListener('abort', handleAbort);

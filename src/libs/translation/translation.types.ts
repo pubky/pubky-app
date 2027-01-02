@@ -114,6 +114,16 @@ export interface TranslationProgress {
 
 export type TranslationErrorReason = 'offline' | 'download_failed' | 'unsupported_pair' | 'engine_failed' | 'aborted';
 
+export type TranslationWorkerStage = 'wasm' | 'glue' | 'model' | 'vocab' | 'runtime' | 'load_model' | 'translate';
+
+export interface TranslationErrorDiagnostics {
+  stage: TranslationWorkerStage;
+  url?: string;
+  status?: number;
+  contentType?: string;
+  errorName: string;
+}
+
 export interface TranslationResult {
   translatedText: string;
   sourceLanguage: TranslationLanguageCode;
@@ -236,4 +246,5 @@ export type BergamotWorkerResponse =
       requestId: string;
       reason: TranslationErrorReason;
       message: string;
+      diagnostics?: TranslationErrorDiagnostics;
     };
